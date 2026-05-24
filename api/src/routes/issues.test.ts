@@ -392,6 +392,42 @@ describe('Issues API', () => {
 
       expect(getRes.status).toBe(404)
     })
+
+    it('should prevent deleting system-generated accountability issues', async () => {
+      const issueResult = await pool.query(
+        `INSERT INTO documents (workspace_id, document_type, title, visibility, created_by, properties)
+         VALUES ($1, 'issue', 'Required Accountability Follow-up', 'workspace', $2, $3)
+         RETURNING id`,
+        [
+          testWorkspaceId,
+          testUserId,
+          JSON.stringify({
+            state: 'backlog',
+            priority: 'urgent',
+            source: 'action_items',
+            is_system_generated: true,
+          }),
+        ]
+      )
+      const issueId = issueResult.rows[0].id
+
+      // Risk mitigated: generated accountability follow-ups must not be manually deleted and disappear from review workflows.
+      const res = await request(app)
+        .delete(`/api/issues/${issueId}`)
+        .set('Cookie', sessionCookie)
+        .set('x-csrf-token', csrfToken)
+
+      expect(res.status).toBe(403)
+      expect(res.body.error).toBe('Cannot delete system-generated accountability issues')
+
+      const getRes = await request(app)
+        .get(`/api/issues/${issueId}`)
+        .set('Cookie', sessionCookie)
+
+      expect(getRes.status).toBe(200)
+      expect(getRes.body.id).toBe(issueId)
+      expect(getRes.body.is_system_generated).toBe(true)
+    })
   })
 
   describe('GET /api/issues/:id/children', () => {
