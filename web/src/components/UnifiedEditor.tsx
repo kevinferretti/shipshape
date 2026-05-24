@@ -16,7 +16,7 @@ import { DocumentTypeSelector, getMissingRequiredFields } from '@/components/sid
 import type { DocumentType as SelectableDocumentType } from '@/components/sidebars/DocumentTypeSelector';
 import { useAuth } from '@/hooks/useAuth';
 import { PlanQualityBanner, RetroQualityBanner } from '@/components/PlanQualityBanner';
-import { useAutoSave } from '@/hooks/useAutoSave';
+import { useAutoSave, type AutoSaveStatus } from '@/hooks/useAutoSave';
 import type { Person } from '@/components/PersonCombobox';
 import type { BelongsTo } from '@ship/shared';
 
@@ -203,6 +203,7 @@ export function UnifiedEditor({
   const { user } = useAuth();
   const navigate = useNavigate();
   const [isChangingType, setIsChangingType] = useState(false);
+  const [titleSaveStatus, setTitleSaveStatus] = useState<AutoSaveStatus>('idle');
 
   // Track missing required fields after type changes
   const missingFields = useMemo(() => {
@@ -231,6 +232,8 @@ export function UnifiedEditor({
     onSave: async (title: string) => {
       if (title) await onUpdate({ title });
     },
+    maxRetries: 1,
+    onStatusChange: setTitleSaveStatus,
   });
 
   // Handle document type change
@@ -460,6 +463,7 @@ export function UnifiedEditor({
       onContentChange={isWeeklyDoc ? setEditorContent : undefined}
       aiScoringAnalysis={isWeeklyDoc ? aiScoringAnalysis : undefined}
       titleSuffix={titleSuffix}
+      titleSaveStatus={titleSaveStatus}
     />
   );
 }

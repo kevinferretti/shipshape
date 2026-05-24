@@ -41,6 +41,7 @@ import { PlanReferenceBlockExtension } from './editor/PlanReferenceBlock';
 import { useCommentsQuery, useCreateComment, useUpdateComment } from '@/hooks/useCommentsQuery';
 import { BubbleMenu } from '@tiptap/react';
 import 'tippy.js/dist/tippy.css';
+import type { AutoSaveStatus } from '@/hooks/useAutoSave';
 
 // Create lowlight instance with common languages
 const lowlight = createLowlight(common);
@@ -88,9 +89,12 @@ interface EditorProps {
   aiScoringAnalysis?: { planAnalysis?: unknown; retroAnalysis?: unknown } | null;
   /** Suffix displayed after the title in the header (e.g., author name) */
   titleSuffix?: string;
+  /** Save status for non-collaborative title updates. */
+  titleSaveStatus?: AutoSaveStatus;
 }
 
 type SyncStatus = 'connecting' | 'cached' | 'synced' | 'disconnected';
+type HeaderSaveStatus = SyncStatus | 'error';
 
 // Generate a consistent color from a string
 function stringToColor(str: string): string {
@@ -183,6 +187,7 @@ export function Editor({
   onContentChange,
   aiScoringAnalysis,
   titleSuffix,
+  titleSaveStatus = 'idle',
 }: EditorProps) {
   const [title, setTitle] = useState(initialTitle === 'Untitled' ? '' : initialTitle);
   const titleInputRef = useRef<HTMLTextAreaElement>(null);
@@ -211,11 +216,11 @@ export function Editor({
 
   // Reset local changes flag after save completes (parent will update initialTitle)
   useEffect(() => {
-    if (initialTitle === title || (initialTitle === 'Untitled' && title === '')) {
+    if (titleSaveStatus === 'saved' && (initialTitle === title || (initialTitle === 'Untitled' && title === ''))) {
       hasLocalChangesRef.current = false;
       lastSyncedTitleRef.current = initialTitle;
     }
-  }, [initialTitle, title]);
+  }, [initialTitle, title, titleSaveStatus]);
 
   // Auto-resize title textarea when title changes or on mount
   useEffect(() => {
@@ -848,7 +853,13 @@ export function Editor({
           {/* Sync status - WCAG 4.1.3 aria-live for status messages */}
           {/* Show 'Offline' when browser is offline, regardless of WebSocket state */}
           {(() => {
-            const effectiveStatus = !isBrowserOnline ? 'disconnected' : syncStatus;
+            const effectiveStatus: HeaderSaveStatus = titleSaveStatus === 'error'
+              ? 'error'
+              : !isBrowserOnline
+                ? 'disconnected'
+                : titleSaveStatus === 'saving'
+                  ? 'connecting'
+                  : syncStatus;
             return (
               <div
                 role="status"
@@ -863,7 +874,8 @@ export function Editor({
                     effectiveStatus === 'synced' && 'bg-green-500',
                     effectiveStatus === 'cached' && 'bg-blue-500',
                     effectiveStatus === 'connecting' && 'bg-yellow-500 animate-pulse',
-                    effectiveStatus === 'disconnected' && 'bg-red-500'
+                    effectiveStatus === 'disconnected' && 'bg-red-500',
+                    effectiveStatus === 'error' && 'bg-red-500'
                   )}
                   aria-hidden="true"
                 />
@@ -872,6 +884,7 @@ export function Editor({
                   {effectiveStatus === 'cached' && 'Cached'}
                   {effectiveStatus === 'connecting' && 'Saving'}
                   {effectiveStatus === 'disconnected' && 'Offline'}
+                  {effectiveStatus === 'error' && 'Title not saved'}
                 </span>
               </div>
             );

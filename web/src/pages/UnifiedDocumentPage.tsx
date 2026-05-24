@@ -235,6 +235,7 @@ export function UnifiedDocumentPage() {
 
   // Update mutation with optimistic updates
   const updateMutation = useMutation({
+    retry: false,
     mutationFn: async ({ documentId, updates }: { documentId: string; updates: Partial<DocumentResponse> }) => {
       const response = await apiPatch(`/api/documents/${documentId}`, updates);
       if (!response.ok) {
