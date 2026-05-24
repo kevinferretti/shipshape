@@ -5,6 +5,7 @@ audit/audit-contract.yml
 audit/BEFORE_AFTER_WORKFLOW.md
 audit/comparison-harness-paths.txt
 audit/db
+audit/infra
 audit/manual
 audit/packages
 audit/playwright.audit.config.ts
