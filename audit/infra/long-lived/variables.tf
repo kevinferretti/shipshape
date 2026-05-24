@@ -19,6 +19,13 @@ variable "viewer_bucket_name" {
   description = "Globally unique S3 bucket name for the static audit viewer."
 }
 
+variable "viewer_basic_auth_token" {
+  type        = string
+  description = "Base64 encoded username:password value used by the CloudFront Basic Auth gate. Leave empty to disable the gate."
+  default     = ""
+  sensitive   = true
+}
+
 variable "db_subnet_ids" {
   type        = list(string)
   description = "Private subnet IDs for the audit index database."

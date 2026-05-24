@@ -74,6 +74,38 @@ resource "aws_cloudfront_origin_access_control" "viewer" {
   signing_protocol                  = "sigv4"
 }
 
+resource "aws_cloudfront_function" "viewer_basic_auth" {
+  count   = var.viewer_basic_auth_token == "" ? 0 : 1
+  name    = "${var.name_prefix}-viewer-basic-auth"
+  runtime = "cloudfront-js-2.0"
+  publish = true
+  comment = "Basic authentication gate for the audit viewer"
+  code    = <<-EOT
+function handler(event) {
+  var request = event.request;
+  var headers = request.headers;
+  var expected = 'Basic ${var.viewer_basic_auth_token}';
+
+  if (headers.authorization && headers.authorization.value === expected) {
+    return request;
+  }
+
+  return {
+    statusCode: 401,
+    statusDescription: 'Unauthorized',
+    headers: {
+      'www-authenticate': {
+        value: 'Basic realm="ShipShape Audit Viewer"'
+      },
+      'cache-control': {
+        value: 'no-store'
+      }
+    }
+  };
+}
+EOT
+}
+
 resource "aws_cloudfront_distribution" "viewer" {
   enabled             = true
   default_root_object = "index.html"
@@ -95,6 +127,15 @@ resource "aws_cloudfront_distribution" "viewer" {
 
       cookies {
         forward = "none"
+      }
+    }
+
+    dynamic "function_association" {
+      for_each = var.viewer_basic_auth_token == "" ? [] : [aws_cloudfront_function.viewer_basic_auth[0].arn]
+
+      content {
+        event_type   = "viewer-request"
+        function_arn = function_association.value
       }
     }
   }
