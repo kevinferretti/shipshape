@@ -156,6 +156,46 @@ describe('Auth API', () => {
       expect(res.body.success).toBe(true)
     })
 
+    it('should ignore an archived last workspace and select an active workspace', async () => {
+      const archivedWorkspaceResult = await pool.query(
+        `INSERT INTO workspaces (name, archived_at)
+         VALUES ($1, now())
+         RETURNING id`,
+        [`Archived Auth Test ${testRunId}`]
+      )
+      const archivedWorkspaceId = archivedWorkspaceResult.rows[0].id
+
+      await pool.query<never>(
+        `INSERT INTO workspace_memberships (workspace_id, user_id, role)
+         VALUES ($1, $2, 'member')`,
+        [archivedWorkspaceId, testUserId]
+      )
+      await pool.query<never>(
+        `UPDATE users SET last_workspace_id = $1 WHERE id = $2`,
+        [archivedWorkspaceId, testUserId]
+      )
+
+      try {
+        // Risk mitigated: stale last_workspace_id must not strand users in an archived workspace after login.
+        const res = await loginWithCsrf(testEmail, testPassword)
+
+        expect(res.status).toBe(200)
+        expect(res.body.success).toBe(true)
+        expect(res.body.data.currentWorkspace.id).toBe(testWorkspaceId)
+        expect(res.body.data.workspaces.map((workspace: { id: string }) => workspace.id)).not.toContain(archivedWorkspaceId)
+
+        const userResult = await pool.query(
+          `SELECT last_workspace_id FROM users WHERE id = $1`,
+          [testUserId]
+        )
+        expect(userResult.rows[0].last_workspace_id).toBe(testWorkspaceId)
+      } finally {
+        await pool.query<never>('UPDATE users SET last_workspace_id = $1 WHERE id = $2', [testWorkspaceId, testUserId])
+        await pool.query<never>('DELETE FROM workspace_memberships WHERE workspace_id = $1 AND user_id = $2', [archivedWorkspaceId, testUserId])
+        await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [archivedWorkspaceId])
+      }
+    })
+
     it('should reject PIV-only user attempting password login', async () => {
       // Create PIV-only user (no password_hash)
       const pivEmail = `piv-user-${testRunId}@ship.local`
