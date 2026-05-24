@@ -1,0 +1,9 @@
+{
+  "comparable": "baseline-only",
+  "differences": [],
+  "notes": [
+    "Baseline run establishes the comparison anchor."
+  ],
+  "phase": "baseline",
+  "suite": "tests"
+}

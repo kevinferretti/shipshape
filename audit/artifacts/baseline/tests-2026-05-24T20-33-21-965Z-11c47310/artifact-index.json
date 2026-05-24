@@ -1,0 +1,76 @@
+{
+  "artifacts": [
+    {
+      "path": "api-test-run-1.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "34cb19cb8a6ec0a452eeb26547ee6307c4a09db84df4e2c6d585bf4bf46e5fa2",
+      "size_bytes": 54628,
+      "suite_owner": "tests"
+    },
+    {
+      "path": "comparability-report.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "3e316ca72c1283843329a52fd9627b0b743e96b0fafe20fe97dd801ec08649db",
+      "size_bytes": 172,
+      "suite_owner": "tests"
+    },
+    {
+      "path": "manifest.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "f20a6f5aea01e6f6633d4dd4c7191e3e1ba014576522ed5e80a24b22bf0b4f31",
+      "size_bytes": 1120,
+      "suite_owner": "tests"
+    },
+    {
+      "path": "methodology.md",
+      "redaction_status": "sanitized",
+      "retention_class": "long",
+      "sha256": "595a1999c2b475610d2d036b306b604c1965a75a13bf8a1097cc2d274599f706",
+      "size_bytes": 1285,
+      "suite_owner": "tests"
+    },
+    {
+      "path": "metrics.json",
+      "redaction_status": "sanitized",
+      "retention_class": "long",
+      "sha256": "6f11fc831763ef336665577a3f29058b413cd445861f405c1d824957657565fb",
+      "size_bytes": 119062,
+      "suite_owner": "tests"
+    },
+    {
+      "path": "requirement-report.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "aa14c77ae3645fbe0a1c840359fb8a4678e110cc434f096bfc2ea87b96ee2509",
+      "size_bytes": 920,
+      "suite_owner": "tests"
+    },
+    {
+      "path": "run-context.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "db1f613f2a66a9e7f3da4dc56ef327d047e7c9d1b790e65bb7701d58da5732b3",
+      "size_bytes": 1369,
+      "suite_owner": "tests"
+    },
+    {
+      "path": "test-command-logs.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "aae67c71f4900bf2978a020626a6194b284b77ac3179dfb0e11b549482dbc7f9",
+      "size_bytes": 36805,
+      "suite_owner": "tests"
+    },
+    {
+      "path": "web-test-run-1.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "49999a412bbe656e8da79d091a9e32e5e2001d689bd1205a584f9851aa56e128",
+      "size_bytes": 53885,
+      "suite_owner": "tests"
+    }
+  ]
+}
