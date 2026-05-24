@@ -1,25 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
-import { fetchComparison, fetchRun, fetchRuns } from './api';
-import { Artifact, Finding, RequirementRow, RunComparison, RunDetail, RunSummary } from './types';
+import { fetchRun, fetchRuns } from './api';
+import { Finding, RequirementRow, RunDetail, RunSummary } from './types';
 
 export function App() {
   const [runs, setRuns] = useState<RunSummary[]>([]);
   const [selectedRunId, setSelectedRunId] = useState<string>('');
   const [selectedRun, setSelectedRun] = useState<RunDetail | null>(null);
-  const [baselineRunId, setBaselineRunId] = useState<string>('');
-  const [candidateRunId, setCandidateRunId] = useState<string>('');
-  const [comparison, setComparison] = useState<RunComparison | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     fetchRuns()
       .then((items) => {
-        setRuns(items);
-        const firstRun = items[0]?.run_id ?? '';
+        const orderedRuns = sortRunsForViewer(items);
+        setRuns(orderedRuns);
+        const firstRun = orderedRuns[0]?.run_id ?? '';
         setSelectedRunId(firstRun);
-        setBaselineRunId(items.find((run) => run.phase === 'baseline')?.run_id ?? firstRun);
-        setCandidateRunId(items.find((run) => run.phase !== 'baseline')?.run_id ?? items[1]?.run_id ?? firstRun);
       })
       .catch((caught: unknown) => setError(errorMessage(caught)))
       .finally(() => setLoading(false));
@@ -35,16 +31,6 @@ export function App() {
       .catch((caught: unknown) => setError(errorMessage(caught)));
   }, [selectedRunId]);
 
-  useEffect(() => {
-    if (!baselineRunId || !candidateRunId || baselineRunId === candidateRunId) {
-      setComparison(null);
-      return;
-    }
-    fetchComparison(baselineRunId, candidateRunId)
-      .then(setComparison)
-      .catch((caught: unknown) => setError(errorMessage(caught)));
-  }, [baselineRunId, candidateRunId]);
-
   const runGroups = useMemo(() => {
     return runs.reduce<Record<string, RunSummary[]>>((groups, run) => {
       groups[run.phase] ??= [];
@@ -58,12 +44,11 @@ export function App() {
       <header className="topbar">
         <div>
           <h1>ShipShape Audit Viewer</h1>
-          <p>{runs.length} indexed runs</p>
+          <p>{runs.length} PRD categories indexed</p>
         </div>
         <div className="status-strip">
           <SummaryPill label="completed" count={runs.filter((run) => run.status === 'completed').length} />
           <SummaryPill label="incomplete" count={runs.filter((run) => run.status === 'incomplete').length} />
-          <SummaryPill label="findings pending" count={runs.filter((run) => run.llm_status === 'pending').length} />
         </div>
       </header>
 
@@ -85,8 +70,8 @@ export function App() {
                 >
                   <span className={`status-dot status-${run.status}`} aria-hidden="true" />
                   <span>
-                    <strong>{run.category}</strong>
-                    <small>{run.suite} · {shortSha(run.git_sha)} · {formatDate(run.created_at)}</small>
+                    <strong>{categoryLabel(run.category)}</strong>
+                    <small>{run.status} · {formatDate(run.created_at)}</small>
                   </span>
                 </button>
               ))}
@@ -97,60 +82,47 @@ export function App() {
         <section className="detail-pane">
           {selectedRun ? <RunDetailView run={selectedRun} /> : <EmptyState />}
         </section>
-
-        <aside className="compare-pane" aria-label="Run comparison">
-          <h2>Compare Runs</h2>
-          <label>
-            Baseline
-            <select value={baselineRunId} onChange={(event) => setBaselineRunId(event.target.value)}>
-              {runs.map((run) => <option key={run.run_id} value={run.run_id}>{run.phase} · {run.category} · {shortSha(run.git_sha)}</option>)}
-            </select>
-          </label>
-          <label>
-            Candidate
-            <select value={candidateRunId} onChange={(event) => setCandidateRunId(event.target.value)}>
-              {runs.map((run) => <option key={run.run_id} value={run.run_id}>{run.phase} · {run.category} · {shortSha(run.git_sha)}</option>)}
-            </select>
-          </label>
-          {comparison ? <ComparisonView comparison={comparison} /> : <p className="muted">Select two different runs.</p>}
-        </aside>
       </section>
     </main>
   );
 }
 
 function RunDetailView({ run }: { run: RunDetail }) {
+  const completeFields = run.requirement_rows.filter((row) => row.status === 'complete').length;
+  const totalFields = run.requirement_rows.length;
   return (
     <>
       <section className="run-header">
         <div>
-          <h2>{run.category}</h2>
-          <p>{run.run_id}</p>
+          <h2>{categoryLabel(run.category)}</h2>
+          <p>{run.status} baseline · {formatDate(run.created_at)}</p>
         </div>
         <div className="run-meta">
           <Badge value={run.status} />
-          <Badge value={`LLM ${run.llm_status}`} />
           {run.pins.map((pin) => <Badge key={pin} value={pin} />)}
         </div>
       </section>
 
       <section className="metrics-grid">
-        {run.suites.map((suite) => (
-          <div className="metric-block" key={suite.suite}>
-            <span>{suite.suite}</span>
-            <strong>{suite.status}</strong>
-            <small>{suite.metric_count} metrics · {suite.artifact_count} artifacts</small>
-          </div>
-        ))}
+        <div className="metric-block">
+          <span>Status</span>
+          <strong>{run.status}</strong>
+          <small>{run.phase}</small>
+        </div>
+        <div className="metric-block">
+          <span>Required Fields</span>
+          <strong>{completeFields}/{totalFields}</strong>
+          <small>{totalFields === 0 ? 'No PRD fields found' : 'PRD deliverable coverage'}</small>
+        </div>
         <div className="metric-block">
           <span>Commit</span>
           <strong>{shortSha(run.git_sha)}</strong>
-          <small>{run.branch ?? 'unknown branch'}</small>
+          <small>{run.branch || 'audit source bundle'}</small>
         </div>
         <div className="metric-block">
-          <span>Contract</span>
-          <strong>{shortSha(run.audit_contract_hash)}</strong>
-          <small>{formatDate(run.created_at)}</small>
+          <span>Suite</span>
+          <strong>{run.suite}</strong>
+          <small>{run.suites[0]?.metric_count ?? 0} measured values</small>
         </div>
       </section>
 
@@ -159,16 +131,12 @@ function RunDetailView({ run }: { run: RunDetail }) {
         <AuditDeliverableTable category={run.category} rows={run.requirement_rows} />
       </section>
 
-      <section className="content-band two-column">
-        <div>
-          <h3>Artifacts</h3>
-          <ArtifactList artifacts={run.artifacts} />
-        </div>
-        <div>
+      {run.findings.length > 0 ? (
+        <section className="content-band">
           <h3>Findings</h3>
           <FindingsList findings={run.findings} llmStatus={run.llm_status} />
-        </div>
-      </section>
+        </section>
+      ) : null}
     </>
   );
 }
@@ -190,7 +158,7 @@ function AuditDeliverableTable({ category, rows }: { category: string; rows: Req
   const deliverableRows = buildDeliverableRows(category, rows);
   return (
     <div className="table-wrap">
-      <h4>{title(category)}</h4>
+      <h4>{categoryLabel(category)}</h4>
       <table>
         <thead>
           <tr>
@@ -355,21 +323,6 @@ function missingReason(rowMap: RequirementMap, fields: string[]): string {
   return Array.from(new Set(reasons)).join('\n') || 'MISSING';
 }
 
-function ArtifactList({ artifacts }: { artifacts: Artifact[] }) {
-  if (artifacts.length === 0) return <p className="muted">No artifacts indexed.</p>;
-  return (
-    <ul className="artifact-list">
-      {artifacts.map((artifact) => (
-        <li key={artifact.path}>
-          <span>{artifact.path}</span>
-          <small>{artifact.retention_class} · {artifact.redaction_status} · {formatBytes(artifact.size_bytes)}</small>
-          {artifact.s3_uri ? <code>{artifact.s3_uri}</code> : <code>{artifact.local_path}</code>}
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 function FindingsList({ findings, llmStatus }: { findings: Finding[]; llmStatus: string }) {
   if (findings.length === 0) return <p className="muted">Finding synthesis status: {llmStatus}</p>;
   return (
@@ -385,32 +338,6 @@ function FindingsList({ findings, llmStatus }: { findings: Finding[]; llmStatus:
   );
 }
 
-function ComparisonView({ comparison }: { comparison: RunComparison }) {
-  return (
-    <div className="comparison">
-      <Badge value={comparison.overall_status} />
-      {comparison.suites.map((suite) => (
-        <section key={suite.suite}>
-          <h3>{suite.suite}</h3>
-          <Badge value={suite.status} />
-          {suite.differences.length === 0 ? (
-            <p className="muted">Comparable fields match.</p>
-          ) : (
-            <ul>
-              {suite.differences.map((difference) => (
-                <li key={difference.field}>
-                  <strong>{difference.field}</strong>
-                  <small>{difference.reason}</small>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
-      ))}
-    </div>
-  );
-}
-
 function SummaryPill({ label, count }: { label: string; count: number }) {
   return <span className="summary-pill"><strong>{count}</strong>{label}</span>;
 }
@@ -421,6 +348,46 @@ function Badge({ value }: { value: string }) {
 
 function EmptyState() {
   return <div className="empty-state">No run selected.</div>;
+}
+
+const categoryLabels: Record<string, string> = {
+  type_safety: 'Category 1: Type Safety',
+  bundle_size: 'Category 2: Bundle Size',
+  api_response_time: 'Category 3: API Response Time',
+  database_query_efficiency: 'Category 4: Database Query Efficiency',
+  test_coverage_quality: 'Category 5: Test Coverage and Quality',
+  runtime_error_edge_case: 'Category 6: Runtime Error and Edge Case Handling',
+  accessibility_compliance: 'Category 7: Accessibility Compliance',
+  security_audit: 'Category 8: Security Audit',
+};
+
+const categoryOrder = Object.keys(categoryLabels);
+
+function categoryLabel(category: string): string {
+  return categoryLabels[category] ?? title(category);
+}
+
+function categoryRank(category: string): number {
+  const index = categoryOrder.indexOf(category);
+  return index === -1 ? Number.MAX_SAFE_INTEGER : index;
+}
+
+function sortRunsForViewer(items: RunSummary[]): RunSummary[] {
+  return [...items].sort((left, right) => {
+    const phaseOrder = phaseRank(left.phase) - phaseRank(right.phase);
+    if (phaseOrder !== 0) return phaseOrder;
+
+    const categoryOrderResult = categoryRank(left.category) - categoryRank(right.category);
+    if (categoryOrderResult !== 0) return categoryOrderResult;
+
+    return new Date(right.created_at).getTime() - new Date(left.created_at).getTime();
+  });
+}
+
+function phaseRank(phase: string): number {
+  if (phase === 'baseline') return 0;
+  if (phase === 'candidate') return 1;
+  return 2;
 }
 
 function numberOrMissing(value: unknown): string {
@@ -610,13 +577,6 @@ function shortSha(value: string | null | undefined): string {
 
 function formatDate(value: string): string {
   return new Date(value).toLocaleString();
-}
-
-function formatBytes(value: number | null | undefined): string {
-  if (!value && value !== 0) return 'unknown size';
-  if (value < 1024) return `${value} B`;
-  if (value < 1024 * 1024) return `${Math.round(value / 102.4) / 10} KB`;
-  return `${Math.round(value / 1024 / 102.4) / 10} MB`;
 }
 
 function errorMessage(value: unknown): string {
