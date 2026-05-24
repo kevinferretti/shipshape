@@ -217,6 +217,7 @@ function renderAuditDeliverable(category, values) {
 
   if (category === 'security_audit') return metricTable([
     ['Security probe tool', values.security_probe_runnable === true ? 'Runnable: Yes' : 'Runnable: MISSING'],
+    ['Manual review attestation', formatManualReviewAttestation(values.manual_review_attestation)],
     ['Auth/session vulnerabilities found', formatFindings(values.auth_session_vulnerabilities)],
     ['WebSocket validation failures', formatFindings(values.websocket_validation_failures)],
     ['Input sanitization failures', formatFindings(values.input_sanitization_failures)],
@@ -360,25 +361,45 @@ function formatCves(count, cves) {
 
 function formatCorsCsp(status) {
   if (!status) return 'MISSING';
-  const misconfigured = status.csp_present === false;
+  const misconfigured = typeof status.misconfigured === 'boolean'
+    ? status.misconfigured
+    : status.csp_present === false;
   const details = Object.entries(status).map(([key, value]) => `${key}: ${formatCellValue(value)}`).join(', ');
-  return `${misconfigured ? 'Yes' : 'No'}: ${details}`;
+  return `${misconfigured ? 'Yes' : 'No'}: ${status.summary || details}`;
 }
 
 function formatSecretRisk(status, details) {
   if (!status) return 'MISSING';
-  const exposed = !/^no_/i.test(status);
+  const statusObject = status && typeof status === 'object' && !Array.isArray(status) ? status : null;
+  const statusText = statusObject ? statusObject.status || 'MISSING' : String(status);
+  const exposed = statusObject
+    ? Boolean(statusObject.exposure_risk)
+    : !/^no_/i.test(String(status));
   const findings = formatFindings(details);
-  return `${exposed ? 'Yes' : 'No'}: ${status}${findings === 'None' || findings === 'MISSING' ? '' : `<br>${findings}`}`;
+  return `${exposed ? 'Yes' : 'No'}: ${statusText}${statusObject?.summary ? `: ${statusObject.summary}` : ''}${findings === 'None' || findings === 'MISSING' ? '' : `<br>${findings}`}`;
 }
 
 function formatVerboseError(status) {
   if (!status) return 'MISSING';
+  if (status && typeof status === 'object' && !Array.isArray(status)) {
+    const examples = formatList(status.examples);
+    return `${status.leakage_detected ? 'Yes' : 'No'}: ${status.status || 'MISSING'}${status.summary ? `: ${status.summary}` : ''}${examples === 'None' || examples === 'MISSING' ? '' : `<br>${examples}`}`;
+  }
   const normalized = String(status).toLowerCase();
   const leaked = /^(no_|not_|none)/.test(normalized)
     ? false
     : /fail|leak|yes|detected/.test(normalized);
   return `${leaked ? 'Yes' : 'No'}: ${status}`;
+}
+
+function formatManualReviewAttestation(attestation) {
+  if (!attestation || typeof attestation !== 'object') return 'MISSING';
+  return [
+    `status: ${attestation.status || 'MISSING'}`,
+    `reviewed_by: ${attestation.reviewed_by || 'MISSING'}`,
+    `reviewed_at: ${attestation.reviewed_at || 'MISSING'}`,
+    `source_path: ${attestation.source_path || 'MISSING'}`,
+  ].join('<br>');
 }
 
 function formatCellValue(value) {

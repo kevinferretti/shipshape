@@ -511,6 +511,7 @@ function buildDeliverableRows(category: string, rows: RequirementRow[]): Deliver
 
   if (category === 'security_audit') return metricRows(rowMap, values, [
     ['Security probe tool', ['security_probe_runnable'], () => values.security_probe_runnable === true ? 'Runnable: Yes' : 'Runnable: MISSING'],
+    ['Manual review attestation', ['manual_review_attestation'], () => formatManualReviewAttestation(values.manual_review_attestation)],
     ['Auth/session vulnerabilities found', ['auth_session_vulnerabilities'], () => formatFindings(values.auth_session_vulnerabilities)],
     ['WebSocket validation failures', ['websocket_validation_failures'], () => formatFindings(values.websocket_validation_failures)],
     ['Input sanitization failures', ['input_sanitization_failures'], () => formatFindings(values.input_sanitization_failures)],
@@ -761,22 +762,47 @@ function formatCves(count: unknown, cves: unknown): string {
 function formatCorsCsp(value: unknown): string {
   const status = objectValue(value);
   if (!status) return 'MISSING';
-  const misconfigured = status.csp_present === false;
-  return `${misconfigured ? 'Yes' : 'No'}: ${formatRecord(status).replace(/\n/g, ', ')}`;
+  const misconfigured = typeof status.misconfigured === 'boolean'
+    ? status.misconfigured
+    : status.csp_present === false;
+  const summary = status.summary ? `: ${status.summary}` : '';
+  return `${misconfigured ? 'Yes' : 'No'}${summary}\n${formatRecord(status)}`;
 }
 
 function formatSecretRisk(status: unknown, details: unknown): string {
   if (!status) return 'MISSING';
-  const exposed = !/^no_/i.test(String(status));
+  const statusObject = objectValue(status);
+  const statusText = statusObject ? textOrMissing(statusObject.status) : String(status);
+  const exposed = statusObject
+    ? Boolean(statusObject.exposure_risk)
+    : !/^no_/i.test(String(status));
+  const summary = statusObject?.summary ? `: ${statusObject.summary}` : '';
   const findings = formatFindings(details);
-  return `${exposed ? 'Yes' : 'No'}: ${status}${findings === 'None' || findings === 'MISSING' ? '' : `\n${findings}`}`;
+  return `${exposed ? 'Yes' : 'No'}: ${statusText}${summary}${findings === 'None' || findings === 'MISSING' ? '' : `\n${findings}`}`;
 }
 
 function formatVerboseError(status: unknown): string {
   if (!status) return 'MISSING';
+  const statusObject = objectValue(status);
+  if (statusObject) {
+    const summary = statusObject.summary ? `: ${statusObject.summary}` : '';
+    const examples = formatList(statusObject.examples);
+    return `${statusObject.leakage_detected ? 'Yes' : 'No'}: ${textOrMissing(statusObject.status)}${summary}${examples === 'None' || examples === 'MISSING' ? '' : `\n${examples}`}`;
+  }
   const normalized = String(status).toLowerCase();
   const leaked = /^(no_|not_|none)/.test(normalized) ? false : /fail|leak|yes|detected/.test(normalized);
   return `${leaked ? 'Yes' : 'No'}: ${status}`;
+}
+
+function formatManualReviewAttestation(value: unknown): string {
+  const attestation = objectValue(value);
+  if (!attestation) return 'MISSING';
+  return [
+    `status: ${textOrMissing(attestation.status)}`,
+    `reviewed_by: ${textOrMissing(attestation.reviewed_by)}`,
+    `reviewed_at: ${textOrMissing(attestation.reviewed_at)}`,
+    `source_path: ${textOrMissing(attestation.source_path)}`,
+  ].join('\n');
 }
 
 function formatCellValue(value: unknown): string {

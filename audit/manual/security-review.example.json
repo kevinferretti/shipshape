@@ -1,0 +1,48 @@
+{
+  "schema_version": 1,
+  "reviewed_by": "",
+  "reviewed_at": "",
+  "target": {
+    "api_base_url": "http://localhost:3000",
+    "web_base_url": "http://localhost:5173",
+    "environment": "baseline"
+  },
+  "items": {
+    "cors_csp": {
+      "status": "pass_with_notes",
+      "misconfigured": false,
+      "summary": "API CORS is restricted to the configured frontend origin. Record CSP and deployed frontend response-header findings here.",
+      "evidence": [
+        "curl -i API /health with allowed and hostile Origin headers",
+        "curl -i frontend root",
+        "review CloudFront/S3 response header policy in Terraform"
+      ]
+    },
+    "secret_handling": {
+      "status": "pass_with_notes",
+      "exposure_risk": false,
+      "summary": "No client bundle secret exposure found. Record static-scan false positives, logging risks, and production secret-loading notes here.",
+      "evidence": [
+        "static secret scan",
+        "production web bundle grep",
+        "server-side secret-loading review"
+      ],
+      "details": []
+    },
+    "rate_limiting": {
+      "status": "pass_with_notes",
+      "absent_on_endpoints": [],
+      "summary": "Representative API endpoints expose RateLimit headers. Record endpoints or sockets without meaningful throttling here.",
+      "evidence": [
+        "curl -i representative /api/* endpoints",
+        "review REST and WebSocket limiter source"
+      ]
+    },
+    "error_verbosity": {
+      "status": "pass_with_notes",
+      "leakage_detected": false,
+      "summary": "Representative malformed inputs return sanitized errors. Record stack trace, SQL, path, or raw exception leakage here.",
+      "examples": []
+    }
+  }
+}

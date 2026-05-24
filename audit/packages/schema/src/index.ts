@@ -103,6 +103,7 @@ export const requiredDeliverableFieldsByCategory = {
   ],
   security_audit: [
     'security_probe_runnable',
+    'manual_review_attestation',
     'auth_session_vulnerabilities',
     'websocket_validation_failures',
     'input_sanitization_failures',

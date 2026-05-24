@@ -230,6 +230,7 @@ required_deliverable_mappings:
   security_audit:
     deliverable_values:
       - security_probe_runnable
+      - manual_review_attestation
       - auth_session_vulnerabilities
       - websocket_validation_failures
       - input_sanitization_failures

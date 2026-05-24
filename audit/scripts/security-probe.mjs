@@ -12,8 +12,23 @@ const email = getArg('email', process.env.AUDIT_EMAIL || 'dev@ship.local');
 const password = getArg('password', process.env.AUDIT_PASSWORD || 'admin123');
 const memberEmail = getArg('member-email', process.env.AUDIT_MEMBER_EMAIL || 'alice.chen@ship.local');
 const memberPassword = getArg('member-password', process.env.AUDIT_MEMBER_PASSWORD || 'admin123');
+const manualReviewArg = getArg('manual-review', process.env.AUDIT_SECURITY_MANUAL_REVIEW || 'audit/manual/security-review.json');
+const manualReviewPath = path.isAbsolute(manualReviewArg) ? manualReviewArg : path.join(repoRoot, manualReviewArg);
 const { runId, runDir, git } = await createRun(phase, suite);
 const apiAvailabilityEvents = [];
+const manualReviewFields = [
+  'manual_review_attestation',
+  'cors_csp_misconfiguration_status',
+  'secrets_exposure_risk_status',
+  'endpoints_missing_rate_limiting',
+  'verbose_error_leakage_status',
+];
+const manualReviewItemToField = {
+  cors_csp: 'cors_csp_misconfiguration_status',
+  secret_handling: 'secrets_exposure_risk_status',
+  rate_limiting: 'endpoints_missing_rate_limiting',
+  error_verbosity: 'verbose_error_leakage_status',
+};
 
 class HttpClient {
   constructor(baseUrl) {
@@ -252,19 +267,11 @@ async function runSecurityCheck(checks, findings, checkName, fn) {
   }
 }
 
-function buildDeliverableValues({ findings, checks, liveAppReachable = true }) {
+function buildDeliverableValues({ findings, checks, liveAppReachable = true, manualReview }) {
   const rateLimitCheck = checks.find((check) => check.name === 'rate-limit-headers');
   const corsCspCheck = checks.find((check) => check.name === 'cors-csp');
   const verboseErrorCheck = checks.find((check) => check.name === 'verbose-error-leakage');
-  return {
-    security_probe_runnable: true,
-    live_app_reachable: liveAppReachable,
-    auth_session_vulnerabilities: findings.filter((finding) => finding.area === 'auth/session'),
-    websocket_validation_failures: findings.filter((finding) => finding.area === 'websocket'),
-    input_sanitization_failures: findings.filter((finding) => finding.area === 'input_sanitization'),
-    high_and_critical_dependency_cves: dependencyAuditSummary.high_and_critical_count,
-    high_and_critical_dependency_cve_list: dependencyAuditSummary.high_and_critical,
-    vulnerable_dependency_feature_impact: dependencyAuditSummary.feature_impact,
+  const automatedManualReviewValues = {
     cors_csp_misconfiguration_status: corsCspCheck?.details || null,
     secrets_exposure_risk_status: secretScan.status,
     secrets_exposure_risk_details: secretScan.findings,
@@ -272,6 +279,25 @@ function buildDeliverableValues({ findings, checks, liveAppReachable = true }) {
     verbose_error_leakage_status: verboseErrorCheck
       ? (findings.some((finding) => finding.area === 'verbose_error') ? 'failed' : 'no_failure_detected_by_probe')
       : 'not_measured',
+  };
+  const manualReviewValues = buildManualReviewDeliverableValues(manualReview, automatedManualReviewValues);
+
+  return {
+    security_probe_runnable: true,
+    live_app_reachable: liveAppReachable,
+    manual_review_attestation: manualReviewValues.manual_review_attestation,
+    auth_session_vulnerabilities: findings.filter((finding) => finding.area === 'auth/session'),
+    websocket_validation_failures: findings.filter((finding) => finding.area === 'websocket'),
+    input_sanitization_failures: findings.filter((finding) => finding.area === 'input_sanitization'),
+    high_and_critical_dependency_cves: dependencyAuditSummary.high_and_critical_count,
+    high_and_critical_dependency_cve_list: dependencyAuditSummary.high_and_critical,
+    vulnerable_dependency_feature_impact: dependencyAuditSummary.feature_impact,
+    automated_manual_review_probe_values: automatedManualReviewValues,
+    cors_csp_misconfiguration_status: manualReviewValues.cors_csp_misconfiguration_status,
+    secrets_exposure_risk_status: manualReviewValues.secrets_exposure_risk_status,
+    secrets_exposure_risk_details: manualReviewValues.secrets_exposure_risk_details,
+    endpoints_missing_rate_limiting: manualReviewValues.endpoints_missing_rate_limiting,
+    verbose_error_leakage_status: manualReviewValues.verbose_error_leakage_status,
   };
 }
 
@@ -282,8 +308,15 @@ let checks = [];
 const dependencyAudit = runCommand('pnpm', ['audit', '--json']);
 let dependencyAuditSummary = summarizeAudit(dependencyAudit);
 const secretScan = await scanSecretRisk();
+const manualReview = await loadManualSecurityReview(manualReviewPath);
 await writeJson(path.join(runDir, 'pnpm-audit-raw.json'), safeParseJson(dependencyAudit.stdout) || { stdout: dependencyAudit.stdout, stderr: dependencyAudit.stderr, status: dependencyAudit.status });
 await writeJson(path.join(runDir, 'secret-scan-summary.json'), secretScan);
+await writeJson(path.join(runDir, 'manual-review-status.json'), summarizeManualReview(manualReview));
+if (manualReview.present) {
+  await writeJson(path.join(runDir, 'manual-review.json'), manualReview.raw);
+} else {
+  await writeJson(path.join(runDir, 'manual-review-template.json'), manualSecurityReviewTemplate());
+}
 
 try {
   const client = new HttpClient(baseUrl);
@@ -305,18 +338,19 @@ try {
   await runSecurityCheck(checks, findings, 'member-role-privilege-escalation', () => checkPrivilegeEscalation(baseUrl, memberEmail, memberPassword, findings));
 
   metrics = {
-    status: 'complete',
-    missing_fields: [],
-    deliverable_values: buildDeliverableValues({ findings, checks }),
+    status: manualReview.missing_fields.length === 0 ? 'complete' : 'incomplete',
+    missing_fields: manualReview.missing_fields,
+    deliverable_values: buildDeliverableValues({ findings, checks, manualReview }),
     checks,
     findings,
   };
 } catch (error) {
   missing.push(`Security probe could not run against ${baseUrl}: ${describeError(error)}`);
+  missing.push(...manualReview.missing_fields);
   metrics = {
     status: 'incomplete',
     missing_fields: missing,
-    deliverable_values: buildDeliverableValues({ findings, checks, liveAppReachable: false }),
+    deliverable_values: buildDeliverableValues({ findings, checks, liveAppReachable: false, manualReview }),
     checks,
     findings,
   };
@@ -334,13 +368,16 @@ const runContext = await buildRunContext({
     api_base_url: baseUrl,
     authenticated_probe_user_present: Boolean(email),
     member_probe_user_present: Boolean(memberEmail),
+    manual_review_path: path.relative(repoRoot, manualReviewPath).replaceAll(path.sep, '/'),
+    manual_review_present: manualReview.present,
   },
 });
+const requirementStatus = (metrics.missing_fields || []).length === 0 ? 'complete' : 'incomplete';
 const requirementReport = {
   suite,
-  status: missing.length === 0 ? 'complete' : 'incomplete',
+  status: requirementStatus,
   categories: [
-    categoryRequirementReport('security_audit', missing.length === 0 ? 'complete' : 'incomplete', metrics.deliverable_values, metrics.missing_fields || []),
+    categoryRequirementReport('security_audit', requirementStatus, metrics.deliverable_values, metrics.missing_fields || []),
   ],
 };
 const baseUrlCommandArg = baseUrl === 'http://localhost:3000' ? '' : ` --base-url ${baseUrl}`;
@@ -350,11 +387,219 @@ Command: \`node audit/scripts/security-probe.mjs --phase ${phase}${baseUrlComman
 
 The probe actively tests a live local API for unauthenticated protected route access, weak session token shape, session expiry exposure, login failure handling, CSRF enforcement, member-role privilege escalation, basic injection payload handling, stored/reflected XSS-shaped vectors, verbose error leakage, unauthenticated WebSocket rejection, authenticated WebSocket malformed/oversized/unexpected message handling, CORS/CSP headers, rate-limit header coverage, static secret-risk indicators, and high/critical dependency audit findings.
 
+The PRD manual-review fields are sourced from \`${path.relative(repoRoot, manualReviewPath).replaceAll(path.sep, '/')}\`. If that reviewer-owned JSON artifact is missing or incomplete, the corresponding Category 8 requirement rows are intentionally marked incomplete even when automated probe evidence exists.
+
 It is intentionally non-destructive and records reproduction steps and observed status codes in structured JSON.
 `;
 
 await writeStandardRunFiles({ runDir, manifest, runContext, metrics, requirementReport, methodology });
 console.log(`Security probe complete. Artifacts: ${path.relative(process.cwd(), runDir)}`);
+
+async function loadManualSecurityReview(filePath) {
+  const relativePath = path.relative(repoRoot, filePath).replaceAll(path.sep, '/');
+  if (!(await pathExists(filePath))) {
+    return {
+      present: false,
+      path: filePath,
+      relative_path: relativePath,
+      raw: null,
+      missing_fields: manualReviewFields.map((field) => `${field}: Manual security review artifact is missing at ${relativePath}. Copy audit/manual/security-review.example.json, complete it for this run, and rerun the security suite with --manual-review <path>.`),
+      validation_errors: [],
+    };
+  }
+
+  let raw;
+  try {
+    raw = JSON.parse(await readText(filePath));
+  } catch (error) {
+    return {
+      present: true,
+      path: filePath,
+      relative_path: relativePath,
+      raw: null,
+      missing_fields: manualReviewFields.map((field) => `${field}: Manual security review artifact at ${relativePath} is not valid JSON: ${describeError(error)}`),
+      validation_errors: [describeError(error)],
+    };
+  }
+
+  const validationErrors = validateManualReview(raw);
+  const missingFields = validationErrors.map((error) => `${error.field}: ${error.message}`);
+  return {
+    present: true,
+    path: filePath,
+    relative_path: relativePath,
+    raw,
+    missing_fields: missingFields,
+    validation_errors: validationErrors,
+  };
+}
+
+function validateManualReview(raw) {
+  const errors = [];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) {
+    return manualReviewFields.map((field) => ({ field, message: 'Manual security review artifact must be a JSON object.' }));
+  }
+
+  if (!nonEmptyString(raw.reviewed_by) || raw.reviewed_by === 'Reviewer Name') {
+    errors.push({ field: 'manual_review_attestation', message: 'reviewed_by is required and must not be the template placeholder.' });
+  }
+  if (!nonEmptyString(raw.reviewed_at)) {
+    errors.push({ field: 'manual_review_attestation', message: 'reviewed_at is required.' });
+  }
+  if (!raw.target || typeof raw.target !== 'object' || Array.isArray(raw.target)) {
+    errors.push({ field: 'manual_review_attestation', message: 'target object is required.' });
+  }
+
+  for (const [itemName, field] of Object.entries(manualReviewItemToField)) {
+    const item = raw.items?.[itemName];
+    if (!item || typeof item !== 'object' || Array.isArray(item)) {
+      errors.push({ field, message: `items.${itemName} is required.` });
+      continue;
+    }
+    if (!['pass', 'pass_with_notes', 'finding'].includes(item.status)) {
+      errors.push({ field, message: `items.${itemName}.status must be pass, pass_with_notes, or finding.` });
+    }
+    if (!nonEmptyString(item.summary)) {
+      errors.push({ field, message: `items.${itemName}.summary is required.` });
+    }
+  }
+
+  return errors;
+}
+
+function summarizeManualReview(manualReview) {
+  return {
+    present: manualReview.present,
+    path: manualReview.relative_path,
+    complete: manualReview.missing_fields.length === 0,
+    missing_fields: manualReview.missing_fields,
+    validation_errors: manualReview.validation_errors,
+  };
+}
+
+function buildManualReviewDeliverableValues(manualReview, automatedValues) {
+  if (!manualReview.present || !manualReview.raw) {
+    return {
+      manual_review_attestation: {
+        status: 'missing',
+        source_path: manualReview.relative_path,
+        missing_fields: manualReview.missing_fields,
+      },
+      cors_csp_misconfiguration_status: null,
+      secrets_exposure_risk_status: null,
+      secrets_exposure_risk_details: null,
+      endpoints_missing_rate_limiting: null,
+      verbose_error_leakage_status: null,
+    };
+  }
+
+  const raw = manualReview.raw;
+  const items = raw.items || {};
+  const corsCsp = items.cors_csp;
+  const secretHandling = items.secret_handling;
+  const rateLimiting = items.rate_limiting;
+  const errorVerbosity = items.error_verbosity;
+
+  return {
+    manual_review_attestation: {
+      status: manualReview.missing_fields.length === 0 ? 'complete' : 'incomplete',
+      reviewed_by: raw.reviewed_by || null,
+      reviewed_at: raw.reviewed_at || null,
+      source_path: manualReview.relative_path,
+      target: raw.target || null,
+      missing_fields: manualReview.missing_fields,
+    },
+    cors_csp_misconfiguration_status: corsCsp ? {
+      source: 'manual_review',
+      status: corsCsp.status,
+      misconfigured: Boolean(corsCsp.misconfigured),
+      summary: corsCsp.summary || null,
+      evidence: stringArray(corsCsp.evidence),
+      automated_probe: automatedValues.cors_csp_misconfiguration_status,
+    } : null,
+    secrets_exposure_risk_status: secretHandling ? {
+      source: 'manual_review',
+      status: secretHandling.status,
+      exposure_risk: Boolean(secretHandling.exposure_risk),
+      summary: secretHandling.summary || null,
+      evidence: stringArray(secretHandling.evidence),
+      automated_static_scan_status: automatedValues.secrets_exposure_risk_status,
+    } : null,
+    secrets_exposure_risk_details: [
+      ...findingObjects(secretHandling?.details, 'manual_review'),
+      ...findingObjects(automatedValues.secrets_exposure_risk_details, 'static_scan'),
+    ],
+    endpoints_missing_rate_limiting: rateLimiting ? stringArray(rateLimiting.absent_on_endpoints) : null,
+    verbose_error_leakage_status: errorVerbosity ? {
+      source: 'manual_review',
+      status: errorVerbosity.status,
+      leakage_detected: Boolean(errorVerbosity.leakage_detected),
+      summary: errorVerbosity.summary || null,
+      examples: stringArray(errorVerbosity.examples),
+      automated_probe: automatedValues.verbose_error_leakage_status,
+    } : null,
+  };
+}
+
+function manualSecurityReviewTemplate() {
+  return {
+    schema_version: 1,
+    reviewed_by: '',
+    reviewed_at: new Date().toISOString(),
+    target: {
+      api_base_url: baseUrl,
+      web_base_url: process.env.AUDIT_WEB_BASE_URL || 'http://localhost:5173',
+      environment: phase,
+    },
+    items: {
+      cors_csp: {
+        status: 'pass_with_notes',
+        misconfigured: false,
+        summary: 'Review API CORS behavior, API CSP, frontend response headers, and deployed CloudFront response-header policy.',
+        evidence: [],
+      },
+      secret_handling: {
+        status: 'pass_with_notes',
+        exposure_risk: false,
+        summary: 'Review static scan hits, production secret loading, logs, and built client bundle for exposed server secrets.',
+        evidence: [],
+        details: [],
+      },
+      rate_limiting: {
+        status: 'pass_with_notes',
+        absent_on_endpoints: [],
+        summary: 'Review REST rate-limit headers/configuration and WebSocket connection/message limits without destructive load testing.',
+        evidence: [],
+      },
+      error_verbosity: {
+        status: 'pass_with_notes',
+        leakage_detected: false,
+        summary: 'Review representative error responses and source paths that return caught exception messages.',
+        examples: [],
+      },
+    },
+  };
+}
+
+function nonEmptyString(value) {
+  return typeof value === 'string' && value.trim().length > 0;
+}
+
+function stringArray(value) {
+  return Array.isArray(value)
+    ? value.filter((item) => typeof item === 'string' && item.trim().length > 0)
+    : [];
+}
+
+function findingObjects(value, source) {
+  if (!Array.isArray(value)) return [];
+  return value.map((item) => {
+    if (item && typeof item === 'object' && !Array.isArray(item)) {
+      return { source, ...item };
+    }
+    return { source, title: String(item) };
+  });
+}
 
 async function checkUnauthenticated(client, findings) {
   const endpoints = ['/api/documents', '/api/auth/me'];
@@ -874,16 +1119,7 @@ function isHtmlResponse(response) {
 
 function summarizeAudit(command) {
   const parsed = safeParseJson(command.stdout);
-  const vulnerabilities = parsed?.vulnerabilities ? Object.values(parsed.vulnerabilities) : [];
-  const highAndCritical = vulnerabilities
-    .filter((item) => item.severity === 'high' || item.severity === 'critical')
-    .map((item) => ({
-      name: item.name,
-      severity: item.severity,
-      via: Array.isArray(item.via) ? item.via.map((via) => typeof via === 'string' ? via : via.title || via.source).filter(Boolean) : [],
-      effects: item.effects || [],
-      range: item.range || null,
-    }));
+  const highAndCritical = highAndCriticalAuditItems(parsed);
   return {
     high_and_critical_count: highAndCritical.length,
     high_and_critical: highAndCritical,
@@ -893,6 +1129,45 @@ function summarizeAudit(command) {
       evidence: 'Inferred from package name and package manifests; verify manually for final submission.',
     })),
   };
+}
+
+function highAndCriticalAuditItems(parsed) {
+  if (!parsed) return [];
+
+  if (parsed.vulnerabilities) {
+    return Object.values(parsed.vulnerabilities)
+      .filter((item) => item.severity === 'high' || item.severity === 'critical')
+      .map((item) => ({
+        name: item.name,
+        severity: item.severity,
+        title: Array.isArray(item.via)
+          ? item.via.map((via) => typeof via === 'string' ? via : via.title || via.source).filter(Boolean).join('; ')
+          : null,
+        via: Array.isArray(item.via) ? item.via.map((via) => typeof via === 'string' ? via : via.title || via.source).filter(Boolean) : [],
+        effects: item.effects || [],
+        range: item.range || null,
+      }));
+  }
+
+  if (parsed.advisories) {
+    return Object.values(parsed.advisories)
+      .filter((item) => item.severity === 'high' || item.severity === 'critical')
+      .map((item) => ({
+        name: item.module_name || item.name || 'unknown',
+        severity: item.severity,
+        title: item.title || null,
+        cves: Array.isArray(item.cves) ? item.cves : [],
+        via: item.github_advisory_id ? [item.github_advisory_id] : [],
+        effects: Array.isArray(item.findings)
+          ? item.findings.flatMap((finding) => Array.isArray(finding.paths) ? finding.paths : []).filter(Boolean)
+          : [],
+        range: item.vulnerable_versions || null,
+        patched_versions: item.patched_versions || null,
+        url: item.url || null,
+      }));
+  }
+
+  return [];
 }
 
 function inferFeatureImpact(name) {
