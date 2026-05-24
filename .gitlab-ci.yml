@@ -1,7 +1,17 @@
 stages:
+  - verify
+  - build
+  - deploy
+  - smoke
   - audit
 
 variables:
+  LITE_CD_ENABLED:
+    value: "false"
+    description: "Set to true to enable lightweight AWS continuous deployment on the default branch."
+  GITLAB_OIDC_AUDIENCE:
+    value: "https://gitlab.com"
+    description: "OIDC audience configured in the AWS GitLab identity provider."
   AUDIT_PHASE:
     value: "baseline"
     description: "Audit phase label to write under audit/artifacts/<phase>."
@@ -26,6 +36,171 @@ variables:
   AUDIT_INDEX_DATABASE_URL_SECRET_ARN:
     value: ""
     description: "Secrets Manager ARN containing AUDIT_INDEX_DATABASE_URL for the audit host."
+
+.lite_cd_rules:
+  rules:
+    - if: '$LITE_CD_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_success
+    - when: never
+
+verify:lite:
+  stage: verify
+  image: node:20-bookworm
+  services:
+    - name: postgres:16
+      alias: postgres
+  extends: .lite_cd_rules
+  variables:
+    POSTGRES_DB: ship_test
+    POSTGRES_USER: ship
+    POSTGRES_PASSWORD: ship_test_password
+    DATABASE_URL: postgresql://ship:ship_test_password@postgres:5432/ship_test
+    NODE_ENV: test
+  before_script:
+    - apt-get update
+    - apt-get install -y postgresql-client
+    - corepack enable
+    - corepack prepare pnpm@10.27.0 --activate
+    - pnpm install --frozen-lockfile
+    - pnpm build:shared
+    - until pg_isready -h postgres -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 1; done
+    - pnpm --filter @ship/api db:migrate
+  script:
+    - pnpm type-check
+    - pnpm --filter @ship/api test
+
+build_api:lite:
+  stage: build
+  image: node:20-bookworm
+  services:
+    - name: docker:27-dind
+      command: ["--tls=false"]
+  extends: .lite_cd_rules
+  needs:
+    - verify:lite
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: "$GITLAB_OIDC_AUDIENCE"
+  variables:
+    DOCKER_HOST: tcp://docker:2375
+    DOCKER_TLS_CERTDIR: ""
+  before_script:
+    - apt-get update
+    - apt-get install -y awscli docker.io
+    - corepack enable
+    - corepack prepare pnpm@10.27.0 --activate
+    - pnpm install --frozen-lockfile
+  script:
+    - test -n "$AWS_ROLE_ARN"
+    - test -n "$AWS_DEFAULT_REGION"
+    - >
+      aws_sts_output=$(aws sts assume-role-with-web-identity
+      --role-arn "$AWS_ROLE_ARN"
+      --role-session-name "GitLabRunner-${CI_PROJECT_ID}-${CI_PIPELINE_ID}"
+      --web-identity-token "$GITLAB_OIDC_TOKEN"
+      --duration-seconds 3600
+      --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]'
+      --output text)
+    - export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" $aws_sts_output)
+    - aws sts get-caller-identity
+    - test -n "$LITE_ECR_REPOSITORY_URL"
+    - pnpm build:shared
+    - pnpm build:api
+    - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "${LITE_ECR_REPOSITORY_URL%%/*}"
+    - export IMAGE_URI="${LITE_ECR_REPOSITORY_URL}:${CI_COMMIT_SHA}"
+    - docker build --pull -t "$IMAGE_URI" .
+    - docker push "$IMAGE_URI"
+    - echo "IMAGE_URI=$IMAGE_URI" > deploy.env
+  artifacts:
+    reports:
+      dotenv: deploy.env
+
+deploy_api:lite:
+  stage: deploy
+  image:
+    name: public.ecr.aws/aws-cli/aws-cli:2
+    entrypoint: [""]
+  extends: .lite_cd_rules
+  needs:
+    - build_api:lite
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: "$GITLAB_OIDC_AUDIENCE"
+  script:
+    - test -n "$AWS_ROLE_ARN"
+    - test -n "$AWS_DEFAULT_REGION"
+    - >
+      aws_sts_output=$(aws sts assume-role-with-web-identity
+      --role-arn "$AWS_ROLE_ARN"
+      --role-session-name "GitLabRunner-${CI_PROJECT_ID}-${CI_PIPELINE_ID}"
+      --web-identity-token "$GITLAB_OIDC_TOKEN"
+      --duration-seconds 3600
+      --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]'
+      --output text)
+    - export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" $aws_sts_output)
+    - aws sts get-caller-identity
+    - test -n "$IMAGE_URI"
+    - test -n "$LITE_EC2_INSTANCE_ID"
+    - >
+      command_id=$(aws ssm send-command
+      --instance-ids "$LITE_EC2_INSTANCE_ID"
+      --document-name "AWS-RunShellScript"
+      --comment "Deploy Ship API ${CI_COMMIT_SHA}"
+      --parameters "commands=[\"sudo /usr/local/bin/ship-deploy-api ${IMAGE_URI}\",\"curl -fsS http://localhost/health\"]"
+      --query "Command.CommandId"
+      --output text)
+    - aws ssm wait command-executed --command-id "$command_id" --instance-id "$LITE_EC2_INSTANCE_ID"
+    - aws ssm get-command-invocation --command-id "$command_id" --instance-id "$LITE_EC2_INSTANCE_ID" --query '{Status:Status,Stdout:StandardOutputContent,Stderr:StandardErrorContent}' --output json
+
+deploy_web:lite:
+  stage: deploy
+  image: node:20-bookworm
+  extends: .lite_cd_rules
+  needs:
+    - verify:lite
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: "$GITLAB_OIDC_AUDIENCE"
+  before_script:
+    - apt-get update
+    - apt-get install -y awscli
+    - corepack enable
+    - corepack prepare pnpm@10.27.0 --activate
+    - pnpm install --frozen-lockfile
+  script:
+    - test -n "$AWS_ROLE_ARN"
+    - test -n "$AWS_DEFAULT_REGION"
+    - >
+      aws_sts_output=$(aws sts assume-role-with-web-identity
+      --role-arn "$AWS_ROLE_ARN"
+      --role-session-name "GitLabRunner-${CI_PROJECT_ID}-${CI_PIPELINE_ID}"
+      --web-identity-token "$GITLAB_OIDC_TOKEN"
+      --duration-seconds 3600
+      --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]'
+      --output text)
+    - export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" $aws_sts_output)
+    - aws sts get-caller-identity
+    - test -n "$LITE_FRONTEND_BUCKET"
+    - test -n "$LITE_CLOUDFRONT_DISTRIBUTION_ID"
+    - unset VITE_API_URL VITE_WS_URL
+    - VITE_APP_ENV=production pnpm build:web
+    - aws s3 sync web/dist/ "s3://${LITE_FRONTEND_BUCKET}" --delete --exclude "index.html" --cache-control "public,max-age=31536000,immutable"
+    - aws s3 cp web/dist/index.html "s3://${LITE_FRONTEND_BUCKET}/index.html" --cache-control "public,max-age=300"
+    - aws cloudfront create-invalidation --distribution-id "$LITE_CLOUDFRONT_DISTRIBUTION_ID" --paths "/*"
+
+smoke:lite:
+  stage: smoke
+  image:
+    name: curlimages/curl:8.11.1
+    entrypoint: [""]
+  extends: .lite_cd_rules
+  needs:
+    - deploy_api:lite
+    - deploy_web:lite
+  script:
+    - test -n "$LITE_FRONTEND_URL"
+    - curl --fail --silent --show-error --retry 12 --retry-delay 10 "$LITE_FRONTEND_URL/health"
+    - curl --fail --silent --show-error --retry 6 --retry-delay 10 "$LITE_FRONTEND_URL/" | grep -i "<html"
 
 audit:manual:
   stage: audit

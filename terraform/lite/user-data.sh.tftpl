@@ -1,0 +1,56 @@
+#!/bin/bash
+set -euo pipefail
+
+dnf update -y
+dnf install -y docker awscli jq
+systemctl enable --now docker
+
+cat >/usr/local/bin/ship-deploy-api <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+
+IMAGE_URI="$${1:?Usage: ship-deploy-api <image-uri>}"
+AWS_REGION="${aws_region}"
+ENVIRONMENT="${environment}"
+SSM_PARAMETER_PREFIX="${ssm_parameter_prefix}"
+LOG_GROUP_NAME="${log_group_name}"
+REGISTRY="$${IMAGE_URI%%/*}"
+
+aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
+docker pull "$IMAGE_URI"
+
+docker rm -f ship-api 2>/dev/null || true
+docker run -d \
+  --name ship-api \
+  --restart unless-stopped \
+  --pull never \
+  -p 80:80 \
+  --log-driver=awslogs \
+  --log-opt awslogs-region="$AWS_REGION" \
+  --log-opt awslogs-group="$LOG_GROUP_NAME" \
+  --log-opt awslogs-stream=ship-api \
+  -e NODE_ENV=production \
+  -e ENVIRONMENT="$ENVIRONMENT" \
+  -e AWS_REGION="$AWS_REGION" \
+  -e PORT=80 \
+  -e SSM_PARAMETER_PREFIX="$SSM_PARAMETER_PREFIX" \
+  "$IMAGE_URI"
+
+for attempt in $(seq 1 30); do
+  if curl -fsS http://localhost/health >/dev/null; then
+    echo "Ship API is healthy"
+    exit 0
+  fi
+  sleep 2
+done
+
+echo "Ship API did not become healthy" >&2
+docker logs ship-api >&2 || true
+exit 1
+SCRIPT
+
+chmod +x /usr/local/bin/ship-deploy-api
+
+if [ -n "${initial_api_image_tag}" ]; then
+  /usr/local/bin/ship-deploy-api "${ecr_repository_url}:${initial_api_image_tag}"
+fi
