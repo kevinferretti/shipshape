@@ -107,7 +107,7 @@ export interface GitLabCommitSummary {
 export interface TriggerAuditRunRequest {
   targetRef: string;
   suites: string;
-  phase: string;
+  phase?: string;
 }
 
 export interface TriggeredAuditRun {

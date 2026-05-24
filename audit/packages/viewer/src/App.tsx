@@ -92,7 +92,6 @@ function RunAuditLauncher() {
   const [commits, setCommits] = useState<GitLabCommitSummary[]>([]);
   const [targetRef, setTargetRef] = useState('');
   const [suites, setSuites] = useState('all');
-  const [phase, setPhase] = useState('baseline');
   const [launcherError, setLauncherError] = useState<string | null>(null);
   const [isLoadingCommits, setIsLoadingCommits] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -106,7 +105,6 @@ function RunAuditLauncher() {
         setConfig(nextConfig);
         setTargetRef(nextConfig.defaultTargetRef ?? '');
         setSuites(nextConfig.defaultSuites);
-        setPhase(nextConfig.defaultPhase);
       })
       .catch(() => {
         if (!canceled) setConfig(null);
@@ -151,7 +149,7 @@ function RunAuditLauncher() {
     setTriggeredRun(null);
     setIsSubmitting(true);
     try {
-      const run = await triggerAuditRun({ targetRef, suites, phase });
+      const run = await triggerAuditRun({ targetRef, suites });
       setTriggeredRun(run);
     } catch (caught: unknown) {
       setLauncherError(errorMessage(caught));
@@ -194,25 +192,18 @@ function RunAuditLauncher() {
           />
         </label>
 
-        <div className="launcher-grid">
-          <label>
-            Suites
-            <select value={suites} onChange={(event) => setSuites(event.target.value)}>
-              <option value="all">All</option>
-              <option value="core">Core</option>
-              <option value="static,bundle">Static + Bundle</option>
-              <option value="api,database">API + Database</option>
-              <option value="tests">Tests</option>
-              <option value="runtime,accessibility">Runtime + Accessibility</option>
-              <option value="security">Security</option>
-            </select>
-          </label>
-
-          <label>
-            Phase
-            <input value={phase} onChange={(event) => setPhase(event.target.value)} required />
-          </label>
-        </div>
+        <label>
+          Suites
+          <select value={suites} onChange={(event) => setSuites(event.target.value)}>
+            <option value="all">All</option>
+            <option value="core">Core</option>
+            <option value="static,bundle">Static + Bundle</option>
+            <option value="api,database">API + Database</option>
+            <option value="tests">Tests</option>
+            <option value="runtime,accessibility">Runtime + Accessibility</option>
+            <option value="security">Security</option>
+          </select>
+        </label>
 
         <button type="submit" disabled={isSubmitting || !targetRef.trim()}>
           {isSubmitting ? 'Starting...' : 'Start Audit'}
