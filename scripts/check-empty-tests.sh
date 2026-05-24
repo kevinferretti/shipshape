@@ -1,9 +1,9 @@
 #!/bin/bash
 #
-# Check for empty Playwright tests (tests with only TODO comments)
+# Check for empty Playwright tests.
 #
 # Empty tests pass silently, which is a footgun. This script fails if any
-# test body contains only a // TODO: comment without actual test logic.
+# test body contains no executable lines, such as a TODO-only stub.
 #
 # SOLUTION: Use test.fixme() for stub tests instead of empty test bodies:
 #   test.fixme('my test', async ({ page }) => {
@@ -20,7 +20,7 @@ if [ ! -d "$E2E_DIR" ]; then
   exit 0
 fi
 
-# Find tests that are empty (no expect() or page. calls).
+# Find tests that are empty after ignoring blank and comment-only lines.
 # Uses stateful awk parsing to track test bodies.
 # Excludes test.fixme/test.skip/test.todo which are proper stub markers.
 
@@ -32,23 +32,90 @@ for f in "$E2E_DIR"/*.spec.ts; do
     continue
   fi
 
-  # Use awk for stateful parsing of test bodies
+  # Use awk for stateful parsing of test bodies. Track brace depth so nested
+  # callbacks inside a test do not look like the end of the test body.
   empty_count=$(awk '
-    /^[[:space:]]*test\(/ && !/test\.fixme/ && !/test\.skip/ && !/test\.todo/ {
-      in_test = 1
-      has_content = 0
+    function count_char(text, char, i, count) {
+      count = 0
+      for (i = 1; i <= length(text); i++) {
+        if (substr(text, i, 1) == char) count++
+      }
+      return count
     }
-    in_test && /expect\(/ {
+
+    function last_index(text, char, i, found) {
+      found = 0
+      for (i = 1; i <= length(text); i++) {
+        if (substr(text, i, 1) == char) found = i
+      }
+      return found
+    }
+
+    function trim(text) {
+      sub(/^[[:space:]]+/, "", text)
+      sub(/[[:space:]]+$/, "", text)
+      return text
+    }
+
+    function note_body_line(text, stripped) {
+      stripped = text
+      sub(/\/\/.*/, "", stripped)
+      stripped = trim(stripped)
+
+      if (stripped == "" ||
+          stripped == "}" ||
+          stripped == ");" ||
+          stripped == "});" ||
+          stripped == "})") {
+        return
+      }
+
+      if (stripped ~ /^\/\*/ || stripped ~ /^\*/ || stripped ~ /^\*\//) {
+        return
+      }
+
       has_content = 1
     }
-    in_test && /page\./ {
-      has_content = 1
-    }
-    in_test && /^\s*}\);/ {
+
+    function finish_test() {
       if (!has_content) {
         empty_count++
       }
       in_test = 0
+      saw_body = 0
+      brace_depth = 0
+      has_content = 0
+    }
+
+    /^[[:space:]]*test\(/ && !/test\.fixme/ && !/test\.skip/ && !/test\.todo/ {
+      in_test = 1
+      has_content = 0
+      saw_body = 0
+      brace_depth = 0
+    }
+
+    in_test {
+      line = $0
+
+      if (!saw_body) {
+        open_brace = last_index(line, "{")
+        if (open_brace > 0) {
+          saw_body = 1
+          brace_depth += count_char(line, "{") - count_char(line, "}")
+          note_body_line(substr(line, open_brace + 1))
+          if (brace_depth <= 0) {
+            finish_test()
+          }
+        }
+        next
+      }
+
+      brace_depth += count_char(line, "{") - count_char(line, "}")
+      note_body_line(line)
+
+      if (brace_depth <= 0) {
+        finish_test()
+      }
     }
     END { print empty_count + 0 }
   ' "$f")
@@ -64,7 +131,7 @@ if [ "$found_empty" -eq 1 ]; then
   echo "ERROR: Empty tests detected!"
   echo "========================================"
   echo ""
-  echo "The following tests have only TODO comments and will SILENTLY PASS:"
+  echo "The following tests have empty or TODO-only bodies and will SILENTLY PASS:"
   echo ""
 
   for msg in "${files_with_empty[@]}"; do
