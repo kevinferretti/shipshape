@@ -102,6 +102,52 @@ export const DEFAULT_FILTER_TABS: FilterTab[] = [
   { id: 'cancelled', label: 'Cancelled' },
 ];
 
+type BulkIssueAction = 'archive' | 'delete';
+
+interface BulkIssueResult {
+  updated: Array<{ id: string }>;
+  failed?: Array<{ id: string; error: string }>;
+}
+
+export interface BulkIssueResultFeedback {
+  message: string;
+  type: 'success' | 'error';
+  successfulIds: string[];
+}
+
+export function getBulkIssueResultFeedback(
+  action: BulkIssueAction,
+  requestedCount: number,
+  result: BulkIssueResult
+): BulkIssueResultFeedback {
+  const successfulIds = result.updated.map((issue) => issue.id);
+  const successCount = successfulIds.length;
+  const failureCount = result.failed?.length ?? 0;
+  const pastTense = action === 'archive' ? 'archived' : 'deleted';
+
+  if (failureCount === 0) {
+    return {
+      message: `${requestedCount} issue${requestedCount === 1 ? '' : 's'} ${pastTense}`,
+      type: 'success',
+      successfulIds,
+    };
+  }
+
+  if (successCount === 0) {
+    return {
+      message: `No issues ${pastTense}. ${failureCount} failed.`,
+      type: 'error',
+      successfulIds,
+    };
+  }
+
+  return {
+    message: `${successCount} of ${requestedCount} issue${requestedCount === 1 ? '' : 's'} ${pastTense}; ${failureCount} failed.`,
+    type: 'error',
+    successfulIds,
+  };
+}
+
 export interface IssuesListProps {
   /** Issues to display. Optional when using locked filters (will self-fetch). */
   issues?: Issue[];
@@ -682,22 +728,28 @@ export function IssuesList({
     const count = ids.length;
 
     bulkUpdate.mutate({ ids, action: 'archive' }, {
-      onSuccess: () => {
+      onSuccess: (result) => {
+        const feedback = getBulkIssueResultFeedback('archive', count, result);
+        const undoIds = feedback.successfulIds;
+        const undoAction = undoIds.length > 0
+          ? {
+              label: 'Undo',
+              onClick: () => {
+                bulkUpdate.mutate({ ids: undoIds, action: 'restore' }, {
+                  onSuccess: () => {
+                    showToast('Archive undone', 'info');
+                    onRefreshIssues?.();
+                  },
+                });
+              },
+            }
+          : undefined;
+
         showToast(
-          `${count} issue${count === 1 ? '' : 's'} archived`,
-          'success',
+          feedback.message,
+          feedback.type,
           5000,
-          {
-            label: 'Undo',
-            onClick: () => {
-              bulkUpdate.mutate({ ids, action: 'restore' }, {
-                onSuccess: () => {
-                  showToast('Archive undone', 'info');
-                  onRefreshIssues?.();
-                },
-              });
-            },
-          }
+          undoAction
         );
       },
       onError: () => showToast('Failed to archive issues', 'error'),
@@ -711,23 +763,29 @@ export function IssuesList({
     const count = ids.length;
 
     bulkUpdate.mutate({ ids, action: 'delete' }, {
-      onSuccess: () => {
+      onSuccess: (result) => {
+        const feedback = getBulkIssueResultFeedback('delete', count, result);
+        const undoIds = feedback.successfulIds;
+        const undoAction = undoIds.length > 0
+          ? {
+              label: 'Undo',
+              onClick: () => {
+                bulkUpdate.mutate({ ids: undoIds, action: 'restore' }, {
+                  onSuccess: () => {
+                    showToast('Delete undone', 'info');
+                    onRefreshIssues?.();
+                  },
+                  onError: () => showToast('Failed to undo delete', 'error'),
+                });
+              },
+            }
+          : undefined;
+
         showToast(
-          `${count} issue${count === 1 ? '' : 's'} deleted`,
-          'success',
+          feedback.message,
+          feedback.type,
           5000,
-          {
-            label: 'Undo',
-            onClick: () => {
-              bulkUpdate.mutate({ ids, action: 'restore' }, {
-                onSuccess: () => {
-                  showToast('Delete undone', 'info');
-                  onRefreshIssues?.();
-                },
-                onError: () => showToast('Failed to undo delete', 'error'),
-              });
-            },
-          }
+          undoAction
         );
       },
       onError: () => showToast('Failed to delete issues', 'error'),
