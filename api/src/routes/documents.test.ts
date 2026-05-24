@@ -407,6 +407,80 @@ describe('Documents API - Weekly Doc Resubmission', () => {
     expect(sprintAfter.rows[0].properties.review_approval.state).toBe('changed_since_approved')
     expect(sprintAfter.rows[0].properties.review_approval.feedback).toBe('Add evidence for delivered outcomes.')
   })
+
+  it('updates API-authored content as canonical state and clears stale Yjs state', async () => {
+    const staleContent = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Stale collaborative content' }] }],
+    }
+    const updatedContent = {
+      type: 'doc',
+      content: [
+        {
+          type: 'heading',
+          attrs: { level: 2 },
+          content: [{ type: 'text', text: 'Hypothesis' }],
+        },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Ship direct edits will persist as the source of truth.' }],
+        },
+        {
+          type: 'heading',
+          attrs: { level: 2 },
+          content: [{ type: 'text', text: 'Success Criteria' }],
+        },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'Reloaded collaborators see the API-authored content.' }],
+        },
+        {
+          type: 'heading',
+          attrs: { level: 2 },
+          content: [{ type: 'text', text: 'Vision' }],
+        },
+        {
+          type: 'paragraph',
+          content: [{ type: 'text', text: 'One canonical document state across API and realtime editing.' }],
+        },
+      ],
+    }
+
+    const docResult = await pool.query(
+      `INSERT INTO documents (workspace_id, document_type, title, created_by, content, yjs_state, properties)
+       VALUES ($1, 'project', 'Content Endpoint Project', $2, $3, decode('DEADBEEF', 'hex'), $4)
+       RETURNING id`,
+      [
+        testWorkspaceId,
+        testUserId,
+        JSON.stringify(staleContent),
+        JSON.stringify({ owner_id: testUserId, existing_flag: true }),
+      ]
+    )
+    const docId = docResult.rows[0].id
+
+    // Risk mitigated: stale Yjs binary state must not overwrite API-authored document edits on the next collaboration load.
+    const response = await request(app)
+      .patch(`/api/documents/${docId}/content`)
+      .set('Cookie', sessionCookie)
+      .set('x-csrf-token', csrfToken)
+      .send({ content: updatedContent })
+
+    expect(response.status).toBe(200)
+    expect(response.body.content).toEqual(updatedContent)
+
+    const stored = await pool.query(
+      `SELECT content, yjs_state, properties FROM documents WHERE id = $1`,
+      [docId]
+    )
+    expect(stored.rows[0].content).toEqual(updatedContent)
+    expect(stored.rows[0].yjs_state).toBeNull()
+    expect(stored.rows[0].properties.owner_id).toBe(testUserId)
+    expect(stored.rows[0].properties.existing_flag).toBe(true)
+    expect(stored.rows[0].properties.plan).toBe('Ship direct edits will persist as the source of truth.')
+    expect(stored.rows[0].properties.success_criteria).toBe('Reloaded collaborators see the API-authored content.')
+    expect(stored.rows[0].properties.vision).toBe('One canonical document state across API and realtime editing.')
+  })
 })
 
 describe('Documents API - Delete', () => {
