@@ -6,6 +6,7 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts'],
     setupFiles: ['./src/test/setup.ts'],
+    pool: 'threads',
     // Run test files sequentially to prevent database conflicts
     // Tests within each file can still run in parallel
     fileParallelism: false,
