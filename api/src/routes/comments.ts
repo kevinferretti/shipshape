@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db/client.js';
 import { z } from 'zod';
-import { authMiddleware } from '../middleware/auth.js';
+import { authMiddleware, assertWorkspaceContext, assertAuthContext } from '../middleware/auth.js';
 
 type RouterType = ReturnType<typeof Router>;
 
@@ -18,8 +18,9 @@ const createCommentSchema = z.object({
 // GET /api/documents/:id/comments
 documentCommentsRouter.get('/:id/comments', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertWorkspaceContext(req);
     const { id: documentId } = req.params;
-    const workspaceId = req.workspaceId!;
+    const workspaceId = req.workspaceId;
 
     const result = await pool.query(
       `SELECT c.*, u.name as author_name, u.email as author_email
@@ -56,9 +57,10 @@ documentCommentsRouter.get('/:id/comments', authMiddleware, async (req: Request,
 // POST /api/documents/:id/comments
 documentCommentsRouter.post('/:id/comments', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id: documentId } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     const parsed = createCommentSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -139,9 +141,10 @@ const updateCommentSchema = z.object({
 // PATCH /api/comments/:id
 commentsRouter.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id: commentId } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     const parsed = updateCommentSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -226,9 +229,10 @@ commentsRouter.patch('/:id', authMiddleware, async (req: Request, res: Response)
 // DELETE /api/comments/:id
 commentsRouter.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id: commentId } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     const result = await pool.query(
       'DELETE FROM comments WHERE id = $1 AND workspace_id = $2 AND author_id = $3 RETURNING id',

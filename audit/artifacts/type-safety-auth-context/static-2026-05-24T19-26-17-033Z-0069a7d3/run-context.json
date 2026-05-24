@@ -1,0 +1,28 @@
+{
+  "excluded_paths": [
+    "node_modules",
+    "dist",
+    "build",
+    "coverage",
+    ".turbo",
+    ".next",
+    "audit/artifacts"
+  ],
+  "run_context_schema_version": 1,
+  "source_roots": [
+    "web/src",
+    "api/src",
+    "shared/src"
+  ],
+  "source_scopes": {
+    "runtime_source": "Application source under web/src, api/src, and shared/src excluding tests and test helpers.",
+    "test_source": "*.test.ts(x), *.spec.ts(x), and __tests__ folders.",
+    "test_support_source": "api/src/test, web/src/test, and shared/src/test helpers."
+  },
+  "typescript_projects": [
+    "tsconfig.json",
+    "web/tsconfig.json",
+    "api/tsconfig.json",
+    "shared/tsconfig.json"
+  ]
+}

@@ -16,6 +16,65 @@ declare global {
   }
 }
 
+export interface UserContext {
+  userId: string;
+}
+
+export interface WorkspaceContext {
+  workspaceId: string;
+}
+
+export type AuthContext = UserContext & WorkspaceContext;
+
+type RequestUserField = {
+  userId?: string;
+};
+
+type RequestWorkspaceField = {
+  workspaceId?: string;
+};
+
+type RequestAuthFields = RequestUserField & RequestWorkspaceField;
+
+export function getUserContext(req: RequestUserField): UserContext {
+  const { userId } = req;
+
+  if (!userId) {
+    throw new Error('Authenticated request is missing user context');
+  }
+
+  return { userId };
+}
+
+export function getWorkspaceContext(req: RequestWorkspaceField): WorkspaceContext {
+  const { workspaceId } = req;
+
+  if (!workspaceId) {
+    throw new Error('Authenticated request is missing workspace context');
+  }
+
+  return { workspaceId };
+}
+
+export function getAuthContext(req: RequestAuthFields): AuthContext {
+  return {
+    ...getUserContext(req),
+    ...getWorkspaceContext(req),
+  };
+}
+
+export function assertUserContext<T extends RequestUserField>(req: T): asserts req is T & UserContext {
+  getUserContext(req);
+}
+
+export function assertWorkspaceContext<T extends RequestWorkspaceField>(req: T): asserts req is T & WorkspaceContext {
+  getWorkspaceContext(req);
+}
+
+export function assertAuthContext<T extends RequestAuthFields>(req: T): asserts req is T & AuthContext {
+  getAuthContext(req);
+}
+
 // Hash a token for comparison
 function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');

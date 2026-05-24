@@ -20,6 +20,17 @@ vi.mock('../middleware/auth.js', () => ({
     req.workspaceId = 'ws-123';
     next();
   }),
+  assertUserContext: (req: { userId?: string }) => {
+    if (!req.userId) throw new Error('Authenticated request is missing user context');
+  },
+  assertWorkspaceContext: (req: { workspaceId?: string }) => {
+    if (!req.workspaceId) throw new Error('Authenticated request is missing workspace context');
+  },
+  assertAuthContext: (req: { userId?: string; workspaceId?: string }) => {
+    if (!req.userId || !req.workspaceId) {
+      throw new Error('Authenticated request is missing user or workspace context');
+    }
+  },
 }));
 
 import { pool } from '../db/client.js';

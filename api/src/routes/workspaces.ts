@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import type { Router as RouterType } from 'express';
 import { pool } from '../db/client.js';
-import { authMiddleware, workspaceAdminMiddleware } from '../middleware/auth.js';
+import { authMiddleware, workspaceAdminMiddleware, assertUserContext } from '../middleware/auth.js';
 import { ERROR_CODES, HTTP_STATUS } from '@ship/shared';
 import { logAuditEvent } from '../services/audit.js';
 
@@ -145,6 +145,7 @@ router.post('/:id/switch', authMiddleware, async (req: Request, res: Response): 
   const workspaceId = String(req.params.id);
 
   try {
+    assertUserContext(req);
     // Check user has access to this workspace (member or super-admin)
     const userResult = await pool.query(
       'SELECT is_super_admin FROM users WHERE id = $1',
@@ -211,7 +212,7 @@ router.post('/:id/switch', authMiddleware, async (req: Request, res: Response): 
 
     await logAuditEvent({
       workspaceId,
-      actorUserId: req.userId!,
+      actorUserId: req.userId,
       action: 'workspace.switch',
       resourceType: 'workspace',
       resourceId: workspaceId,
@@ -338,6 +339,7 @@ router.post('/:id/members', authMiddleware, workspaceAdminMiddleware, async (req
   }
 
   try {
+    assertUserContext(req);
     // Check if user exists
     const userResult = await pool.query('SELECT id, email, name FROM users WHERE id = $1', [userId]);
     if (!userResult.rows[0]) {
@@ -386,7 +388,7 @@ router.post('/:id/members', authMiddleware, workspaceAdminMiddleware, async (req
 
     await logAuditEvent({
       workspaceId,
-      actorUserId: req.userId!,
+      actorUserId: req.userId,
       action: 'membership.create',
       resourceType: 'user',
       resourceId: userId,
@@ -438,6 +440,7 @@ router.patch('/:id/members/:userId', authMiddleware, workspaceAdminMiddleware, a
   }
 
   try {
+    assertUserContext(req);
     // If demoting to member, check this isn't the last admin
     if (role === 'member') {
       const adminCountResult = await pool.query(
@@ -487,7 +490,7 @@ router.patch('/:id/members/:userId', authMiddleware, workspaceAdminMiddleware, a
 
     await logAuditEvent({
       workspaceId,
-      actorUserId: req.userId!,
+      actorUserId: req.userId,
       action: 'membership.update',
       resourceType: 'user',
       resourceId: userId,
@@ -517,6 +520,7 @@ router.delete('/:id/members/:userId', authMiddleware, workspaceAdminMiddleware, 
   const userId = String(req.params.userId);
 
   try {
+    assertUserContext(req);
     // Check this isn't the last admin
     const memberResult = await pool.query(
       'SELECT role FROM workspace_memberships WHERE workspace_id = $1 AND user_id = $2',
@@ -588,7 +592,7 @@ router.delete('/:id/members/:userId', authMiddleware, workspaceAdminMiddleware, 
 
     await logAuditEvent({
       workspaceId,
-      actorUserId: req.userId!,
+      actorUserId: req.userId,
       action: 'membership.delete',
       resourceType: 'user',
       resourceId: userId,
@@ -614,6 +618,7 @@ router.post('/:id/members/:userId/restore', authMiddleware, workspaceAdminMiddle
   const userId = String(req.params.userId);
 
   try {
+    assertUserContext(req);
     // Verify the person document exists and is archived
     const personResult = await pool.query(
       `SELECT d.id, d.title, d.properties, d.archived_at
@@ -670,7 +675,7 @@ router.post('/:id/members/:userId/restore', authMiddleware, workspaceAdminMiddle
 
     await logAuditEvent({
       workspaceId,
-      actorUserId: req.userId!,
+      actorUserId: req.userId,
       action: 'membership.restore',
       resourceType: 'user',
       resourceId: userId,
@@ -751,6 +756,7 @@ router.post('/:id/invites', authMiddleware, workspaceAdminMiddleware, async (req
   }
 
   try {
+    assertUserContext(req);
     // Check if user already exists and is a member (by email or subject DN)
     const existingUserResult = await pool.query(
       `SELECT u.id FROM users u
@@ -858,7 +864,7 @@ router.post('/:id/invites', authMiddleware, workspaceAdminMiddleware, async (req
 
       await logAuditEvent({
         workspaceId,
-        actorUserId: req.userId!,
+        actorUserId: req.userId,
         action: 'member.add',
         resourceType: 'user',
         resourceId: existingUser.id,
@@ -930,7 +936,7 @@ router.post('/:id/invites', authMiddleware, workspaceAdminMiddleware, async (req
 
     await logAuditEvent({
       workspaceId,
-      actorUserId: req.userId!,
+      actorUserId: req.userId,
       action: 'invite.create',
       resourceType: 'invite',
       resourceId: result.rows[0].id,
@@ -970,6 +976,7 @@ router.delete('/:id/invites/:inviteId', authMiddleware, workspaceAdminMiddleware
   const inviteId = String(req.params.inviteId);
 
   try {
+    assertUserContext(req);
     const result = await pool.query(
       'DELETE FROM workspace_invites WHERE id = $1 AND workspace_id = $2 RETURNING id',
       [inviteId, workspaceId]
@@ -997,7 +1004,7 @@ router.delete('/:id/invites/:inviteId', authMiddleware, workspaceAdminMiddleware
 
     await logAuditEvent({
       workspaceId,
-      actorUserId: req.userId!,
+      actorUserId: req.userId,
       action: 'invite.delete',
       resourceType: 'invite',
       resourceId: inviteId,
