@@ -59,7 +59,7 @@ export function useSelection<T>({
 
   // Toggle selection of a single item (Enter/Space or simple click)
   const toggleSelection = useCallback((id: string) => {
-    setSelectedIds(prev => {
+    setSelectedIds((prev: Set<string>) => {
       const next = new Set(prev);
       if (next.has(id)) {
         next.delete(id);
@@ -73,7 +73,7 @@ export function useSelection<T>({
 
   // Toggle item in group (Cmd/Ctrl+click) - adds/removes without affecting others
   const toggleInGroup = useCallback((id: string) => {
-    setSelectedIds(prev => {
+    setSelectedIds((prev: Set<string>) => {
       const next = new Set(prev);
       if (next.has(id)) {
         next.delete(id);
@@ -104,7 +104,7 @@ export function useSelection<T>({
       ? [startIdx, endIdx]
       : [endIdx, startIdx];
 
-    setSelectedIds(prev => {
+    setSelectedIds((prev: Set<string>) => {
       const next = new Set(prev);
       for (let i = start; i <= end; i++) {
         next.add(itemIds[i]);
@@ -115,9 +115,9 @@ export function useSelection<T>({
 
   // Select all visible items
   const selectAll = useCallback(() => {
-    setSelectedIds(prev => {
+    setSelectedIds((prev: Set<string>) => {
       // If all are already selected, deselect all
-      const allSelected = itemIds.every(id => prev.has(id));
+      const allSelected = itemIds.every((id: string) => prev.has(id));
       if (allSelected) {
         return new Set();
       }
@@ -137,7 +137,7 @@ export function useSelection<T>({
       return;
     }
 
-    setFocusedId(prev => {
+    setFocusedId((prev: string | null) => {
       const currentIdx = prev ? itemIds.indexOf(prev) : -1;
 
       let newFocusedId: string | null = prev;
@@ -237,7 +237,7 @@ export function useSelection<T>({
       toggleInGroup(id);
     } else {
       // Simple click - toggle this item only
-      setSelectedIds(prev => {
+      setSelectedIds((prev: Set<string>) => {
         const next = new Set<string>();
         if (!prev.has(id)) {
           next.add(id);

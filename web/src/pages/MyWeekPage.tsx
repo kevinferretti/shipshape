@@ -223,7 +223,7 @@ export function MyWeekPage() {
                 })()}
                 {(plan.items ?? []).length > 0 ? (
                   <div className="space-y-0 max-h-[300px] overflow-hidden">
-                    {plan.items.map((item, i) => (
+                    {plan.items.map((item: { text: string; checked: boolean; }, i: number) => (
                       <div key={i} className="flex items-start gap-2.5 py-1.5">
                         <span className="text-[11px] font-semibold text-muted/50 w-4 text-right shrink-0 mt-0.5">
                           {i + 1}.
@@ -285,7 +285,7 @@ export function MyWeekPage() {
                 })()}
                 {(retro.items ?? []).length > 0 ? (
                   <div className="space-y-0 max-h-[300px] overflow-hidden">
-                    {retro.items.map((item, i) => (
+                    {retro.items.map((item: { text: string; checked: boolean; }, i: number) => (
                       <div key={i} className="flex items-start gap-2.5 py-1.5">
                         <span className="text-[11px] font-semibold text-muted/50 w-4 text-right shrink-0 mt-0.5">
                           {i + 1}.

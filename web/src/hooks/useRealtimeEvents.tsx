@@ -86,7 +86,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
         // Notify subscribers
         const callbacks = subscribersRef.current.get(data.type);
         if (callbacks) {
-          callbacks.forEach((callback) => callback(data));
+          callbacks.forEach((callback: EventCallback) => callback(data));
         }
       } catch (err) {
         console.error('[RealtimeEvents] Failed to parse message:', err);
@@ -111,7 +111,7 @@ export function RealtimeEventsProvider({ children }: { children: ReactNode }) {
       }
     };
 
-    ws.onerror = (err) => {
+    ws.onerror = (err: Event) => {
       console.error('[RealtimeEvents] Error:', err);
       ws.close();
     };

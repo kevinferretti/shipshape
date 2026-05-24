@@ -16,7 +16,7 @@ interface MultiPersonComboboxProps {
 function getInitials(name: string): string {
   return name
     .split(' ')
-    .map(part => part[0])
+    .map((part: string) => part[0])
     .join('')
     .toUpperCase()
     .slice(0, 2);
@@ -33,11 +33,11 @@ export function MultiPersonCombobox({
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
 
-  const selectedPeople = people.filter((p) => value.includes(p.user_id));
+  const selectedPeople = people.filter((p: Person) => value.includes(p.user_id));
 
   const togglePerson = (userId: string) => {
     if (value.includes(userId)) {
-      onChange(value.filter((id) => id !== userId));
+      onChange(value.filter((id: string) => id !== userId));
     } else {
       onChange([...value, userId]);
     }
@@ -45,7 +45,7 @@ export function MultiPersonCombobox({
 
   const removePerson = (userId: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    onChange(value.filter((id) => id !== userId));
+    onChange(value.filter((id: string) => id !== userId));
   };
 
   return (
@@ -64,7 +64,7 @@ export function MultiPersonCombobox({
         >
           {selectedPeople.length > 0 ? (
             <>
-              {selectedPeople.map((person) => (
+              {selectedPeople.map((person: Person) => (
                 <span
                   key={person.user_id}
                   className="inline-flex items-center gap-1 rounded bg-accent/20 px-1.5 py-0.5 text-xs text-foreground"
@@ -98,8 +98,8 @@ export function MultiPersonCombobox({
         >
           <Command
             className="flex flex-col"
-            filter={(cmdValue, cmdSearch) => {
-              const person = people.find((p) => p.user_id === cmdValue);
+            filter={(cmdValue: string, cmdSearch: string) => {
+              const person = people.find((p: Person) => p.user_id === cmdValue);
               if (!person) return 0;
               const name = person.name.toLowerCase();
               const email = person.email.toLowerCase();
@@ -143,7 +143,7 @@ export function MultiPersonCombobox({
                 </Command.Item>
               )}
 
-              {people.map((person) => {
+              {people.map((person: Person) => {
                 const isSelected = value.includes(person.user_id);
                 return (
                   <Command.Item

@@ -308,7 +308,7 @@ export function Editor({
       // Wait for sync event
       const onSynced = () => {
         hasCachedContent = true;
-        setSyncStatus((prev) => prev === 'connecting' ? 'cached' : prev);
+        setSyncStatus((prev: SyncStatus) => prev === 'connecting' ? 'cached' : prev);
         console.log(`[Editor] IndexedDB synced for ${roomPrefix}:${documentId}`);
         resolve();
       };
@@ -516,7 +516,7 @@ export function Editor({
   // Create mention extension (memoized to avoid recreation)
   const mentionExtension = useMemo(() => {
     return createMentionExtension({
-      onNavigate: (type, id) => {
+      onNavigate: (type: "person" | "document", id: string) => {
         // Navigate to the mentioned entity
         if (type === 'person') {
           onNavigateToDocument?.(`/people/${id}`);
@@ -587,7 +587,7 @@ export function Editor({
     ImageUploadExtension.configure({
       onUploadStart: () => {},
       onUploadComplete: () => {},
-      onUploadError: (error) => console.error('Upload error:', error),
+      onUploadError: (error: Error) => console.error('Upload error:', error),
       abortController: imageUploadAbortRef.current,
     }),
     FileAttachmentExtension,
@@ -892,7 +892,7 @@ export function Editor({
 
         {/* Connected users */}
         <div className="flex items-center gap-1" data-testid="collab-status">
-          {connectedUsers.map((user, index) => (
+          {connectedUsers.map((user: { name: string; color: string; }, index: number) => (
             <div
               key={index}
               className="flex h-6 w-6 items-center justify-center rounded-full text-xs font-medium text-white"

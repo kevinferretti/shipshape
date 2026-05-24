@@ -172,7 +172,7 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response): Promi
     }
 
     // Revoke the token (soft delete - keeps audit trail)
-    await pool.query(
+    await pool.query<never>(
       `UPDATE api_tokens SET revoked_at = NOW() WHERE id = $1`,
       [id]
     );

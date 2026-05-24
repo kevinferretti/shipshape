@@ -35,18 +35,18 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     const id = crypto.randomUUID();
     // If there's an action (like undo), extend duration to give user time to click
     const finalDuration = action ? Math.max(duration, 5000) : duration;
-    setToasts((prev) => [...prev, { id, message, type, duration: finalDuration, action }]);
+    setToasts((prev: Toast[]) => [...prev, { id, message, type, duration: finalDuration, action }]);
   }, []);
 
   const removeToast = useCallback((id: string) => {
-    setToasts((prev) => prev.filter((t) => t.id !== id));
+    setToasts((prev: Toast[]) => prev.filter((t: Toast) => t.id !== id));
   }, []);
 
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
       <div className="fixed bottom-20 right-4 z-50 flex flex-col gap-2">
-        {toasts.map((toast) => (
+        {toasts.map((toast: Toast) => (
           <ToastItem key={toast.id} toast={toast} onClose={() => removeToast(toast.id)} />
         ))}
       </div>

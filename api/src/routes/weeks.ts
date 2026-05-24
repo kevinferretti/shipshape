@@ -808,7 +808,7 @@ router.get('/:id', authMiddleware, async (req: Request, res: Response) => {
         snapshot_taken_at: snapshotTakenAt,
       };
 
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET properties = $1, updated_at = now() WHERE id = $2`,
         [JSON.stringify(newProps), id]
       );
@@ -981,7 +981,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
 
     // Create document_association to link sprint to program (required for queries that join via associations)
     if (program_id) {
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [sprintId, program_id]
@@ -1247,7 +1247,7 @@ router.post('/:id/start', authMiddleware, async (req: Request, res: Response) =>
       snapshot_taken_at: snapshotTakenAt,
     };
 
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = $1, updated_at = now() WHERE id = $2`,
       [JSON.stringify(newProps), id]
     );
@@ -1327,12 +1327,12 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
     }
 
     // Remove sprint associations from issues via document_associations
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM document_associations WHERE related_id = $1 AND relationship_type = 'sprint'`,
       [id]
     );
 
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM documents WHERE id = $1 AND document_type = 'sprint'`,
       [id]
     );
@@ -1428,7 +1428,7 @@ router.patch('/:id/plan', authMiddleware, async (req: Request, res: Response) =>
     }
 
     // Save updated properties
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = $1, updated_at = now()
        WHERE id = $2 AND workspace_id = $3 AND document_type = 'sprint'`,
       [JSON.stringify(newProps), id, workspaceId]
@@ -2332,7 +2332,7 @@ router.post('/:id/review', authMiddleware, async (req: Request, res: Response) =
     );
 
     // Create document_association to link weekly_review to sprint
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO document_associations (document_id, related_id, relationship_type)
        VALUES ($1, $2, 'sprint')`,
       [result.rows[0].id, id]
@@ -2499,7 +2499,7 @@ router.patch('/:id/review', authMiddleware, async (req: Request, res: Response) 
               state: 'changed_since_approved',
             },
           };
-          await pool.query(
+          await pool.query<never>(
             `UPDATE documents SET properties = $1, updated_at = now()
              WHERE id = $2 AND document_type = 'sprint'`,
             [JSON.stringify(newSprintProps), id]
@@ -2625,18 +2625,18 @@ router.post('/:id/carryover', authMiddleware, async (req: Request, res: Response
     // 4. Move each issue: delete old association, create new one, update properties
     const client = await pool.connect();
     try {
-      await client.query('BEGIN');
+      await client.query<never>('BEGIN');
 
       for (const issueId of issue_ids) {
         // Delete the sprint association from source sprint
-        await client.query(
+        await client.query<never>(
           `DELETE FROM document_associations
            WHERE document_id = $1 AND related_id = $2 AND relationship_type = 'sprint'`,
           [issueId, sourceSprintId]
         );
 
         // Create new sprint association to target sprint
-        await client.query(
+        await client.query<never>(
           `INSERT INTO document_associations (document_id, related_id, relationship_type)
            VALUES ($1, $2, 'sprint')
            ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -2644,7 +2644,7 @@ router.post('/:id/carryover', authMiddleware, async (req: Request, res: Response
         );
 
         // Set carryover_from_sprint_id in the issue properties
-        await client.query(
+        await client.query<never>(
           `UPDATE documents
            SET properties = properties || $1::jsonb, updated_at = now()
            WHERE id = $2`,
@@ -2652,9 +2652,9 @@ router.post('/:id/carryover', authMiddleware, async (req: Request, res: Response
         );
       }
 
-      await client.query('COMMIT');
+      await client.query<never>('COMMIT');
     } catch (txErr) {
-      await client.query('ROLLBACK');
+      await client.query<never>('ROLLBACK');
       throw txErr;
     } finally {
       client.release();
@@ -2747,7 +2747,7 @@ router.post('/:id/approve-plan', authMiddleware, async (req: Request, res: Respo
       plan_approval: newApproval,
     };
 
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = $1, updated_at = now()
        WHERE id = $2 AND document_type = 'sprint'`,
       [JSON.stringify(newProps), id]
@@ -2826,7 +2826,7 @@ router.post('/:id/unapprove-plan', authMiddleware, async (req: Request, res: Res
     // Remove the approval from properties
     const { plan_approval: _, ...restProps } = currentProps;
 
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = $1, updated_at = now()
        WHERE id = $2 AND document_type = 'sprint'`,
       [JSON.stringify(restProps), id]
@@ -2934,7 +2934,7 @@ router.post('/:id/approve-review', authMiddleware, async (req: Request, res: Res
       },
     };
 
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = $1, updated_at = now()
        WHERE id = $2 AND document_type = 'sprint'`,
       [JSON.stringify(newProps), id]
@@ -3028,7 +3028,7 @@ router.post('/:id/request-plan-changes', authMiddleware, async (req: Request, re
       },
     };
 
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = $1, updated_at = now()
        WHERE id = $2 AND document_type = 'sprint'`,
       [JSON.stringify(newProps), id]
@@ -3121,7 +3121,7 @@ router.post('/:id/request-retro-changes', authMiddleware, async (req: Request, r
       },
     };
 
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = $1, updated_at = now()
        WHERE id = $2 AND document_type = 'sprint'`,
       [JSON.stringify(newProps), id]

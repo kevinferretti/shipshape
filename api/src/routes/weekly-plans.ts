@@ -247,7 +247,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
     }
 
     // Create new weekly plan document
-    await client.query('BEGIN');
+    await client.query<never>('BEGIN');
 
     const docId = uuidv4();
     const title = `Week ${week_number} Plan`; // Base title without person name
@@ -271,14 +271,14 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
 
     // Create association with project only if provided
     if (project_id) {
-      await client.query(
+      await client.query<never>(
         `INSERT INTO document_associations (id, document_id, related_id, relationship_type)
          VALUES ($1, $2, $3, 'project')`,
         [uuidv4(), docId, project_id]
       );
     }
 
-    await client.query('COMMIT');
+    await client.query<never>('COMMIT');
 
     const doc = insertResult.rows[0];
     // Compute full title with person name for entity reference
@@ -293,7 +293,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
       updated_at: doc.updated_at,
     });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query<never>('ROLLBACK');
     console.error('Create weekly plan error:', err);
     res.status(500).json({ error: 'Internal server error' });
   } finally {
@@ -623,7 +623,7 @@ weeklyRetrosRouter.post('/', authMiddleware, async (req: Request, res: Response)
     }
 
     // Create new weekly retro document
-    await client.query('BEGIN');
+    await client.query<never>('BEGIN');
 
     const docId = uuidv4();
     const title = `Week ${week_number} Retro`; // Base title without person name
@@ -666,14 +666,14 @@ weeklyRetrosRouter.post('/', authMiddleware, async (req: Request, res: Response)
 
     // Create association with project only if provided
     if (project_id) {
-      await client.query(
+      await client.query<never>(
         `INSERT INTO document_associations (id, document_id, related_id, relationship_type)
          VALUES ($1, $2, $3, 'project')`,
         [uuidv4(), docId, project_id]
       );
     }
 
-    await client.query('COMMIT');
+    await client.query<never>('COMMIT');
 
     const doc = insertResult.rows[0];
     // Compute full title with person name for entity reference
@@ -688,7 +688,7 @@ weeklyRetrosRouter.post('/', authMiddleware, async (req: Request, res: Response)
       updated_at: doc.updated_at,
     });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query<never>('ROLLBACK');
     console.error('Create weekly retro error:', err);
     res.status(500).json({ error: 'Internal server error' });
   } finally {

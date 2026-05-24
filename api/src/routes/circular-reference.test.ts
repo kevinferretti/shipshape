@@ -50,8 +50,8 @@ describe('Circular Reference Protection', () => {
   })
 
   afterAll(async () => {
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   describe('Self-reference prevention', () => {
@@ -71,10 +71,10 @@ describe('Circular Reference Protection', () => {
   describe('Circular chain prevention (trigger)', () => {
     it('should allow valid parent chain A -> B -> C', async () => {
       // Set B's parent to A
-      await pool.query(`UPDATE documents SET parent_id = $1 WHERE id = $2`, [testDocAId, testDocBId])
+      await pool.query<never>(`UPDATE documents SET parent_id = $1 WHERE id = $2`, [testDocAId, testDocBId])
 
       // Set C's parent to B (valid chain: A <- B <- C)
-      await pool.query(`UPDATE documents SET parent_id = $1 WHERE id = $2`, [testDocBId, testDocCId])
+      await pool.query<never>(`UPDATE documents SET parent_id = $1 WHERE id = $2`, [testDocBId, testDocCId])
 
       // Verify the chain
       const result = await pool.query(
@@ -102,10 +102,10 @@ describe('Circular Reference Protection', () => {
 
     it('should reject two-node cycle A -> B -> A', async () => {
       // Reset chain
-      await pool.query(`UPDATE documents SET parent_id = NULL WHERE workspace_id = $1`, [testWorkspaceId])
+      await pool.query<never>(`UPDATE documents SET parent_id = NULL WHERE workspace_id = $1`, [testWorkspaceId])
 
       // Set B's parent to A
-      await pool.query(`UPDATE documents SET parent_id = $1 WHERE id = $2`, [testDocAId, testDocBId])
+      await pool.query<never>(`UPDATE documents SET parent_id = $1 WHERE id = $2`, [testDocAId, testDocBId])
 
       // Try to make A's parent be B (would create cycle)
       await expect(
@@ -117,7 +117,7 @@ describe('Circular Reference Protection', () => {
   describe('Deep nesting allowed', () => {
     it('should allow nesting up to 100 levels', async () => {
       // Clean up for fresh test
-      await pool.query(`UPDATE documents SET parent_id = NULL WHERE workspace_id = $1`, [testWorkspaceId])
+      await pool.query<never>(`UPDATE documents SET parent_id = NULL WHERE workspace_id = $1`, [testWorkspaceId])
 
       // Create a chain of 10 documents (representative test)
       const chainIds: string[] = []
@@ -140,7 +140,7 @@ describe('Circular Reference Protection', () => {
       expect(chainIds.length).toBe(10)
 
       // Clean up chain docs
-      await pool.query(
+      await pool.query<never>(
         `DELETE FROM documents WHERE id = ANY($1::uuid[])`,
         [chainIds]
       )

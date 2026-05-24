@@ -23,7 +23,7 @@ export function SkeletonLine({ className }: SkeletonProps) {
 export function SkeletonText({ lines = 3 }: { lines?: number }) {
   return (
     <div className="space-y-2">
-      {Array.from({ length: lines }).map((_, i) => (
+      {Array.from({ length: lines }).map((_, i: number) => (
         <SkeletonLine
           key={i}
           className={i === lines - 1 ? 'w-3/4' : undefined}
@@ -43,7 +43,7 @@ export function DocumentsListSkeleton() {
       </div>
       {/* Document list skeleton */}
       <div className="space-y-2">
-        {Array.from({ length: 5 }).map((_, i) => (
+        {Array.from({ length: 5 }).map((_, i: number) => (
           <div key={i} className="flex items-center gap-2 p-2">
             <Skeleton className="h-4 w-4" />
             <Skeleton className="h-4 flex-1" />
@@ -64,7 +64,7 @@ export function ProgramsListSkeleton() {
       </div>
       {/* Programs grid skeleton */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {Array.from({ length: 6 }).map((_, i) => (
+        {Array.from({ length: 6 }).map((_, i: number) => (
           <div
             key={i}
             className="rounded-lg border border-border p-4 space-y-3"
@@ -92,10 +92,10 @@ export function IssuesListSkeleton() {
       </div>
       {/* Kanban columns skeleton */}
       <div className="flex gap-4 overflow-x-auto">
-        {Array.from({ length: 4 }).map((_, col) => (
+        {Array.from({ length: 4 }).map((_, col: number) => (
           <div key={col} className="w-64 flex-shrink-0 space-y-2">
             <Skeleton className="h-6 w-24 mb-3" />
-            {Array.from({ length: col === 0 ? 3 : 2 }).map((_, row) => (
+            {Array.from({ length: col === 0 ? 3 : 2 }).map((_, row: number) => (
               <div
                 key={row}
                 className="rounded-lg border border-border p-3 space-y-2"
@@ -117,7 +117,7 @@ export function EditorSkeleton() {
       {/* Sidebar skeleton */}
       <div className="w-64 border-r border-border p-4 space-y-3">
         <Skeleton className="h-6 w-32 mb-4" />
-        {Array.from({ length: 8 }).map((_, i) => (
+        {Array.from({ length: 8 }).map((_, i: number) => (
           <div key={i} className="flex items-center gap-2">
             <Skeleton className="h-4 w-4" />
             <Skeleton className="h-4 flex-1" />
@@ -152,15 +152,15 @@ export function TeamModeSkeleton() {
         {/* Header row */}
         <div className="flex bg-background border-b border-border">
           <Skeleton className="h-10 w-40 m-2" />
-          {Array.from({ length: 5 }).map((_, i) => (
+          {Array.from({ length: 5 }).map((_, i: number) => (
             <Skeleton key={i} className="h-10 w-24 m-2" />
           ))}
         </div>
         {/* Data rows */}
-        {Array.from({ length: 6 }).map((_, row) => (
+        {Array.from({ length: 6 }).map((_, row: number) => (
           <div key={row} className="flex border-b border-border last:border-0">
             <Skeleton className="h-10 w-40 m-2" />
-            {Array.from({ length: 5 }).map((_, col) => (
+            {Array.from({ length: 5 }).map((_, col: number) => (
               <Skeleton key={col} className="h-10 w-24 m-2" />
             ))}
           </div>

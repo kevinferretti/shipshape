@@ -69,28 +69,28 @@ export function createMentionExtension(options: CreateMentionExtensionOptions = 
       return {
         id: {
           default: null,
-          parseHTML: (element) => element.getAttribute('data-id'),
+          parseHTML: (element: HTMLElement) => element.getAttribute('data-id'),
           renderHTML: (attributes) => ({
             'data-id': attributes.id,
           }),
         },
         label: {
           default: null,
-          parseHTML: (element) => element.getAttribute('data-label'),
+          parseHTML: (element: HTMLElement) => element.getAttribute('data-label'),
           renderHTML: (attributes) => ({
             'data-label': attributes.label,
           }),
         },
         mentionType: {
           default: 'person',
-          parseHTML: (element) => element.getAttribute('data-mention-type') || 'person',
+          parseHTML: (element: HTMLElement) => element.getAttribute('data-mention-type') || 'person',
           renderHTML: (attributes) => ({
             'data-mention-type': attributes.mentionType,
           }),
         },
         documentType: {
           default: null,
-          parseHTML: (element) => element.getAttribute('data-document-type'),
+          parseHTML: (element: HTMLElement) => element.getAttribute('data-document-type'),
           renderHTML: (attributes) => {
             if (!attributes.documentType) return {};
             return {
@@ -140,7 +140,7 @@ export function createMentionExtension(options: CreateMentionExtensionOptions = 
         new Plugin({
           key: new PluginKey('mentionClickHandler'),
           props: {
-            handleClick(view, pos, event) {
+            handleClick(view, pos: number, event: MouseEvent) {
               const target = event.target as HTMLElement;
               if (target.classList.contains('mention')) {
                 event.preventDefault();

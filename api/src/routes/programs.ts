@@ -334,13 +334,13 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
     }
 
     // Remove associations to this program
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM document_associations WHERE related_id = $1 AND relationship_type = 'program'`,
       [id]
     );
 
     // Now delete it
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM documents WHERE id = $1 AND workspace_id = $2 AND document_type = 'program'`,
       [id, workspaceId]
     );
@@ -772,7 +772,7 @@ router.post('/:id/merge', authMiddleware, async (req: Request, res: Response) =>
       return;
     }
 
-    await client.query('BEGIN');
+    await client.query<never>('BEGIN');
 
     // 1. Get all child document IDs before re-parenting (for history logging)
     const childrenResult = await client.query(
@@ -786,7 +786,7 @@ router.post('/:id/merge', authMiddleware, async (req: Request, res: Response) =>
     // 2. Re-parent all document_associations from source to target
     //    First, remove source associations where the child already has a target association
     //    (prevents unique constraint violation on (document_id, related_id, relationship_type))
-    await client.query(
+    await client.query<never>(
       `DELETE FROM document_associations
        WHERE related_id = $1 AND relationship_type = 'program'
          AND document_id IN (
@@ -812,7 +812,7 @@ router.post('/:id/merge', authMiddleware, async (req: Request, res: Response) =>
 
     // 4. Log history for each moved entity (using client, not pool, to stay in transaction)
     for (const child of childrenResult.rows) {
-      await client.query(
+      await client.query<never>(
         `INSERT INTO document_history (document_id, field, old_value, new_value, changed_by)
          VALUES ($1, $2, $3, $4, $5)`,
         [
@@ -833,7 +833,7 @@ router.post('/:id/merge', authMiddleware, async (req: Request, res: Response) =>
       merged_by: userId,
     };
 
-    await client.query(
+    await client.query<never>(
       `UPDATE documents
        SET properties = $1, archived_at = NOW(), updated_at = NOW()
        WHERE id = $2`,
@@ -860,7 +860,7 @@ router.post('/:id/merge', authMiddleware, async (req: Request, res: Response) =>
       req,
     });
 
-    await client.query('COMMIT');
+    await client.query<never>('COMMIT');
 
     // Return updated target program
     const result = await pool.query(
@@ -881,7 +881,7 @@ router.post('/:id/merge', authMiddleware, async (req: Request, res: Response) =>
 
     res.json(extractProgramFromRow(result.rows[0]));
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query<never>('ROLLBACK');
     console.error('Merge program error:', err);
     res.status(500).json({ error: 'Internal server error' });
   } finally {

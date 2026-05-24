@@ -141,7 +141,7 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
     // Session fixation prevention: Delete any existing session from this request
     const oldSessionId = req.cookies.session_id;
     if (oldSessionId) {
-      await pool.query('DELETE FROM sessions WHERE id = $1', [oldSessionId]);
+      await pool.query<never>('DELETE FROM sessions WHERE id = $1', [oldSessionId]);
     }
 
     // Create NEW session with cryptographically secure ID
@@ -149,7 +149,7 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
     const expiresAt = new Date(Date.now() + SESSION_TIMEOUT_MS);
 
     // Store session with binding data (user_agent, ip_address for audit)
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at, last_activity, user_agent, ip_address)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
@@ -165,7 +165,7 @@ router.post('/login', async (req: Request, res: Response): Promise<void> => {
 
     // Update last_workspace_id
     if (workspaceId) {
-      await pool.query(
+      await pool.query<never>(
         'UPDATE users SET last_workspace_id = $1, updated_at = NOW() WHERE id = $2',
         [workspaceId, user.id]
       );
@@ -235,7 +235,7 @@ router.post('/logout', authMiddleware, async (req: Request, res: Response): Prom
     });
 
     // Delete session from database
-    await pool.query('DELETE FROM sessions WHERE id = $1', [req.sessionId]);
+    await pool.query<never>('DELETE FROM sessions WHERE id = $1', [req.sessionId]);
 
     // Clear cookie with same options used when setting it
     res.clearCookie('session_id', {
@@ -348,7 +348,7 @@ router.post('/extend-session', authMiddleware, async (req: Request, res: Respons
     const expiresAt = new Date(now.getTime() + SESSION_TIMEOUT_MS);
 
     // Update session's last_activity and expires_at
-    await pool.query(
+    await pool.query<never>(
       `UPDATE sessions SET last_activity = $1, expires_at = $2 WHERE id = $3`,
       [now, expiresAt, req.sessionId]
     );

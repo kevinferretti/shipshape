@@ -253,7 +253,7 @@ filesRouter.post(
 
       // Update file status
       const cdnUrl = `/api/files/${fileId}/serve`;
-      await pool.query(
+      await pool.query<never>(
         `UPDATE files SET status = 'uploaded', cdn_url = $1, updated_at = NOW() WHERE id = $2`,
         [cdnUrl, fileId],
       );
@@ -310,7 +310,7 @@ filesRouter.post(
       }
 
       // Update file status
-      await pool.query(
+      await pool.query<never>(
         `UPDATE files SET status = 'uploaded', cdn_url = $1, updated_at = NOW() WHERE id = $2`,
         [cdnUrl, fileId],
       );
@@ -518,7 +518,7 @@ filesRouter.delete(
       }
 
       // Delete database record
-      await pool.query('DELETE FROM files WHERE id = $1', [fileId]);
+      await pool.query<never>('DELETE FROM files WHERE id = $1', [fileId]);
 
       res.json({ success: true });
     } catch (error) {

@@ -39,7 +39,7 @@ export function Combobox({
   const generatedId = useId();
   const listboxId = providedId ? `${providedId}-listbox` : `combobox-listbox${generatedId.replace(/:/g, '-')}`;
 
-  const selectedOption = options.find((opt) => opt.value === value);
+  const selectedOption = options.find((opt: ComboboxOption) => opt.value === value);
 
   return (
     <Popover.Root open={open} onOpenChange={setOpen}>
@@ -72,8 +72,8 @@ export function Combobox({
         >
           <Command
             className="flex flex-col"
-            filter={(value, search) => {
-              const option = options.find((o) => o.value === value);
+            filter={(value: string, search: string) => {
+              const option = options.find((o: ComboboxOption) => o.value === value);
               if (!option) return 0;
               const label = option.label.toLowerCase();
               const desc = option.description?.toLowerCase() || '';
@@ -113,7 +113,7 @@ export function Combobox({
                 </Command.Item>
               )}
 
-              {options.map((option) => (
+              {options.map((option: ComboboxOption) => (
                 <Command.Item
                   key={option.value}
                   value={option.value}

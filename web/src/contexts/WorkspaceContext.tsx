@@ -27,7 +27,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [currentWorkspace, setCurrentWorkspace] = useState<Workspace | null>(null);
   const [workspaces, setWorkspaces] = useState<WorkspaceWithRole[]>([]);
 
-  const isWorkspaceAdmin = workspaces.find(w => w.id === currentWorkspace?.id)?.role === 'admin';
+  const isWorkspaceAdmin = workspaces.find((w: WorkspaceWithRole) => w.id === currentWorkspace?.id)?.role === 'admin';
 
   const switchWorkspace = useCallback(async (workspaceId: string): Promise<boolean> => {
     const response = await api.workspaces.switch(workspaceId);

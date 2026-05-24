@@ -48,7 +48,7 @@ export function useAssignableMembersQuery() {
   const query = useTeamMembersQuery();
   return {
     ...query,
-    data: query.data?.filter((m): m is TeamMember & { user_id: string } =>
+    data: query.data?.filter((m: TeamMember): m is TeamMember & { user_id: string } =>
       !m.isPending && m.user_id !== null
     ) as AssignableMember[] | undefined,
   };

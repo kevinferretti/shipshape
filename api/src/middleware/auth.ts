@@ -49,7 +49,7 @@ async function validateApiToken(token: string): Promise<{
   if (tokenRow.expires_at && new Date(tokenRow.expires_at) < new Date()) return null;
 
   // Update last_used_at
-  await pool.query(
+  await pool.query<never>(
     'UPDATE api_tokens SET last_used_at = NOW() WHERE id = $1',
     [tokenRow.id]
   );
@@ -153,7 +153,7 @@ export async function authMiddleware(
 
     // Check 12-hour absolute session timeout (NIST SP 800-63B-4 AAL2)
     if (sessionAgeMs > ABSOLUTE_SESSION_TIMEOUT_MS) {
-      await pool.query('DELETE FROM sessions WHERE id = $1', [sessionId]);
+      await pool.query<never>('DELETE FROM sessions WHERE id = $1', [sessionId]);
 
       res.status(HTTP_STATUS.UNAUTHORIZED).json({
         success: false,
@@ -167,7 +167,7 @@ export async function authMiddleware(
 
     // Check 15-minute inactivity timeout
     if (inactivityMs > SESSION_TIMEOUT_MS) {
-      await pool.query('DELETE FROM sessions WHERE id = $1', [sessionId]);
+      await pool.query<never>('DELETE FROM sessions WHERE id = $1', [sessionId]);
 
       res.status(HTTP_STATUS.UNAUTHORIZED).json({
         success: false,
@@ -188,7 +188,7 @@ export async function authMiddleware(
 
       if (!membershipResult.rows[0]) {
         // User no longer has access - delete session
-        await pool.query('DELETE FROM sessions WHERE id = $1', [sessionId]);
+        await pool.query<never>('DELETE FROM sessions WHERE id = $1', [sessionId]);
 
         res.status(HTTP_STATUS.FORBIDDEN).json({
           success: false,
@@ -202,7 +202,7 @@ export async function authMiddleware(
     }
 
     // Update last activity
-    await pool.query(
+    await pool.query<never>(
       'UPDATE sessions SET last_activity = $1 WHERE id = $2',
       [now, sessionId]
     );

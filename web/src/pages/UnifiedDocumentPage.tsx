@@ -257,7 +257,7 @@ export function UnifiedDocumentPage() {
       // Return context with the previous value for rollback
       return { previousDocument, documentId };
     },
-    onError: (_err, _variables, context) => {
+    onError: (_err: Error, _variables: { documentId: string; updates: Partial<DocumentResponse>; }, context) => {
       // Rollback to the previous value on error
       if (context?.previousDocument && context?.documentId) {
         queryClient.setQueryData(['document', context.documentId], context.previousDocument);
@@ -383,8 +383,8 @@ export function UnifiedDocumentPage() {
 
     // Extract program_id from belongs_to array (via document_associations)
     const belongsTo = document.belongs_to as Array<{ id: string; type: string }> | undefined;
-    const programIdFromBelongsTo = belongsTo?.find(b => b.type === 'program')?.id;
-    const sprintIdFromBelongsTo = belongsTo?.find(b => b.type === 'sprint')?.id;
+    const programIdFromBelongsTo = belongsTo?.find((b: { id: string; type: string; }) => b.type === 'program')?.id;
+    const sprintIdFromBelongsTo = belongsTo?.find((b: { id: string; type: string; }) => b.type === 'sprint')?.id;
 
     return {
       id: document.id,
@@ -485,7 +485,7 @@ export function UnifiedDocumentPage() {
           <TabBar
             tabs={tabs}
             activeTab={activeTab || tabs[0]?.id}
-            onTabChange={(tab) => {
+            onTabChange={(tab: string) => {
               // Navigate to new URL - first tab gets clean URL, others get tab suffix
               if (tab === tabConfig[0]?.id) {
                 navigate(`/documents/${id}`);

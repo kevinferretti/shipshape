@@ -312,7 +312,7 @@ export function IssuesList({
 
   // Create set of in-context issue IDs for quick lookup
   const inContextIds = useMemo(() => {
-    return new Set(inContextIssues.map(i => i.id));
+    return new Set(inContextIssues.map((i: Issue) => i.id));
   }, [inContextIssues]);
 
   // Combine in-context and out-of-context issues when showAllIssues toggle is enabled
@@ -321,7 +321,7 @@ export function IssuesList({
       return inContextIssues;
     }
     // Get out-of-context issues (not already in the in-context set)
-    const outOfContextIssues = allIssuesData.filter(issue => !inContextIds.has(issue.id));
+    const outOfContextIssues = allIssuesData.filter((issue: Issue) => !inContextIds.has(issue.id));
     // Return in-context first, then out-of-context
     return [...inContextIssues, ...outOfContextIssues];
   }, [showAllIssues, inContextIssues, allIssuesData, inContextIds]);
@@ -401,7 +401,7 @@ export function IssuesList({
 
     // Group issues by their previous values for efficient batch updates
     const updatesByValue = new Map<string, string[]>();
-    ids.forEach(id => {
+    ids.forEach((id: string) => {
       const prev = previousValues.get(id);
       if (!prev) return;
 
@@ -428,7 +428,7 @@ export function IssuesList({
     });
 
     // Execute each group of updates
-    updatesByValue.forEach((issueIds, key) => {
+    updatesByValue.forEach((issueIds: string[], key: string) => {
       const [type, value] = key.split(':');
       const actualValue = value === 'null' ? null : value;
 
@@ -509,7 +509,7 @@ export function IssuesList({
   // Compute unique programs from issues for the filter dropdown
   const programOptions = useMemo(() => {
     const programMap = new Map<string, string>();
-    issues.forEach(issue => {
+    issues.forEach((issue: Issue) => {
       const programId = getProgramId(issue);
       const programName = getProgramTitle(issue);
       if (programId && programName) {
@@ -518,13 +518,13 @@ export function IssuesList({
     });
     return Array.from(programMap.entries())
       .map(([id, name]) => ({ value: id, label: name }))
-      .sort((a, b) => a.label.localeCompare(b.label));
+      .sort((a: { value: string; label: string; }, b: { value: string; label: string; }) => a.label.localeCompare(b.label));
   }, [issues]);
 
   // Compute unique projects from issues for the filter dropdown
   const projectOptions = useMemo(() => {
     const projectMap = new Map<string, string>();
-    issues.forEach(issue => {
+    issues.forEach((issue: Issue) => {
       const projectId = getProjectId(issue);
       const projectName = getProjectTitle(issue);
       if (projectId && projectName) {
@@ -533,13 +533,13 @@ export function IssuesList({
     });
     return Array.from(projectMap.entries())
       .map(([id, name]) => ({ value: id, label: name }))
-      .sort((a, b) => a.label.localeCompare(b.label));
+      .sort((a: { value: string; label: string; }, b: { value: string; label: string; }) => a.label.localeCompare(b.label));
   }, [issues]);
 
   // Compute unique sprints from issues for the filter dropdown
   const sprintOptions = useMemo(() => {
     const sprintMap = new Map<string, string>();
-    issues.forEach(issue => {
+    issues.forEach((issue: Issue) => {
       const sprintId = getSprintId(issue);
       const sprintName = getSprintTitle(issue);
       if (sprintId && sprintName) {
@@ -548,7 +548,7 @@ export function IssuesList({
     });
     return Array.from(sprintMap.entries())
       .map(([id, name]) => ({ value: id, label: name }))
-      .sort((a, b) => a.label.localeCompare(b.label));
+      .sort((a: { value: string; label: string; }, b: { value: string; label: string; }) => a.label.localeCompare(b.label));
   }, [issues]);
 
   // Filter issues based on state filter AND program/project/sprint filters
@@ -557,26 +557,26 @@ export function IssuesList({
 
     // Apply program filter
     if (programFilter) {
-      result = result.filter(issue => getProgramId(issue) === programFilter);
+      result = result.filter((issue: Issue) => getProgramId(issue) === programFilter);
     }
 
     // Apply project filter
     if (projectFilter) {
-      result = result.filter(issue => getProjectId(issue) === projectFilter);
+      result = result.filter((issue: Issue) => getProjectId(issue) === projectFilter);
     }
 
     // Apply sprint filter
     if (sprintFilter) {
-      result = result.filter(issue => getSprintId(issue) === sprintFilter);
+      result = result.filter((issue: Issue) => getSprintId(issue) === sprintFilter);
     }
 
     // Apply state filter (or special filters)
     if (stateFilter === '__no_project__') {
       // Special filter: show issues without a project association
-      result = result.filter(issue => !getProjectId(issue));
+      result = result.filter((issue: Issue) => !getProjectId(issue));
     } else if (stateFilter) {
       const states = stateFilter.split(',');
-      result = result.filter(issue => states.includes(issue.state));
+      result = result.filter((issue: Issue) => states.includes(issue.state));
     }
 
     return result;
@@ -606,13 +606,13 @@ export function IssuesList({
     const newBelongsTo = [...existingBelongsTo];
 
     // Add context associations that aren't already present
-    if (effectiveContext.sprintId && !existingBelongsTo.some(b => b.id === effectiveContext.sprintId)) {
+    if (effectiveContext.sprintId && !existingBelongsTo.some((b: BelongsTo) => b.id === effectiveContext.sprintId)) {
       newBelongsTo.push({ id: effectiveContext.sprintId, type: 'sprint' });
     }
-    if (effectiveContext.projectId && !existingBelongsTo.some(b => b.id === effectiveContext.projectId)) {
+    if (effectiveContext.projectId && !existingBelongsTo.some((b: BelongsTo) => b.id === effectiveContext.projectId)) {
       newBelongsTo.push({ id: effectiveContext.projectId, type: 'project' });
     }
-    if (effectiveContext.programId && !existingBelongsTo.some(b => b.id === effectiveContext.programId)) {
+    if (effectiveContext.programId && !existingBelongsTo.some((b: BelongsTo) => b.id === effectiveContext.programId)) {
       newBelongsTo.push({ id: effectiveContext.programId, type: 'program' });
     }
 
@@ -640,7 +640,7 @@ export function IssuesList({
     setStateFilter(newFilter);
     // Update URL if URL sync is enabled
     if (stateUrlParam) {
-      setSearchParams((prev) => {
+      setSearchParams((prev: URLSearchParams) => {
         if (newFilter) {
           prev.set(stateUrlParam, newFilter);
         } else {
@@ -744,8 +744,8 @@ export function IssuesList({
 
     // Save previous values for undo
     const previousValues = new Map<string, { sprint_id: string | null }>();
-    ids.forEach(id => {
-      const issue = issues.find(i => i.id === id);
+    ids.forEach((id: string) => {
+      const issue = issues.find((i: Issue) => i.id === id);
       if (issue) {
         previousValues.set(id, { sprint_id: getSprintId(issue) ?? null });
       }
@@ -762,7 +762,7 @@ export function IssuesList({
         });
 
         const sprintName = sprintId
-          ? availableSprints.find(s => s.id === sprintId)?.name || 'week'
+          ? availableSprints.find((s: { id: string; name: string; }) => s.id === sprintId)?.name || 'week'
           : 'No Week';
         const message = movingOutOfView
           ? `${count} issue${count === 1 ? '' : 's'} moved out of this view`
@@ -785,8 +785,8 @@ export function IssuesList({
 
     // Save previous values for undo
     const previousValues = new Map<string, { state: string }>();
-    ids.forEach(id => {
-      const issue = issues.find(i => i.id === id);
+    ids.forEach((id: string) => {
+      const issue = issues.find((i: Issue) => i.id === id);
       if (issue) {
         previousValues.set(id, { state: issue.state });
       }
@@ -822,8 +822,8 @@ export function IssuesList({
 
     // Save previous values for undo
     const previousValues = new Map<string, { assignee_id: string | null }>();
-    ids.forEach(id => {
-      const issue = issues.find(i => i.id === id);
+    ids.forEach((id: string) => {
+      const issue = issues.find((i: Issue) => i.id === id);
       if (issue) {
         previousValues.set(id, { assignee_id: issue.assignee_id ?? null });
       }
@@ -860,8 +860,8 @@ export function IssuesList({
 
     // Save previous values for undo
     const previousValues = new Map<string, { project_id: string | null }>();
-    ids.forEach(id => {
-      const issue = issues.find(i => i.id === id);
+    ids.forEach((id: string) => {
+      const issue = issues.find((i: Issue) => i.id === id);
       if (issue) {
         previousValues.set(id, { project_id: getProjectId(issue) ?? null });
       }
@@ -928,7 +928,7 @@ export function IssuesList({
   const handleSelectionChange = useCallback((newSelectedIds: Set<string>, newSelection: UseSelectionReturn) => {
     setSelectedIds(newSelectedIds);
     selectionRef.current = newSelection;
-    forceUpdate(n => n + 1);
+    forceUpdate((n: number) => n + 1);
   }, []);
 
   // Global keyboard navigation for j/k and Enter
@@ -943,7 +943,7 @@ export function IssuesList({
 
   // Kanban checkbox click handler
   const handleKanbanCheckboxClick = useCallback((id: string, e: React.MouseEvent) => {
-    setSelectedIds(prev => {
+    setSelectedIds((prev: Set<string>) => {
       const newSet = new Set(prev);
       if (newSet.has(id)) {
         newSet.delete(id);
@@ -1025,7 +1025,7 @@ export function IssuesList({
       {
         onSuccess: () => {
           const sprintName = sprintId
-            ? availableSprints.find(s => s.id === sprintId)?.name || 'week'
+            ? availableSprints.find((s: { id: string; name: string; }) => s.id === sprintId)?.name || 'week'
             : 'No Week';
           showToast(`Issue moved to ${sprintName}`, 'success');
         },
@@ -1233,7 +1233,7 @@ export function IssuesList({
         <KanbanBoard
           issues={filteredIssues}
           onUpdateIssue={handleUpdateIssue}
-          onIssueClick={(id) => navigate(`/documents/${id}`)}
+          onIssueClick={(id: string) => navigate(`/documents/${id}`)}
           selectedIds={selectedIds}
           onCheckboxClick={handleKanbanCheckboxClick}
           onContextMenu={handleKanbanContextMenu}
@@ -1245,7 +1245,7 @@ export function IssuesList({
             renderRow={renderIssueRow}
             columns={columns}
             emptyState={emptyState || defaultEmptyState}
-            onItemClick={(issue) => navigate(`/documents/${issue.id}`)}
+            onItemClick={(issue: Issue) => navigate(`/documents/${issue.id}`)}
             onSelectionChange={handleSelectionChange}
             onContextMenu={handleContextMenu}
             ariaLabel="Issues list"
@@ -1278,7 +1278,7 @@ export function IssuesList({
               <ContextMenuSeparator />
               <ContextMenuItem onClick={() => {
                 const selectedId = Array.from(contextMenu.selection.selectedIds)[0];
-                const issue = filteredIssues.find(i => i.id === selectedId);
+                const issue = filteredIssues.find((i: Issue) => i.id === selectedId);
                 if (issue) handlePromoteToProject(issue);
               }}>
                 <ArrowUpRightIcon className="h-4 w-4" />
@@ -1401,7 +1401,7 @@ function IssueRowContent({ issue, visibleColumns, sprints, onSprintChange, isOut
             <InlineWeekSelector
               value={getSprintId(issue)}
               sprints={sprints}
-              onChange={(sprintId) => onSprintChange(issue.id, sprintId)}
+              onChange={(sprintId: string | null) => onSprintChange(issue.id, sprintId)}
             />
           ) : (
             getSprintTitle(issue) || '—'

@@ -170,7 +170,7 @@ export function PlanQualityAssistant({
   // Check AI availability on mount
   useEffect(() => {
     quietGet('/api/ai/status')
-      .then(r => r.json())
+      .then((r: Response) => r.json())
       .then(data => setAiAvailable(data.available))
       .catch(() => setAiAvailable(false));
   }, []);
@@ -243,7 +243,7 @@ export function PlanQualityAssistant({
           {analysis.items.length > 0 && (
             <div className="space-y-1.5">
               <span className="text-xs text-muted">Item Feedback</span>
-              {analysis.items.map((item, i) => (
+              {analysis.items.map((item: PlanItemAnalysis, i: number) => (
                 <div key={i} className={cn(
                   'rounded border px-2 py-1.5 text-xs',
                   item.score >= 0.7 ? 'border-green-500/20 bg-green-500/5' :
@@ -301,7 +301,7 @@ export function RetroQualityAssistant({
   // Check AI availability on mount
   useEffect(() => {
     quietGet('/api/ai/status')
-      .then(r => r.json())
+      .then((r: Response) => r.json())
       .then(data => setAiAvailable(data.available))
       .catch(() => setAiAvailable(false));
   }, []);
@@ -370,7 +370,7 @@ export function RetroQualityAssistant({
           {analysis.plan_coverage.length > 0 && (
             <div className="space-y-1.5">
               <span className="text-xs text-muted">Plan Coverage</span>
-              {analysis.plan_coverage.map((item, i) => (
+              {analysis.plan_coverage.map((item: RetroItemAnalysis, i: number) => (
                 <div key={i} className={cn(
                   'rounded border px-2 py-1.5 text-xs flex items-start gap-2',
                   item.addressed && item.has_evidence ? 'border-green-500/20 bg-green-500/5' :
@@ -400,7 +400,7 @@ export function RetroQualityAssistant({
           {analysis.suggestions.length > 0 && (
             <div className="space-y-1">
               <span className="text-xs text-muted">Suggestions</span>
-              {analysis.suggestions.map((s, i) => (
+              {analysis.suggestions.map((s: string, i: number) => (
                 <p key={i} className="text-xs text-muted italic">• {s}</p>
               ))}
             </div>

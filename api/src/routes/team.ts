@@ -570,7 +570,7 @@ router.post('/assign', authMiddleware, async (req: Request, res: Response) => {
     for (const conflicting of conflictingSprints.rows) {
       const props = conflicting.properties || {};
       const assignees: string[] = (props.assignee_ids || []).filter((id: string) => id !== personDocId);
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET properties = jsonb_set(properties, '{assignee_ids}', $1::jsonb), updated_at = now() WHERE id = $2`,
         [JSON.stringify(assignees), conflicting.id]
       );
@@ -604,7 +604,7 @@ router.post('/assign', authMiddleware, async (req: Request, res: Response) => {
         assignee_ids: currentAssignees,
       };
 
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET properties = $1, updated_at = now() WHERE id = $2`,
         [JSON.stringify(updatedProps), sprintId]
       );
@@ -627,7 +627,7 @@ router.post('/assign', authMiddleware, async (req: Request, res: Response) => {
       sprintId = newSprintResult.rows[0].id;
 
       // Create program association for the new sprint
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [sprintId, resolvedProgramId]
@@ -714,7 +714,7 @@ router.delete('/assign', authMiddleware, async (req: Request, res: Response) => 
       assignee_ids: updatedAssignees,
     };
 
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = $1, updated_at = now() WHERE id = $2`,
       [JSON.stringify(updatedProps), sprintId]
     );

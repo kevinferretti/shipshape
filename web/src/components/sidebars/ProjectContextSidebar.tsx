@@ -153,7 +153,7 @@ export function ProjectContextSidebar({ projectId, activeDocumentId }: ProjectCo
   });
 
   const togglePerson = (personId: string) => {
-    setExpandedPeople(prev => {
+    setExpandedPeople((prev: Set<string>) => {
       const next = new Set(prev);
       if (next.has(personId)) {
         next.delete(personId);
@@ -191,7 +191,7 @@ export function ProjectContextSidebar({ projectId, activeDocumentId }: ProjectCo
         {/* Project root node */}
         <li role="treeitem">
           <button
-            onClick={() => setProjectExpanded(prev => !prev)}
+            onClick={() => setProjectExpanded((prev: boolean) => !prev)}
             className="flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-sm font-medium text-foreground hover:bg-border/30 transition-colors"
           >
             <ChevronIcon expanded={projectExpanded} />
@@ -308,7 +308,7 @@ export function ProjectContextSidebar({ projectId, activeDocumentId }: ProjectCo
                   {/* Weeks for this person */}
                   {isExpanded && hasWeeks && (
                     <ul className="ml-4 space-y-0.5" role="group">
-                      {person.weeks.map(week => (
+                      {person.weeks.map((week: { week_number: number; plan?: { id: string; status: string; }; retro?: { id: string; status: string; }; }) => (
                         <li key={week.week_number} className="space-y-0.5">
                           <div className="px-2 py-1 text-xs font-medium text-muted">
                             Week {week.week_number}
@@ -362,7 +362,7 @@ export function ProjectContextSidebar({ projectId, activeDocumentId }: ProjectCo
       {/* Issues section (expandable) */}
       <div>
         <button
-          onClick={() => setShowIssues(prev => !prev)}
+          onClick={() => setShowIssues((prev: boolean) => !prev)}
           className="flex w-full items-center gap-1.5 px-3 py-1 text-xs font-medium text-muted uppercase tracking-wider hover:text-foreground transition-colors"
         >
           <ChevronIcon expanded={showIssues} />
@@ -377,7 +377,7 @@ export function ProjectContextSidebar({ projectId, activeDocumentId }: ProjectCo
             ) : issues.length === 0 ? (
               <li className="px-2 py-1 text-xs text-muted">No issues</li>
             ) : (
-              issues.map(issue => (
+              issues.map((issue: ProjectIssue) => (
                 <li key={issue.id}>
                   <Link
                     to={`/documents/${issue.id}`}

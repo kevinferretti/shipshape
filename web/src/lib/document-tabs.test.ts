@@ -143,10 +143,10 @@ describe('resolveTabLabels', () => {
     const tabs = getTabsForDocumentType('project');
     const resolved = resolveTabLabels(tabs, mockDocument);
 
-    const detailsTab = resolved.find(t => t.id === 'details');
+    const detailsTab = resolved.find((t: { id: string; label: string; }) => t.id === 'details');
     expect(detailsTab?.label).toBe('Details');
 
-    const retroTab = resolved.find(t => t.id === 'retro');
+    const retroTab = resolved.find((t: { id: string; label: string; }) => t.id === 'retro');
     expect(retroTab?.label).toBe('Retro');
   });
 
@@ -154,10 +154,10 @@ describe('resolveTabLabels', () => {
     const tabs = getTabsForDocumentType('project');
     const resolved = resolveTabLabels(tabs, mockDocument, { issues: 5, weeks: 3 });
 
-    const issuesTab = resolved.find(t => t.id === 'issues');
+    const issuesTab = resolved.find((t: { id: string; label: string; }) => t.id === 'issues');
     expect(issuesTab?.label).toBe('Issues (5)');
 
-    const sprintsTab = resolved.find(t => t.id === 'sprints');
+    const sprintsTab = resolved.find((t: { id: string; label: string; }) => t.id === 'sprints');
     expect(sprintsTab?.label).toBe('Weeks (3)');
   });
 
@@ -165,10 +165,10 @@ describe('resolveTabLabels', () => {
     const tabs = getTabsForDocumentType('project');
     const resolved = resolveTabLabels(tabs, mockDocument);
 
-    const issuesTab = resolved.find(t => t.id === 'issues');
+    const issuesTab = resolved.find((t: { id: string; label: string; }) => t.id === 'issues');
     expect(issuesTab?.label).toBe('Issues');
 
-    const sprintsTab = resolved.find(t => t.id === 'sprints');
+    const sprintsTab = resolved.find((t: { id: string; label: string; }) => t.id === 'sprints');
     expect(sprintsTab?.label).toBe('Weeks');
   });
 
@@ -177,7 +177,7 @@ describe('resolveTabLabels', () => {
     const resolved = resolveTabLabels(tabs, mockDocument, { issues: 0, weeks: 0 });
 
     // Zero should not show count (falsy check in label function)
-    const issuesTab = resolved.find(t => t.id === 'issues');
+    const issuesTab = resolved.find((t: { id: string; label: string; }) => t.id === 'issues');
     expect(issuesTab?.label).toBe('Issues');
   });
 });

@@ -203,7 +203,7 @@ export const CommentDisplayExtension = Extension.create<Record<string, never>, C
 
             // Sort positions by document order (ascending)
             const sortedEntries = [...positions.entries()].sort(
-              (a, b) => a[1] - b[1]
+              (a: [string, number], b: [string, number]) => a[1] - b[1]
             );
 
             // Add inline decorations to dim resolved comment highlights
@@ -295,7 +295,7 @@ export const CommentDisplayExtension = Extension.create<Record<string, never>, C
               return false;
             },
 
-            keydown: (view, event) => {
+            keydown: (view, event: KeyboardEvent) => {
               const target = event.target as HTMLElement;
 
               // Handle Enter/Escape on pending comment input

@@ -50,7 +50,7 @@ export const HypothesisBlockExtension = Node.create<HypothesisBlockOptions>({
     return {
       placeholder: {
         default: 'What will get done this sprint?',
-        parseHTML: (element) => element.getAttribute('data-placeholder') || 'What will get done this sprint?',
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-placeholder') || 'What will get done this sprint?',
         renderHTML: (attributes) => {
           return { 'data-placeholder': attributes.placeholder };
         },

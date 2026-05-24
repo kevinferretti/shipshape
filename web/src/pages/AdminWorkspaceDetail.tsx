@@ -123,7 +123,7 @@ export function AdminWorkspaceDetailPage() {
     });
 
     if (res.success && res.data) {
-      setInvites(prev => [res.data!.invite, ...prev]);
+      setInvites((prev: Invite[]) => [res.data!.invite, ...prev]);
       setInviteEmail('');
       setInviteSubjectDn('');
       setShowPivField(false);
@@ -138,7 +138,7 @@ export function AdminWorkspaceDetailPage() {
     if (!id) return;
     const res = await api.admin.revokeWorkspaceInvite(id, inviteId);
     if (res.success) {
-      setInvites(prev => prev.filter(i => i.id !== inviteId));
+      setInvites((prev: Invite[]) => prev.filter((i: Invite) => i.id !== inviteId));
     }
   }
 
@@ -146,7 +146,7 @@ export function AdminWorkspaceDetailPage() {
     if (!id) return;
     const res = await api.admin.updateWorkspaceMember(id, userId, { role: newRole });
     if (res.success) {
-      setMembers(prev => prev.map(m => m.userId === userId ? { ...m, role: newRole } : m));
+      setMembers((prev: Member[]) => prev.map((m: Member) => m.userId === userId ? { ...m, role: newRole } : m));
     } else if (res.error?.message) {
       alert(res.error.message);
     }
@@ -158,7 +158,7 @@ export function AdminWorkspaceDetailPage() {
 
     const res = await api.admin.removeWorkspaceMember(id, userId);
     if (res.success) {
-      setMembers(prev => prev.filter(m => m.userId !== userId));
+      setMembers((prev: Member[]) => prev.filter((m: Member) => m.userId !== userId));
     } else if (res.error?.message) {
       alert(res.error.message);
     }
@@ -176,7 +176,7 @@ export function AdminWorkspaceDetailPage() {
     });
 
     if (res.success && res.data) {
-      setMembers(prev => [...prev, res.data!.member]);
+      setMembers((prev: Member[]) => [...prev, res.data!.member]);
       setSelectedUser(null);
       setUserSearch('');
       setSearchResults([]);
@@ -255,7 +255,7 @@ export function AdminWorkspaceDetailPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {members.map((member) => (
+                  {members.map((member: Member) => (
                     <tr key={member.userId}>
                       <td className="px-4 py-3 text-sm text-foreground font-medium">
                         {member.name}
@@ -309,7 +309,7 @@ export function AdminWorkspaceDetailPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
-                  {invites.map((invite) => (
+                  {invites.map((invite: Invite) => (
                     <tr key={invite.id}>
                       <td className="px-4 py-3 text-sm text-foreground">{invite.email}</td>
                       <td className="px-4 py-3 text-sm text-muted">
@@ -387,7 +387,7 @@ export function AdminWorkspaceDetailPage() {
                   />
                   {showSearchResults && searchResults.length > 0 && (
                     <div className="absolute z-10 w-full mt-1 bg-background border border-border rounded-md shadow-lg max-h-48 overflow-auto">
-                      {searchResults.map((user) => (
+                      {searchResults.map((user: { id: string; email: string; name: string; }) => (
                         <button
                           key={user.id}
                           onClick={() => {

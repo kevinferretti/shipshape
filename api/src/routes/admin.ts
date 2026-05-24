@@ -121,7 +121,7 @@ router.post('/workspaces', async (req: Request, res: Response): Promise<void> =>
       ],
     };
 
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO documents (workspace_id, document_type, title, content, created_by)
        VALUES ($1, 'wiki', 'Welcome to Ship', $2, $3)`,
       [workspace.id, JSON.stringify(welcomeContent), req.userId]
@@ -304,7 +304,7 @@ router.post('/workspaces/:id/archive', async (req: Request, res: Response): Prom
     }
 
     // Invalidate all sessions for this workspace
-    await pool.query('DELETE FROM sessions WHERE workspace_id = $1', [id]);
+    await pool.query<never>('DELETE FROM sessions WHERE workspace_id = $1', [id]);
 
     await logAuditEvent({
       workspaceId: id,
@@ -1091,7 +1091,7 @@ router.delete('/workspaces/:workspaceId/invites/:inviteId', async (req: Request,
     }
 
     // Archive the pending person document associated with this invite
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET archived_at = NOW()
        WHERE workspace_id = $1
          AND document_type = 'person'
@@ -1203,7 +1203,7 @@ router.post('/workspaces/:id/members', async (req: Request, res: Response): Prom
     );
 
     // Create Person document for this user in this workspace (links via properties.user_id)
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO documents (workspace_id, document_type, title, properties, created_by)
        VALUES ($1, 'person', $2, $3, $4)`,
       [id, userResult.rows[0].name, JSON.stringify({ user_id: userId, email: userResult.rows[0].email }), req.userId]
@@ -1319,7 +1319,7 @@ router.patch('/workspaces/:workspaceId/members/:userId', async (req: Request, re
     }
 
     // Update role
-    await pool.query(
+    await pool.query<never>(
       `UPDATE workspace_memberships SET role = $1, updated_at = NOW()
        WHERE workspace_id = $2 AND user_id = $3`,
       [role, workspaceId, userId]
@@ -1409,20 +1409,20 @@ router.delete('/workspaces/:workspaceId/members/:userId', async (req: Request, r
     }
 
     // Clear assignee fields for this user's assigned documents (assignee_id is in properties JSONB)
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = properties - 'assignee_id', updated_at = NOW()
        WHERE workspace_id = $1 AND properties->>'assignee_id' = $2`,
       [workspaceId, userId]
     );
 
     // Delete the membership
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM workspace_memberships WHERE workspace_id = $1 AND user_id = $2`,
       [workspaceId, userId]
     );
 
     // Delete sessions for this workspace
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM sessions WHERE workspace_id = $1 AND user_id = $2`,
       [workspaceId, userId]
     );
@@ -1675,7 +1675,7 @@ router.post('/debug/orphans/fix', async (req: Request, res: Response): Promise<v
     const client = await pool.connect();
 
     try {
-      await client.query('BEGIN');
+      await client.query<never>('BEGIN');
 
       // 1. Delete dangling associations
       const deleteDanglingResult = await client.query(`
@@ -1693,7 +1693,7 @@ router.post('/debug/orphans/fix', async (req: Request, res: Response): Promise<v
       // Backfill from column is no longer possible, but we keep the response structure.
       const backfillProgramResult = { rowCount: 0 };
 
-      await client.query('COMMIT');
+      await client.query<never>('COMMIT');
 
       // Log the fix action
       await logAuditEvent({
@@ -1716,7 +1716,7 @@ router.post('/debug/orphans/fix', async (req: Request, res: Response): Promise<v
         },
       });
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query<never>('ROLLBACK');
       throw err;
     } finally {
       client.release();
@@ -1770,9 +1770,9 @@ router.delete('/debug/users/:id', async (req: Request, res: Response): Promise<v
     }
 
     // Delete in order: sessions, workspace_memberships, user
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [id]);
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [id]);
-    await pool.query('DELETE FROM users WHERE id = $1', [id]);
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [id]);
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [id]);
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [id]);
 
     await logAuditEvent({
       actorUserId: req.userId!,

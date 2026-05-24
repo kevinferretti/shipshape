@@ -80,15 +80,15 @@ export function DocumentsPage() {
 
     // Filter by visibility
     if (visibilityFilter === 'workspace') {
-      filtered = filtered.filter(d => d.visibility !== 'private');
+      filtered = filtered.filter((d: WikiDocument) => d.visibility !== 'private');
     } else if (visibilityFilter === 'private') {
-      filtered = filtered.filter(d => d.visibility === 'private');
+      filtered = filtered.filter((d: WikiDocument) => d.visibility === 'private');
     }
 
     // Filter by search
     if (search.trim()) {
       const searchLower = search.toLowerCase();
-      filtered = filtered.filter(d =>
+      filtered = filtered.filter((d: WikiDocument) =>
         d.title.toLowerCase().includes(searchLower)
       );
     }
@@ -106,17 +106,17 @@ export function DocumentsPage() {
     const sorted = [...filteredDocuments];
     switch (sortBy) {
       case 'title':
-        sorted.sort((a, b) => a.title.localeCompare(b.title));
+        sorted.sort((a: WikiDocument, b: WikiDocument) => a.title.localeCompare(b.title));
         break;
       case 'created':
-        sorted.sort((a, b) => {
+        sorted.sort((a: WikiDocument, b: WikiDocument) => {
           const aDate = a.created_at ? new Date(a.created_at).getTime() : 0;
           const bDate = b.created_at ? new Date(b.created_at).getTime() : 0;
           return bDate - aDate; // Newest first
         });
         break;
       case 'updated':
-        sorted.sort((a, b) => {
+        sorted.sort((a: WikiDocument, b: WikiDocument) => {
           const aDate = a.updated_at ? new Date(a.updated_at).getTime() : 0;
           const bDate = b.updated_at ? new Date(b.updated_at).getTime() : 0;
           return bDate - aDate; // Newest first
@@ -155,7 +155,7 @@ export function DocumentsPage() {
   // Delete with notification
   const handleDeleteWithUndo = useCallback(async (id: string) => {
     // Find the document before deleting
-    const docToDelete = documents.find(d => d.id === id);
+    const docToDelete = documents.find((d: WikiDocument) => d.id === id);
     if (!docToDelete) return;
 
     // Perform the delete
@@ -174,7 +174,7 @@ export function DocumentsPage() {
     const count = idsToDelete.length;
 
     // Delete all selected documents
-    await Promise.all(idsToDelete.map(id => deleteDocument(id)));
+    await Promise.all(idsToDelete.map((id: string) => deleteDocument(id)));
 
     // Clear selection and context menu
     setSelectedIds(new Set());
@@ -248,7 +248,7 @@ export function DocumentsPage() {
             { id: 'private', label: 'Private', icon: <LockIcon className="h-3.5 w-3.5" /> },
           ]}
           activeId={visibilityFilter}
-          onChange={(id) => handleFilterChange(id as VisibilityFilter)}
+          onChange={(id: string) => handleFilterChange(id as VisibilityFilter)}
           ariaLabel="Document visibility filters"
         />
       )}
@@ -294,12 +294,12 @@ export function DocumentsPage() {
         <div className="flex-1 overflow-auto pb-20">
           <SelectableList
             items={sortedDocuments}
-            getItemId={(doc) => doc.id}
-            renderRow={(doc, props) => renderDocumentRow(doc, props)}
+            getItemId={(doc: WikiDocument) => doc.id}
+            renderRow={(doc: WikiDocument, props: RowRenderProps) => renderDocumentRow(doc, props)}
             columns={columns}
-            onItemClick={(doc) => navigate(`/documents/${doc.id}`)}
+            onItemClick={(doc: WikiDocument) => navigate(`/documents/${doc.id}`)}
             selectable={true}
-            onSelectionChange={(ids) => setSelectedIds(ids)}
+            onSelectionChange={(ids: Set<string>) => setSelectedIds(ids)}
             onContextMenu={handleContextMenu}
             ariaLabel="Documents list"
           />

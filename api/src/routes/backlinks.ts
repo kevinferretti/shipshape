@@ -115,10 +115,10 @@ router.post('/:id/links', authMiddleware, async (req: Request, res: Response) =>
     // Start transaction
     const client = await pool.connect();
     try {
-      await client.query('BEGIN');
+      await client.query<never>('BEGIN');
 
       // Delete existing links for this source document
-      await client.query(
+      await client.query<never>(
         'DELETE FROM document_links WHERE source_id = $1',
         [id]
       );
@@ -137,10 +137,10 @@ router.post('/:id/links', authMiddleware, async (req: Request, res: Response) =>
         );
       }
 
-      await client.query('COMMIT');
+      await client.query<never>('COMMIT');
       res.json({ success: true });
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query<never>('ROLLBACK');
       throw err;
     } finally {
       client.release();

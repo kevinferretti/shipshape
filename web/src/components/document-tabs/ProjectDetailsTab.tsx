@@ -55,7 +55,7 @@ export default function ProjectDetailsTab({ documentId, document }: DocumentTabP
       }
       return response.json();
     },
-    onMutate: async (updates) => {
+    onMutate: async (updates: Partial<UnifiedDocument>) => {
       // Cancel any outgoing refetches
       await queryClient.cancelQueries({ queryKey: ['document', documentId] });
       await queryClient.cancelQueries({ queryKey: projectKeys.lists() });
@@ -83,7 +83,7 @@ export default function ProjectDetailsTab({ documentId, document }: DocumentTabP
       // Return context with the previous value for rollback
       return { previousDocument };
     },
-    onError: (_err, _updates, context) => {
+    onError: (_err: Error, _updates: Partial<UnifiedDocument>, context) => {
       // Rollback to the previous value on error
       if (context?.previousDocument) {
         queryClient.setQueryData(['document', documentId], context.previousDocument);
@@ -200,7 +200,7 @@ export default function ProjectDetailsTab({ documentId, document }: DocumentTabP
 
   // Get program_id from belongs_to array (project's parent program via document_associations)
   const belongsTo = (document as { belongs_to?: Array<{ id: string; type: string }> }).belongs_to;
-  const programId = belongsTo?.find(b => b.type === 'program')?.id;
+  const programId = belongsTo?.find((b: { id: string; type: string; }) => b.type === 'program')?.id;
 
   // Transform to UnifiedDocument format
   const unifiedDocument: UnifiedDocument = useMemo(() => ({

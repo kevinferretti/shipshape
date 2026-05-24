@@ -198,13 +198,13 @@ router.post('/:id/switch', authMiddleware, async (req: Request, res: Response): 
     }
 
     // Update user's last_workspace_id
-    await pool.query(
+    await pool.query<never>(
       'UPDATE users SET last_workspace_id = $1, updated_at = NOW() WHERE id = $2',
       [workspaceId, req.userId]
     );
 
     // Update session's workspace_id
-    await pool.query(
+    await pool.query<never>(
       'UPDATE sessions SET workspace_id = $1 WHERE id = $2',
       [workspaceId, req.sessionId]
     );
@@ -554,34 +554,34 @@ router.delete('/:id/members/:userId', authMiddleware, workspaceAdminMiddleware, 
     }
 
     // Delete membership
-    await pool.query(
+    await pool.query<never>(
       'DELETE FROM workspace_memberships WHERE workspace_id = $1 AND user_id = $2',
       [workspaceId, userId]
     );
 
     // Archive the person document (preserve for audit history)
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET archived_at = NOW()
        WHERE workspace_id = $1 AND document_type = 'person' AND properties->>'user_id' = $2`,
       [workspaceId, userId]
     );
 
     // Clear owner_id on programs owned by this user (set to Unassigned)
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = properties - 'owner_id', updated_at = NOW()
        WHERE workspace_id = $1 AND document_type = 'program' AND properties->>'owner_id' = $2`,
       [workspaceId, userId]
     );
 
     // Clear owner_id on sprints owned by this user (set to Unassigned)
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = properties - 'owner_id', updated_at = NOW()
        WHERE workspace_id = $1 AND document_type = 'sprint' AND properties->>'owner_id' = $2`,
       [workspaceId, userId]
     );
 
     // Invalidate all sessions for this user in this workspace
-    await pool.query(
+    await pool.query<never>(
       'DELETE FROM sessions WHERE user_id = $1 AND workspace_id = $2',
       [userId, workspaceId]
     );
@@ -655,14 +655,14 @@ router.post('/:id/members/:userId/restore', authMiddleware, workspaceAdminMiddle
 
     if (membershipCheck.rows.length === 0) {
       // Re-create the membership as a regular member
-      await pool.query(
+      await pool.query<never>(
         'INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, $3)',
         [workspaceId, userId, 'member']
       );
     }
 
     // Clear archived_at from person document
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET archived_at = NULL, updated_at = NOW()
        WHERE workspace_id = $1 AND document_type = 'person' AND properties->>'user_id' = $2`,
       [workspaceId, userId]
@@ -785,7 +785,7 @@ router.post('/:id/invites', authMiddleware, workspaceAdminMiddleware, async (req
       const existingUser = existingNonMemberResult.rows[0];
 
       // Create membership directly
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO workspace_memberships (workspace_id, user_id, role)
          VALUES ($1, $2, $3)`,
         [workspaceId, existingUser.id, role]
@@ -805,7 +805,7 @@ router.post('/:id/invites', authMiddleware, workspaceAdminMiddleware, async (req
 
       if (existingPendingPerson.rows[0]) {
         // Update existing pending person doc to be a real person doc
-        await pool.query(
+        await pool.query<never>(
           `UPDATE documents
            SET title = $1,
                properties = jsonb_build_object('user_id', $2::text, 'email', $3)
@@ -814,7 +814,7 @@ router.post('/:id/invites', authMiddleware, workspaceAdminMiddleware, async (req
         );
 
         // Archive any OTHER pending person docs for same email (defensive cleanup)
-        await pool.query(
+        await pool.query<never>(
           `UPDATE documents SET archived_at = NOW()
            WHERE workspace_id = $1
              AND document_type = 'person'
@@ -826,7 +826,7 @@ router.post('/:id/invites', authMiddleware, workspaceAdminMiddleware, async (req
         );
       } else {
         // Create person document with user_id (not pending)
-        await pool.query(
+        await pool.query<never>(
           `INSERT INTO documents (workspace_id, document_type, title, properties)
            VALUES ($1, 'person', $2, $3)`,
           [workspaceId, existingUser.name, JSON.stringify({
@@ -836,7 +836,7 @@ router.post('/:id/invites', authMiddleware, workspaceAdminMiddleware, async (req
         );
 
         // Archive any orphaned pending person docs for this email (defensive cleanup)
-        await pool.query(
+        await pool.query<never>(
           `UPDATE documents SET archived_at = NOW()
            WHERE workspace_id = $1
              AND document_type = 'person'
@@ -848,7 +848,7 @@ router.post('/:id/invites', authMiddleware, workspaceAdminMiddleware, async (req
       }
 
       // Cancel any active invites for this email since user is being added directly
-      await pool.query(
+      await pool.query<never>(
         `UPDATE workspace_invites SET used_at = NOW()
          WHERE workspace_id = $1
            AND LOWER(email) = LOWER($2)
@@ -918,7 +918,7 @@ router.post('/:id/invites', authMiddleware, workspaceAdminMiddleware, async (req
     // Create pending person document for the invited user
     // This allows them to appear in team lists and assignment dropdowns immediately
     const personTitle = email.split('@')[0]; // Use email prefix as name
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO documents (workspace_id, document_type, title, properties)
        VALUES ($1, 'person', $2, $3)`,
       [workspaceId, personTitle, JSON.stringify({
@@ -987,7 +987,7 @@ router.delete('/:id/invites/:inviteId', authMiddleware, workspaceAdminMiddleware
     }
 
     // Archive the pending person document associated with this invite
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET archived_at = NOW()
        WHERE workspace_id = $1
          AND document_type = 'person'

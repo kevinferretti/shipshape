@@ -61,12 +61,12 @@ let mutationErrorListeners: MutationErrorListener[] = [];
 export function subscribeToMutationErrors(listener: MutationErrorListener): () => void {
   mutationErrorListeners.push(listener);
   return () => {
-    mutationErrorListeners = mutationErrorListeners.filter(l => l !== listener);
+    mutationErrorListeners = mutationErrorListeners.filter((l: MutationErrorListener) => l !== listener);
   };
 }
 
 function notifyMutationError(error: Error, context: { operation?: string }) {
-  mutationErrorListeners.forEach(l => l(error, context));
+  mutationErrorListeners.forEach((l: MutationErrorListener) => l(error, context));
 }
 
 export function isCacheCorrupted(): boolean {
@@ -79,13 +79,13 @@ export function subscribeToCacheCorruption(listener: (corrupted: boolean) => voi
     listener(true);
   }
   return () => {
-    corruptionListeners = corruptionListeners.filter(l => l !== listener);
+    corruptionListeners = corruptionListeners.filter((l: (corrupted: boolean) => void) => l !== listener);
   };
 }
 
 function notifyCorruptionListeners(corrupted: boolean) {
   cacheCorrupted = corrupted;
-  corruptionListeners.forEach(l => l(corrupted));
+  corruptionListeners.forEach((l: (corrupted: boolean) => void) => l(corrupted));
 }
 
 export async function clearAllCacheData(): Promise<void> {
@@ -138,7 +138,7 @@ export const queryClient = new QueryClient({
     queries: {
       staleTime: 1000 * 60 * 5, // 5 minutes
       gcTime: 1000 * 60 * 60 * 24, // 24 hours
-      retry: (failureCount, error) => {
+      retry: (failureCount: number, error: Error) => {
         // Don't retry on 4xx errors (client errors)
         if (error instanceof Error && 'status' in error) {
           const status = (error as { status: number }).status;
@@ -148,7 +148,7 @@ export const queryClient = new QueryClient({
       },
     },
     mutations: {
-      retry: (failureCount, error) => {
+      retry: (failureCount: number, error: Error) => {
         // Don't retry on 4xx errors
         if (error instanceof Error && 'status' in error) {
           const status = (error as { status: number }).status;
@@ -159,12 +159,12 @@ export const queryClient = new QueryClient({
     },
   },
   queryCache: new QueryCache({
-    onError: (error, query) => {
+    onError: (error: Error, query) => {
       console.error(`Query ${query.queryKey} failed:`, error);
     },
   }),
   mutationCache: new MutationCache({
-    onError: (error, _variables, _context, mutation) => {
+    onError: (error: Error, _variables, _context, mutation) => {
       console.error(`Mutation failed:`, error, mutation);
       // Notify listeners (for toast display)
       const operation = mutation.options.meta?.operation as string | undefined;

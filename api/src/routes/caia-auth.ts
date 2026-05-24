@@ -220,7 +220,7 @@ router.get('/callback', async (req: Request, res: Response): Promise<void> => {
     }
 
     // Update last_auth_provider to track which provider was used
-    await pool.query(
+    await pool.query<never>(
       'UPDATE users SET last_auth_provider = $1, updated_at = NOW() WHERE id = $2',
       ['caia', user.id]
     );
@@ -228,7 +228,7 @@ router.get('/callback', async (req: Request, res: Response): Promise<void> => {
     // Session fixation prevention: delete any existing session
     const oldSessionId = req.cookies.session_id;
     if (oldSessionId) {
-      await pool.query('DELETE FROM sessions WHERE id = $1', [oldSessionId]);
+      await pool.query<never>('DELETE FROM sessions WHERE id = $1', [oldSessionId]);
     }
 
     // Get user's workspaces
@@ -269,7 +269,7 @@ router.get('/callback', async (req: Request, res: Response): Promise<void> => {
     const sessionId = generateSecureSessionId();
     const expiresAt = new Date(Date.now() + SESSION_TIMEOUT_MS);
 
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at, last_activity, user_agent, ip_address)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
@@ -285,7 +285,7 @@ router.get('/callback', async (req: Request, res: Response): Promise<void> => {
 
     // Update last workspace preference
     if (workspaceId) {
-      await pool.query(
+      await pool.query<never>(
         'UPDATE users SET last_workspace_id = $1, updated_at = NOW() WHERE id = $2',
         [workspaceId, user.id]
       );

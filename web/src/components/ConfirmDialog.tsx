@@ -28,7 +28,7 @@ export function ConfirmDialog({
     : 'bg-accent hover:bg-accent/90 focus:ring-accent';
 
   return (
-    <Dialog.Root open={open} onOpenChange={(isOpen) => !isOpen && onCancel()}>
+    <Dialog.Root open={open} onOpenChange={(isOpen: boolean) => !isOpen && onCancel()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[100] bg-black/60" />
         <Dialog.Content

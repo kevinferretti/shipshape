@@ -41,7 +41,7 @@ describe('Issues History API', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     // Reset mockClient defaults after clearAllMocks
-    mockClient.query.mockResolvedValue({ rows: [] } as any);
+    mockClient.query.mockResolvedValue(({ rows: [] } as any));
     mockClient.release.mockReturnValue(undefined);
     vi.mocked(pool).connect = vi.fn().mockResolvedValue(mockClient) as any;
     app = express();
@@ -55,9 +55,9 @@ describe('Issues History API', () => {
 
       vi.mocked(pool.query)
         // Issue access check
-        .mockResolvedValueOnce({ rows: [{ id: issueId }] } as any)
+        .mockResolvedValueOnce(({ rows: [{ id: issueId }] } as any))
         // Insert history
-        .mockResolvedValueOnce({ rows: [] } as any);
+        .mockResolvedValueOnce(({ rows: [] } as any));
 
       const res = await request(app)
         .post(`/api/issues/${issueId}/history`)
@@ -76,8 +76,8 @@ describe('Issues History API', () => {
       const issueId = 'issue-123';
 
       vi.mocked(pool.query)
-        .mockResolvedValueOnce({ rows: [{ id: issueId }] } as any)
-        .mockResolvedValueOnce({ rows: [] } as any);
+        .mockResolvedValueOnce(({ rows: [{ id: issueId }] } as any))
+        .mockResolvedValueOnce(({ rows: [] } as any));
 
       const res = await request(app)
         .post(`/api/issues/${issueId}/history`)
@@ -131,7 +131,7 @@ describe('Issues History API', () => {
 
     it('returns 404 for non-existent issue', async () => {
       vi.mocked(pool.query)
-        .mockResolvedValueOnce({ rows: [] } as any);
+        .mockResolvedValueOnce(({ rows: [] } as any));
 
       const res = await request(app)
         .post('/api/issues/nonexistent/history')
@@ -149,8 +149,8 @@ describe('Issues History API', () => {
       const issueId = 'issue-123';
 
       vi.mocked(pool.query)
-        .mockResolvedValueOnce({ rows: [{ id: issueId }] } as any)
-        .mockResolvedValueOnce({ rows: [] } as any);
+        .mockResolvedValueOnce(({ rows: [{ id: issueId }] } as any))
+        .mockResolvedValueOnce(({ rows: [] } as any));
 
       const res = await request(app)
         .post(`/api/issues/${issueId}/history`)
@@ -193,9 +193,9 @@ describe('Issues History API', () => {
 
       vi.mocked(pool.query)
         // Issue access check
-        .mockResolvedValueOnce({ rows: [{ id: issueId }] } as any)
+        .mockResolvedValueOnce(({ rows: [{ id: issueId }] } as any))
         // Get history
-        .mockResolvedValueOnce({ rows: historyEntries } as any);
+        .mockResolvedValueOnce(({ rows: historyEntries } as any));
 
       const res = await request(app)
         .get(`/api/issues/${issueId}/history`);
@@ -209,7 +209,7 @@ describe('Issues History API', () => {
 
     it('returns 404 for non-existent issue', async () => {
       vi.mocked(pool.query)
-        .mockResolvedValueOnce({ rows: [] } as any);
+        .mockResolvedValueOnce(({ rows: [] } as any));
 
       const res = await request(app)
         .get('/api/issues/nonexistent/history');
@@ -246,24 +246,24 @@ describe('Issues History API', () => {
       // Client queries (within transaction)
       vi.mocked(mockClient.query)
         // Get existing issue
-        .mockResolvedValueOnce({ rows: [existingIssue] } as any)
+        .mockResolvedValueOnce(({ rows: [existingIssue] } as any))
         // Check for children (cascade warning check)
-        .mockResolvedValueOnce({ rows: [] } as any)
+        .mockResolvedValueOnce(({ rows: [] } as any))
         // BEGIN
-        .mockResolvedValueOnce({ rows: [] } as any)
+        .mockResolvedValueOnce(({ rows: [] } as any))
         // Log state change (document_history insert)
-        .mockResolvedValueOnce({ rows: [] } as any)
+        .mockResolvedValueOnce(({ rows: [] } as any))
         // Update issue
-        .mockResolvedValueOnce({ rows: [updatedRow] } as any)
+        .mockResolvedValueOnce(({ rows: [updatedRow] } as any))
         // Fetch updated issue after UPDATE
-        .mockResolvedValueOnce({ rows: [updatedRow] } as any)
+        .mockResolvedValueOnce(({ rows: [updatedRow] } as any))
         // COMMIT
-        .mockResolvedValueOnce({ rows: [] } as any);
+        .mockResolvedValueOnce(({ rows: [] } as any));
 
       // Pool queries (post-commit, non-transactional)
       vi.mocked(pool.query)
         // Get belongs_to associations
-        .mockResolvedValueOnce({ rows: [] } as any);
+        .mockResolvedValueOnce(({ rows: [] } as any));
 
       const res = await request(app)
         .patch(`/api/issues/${issueId}`)

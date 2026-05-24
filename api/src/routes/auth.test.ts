@@ -62,7 +62,7 @@ describe('Auth API', () => {
     testUserId = userResult.rows[0].id
 
     // Create workspace membership
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
@@ -71,10 +71,10 @@ describe('Auth API', () => {
 
   afterAll(async () => {
     // Clean up in correct order (foreign key constraints)
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM users WHERE id = $1', [testUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   describe('POST /api/auth/login', () => {
@@ -168,7 +168,7 @@ describe('Auth API', () => {
       const pivUserId = pivUserResult.rows[0].id
 
       // Add to workspace
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO workspace_memberships (workspace_id, user_id, role)
          VALUES ($1, $2, 'member')`,
         [testWorkspaceId, pivUserId]
@@ -180,8 +180,8 @@ describe('Auth API', () => {
       expect(res.body.error.message).toContain('PIV authentication only')
 
       // Cleanup
-      await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [pivUserId])
-      await pool.query('DELETE FROM users WHERE id = $1', [pivUserId])
+      await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [pivUserId])
+      await pool.query<never>('DELETE FROM users WHERE id = $1', [pivUserId])
     })
   })
 
@@ -279,7 +279,7 @@ describe('Auth API', () => {
       // Create a session that expired due to inactivity (last_activity > 15 minutes ago)
       // Auth middleware checks last_activity against 15-minute timeout, not expires_at
       const expiredSessionId = crypto.randomBytes(32).toString('hex')
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO sessions (id, user_id, workspace_id, expires_at, last_activity)
          VALUES ($1, $2, $3, now() + interval '1 hour', now() - interval '20 minutes')`,
         [expiredSessionId, testUserId, testWorkspaceId]
@@ -292,7 +292,7 @@ describe('Auth API', () => {
       expect(res.status).toBe(401)
 
       // Session should be auto-deleted by middleware, but cleanup anyway
-      await pool.query('DELETE FROM sessions WHERE id = $1', [expiredSessionId])
+      await pool.query<never>('DELETE FROM sessions WHERE id = $1', [expiredSessionId])
     })
   })
 

@@ -193,7 +193,7 @@ export default function ProjectWeeksTab({ documentId }: DocumentTabProps) {
   // Scroll to current week on initial load
   useEffect(() => {
     if (data && scrollContainerRef.current && !hasScrolledToCurrentRef.current && data.people.length > 0) {
-      const currentWeekIndex = visibleWeeks.findIndex((w) => w.isCurrent);
+      const currentWeekIndex = visibleWeeks.findIndex((w: Week) => w.isCurrent);
       if (currentWeekIndex >= 0) {
         requestAnimationFrame(() => {
           if (scrollContainerRef.current) {
@@ -280,7 +280,7 @@ export default function ProjectWeeksTab({ documentId }: DocumentTabProps) {
             </div>
 
             {/* Users */}
-            {data.people.map((person) => (
+            {data.people.map((person: Person) => (
               <div
                 key={person.id}
                 className="flex h-12 w-[180px] items-center border-b border-border px-3 bg-background"
@@ -299,7 +299,7 @@ export default function ProjectWeeksTab({ documentId }: DocumentTabProps) {
 
           {/* Week columns */}
           <div className="flex">
-            {visibleWeeks.map((week) => (
+            {visibleWeeks.map((week: Week) => (
               <div key={week.number} className="flex flex-col">
                 {/* Week header */}
                 <div
@@ -317,7 +317,7 @@ export default function ProjectWeeksTab({ documentId }: DocumentTabProps) {
                 </div>
 
                 {/* User cells for this week */}
-                {data.people.map((person) => {
+                {data.people.map((person: Person) => {
                   const weekData = person.weeks[week.number];
 
                   // If not allocated to this project this week, show empty cell

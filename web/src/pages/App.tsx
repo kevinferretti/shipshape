@@ -137,7 +137,7 @@ export function AppLayout() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
         e.preventDefault();
-        setCommandPaletteOpen(open => !open);
+        setCommandPaletteOpen((open: boolean) => !open);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
@@ -491,7 +491,7 @@ export function AppLayout() {
                 <DocumentsTree
                   documents={documents}
                   activeId={activeDocumentId}
-                  onSelect={(id) => navigate(`/documents/${id}`)}
+                  onSelect={(id: string) => navigate(`/documents/${id}`)}
                 />
               )}
               {activeMode === 'issues' && (
@@ -513,7 +513,7 @@ export function AppLayout() {
                 <ProgramsList
                   programs={programs}
                   activeId={activeDocumentId}
-                  onSelect={(id) => navigate(`/documents/${id}`)}
+                  onSelect={(id: string) => navigate(`/documents/${id}`)}
                   onUpdateProgram={updateProgram}
                 />
               )}
@@ -607,8 +607,8 @@ function DocumentsTree({ documents, activeId, onSelect }: { documents: WikiDocum
   // Split documents by visibility and build separate trees
   const { privateTree, workspaceTree } = useMemo(() => {
     // Group documents by visibility (root documents determine the section)
-    const privateDocs = documents.filter(d => d.visibility === 'private');
-    const workspaceDocs = documents.filter(d => d.visibility !== 'private');
+    const privateDocs = documents.filter((d: WikiDocument) => d.visibility === 'private');
+    const workspaceDocs = documents.filter((d: WikiDocument) => d.visibility !== 'private');
     return {
       privateTree: buildDocumentTree(privateDocs),
       workspaceTree: buildDocumentTree(workspaceDocs),
@@ -636,7 +636,7 @@ function DocumentsTree({ documents, activeId, onSelect }: { documents: WikiDocum
         </div>
         <ul role="tree" aria-label="Workspace documents" aria-live="polite" className="space-y-0.5 px-2">
           {workspaceToShow.length > 0 ? (
-            workspaceToShow.map((doc) => (
+            workspaceToShow.map((doc: DocumentTreeNode) => (
               <DocumentTreeItem
                 key={doc.id}
                 document={doc}
@@ -668,7 +668,7 @@ function DocumentsTree({ documents, activeId, onSelect }: { documents: WikiDocum
             Private
           </div>
           <ul role="tree" aria-label="Private documents" aria-live="polite" className="space-y-0.5 px-2">
-            {privateToShow.map((doc) => (
+            {privateToShow.map((doc: DocumentTreeNode) => (
               <DocumentTreeItem
                 key={doc.id}
                 document={doc}
@@ -904,7 +904,7 @@ function DocumentTreeItem({
       {/* Children (collapsible) */}
       {hasChildren && isOpen && (
         <ul role="group" className="space-y-0.5">
-          {document.children.map((child) => (
+          {document.children.map((child: DocumentTreeNode) => (
             <DocumentTreeItem
               key={child.id}
               document={child}
@@ -1051,7 +1051,7 @@ function IssuesList({
   return (
     <>
       <ul className="space-y-0.5 px-2" data-testid="issues-list">
-        {issues.map((issue) => (
+        {issues.map((issue: Issue) => (
           <li key={issue.id} data-testid="issue-item" className="group relative">
             <Link
               to={`/documents/${issue.id}`}
@@ -1149,7 +1149,7 @@ function ProjectsList({
     const path = location.pathname;
     if (!activeId) return null;
     // Check if viewing any tab of a project that exists in the list
-    const projectIds = projects.map(p => p.id);
+    const projectIds = projects.map((p: Project) => p.id);
     if (!projectIds.includes(activeId)) return null;
     if (path === `/documents/${activeId}`) return 'details';
     if (path === `/documents/${activeId}/weeks`) return 'weeks';
@@ -1167,7 +1167,7 @@ function ProjectsList({
       return new Set([currentProjectId]);
     }
     // If viewing a project's tab directly, auto-expand that project
-    if (activeId && projects.some(p => p.id === activeId)) {
+    if (activeId && projects.some((p: Project) => p.id === activeId)) {
       return new Set([activeId]);
     }
     return new Set();
@@ -1176,19 +1176,19 @@ function ProjectsList({
   // Auto-expand when currentProjectId or activeId changes
   useEffect(() => {
     if (currentProjectId && !expandedProjects.has(currentProjectId)) {
-      setExpandedProjects(prev => new Set([...prev, currentProjectId]));
+      setExpandedProjects((prev: Set<string>) => new Set([...prev, currentProjectId]));
     }
   }, [currentProjectId]);
 
   // Auto-expand when viewing a project's tab
   useEffect(() => {
     if (activeId && activeProjectTab && !expandedProjects.has(activeId)) {
-      setExpandedProjects(prev => new Set([...prev, activeId]));
+      setExpandedProjects((prev: Set<string>) => new Set([...prev, activeId]));
     }
   }, [activeId, activeProjectTab]);
 
   const toggleProject = useCallback((projectId: string) => {
-    setExpandedProjects(prev => {
+    setExpandedProjects((prev: Set<string>) => {
       const next = new Set(prev);
       if (next.has(projectId)) {
         next.delete(projectId);
@@ -1239,7 +1239,7 @@ function ProjectsList({
   return (
     <>
       <ul className="space-y-0.5 px-2" role="tree" data-testid="projects-list">
-        {projects.map((project) => {
+        {projects.map((project: Project) => {
           const isExpanded = expandedProjects.has(project.id);
           const currentTab = getCurrentTab(project.id);
           return (
@@ -1485,12 +1485,12 @@ function ProgramsList({
     return <div className="px-3 py-2 text-sm text-muted">No programs yet</div>;
   }
 
-  const contextMenuProgram = contextMenu ? programs.find(p => p.id === contextMenu.programId) : null;
+  const contextMenuProgram = contextMenu ? programs.find((p: Program) => p.id === contextMenu.programId) : null;
 
   return (
     <>
       <ul className="space-y-0.5 px-2" data-testid="programs-list">
-        {programs.map((program) => (
+        {programs.map((program: Program) => (
           <li key={program.id} data-testid="program-item">
             <div
               className="group relative"
@@ -1557,7 +1557,7 @@ function ProgramsList({
             Rename
           </ContextMenuItem>
           <ContextMenuSubmenu label="Change Color">
-            {PROGRAM_COLORS.map((color) => (
+            {PROGRAM_COLORS.map((color: { value: string; label: string; }) => (
               <ContextMenuItem
                 key={color.value}
                 onClick={() => handleChangeColor(contextMenuProgram.id, color.value)}

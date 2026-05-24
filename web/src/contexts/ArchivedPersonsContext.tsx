@@ -69,7 +69,7 @@ const listeners = new Set<() => void>();
 export function setGlobalArchivedIds(ids: Set<string>) {
   globalArchivedIds = ids;
   // Notify all subscribers that the data changed
-  listeners.forEach(listener => listener());
+  listeners.forEach((listener: () => void) => listener());
 }
 
 export function isPersonArchived(personId: string): boolean {

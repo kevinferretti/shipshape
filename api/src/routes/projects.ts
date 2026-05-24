@@ -560,7 +560,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
 
     // Create program association in junction table (mirrors PATCH behavior)
     if (program_id) {
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')
          ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -775,13 +775,13 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
     // Handle program_id update via document_associations
     if (data.program_id !== undefined) {
       // First delete any existing program association
-      await pool.query(
+      await pool.query<never>(
         `DELETE FROM document_associations WHERE document_id = $1 AND relationship_type = 'program'`,
         [id]
       );
       // If program_id is not null, create new association
       if (data.program_id) {
-        await pool.query(
+        await pool.query<never>(
           `INSERT INTO document_associations (document_id, related_id, relationship_type)
            VALUES ($1, $2, 'program')
            ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -875,13 +875,13 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
     }
 
     // Remove project associations from child documents via junction table
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM document_associations WHERE related_id = $1 AND relationship_type = 'project'`,
       [id]
     );
 
     // Now delete it
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM documents WHERE id = $1 AND workspace_id = $2 AND document_type = 'project'`,
       [id, workspaceId]
     );
@@ -1448,7 +1448,7 @@ router.post('/:id/sprints', authMiddleware, async (req: Request, res: Response) 
     const sprint = result.rows[0];
 
     // Create association in junction table for project
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO document_associations (document_id, related_id, relationship_type, metadata)
        VALUES ($1, $2, 'project', $3)
        ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -1457,7 +1457,7 @@ router.post('/:id/sprints', authMiddleware, async (req: Request, res: Response) 
 
     // Create association in junction table for program (if project has one)
     if (project.program_id) {
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')
          ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -1652,7 +1652,7 @@ router.post('/:id/approve-plan', authMiddleware, async (req: Request, res: Respo
       },
     };
 
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = $1, updated_at = now()
        WHERE id = $2 AND document_type = 'project'`,
       [JSON.stringify(newProps), id]
@@ -1716,7 +1716,7 @@ router.post('/:id/approve-retro', authMiddleware, async (req: Request, res: Resp
       },
     };
 
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = $1, updated_at = now()
        WHERE id = $2 AND document_type = 'project'`,
       [JSON.stringify(newProps), id]

@@ -1,0 +1,43 @@
+{
+  "audit_contract_hash": "00bb4acfc14acc387a01b5199fdc644850f16caba07cde4c730bad266c9a3486",
+  "audit_contract_version": "1.0.0",
+  "branch": "codex/audit-category-1-type-safety",
+  "dirty_worktree": false,
+  "git_sha": "4356c5bc04e02e5cdfba6d416a2bfb1f154d3fa2",
+  "phase": "baseline",
+  "run_id": "static-2026-05-24T16-21-08-846Z-4356c5bc",
+  "suite": "static",
+  "timestamp": "2026-05-24T16:21:18.925Z",
+  "tool_versions": {
+    "docker": {
+      "available": true,
+      "error": null,
+      "value": "Docker version 29.4.3, build 055a478"
+    },
+    "docker_compose": {
+      "available": true,
+      "error": null,
+      "value": "Docker Compose version v5.1.3"
+    },
+    "node": {
+      "available": true,
+      "error": null,
+      "value": "v24.15.0"
+    },
+    "pnpm": {
+      "available": true,
+      "error": null,
+      "value": "10.27.0"
+    },
+    "postgres_client": {
+      "available": false,
+      "error": "'psql' is not recognized as an internal or external command,",
+      "value": null
+    },
+    "typescript": {
+      "available": true,
+      "error": null,
+      "value": "Version 5.9.3"
+    }
+  }
+}

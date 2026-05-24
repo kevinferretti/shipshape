@@ -79,7 +79,7 @@ export function WeekReconciliation({
 
   // Filter incomplete issues (not done, not cancelled)
   const incompleteIssues = useMemo(() => {
-    return issues.filter(issue => issue.state !== 'done' && issue.state !== 'cancelled');
+    return issues.filter((issue: Issue) => issue.state !== 'done' && issue.state !== 'cancelled');
   }, [issues]);
 
   // Fetch or find next sprint
@@ -93,7 +93,7 @@ export function WeekReconciliation({
       const data = await response.json();
       // API returns { workspace_sprint_start_date, weeks: [...] } object
       const sprints: Sprint[] = data.weeks || [];
-      const next = sprints.find(s => s.sprint_number === sprintNumber + 1);
+      const next = sprints.find((s: Sprint) => s.sprint_number === sprintNumber + 1);
       return next || null;
     },
   });
@@ -167,7 +167,7 @@ export function WeekReconciliation({
 
       return issue;
     },
-    onSuccess: (issue) => {
+    onSuccess: (issue: Issue) => {
       queryClient.invalidateQueries({ queryKey: ['sprint-issues', sprintId] });
 
       onDecisionMade?.({
@@ -214,7 +214,7 @@ export function WeekReconciliation({
   const moveAllToBacklogMutation = useMutation({
     mutationFn: async (issues: Issue[]) => {
       const results = await Promise.all(
-        issues.map(async (issue) => {
+        issues.map(async (issue: Issue) => {
           const belongs_to = [{ id: programId, type: 'program' }];
           const response = await apiPatch(`/api/issues/${issue.id}`, {
             belongs_to,
@@ -227,10 +227,10 @@ export function WeekReconciliation({
       );
       return results;
     },
-    onSuccess: (movedIssues) => {
+    onSuccess: (movedIssues: Issue[]) => {
       queryClient.invalidateQueries({ queryKey: ['sprint-issues', sprintId] });
 
-      movedIssues.forEach(issue => {
+      movedIssues.forEach((issue: Issue) => {
         onDecisionMade?.({
           issue_id: issue.id,
           issue_title: issue.title,
@@ -343,7 +343,7 @@ export function WeekReconciliation({
       {/* Expanded issue list */}
       {expanded && (
         <div className="space-y-2">
-          {incompleteIssues.map(issue => {
+          {incompleteIssues.map((issue: Issue) => {
             const isPending = pendingAction === issue.id;
 
             return (

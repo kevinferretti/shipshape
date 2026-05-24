@@ -36,7 +36,7 @@ export function InlineWeekSelector({
   const containerRef = useRef<HTMLDivElement>(null);
 
   // Find current sprint name
-  const currentSprint = sprints.find(s => s.id === value);
+  const currentSprint = sprints.find((s: Sprint) => s.id === value);
   const displayText = currentSprint?.name || placeholder;
 
   // Close dropdown when clicking outside
@@ -127,7 +127,7 @@ export function InlineWeekSelector({
           )}
 
           {/* Sprint options */}
-          {sprints.map((sprint) => (
+          {sprints.map((sprint: Sprint) => (
             <button
               key={sprint.id}
               type="button"

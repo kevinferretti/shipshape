@@ -59,28 +59,28 @@ export function ProgramsPage() {
 
   // Sort programs (exclude archived)
   const sortedPrograms = useMemo(() => {
-    const activePrograms = programs.filter(p => !p.archived_at);
+    const activePrograms = programs.filter((p: Program) => !p.archived_at);
     const sorted = [...activePrograms];
     switch (sortBy) {
       case 'name':
-        sorted.sort((a, b) => a.name.localeCompare(b.name));
+        sorted.sort((a: Program, b: Program) => a.name.localeCompare(b.name));
         break;
       case 'created':
-        sorted.sort((a, b) => {
+        sorted.sort((a: Program, b: Program) => {
           const aDate = a.created_at ? new Date(a.created_at).getTime() : 0;
           const bDate = b.created_at ? new Date(b.created_at).getTime() : 0;
           return bDate - aDate; // Newest first
         });
         break;
       case 'updated':
-        sorted.sort((a, b) => {
+        sorted.sort((a: Program, b: Program) => {
           const aDate = a.updated_at ? new Date(a.updated_at).getTime() : 0;
           const bDate = b.updated_at ? new Date(b.updated_at).getTime() : 0;
           return bDate - aDate; // Newest first
         });
         break;
       case 'issue_count':
-        sorted.sort((a, b) => (b.issue_count ?? 0) - (a.issue_count ?? 0));
+        sorted.sort((a: Program, b: Program) => (b.issue_count ?? 0) - (a.issue_count ?? 0));
         break;
     }
     return sorted;
@@ -128,7 +128,7 @@ export function ProgramsPage() {
 
     // Archive all selected programs
     await Promise.all(
-      ids.map(id => updateProgram(id, { archived_at: new Date().toISOString() }))
+      ids.map((id: string) => updateProgram(id, { archived_at: new Date().toISOString() }))
     );
 
     clearSelection();
@@ -141,7 +141,7 @@ export function ProgramsPage() {
     const count = ids.length;
 
     // Delete all selected programs
-    await Promise.all(ids.map(id => deleteProgram(id)));
+    await Promise.all(ids.map((id: string) => deleteProgram(id)));
 
     clearSelection();
     showToast(`${count} program${count === 1 ? '' : 's'} deleted`, 'success');
@@ -205,7 +205,7 @@ export function ProgramsPage() {
           renderRow={renderProgramRow}
           columns={columns}
           emptyState={emptyState}
-          onItemClick={(program) => navigate(`/documents/${program.id}`)}
+          onItemClick={(program: Program) => navigate(`/documents/${program.id}`)}
           selectable={true}
           onSelectionChange={handleSelectionChange}
           onContextMenu={handleContextMenu}
@@ -369,7 +369,7 @@ function ProgramRowContent({ program, visibleColumns }: ProgramRowContentProps) 
 function getInitials(name: string): string {
   return name
     .split(' ')
-    .map(part => part[0])
+    .map((part: string) => part[0])
     .join('')
     .toUpperCase()
     .slice(0, 2);

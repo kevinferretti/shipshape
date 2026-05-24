@@ -49,7 +49,7 @@ export const ImageUploadExtension = Extension.create<ImageUploadOptions>({
       new Plugin({
         key: new PluginKey('imageUpload'),
         props: {
-          handlePaste(view, event) {
+          handlePaste(view, event: ClipboardEvent) {
             const items = Array.from(event.clipboardData?.items || []);
             const imageItem = items.find(
               (item) => item.type.startsWith('image/')
@@ -68,9 +68,9 @@ export const ImageUploadExtension = Extension.create<ImageUploadOptions>({
             return true;
           },
 
-          handleDrop(view, event) {
+          handleDrop(view, event: DragEvent) {
             const files = Array.from(event.dataTransfer?.files || []);
-            const imageFiles = files.filter((file) => isImageFile(file.type));
+            const imageFiles = files.filter((file: File) => isImageFile(file.type));
 
             if (imageFiles.length === 0) {
               return false;
@@ -79,7 +79,7 @@ export const ImageUploadExtension = Extension.create<ImageUploadOptions>({
             event.preventDefault();
 
             // Upload all dropped images
-            imageFiles.forEach((file) => {
+            imageFiles.forEach((file: File) => {
               handleImageUpload(editor, file, options);
             });
 
@@ -231,7 +231,7 @@ export function triggerImageUpload(
       return;
     }
     const files = Array.from(input.files || []);
-    files.forEach((file) => {
+    files.forEach((file: File) => {
       handleImageUpload(editor, file, options);
     });
   };

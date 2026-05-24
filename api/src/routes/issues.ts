@@ -582,7 +582,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
       accountability_type,
     } = parsed.data;
 
-    await client.query('BEGIN');
+    await client.query<never>('BEGIN');
 
     // Use advisory lock to serialize ticket number generation per workspace
     // This prevents race conditions where concurrent requests get the same MAX value
@@ -625,7 +625,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
 
     // Create associations from belongs_to array
     for (const assoc of belongs_to) {
-      await client.query(
+      await client.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, $3)
          ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -633,7 +633,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
       );
     }
 
-    await client.query('COMMIT');
+    await client.query<never>('COMMIT');
 
     // Auto-complete sprint_issues accountability when first issue is created in a sprint
     const sprintAssociations = belongs_to.filter(bt => bt.type === 'sprint');
@@ -663,7 +663,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
       belongs_to: belongsToResult,
     });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query<never>('ROLLBACK');
     console.error('Create issue error:', err);
     res.status(500).json({ error: 'Internal server error' });
   } finally {
@@ -762,7 +762,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
 
       // If confirmed, orphan the children by removing their parent associations
       if (incompleteChildren.length > 0 && data.confirm_orphan_children) {
-        await client.query(
+        await client.query<never>(
           `DELETE FROM document_associations
            WHERE related_id = $1
              AND relationship_type = 'parent'`,
@@ -915,7 +915,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
       return;
     }
 
-    await client.query('BEGIN');
+    await client.query<never>('BEGIN');
 
     // Log all changes to history (within transaction)
     const automatedBy = data.claude_metadata?.updated_by;
@@ -936,14 +936,14 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
     // Handle belongs_to association updates in junction table
     if (belongsToChanged) {
       // Delete all existing associations for this document
-      await client.query(
+      await client.query<never>(
         `DELETE FROM document_associations WHERE document_id = $1`,
         [id]
       );
 
       // Insert new associations
       for (const assoc of newBelongsTo) {
-        await client.query(
+        await client.query<never>(
           `INSERT INTO document_associations (document_id, related_id, relationship_type)
            VALUES ($1, $2, $3)
            ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -958,7 +958,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
       [id, req.workspaceId]
     );
 
-    await client.query('COMMIT');
+    await client.query<never>('COMMIT');
 
     // Post-commit operations (non-transactional)
 
@@ -1142,7 +1142,7 @@ router.post('/bulk', authMiddleware, async (req: Request, res: Response) => {
     // Get visibility context
     const { isAdmin } = await getVisibilityContext(userId, workspaceId);
 
-    await client.query('BEGIN');
+    await client.query<never>('BEGIN');
 
     // Verify all issues exist and user has access
     const accessCheck = await client.query(
@@ -1164,7 +1164,7 @@ router.post('/bulk', authMiddleware, async (req: Request, res: Response) => {
     const validIds = ids.filter(id => accessibleIds.has(id));
 
     if (validIds.length === 0) {
-      await client.query('ROLLBACK');
+      await client.query<never>('ROLLBACK');
       res.status(404).json({ error: 'No valid issues found', failed });
       return;
     }
@@ -1201,7 +1201,7 @@ router.post('/bulk', authMiddleware, async (req: Request, res: Response) => {
 
       case 'update':
         if (!updates || Object.keys(updates).length === 0) {
-          await client.query('ROLLBACK');
+          await client.query<never>('ROLLBACK');
           res.status(400).json({ error: 'Updates required for update action' });
           return;
         }
@@ -1236,7 +1236,7 @@ router.post('/bulk', authMiddleware, async (req: Request, res: Response) => {
         // Handle project_id via document_associations table
         if (updates.project_id !== undefined) {
           // Remove existing project associations for all updated issues
-          await client.query(
+          await client.query<never>(
             `DELETE FROM document_associations
              WHERE document_id = ANY($1) AND relationship_type = 'project'`,
             [validIds]
@@ -1268,7 +1268,7 @@ router.post('/bulk', authMiddleware, async (req: Request, res: Response) => {
         // Handle sprint_id via document_associations table
         if (updates.sprint_id !== undefined) {
           // Remove existing sprint associations for all updated issues
-          await client.query(
+          await client.query<never>(
             `DELETE FROM document_associations
              WHERE document_id = ANY($1) AND relationship_type = 'sprint'`,
             [validIds]
@@ -1299,12 +1299,12 @@ router.post('/bulk', authMiddleware, async (req: Request, res: Response) => {
         break;
 
       default:
-        await client.query('ROLLBACK');
+        await client.query<never>('ROLLBACK');
         res.status(400).json({ error: 'Invalid action' });
         return;
     }
 
-    await client.query('COMMIT');
+    await client.query<never>('COMMIT');
 
     // Map results to issue format
     const updated = result.rows.map(row => {
@@ -1319,7 +1319,7 @@ router.post('/bulk', authMiddleware, async (req: Request, res: Response) => {
 
     res.json({ updated, failed });
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query<never>('ROLLBACK');
     console.error('Bulk update issues error:', err);
     res.status(500).json({ error: 'Internal server error' });
   } finally {
@@ -1363,7 +1363,7 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
     }
 
     // Now delete it
-    await pool.query(
+    await pool.query<never>(
       'DELETE FROM documents WHERE id = $1 AND workspace_id = $2 AND document_type = \'issue\'',
       [id, workspaceId]
     );

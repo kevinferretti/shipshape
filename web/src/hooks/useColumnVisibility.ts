@@ -46,8 +46,8 @@ export function useColumnVisibility({
       if (stored) {
         const parsed = JSON.parse(stored) as string[];
         // Validate that we have at least the non-hideable columns
-        const nonHideableKeys = allColumns.filter(c => !c.hideable).map(c => c.key);
-        if (Array.isArray(parsed) && nonHideableKeys.every(k => parsed.includes(k))) {
+        const nonHideableKeys = allColumns.filter((c: ColumnDefinition) => !c.hideable).map((c: ColumnDefinition) => c.key);
+        if (Array.isArray(parsed) && nonHideableKeys.every((k: string) => parsed.includes(k))) {
           return new Set(parsed);
         }
       }
@@ -55,7 +55,7 @@ export function useColumnVisibility({
       // Ignore parsing errors, use default
     }
     // Default: show specified columns or all columns
-    return new Set(defaultVisible ?? allColumns.map(c => c.key));
+    return new Set(defaultVisible ?? allColumns.map((c: ColumnDefinition) => c.key));
   });
 
   // Persist to localStorage when visibility changes
@@ -65,10 +65,10 @@ export function useColumnVisibility({
 
   // Toggle column visibility
   const toggleColumn = useCallback((key: string) => {
-    const column = allColumns.find(c => c.key === key);
+    const column = allColumns.find((c: ColumnDefinition) => c.key === key);
     if (!column || !column.hideable) return;
 
-    setVisibleColumns(prev => {
+    setVisibleColumns((prev: Set<string>) => {
       const next = new Set(prev);
       if (next.has(key)) {
         next.delete(key);
@@ -84,12 +84,12 @@ export function useColumnVisibility({
 
   // Reset to default
   const resetToDefault = useCallback(() => {
-    setVisibleColumns(new Set(defaultVisible ?? allColumns.map(c => c.key)));
+    setVisibleColumns(new Set(defaultVisible ?? allColumns.map((c: ColumnDefinition) => c.key)));
   }, [allColumns, defaultVisible]);
 
   // Filtered columns based on visibility
   const columns = useMemo(
-    () => allColumns.filter(col => visibleColumns.has(col.key)),
+    () => allColumns.filter((col: ColumnDefinition) => visibleColumns.has(col.key)),
     [allColumns, visibleColumns]
   );
 

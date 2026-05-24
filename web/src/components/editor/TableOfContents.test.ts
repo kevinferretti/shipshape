@@ -71,7 +71,7 @@ describe('TableOfContentsExtension', () => {
 
     // Extract headings from document state
     const headings: { level: number; text: string; pos: number }[] = [];
-    editor.state.doc.descendants((node, pos) => {
+    editor.state.doc.descendants((node, pos: number) => {
       if (node.type.name === 'heading') {
         headings.push({
           level: node.attrs.level as number,
@@ -174,7 +174,7 @@ describe('TableOfContentsExtension', () => {
 
     // Extract headings - should be empty
     const headings: { level: number; text: string; pos: number }[] = [];
-    editor.state.doc.descendants((node, pos) => {
+    editor.state.doc.descendants((node, pos: number) => {
       if (node.type.name === 'heading') {
         headings.push({
           level: node.attrs.level as number,

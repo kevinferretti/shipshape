@@ -484,7 +484,7 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
       return;
     }
 
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM documents WHERE id = $1 AND document_type = 'standup'`,
       [id]
     );

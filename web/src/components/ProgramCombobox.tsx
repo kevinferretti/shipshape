@@ -33,7 +33,7 @@ export function ProgramCombobox({
   const [search, setSearch] = useState('');
   const [isHovered, setIsHovered] = useState(false);
 
-  const selectedProgram = programs.find((p) => p.id === value);
+  const selectedProgram = programs.find((p: Program) => p.id === value);
 
   const handleProgramClick = (e: React.MouseEvent) => {
     if (selectedProgram && onNavigate) {
@@ -119,8 +119,8 @@ export function ProgramCombobox({
         >
           <Command
             className="flex flex-col"
-            filter={(value, search) => {
-              const program = programs.find((p) => p.id === value);
+            filter={(value: string, search: string) => {
+              const program = programs.find((p: Program) => p.id === value);
               if (!program) return 0;
               const name = (program.name || '').toLowerCase();
               const s = (search || '').toLowerCase();
@@ -158,7 +158,7 @@ export function ProgramCombobox({
                 None
               </Command.Item>
 
-              {programs.map((program) => (
+              {programs.map((program: Program) => (
                 <Command.Item
                   key={program.id}
                   value={program.id}

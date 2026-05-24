@@ -39,7 +39,7 @@ export function DocumentTypeSelector({
           'disabled:cursor-not-allowed disabled:opacity-50'
         )}
       >
-        {TYPE_OPTIONS.map((opt) => (
+        {TYPE_OPTIONS.map((opt: { value: DocumentType; label: string; icon: React.ReactNode; }) => (
           <option
             key={opt.value}
             value={opt.value}
@@ -78,7 +78,7 @@ export function getMissingRequiredFields(
   properties: Record<string, unknown>
 ): string[] {
   const required = getRequiredFieldsForType(type);
-  return required.filter((field) => {
+  return required.filter((field: string) => {
     const value = properties[field];
     return value === undefined || value === null || value === '';
   });

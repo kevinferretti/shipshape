@@ -136,7 +136,7 @@ export function ProjectRetro({ projectId }: ProjectRetroProps) {
   };
 
   const handleRemoveCriterion = (index: number) => {
-    setSuccessCriteria(successCriteria.filter((_, i) => i !== index));
+    setSuccessCriteria(successCriteria.filter((_: string, i: number) => i !== index));
     setIsDirty(true);
   };
 
@@ -284,7 +284,7 @@ export function ProjectRetro({ projectId }: ProjectRetroProps) {
                 Success Criteria
               </label>
               <div className="space-y-2">
-                {successCriteria.map((criterion, index) => (
+                {successCriteria.map((criterion: string, index: number) => (
                   <div key={index} className="flex items-center gap-2 group">
                     <svg className="h-4 w-4 text-green-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -332,7 +332,7 @@ export function ProjectRetro({ projectId }: ProjectRetroProps) {
                   Sprints ({retroData.weeks.length})
                 </label>
                 <div className="space-y-1">
-                  {retroData.weeks.map((sprint) => (
+                  {retroData.weeks.map((sprint: { id: string; title: string; sprint_number: string; }) => (
                     <div key={sprint.id} className="text-sm text-foreground">
                       Sprint {sprint.sprint_number}: {sprint.title}
                     </div>

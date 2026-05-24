@@ -101,7 +101,7 @@ export function AccountabilityGrid({ showArchived = false }: AccountabilityGridP
   // Scroll to current sprint on initial load
   useEffect(() => {
     if (data && scrollContainerRef.current && !hasScrolledToCurrentRef.current) {
-      const currentSprintIndex = data.weeks.findIndex(s => s.isCurrent);
+      const currentSprintIndex = data.weeks.findIndex((s: Sprint) => s.isCurrent);
       if (currentSprintIndex >= 0) {
         requestAnimationFrame(() => {
           if (scrollContainerRef.current) {
@@ -139,7 +139,7 @@ export function AccountabilityGrid({ showArchived = false }: AccountabilityGridP
     }
 
     // Sort groups alphabetically, with "No Program" last
-    return Array.from(groups.values()).sort((a, b) => {
+    return Array.from(groups.values()).sort((a: ProgramGroup, b: ProgramGroup) => {
       if (a.programId === null) return 1;
       if (b.programId === null) return -1;
       return a.programName.localeCompare(b.programName);
@@ -192,7 +192,7 @@ export function AccountabilityGrid({ showArchived = false }: AccountabilityGridP
           </div>
 
           {/* Program group headers with projects */}
-          {programGroups.map((group) => (
+          {programGroups.map((group: ProgramGroup) => (
             <div key={group.programId || '__unassigned__'}>
               {/* Program header */}
               <div className="flex h-8 w-[180px] items-center gap-2 border-b border-border bg-border/30 px-3">
@@ -217,7 +217,7 @@ export function AccountabilityGrid({ showArchived = false }: AccountabilityGridP
               </div>
 
               {/* Project timeline lines (thin collapsed state) */}
-              {group.projects.map((project) => {
+              {group.projects.map((project: ProjectData) => {
                 const isExpanded = expandedProjectId === project.id;
                 return (
                   <div
@@ -269,7 +269,7 @@ export function AccountabilityGrid({ showArchived = false }: AccountabilityGridP
 
         {/* Sprint columns */}
         <div className="flex">
-          {data.weeks.map((sprint) => {
+          {data.weeks.map((sprint: Sprint) => {
             const accountability = data.sprintAccountability[sprint.number];
 
             return (
@@ -296,11 +296,11 @@ export function AccountabilityGrid({ showArchived = false }: AccountabilityGridP
                 <SprintAccountabilityCell
                   accountability={accountability}
                   isCurrent={sprint.isCurrent}
-                  onNavigate={(id) => navigate(`/documents/${id}`)}
+                  onNavigate={(id: string) => navigate(`/documents/${id}`)}
                 />
 
                 {/* Program groups with project allocation cells */}
-                {programGroups.map((group) => (
+                {programGroups.map((group: ProgramGroup) => (
                   <div key={group.programId || '__unassigned__'}>
                     {/* Program header spacer */}
                     <div
@@ -311,7 +311,7 @@ export function AccountabilityGrid({ showArchived = false }: AccountabilityGridP
                     />
 
                     {/* Project allocation cells */}
-                    {group.projects.map((project) => {
+                    {group.projects.map((project: ProjectData) => {
                       const isExpanded = expandedProjectId === project.id;
                       const allocationCount = project.allocations[sprint.number] || 0;
                       const hasAllocation = allocationCount > 0;

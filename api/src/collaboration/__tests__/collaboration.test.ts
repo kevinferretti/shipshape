@@ -51,11 +51,11 @@ describe('Collaboration Server', () => {
     testUser2Id = user2Result.rows[0].id
 
     // Create workspace memberships
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
     )
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUser2Id]
     )
@@ -71,11 +71,11 @@ describe('Collaboration Server', () => {
   })
 
   afterAll(async () => {
-    await pool.query('DELETE FROM sessions WHERE user_id IN ($1, $2)', [testUserId, testUser2Id])
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspace_memberships WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM users WHERE id IN ($1, $2)', [testUserId, testUser2Id])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id IN ($1, $2)', [testUserId, testUser2Id])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM users WHERE id IN ($1, $2)', [testUserId, testUser2Id])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   describe('Document ID Parsing', () => {
@@ -120,7 +120,7 @@ describe('Collaboration Server', () => {
       const state = Y.encodeStateAsUpdate(doc)
 
       // Store in database
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET yjs_state = $1, updated_at = now() WHERE id = $2`,
         [Buffer.from(state), testDocId]
       )
@@ -289,7 +289,7 @@ describe('Collaboration Server', () => {
     it('should validate session for WebSocket connection', async () => {
       // Create a valid session
       const sessionId = crypto.randomBytes(32).toString('hex')
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO sessions (id, user_id, workspace_id, expires_at, last_activity)
          VALUES ($1, $2, $3, now() + interval '1 hour', now())`,
         [sessionId, testUserId, testWorkspaceId]
@@ -307,13 +307,13 @@ describe('Collaboration Server', () => {
       expect(result.rows[0].workspace_id).toBe(testWorkspaceId)
 
       // Cleanup
-      await pool.query('DELETE FROM sessions WHERE id = $1', [sessionId])
+      await pool.query<never>('DELETE FROM sessions WHERE id = $1', [sessionId])
     })
 
     it('should reject expired sessions', async () => {
       // Create an expired session
       const sessionId = crypto.randomBytes(32).toString('hex')
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO sessions (id, user_id, workspace_id, expires_at, last_activity)
          VALUES ($1, $2, $3, now() - interval '1 hour', now() - interval '20 minutes')`,
         [sessionId, testUserId, testWorkspaceId]
@@ -333,13 +333,13 @@ describe('Collaboration Server', () => {
       }
 
       // Cleanup
-      await pool.query('DELETE FROM sessions WHERE id = $1', [sessionId])
+      await pool.query<never>('DELETE FROM sessions WHERE id = $1', [sessionId])
     })
 
     it('should reject sessions past absolute timeout', async () => {
       // Create a session past absolute timeout (12 hours)
       const sessionId = crypto.randomBytes(32).toString('hex')
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO sessions (id, user_id, workspace_id, expires_at, last_activity, created_at)
          VALUES ($1, $2, $3, now() + interval '1 hour', now(), now() - interval '13 hours')`,
         [sessionId, testUserId, testWorkspaceId]
@@ -359,7 +359,7 @@ describe('Collaboration Server', () => {
       }
 
       // Cleanup
-      await pool.query('DELETE FROM sessions WHERE id = $1', [sessionId])
+      await pool.query<never>('DELETE FROM sessions WHERE id = $1', [sessionId])
     })
   })
 
@@ -401,7 +401,7 @@ describe('Collaboration Server', () => {
       expect(result.rows[0].can_access).toBe(true)
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [privateDocId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [privateDocId])
     })
 
     it('should block non-creator from accessing private document', async () => {
@@ -427,7 +427,7 @@ describe('Collaboration Server', () => {
       expect(result.rows[0].can_access).toBe(false)
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [privateDocId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [privateDocId])
     })
   })
 
@@ -486,7 +486,7 @@ describe('Collaboration Server', () => {
       const state = Y.encodeStateAsUpdate(doc)
 
       // Persist to database
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET yjs_state = $1, updated_at = now() WHERE id = $2`,
         [Buffer.from(state), testDocId]
       )
@@ -516,7 +516,7 @@ describe('Collaboration Server', () => {
 
       const state = Y.encodeStateAsUpdate(originalDoc)
 
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET yjs_state = $1 WHERE id = $2`,
         [Buffer.from(state), testDocId]
       )
@@ -575,7 +575,7 @@ describe('Collaboration Server', () => {
       expect(content.content[0].type).toBe('paragraph')
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [jsonDocId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [jsonDocId])
     })
   })
 
@@ -590,7 +590,7 @@ describe('Collaboration Server', () => {
       const docId = docResult.rows[0].id
 
       // Change visibility to private
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET visibility = 'private' WHERE id = $1`,
         [docId]
       )
@@ -604,7 +604,7 @@ describe('Collaboration Server', () => {
       expect(result.rows[0].visibility).toBe('private')
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
     })
 
     it('should allow visibility to be changed from private to workspace', async () => {
@@ -617,7 +617,7 @@ describe('Collaboration Server', () => {
       const docId = docResult.rows[0].id
 
       // Change visibility to workspace
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET visibility = 'workspace' WHERE id = $1`,
         [docId]
       )
@@ -631,7 +631,7 @@ describe('Collaboration Server', () => {
       expect(result.rows[0].visibility).toBe('workspace')
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
     })
   })
 
@@ -647,7 +647,7 @@ describe('Collaboration Server', () => {
       const issueId = issueResult.rows[0].id
 
       // Simulate conversion by updating document_type
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET document_type = 'project' WHERE id = $1`,
         [issueId]
       )
@@ -661,7 +661,7 @@ describe('Collaboration Server', () => {
       expect(result.rows[0].document_type).toBe('project')
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [issueId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [issueId])
     })
 
     it('should support project to issue conversion', async () => {
@@ -675,7 +675,7 @@ describe('Collaboration Server', () => {
       const projectId = projectResult.rows[0].id
 
       // Simulate conversion by updating document_type
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET document_type = 'issue' WHERE id = $1`,
         [projectId]
       )
@@ -689,7 +689,7 @@ describe('Collaboration Server', () => {
       expect(result.rows[0].document_type).toBe('issue')
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [projectId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [projectId])
     })
   })
 
@@ -749,7 +749,7 @@ describe('Collaboration Server', () => {
       expect(fragment.length).toBe(0)
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
     })
   })
 

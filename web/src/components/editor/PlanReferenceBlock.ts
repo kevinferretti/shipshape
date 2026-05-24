@@ -50,17 +50,17 @@ export const PlanReferenceBlockExtension = Node.create<PlanReferenceBlockOptions
     return {
       planItemText: {
         default: '',
-        parseHTML: (element) => element.getAttribute('data-plan-item-text') || '',
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-plan-item-text') || '',
         renderHTML: (attributes) => ({ 'data-plan-item-text': attributes.planItemText }),
       },
       planDocumentId: {
         default: '',
-        parseHTML: (element) => element.getAttribute('data-plan-document-id') || '',
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-plan-document-id') || '',
         renderHTML: (attributes) => ({ 'data-plan-document-id': attributes.planDocumentId }),
       },
       itemIndex: {
         default: 0,
-        parseHTML: (element) => parseInt(element.getAttribute('data-item-index') || '0', 10),
+        parseHTML: (element: HTMLElement) => parseInt(element.getAttribute('data-item-index') || '0', 10),
         renderHTML: (attributes) => ({ 'data-item-index': String(attributes.itemIndex) }),
       },
     };
@@ -91,7 +91,7 @@ export const PlanReferenceBlockExtension = Node.create<PlanReferenceBlockOptions
   addCommands() {
     return {
       insertPlanReference:
-        (attrs) =>
+        (attrs: { planItemText: string; planDocumentId: string; itemIndex: number; }) =>
         ({ chain }) => {
           return chain()
             .insertContent({
