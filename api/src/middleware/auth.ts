@@ -262,8 +262,7 @@ export async function authMiddleware(
       }
     }
 
-    // Refresh session activity and cookie together. Updating on every request
-    // creates row-lock contention for concurrent requests sharing one session.
+    // Persist sliding activity at most once per minute to avoid one write per API request.
     if (inactivityMs > SESSION_ACTIVITY_REFRESH_THRESHOLD_MS) {
       await pool.query<never>(
         'UPDATE sessions SET last_activity = $1 WHERE id = $2',

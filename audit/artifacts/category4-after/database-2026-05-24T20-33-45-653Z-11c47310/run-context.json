@@ -1,0 +1,57 @@
+{
+  "api_base_url": "http://localhost:3001",
+  "database_server_settings": {
+    "log_min_duration_statement": "0",
+    "log_statement": "all",
+    "server_version": "16.14 (Debian 16.14-1.pgdg13+1)",
+    "shared_preload_libraries": "",
+    "track_io_timing": "off"
+  },
+  "database_target": "env:DATABASE_URL",
+  "environment": {
+    "api_base_url": "http://localhost:3000",
+    "arch": "x64",
+    "ci": false,
+    "database_url_present": true,
+    "hardware": {
+      "cpu_count": 16,
+      "cpu_model_hash": "6dc91a7037cfb0e2a946a2067b1f5c355e5ec4299bd843a61a0164b18e4490e0",
+      "hostname_hash": "3acc9133e767eab884811f2561e5acbf9e82c0e7ba9cf1e8d276be06ae348896",
+      "total_memory_mb": 32213
+    },
+    "node_env": null,
+    "node_version": "v24.15.0",
+    "platform": "win32",
+    "web_base_url": "http://localhost:5173"
+  },
+  "migration_hash": "7ade6d01bc94293bbe88a8cbfb9164a4ff14dbbc1dfa82d98ea34c750a4418e4",
+  "query_logging_settings": {
+    "audit_flow_header": "x-ship-audit-flow-id",
+    "capture_mode": "http-flow-api-pg-instrumentation",
+    "explain_top_queries_per_flow": 1,
+    "n_plus_one_repeated_fingerprint_threshold": 5,
+    "postgres_log_min_duration_statement": "0",
+    "postgres_log_statement": "all",
+    "query_log_path": "audit/tmp/db-query-events.ndjson",
+    "slow_query_threshold_ms": 100
+  },
+  "row_count_snapshot": {
+    "document_associations": 401,
+    "documents_total": 257,
+    "issues": 104,
+    "person_documents": 11,
+    "sprints": 35,
+    "users": 11,
+    "wiki_documents": 7,
+    "workspace_memberships": 11
+  },
+  "run_context_schema_version": 1,
+  "seed_dataset_checksum": "f392c269fe171e8aebc3a1b02944b52b4b74695c2b70f0f8aa8758c75ff3740d",
+  "selected_routes": [
+    "/my-week",
+    "/documents/{wikiDocId}",
+    "/issues",
+    "/team/allocation",
+    "/api/search/mentions?q=project"
+  ]
+}

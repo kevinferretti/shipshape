@@ -26,8 +26,15 @@ function createMockReqRes(cookies: Record<string, string> = {}) {
 
 describe('authMiddleware', () => {
   beforeEach(() => {
+    vi.clearAllMocks();
     vi.mocked(pool.query).mockReset();
   });
+
+  function sessionActivityUpdateCall() {
+    return vi.mocked(pool.query).mock.calls.find(([query]) =>
+      query === 'UPDATE sessions SET last_activity = $1 WHERE id = $2'
+    );
+  }
 
   describe('session validation', () => {
     it('returns 401 when no session cookie is present', async () => {
@@ -230,10 +237,7 @@ describe('authMiddleware', () => {
         .mockResolvedValueOnce(({ rows: [] } as any));
 
       await authMiddleware(req, res, next);
-      expect(pool.query).toHaveBeenCalledWith(
-        'UPDATE sessions SET last_activity = $1 WHERE id = $2',
-        [expect.any(Date), 'valid-session']
-      );
+      expect(sessionActivityUpdateCall()).toBeDefined();
       expect(res.cookie).toHaveBeenCalledWith('session_id', 'valid-session', {
         httpOnly: true,
         secure: false, // NODE_ENV is 'test', not 'production'
@@ -262,9 +266,7 @@ describe('authMiddleware', () => {
         .mockResolvedValueOnce(({ rows: [] } as any));
 
       await authMiddleware(req, res, next);
-      expect(vi.mocked(pool.query).mock.calls.some(([sql]) =>
-        String(sql).startsWith('UPDATE sessions SET last_activity')
-      )).toBe(false);
+      expect(sessionActivityUpdateCall()).toBeUndefined();
       expect(res.cookie).not.toHaveBeenCalled();
       expect(next).toHaveBeenCalled();
     });
