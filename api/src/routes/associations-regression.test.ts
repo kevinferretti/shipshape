@@ -44,7 +44,7 @@ describe('Associations Regression Tests', () => {
     testUserId = userResult.rows[0].id
 
     // Create workspace membership
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
@@ -96,7 +96,7 @@ describe('Associations Regression Tests', () => {
     testSprint2Id = sprint2Result.rows[0].id
 
     // Associate projects with program
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO document_associations (document_id, related_id, relationship_type)
        VALUES ($1, $2, 'program'), ($3, $4, 'program')`,
       [testProject1Id, testProgramId, testProject2Id, testProgramId]
@@ -104,7 +104,7 @@ describe('Associations Regression Tests', () => {
 
     // Create session
     const sessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -124,12 +124,12 @@ describe('Associations Regression Tests', () => {
 
   // Cleanup after all tests
   afterAll(async () => {
-    await pool.query('DELETE FROM document_associations WHERE document_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId])
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM users WHERE id = $1', [testUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM document_associations WHERE document_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   describe('Issue CRUD with belongs_to associations', () => {
@@ -138,8 +138,8 @@ describe('Associations Regression Tests', () => {
     afterEach(async () => {
       // Clean up test issues
       if (testIssueId) {
-        await pool.query('DELETE FROM document_associations WHERE document_id = $1', [testIssueId])
-        await pool.query('DELETE FROM documents WHERE id = $1', [testIssueId])
+        await pool.query<never>('DELETE FROM document_associations WHERE document_id = $1', [testIssueId])
+        await pool.query<never>('DELETE FROM documents WHERE id = $1', [testIssueId])
         testIssueId = ''
       }
     })
@@ -186,7 +186,7 @@ describe('Associations Regression Tests', () => {
       testIssueId = issueResult.rows[0].id
 
       // Add associations
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'project'), ($1, $3, 'sprint')`,
         [testIssueId, testProject1Id, testSprint1Id]
@@ -224,7 +224,7 @@ describe('Associations Regression Tests', () => {
       )
       testIssueId = issueResult.rows[0].id
 
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'sprint')`,
         [testIssueId, testSprint1Id]
@@ -232,8 +232,8 @@ describe('Associations Regression Tests', () => {
     })
 
     afterEach(async () => {
-      await pool.query('DELETE FROM document_associations WHERE document_id = $1', [testIssueId])
-      await pool.query('DELETE FROM documents WHERE id = $1', [testIssueId])
+      await pool.query<never>('DELETE FROM document_associations WHERE document_id = $1', [testIssueId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [testIssueId])
     })
 
     it('moves issue from sprint 1 to sprint 2 via PATCH belongs_to', async () => {
@@ -301,13 +301,13 @@ describe('Associations Regression Tests', () => {
     })
 
     afterEach(async () => {
-      await pool.query('DELETE FROM document_associations WHERE document_id = $1', [testIssueId])
-      await pool.query('DELETE FROM documents WHERE id = $1', [testIssueId])
+      await pool.query<never>('DELETE FROM document_associations WHERE document_id = $1', [testIssueId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [testIssueId])
     })
 
     it('creates issue belonging to multiple projects', async () => {
       // Add associations to both projects
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'project'), ($1, $3, 'project')`,
         [testIssueId, testProject1Id, testProject2Id]
@@ -329,7 +329,7 @@ describe('Associations Regression Tests', () => {
 
     it('queries issues by project via association', async () => {
       // Associate with project 1
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'project')`,
         [testIssueId, testProject1Id]
@@ -359,7 +359,7 @@ describe('Associations Regression Tests', () => {
       )
       const issueId = issueResult.rows[0].id
 
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'project'), ($1, $3, 'sprint')`,
         [issueId, testProject1Id, testSprint1Id]
@@ -402,14 +402,14 @@ describe('Associations Regression Tests', () => {
       )
       testIssueId = issueResult.rows[0].id
 
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'sprint'), ($1, $3, 'project'), ($1, $4, 'program')`,
         [testIssueId, testSprint1Id, testProject1Id, testProgramId]
       )
 
       // Associate sprint with project
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'project')
          ON CONFLICT DO NOTHING`,
@@ -418,8 +418,8 @@ describe('Associations Regression Tests', () => {
     })
 
     afterEach(async () => {
-      await pool.query('DELETE FROM document_associations WHERE document_id = $1', [testIssueId])
-      await pool.query('DELETE FROM documents WHERE id = $1', [testIssueId])
+      await pool.query<never>('DELETE FROM document_associations WHERE document_id = $1', [testIssueId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [testIssueId])
     })
 
     it('standup context returns issues via junction table', async () => {
@@ -470,7 +470,7 @@ describe('Associations Regression Tests', () => {
       childIssueId = childResult.rows[0].id
 
       // Create parent-child association
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'parent')`,
         [childIssueId, parentIssueId]
@@ -478,8 +478,8 @@ describe('Associations Regression Tests', () => {
     })
 
     afterEach(async () => {
-      await pool.query('DELETE FROM document_associations WHERE document_id IN ($1, $2)', [parentIssueId, childIssueId])
-      await pool.query('DELETE FROM documents WHERE id IN ($1, $2)', [parentIssueId, childIssueId])
+      await pool.query<never>('DELETE FROM document_associations WHERE document_id IN ($1, $2)', [parentIssueId, childIssueId])
+      await pool.query<never>('DELETE FROM documents WHERE id IN ($1, $2)', [parentIssueId, childIssueId])
     })
 
     it('returns 409 warning when closing parent with incomplete children', async () => {
@@ -516,7 +516,7 @@ describe('Associations Regression Tests', () => {
 
     it('closes parent without warning if all children are done', async () => {
       // Mark child as done first
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET properties = properties || '{"state": "done"}' WHERE id = $1`,
         [childIssueId]
       )

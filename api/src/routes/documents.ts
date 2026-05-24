@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db/client.js';
 import { z } from 'zod';
-import { authMiddleware } from '../middleware/auth.js';
+import { authMiddleware, assertAuthContext, assertUserContext } from '../middleware/auth.js';
 import { isWorkspaceAdmin } from '../middleware/visibility.js';
 import { handleVisibilityChange, handleDocumentConversion, invalidateDocumentCache, broadcastToUser } from '../collaboration/index.js';
 import { extractHypothesisFromContent, extractSuccessCriteriaFromContent, extractVisionFromContent, extractGoalsFromContent, checkDocumentCompleteness } from '../utils/extractHypothesis.js';
@@ -93,9 +93,10 @@ const updateDocumentSchema = z.object({
 // List documents
 router.get('/', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { type, parent_id } = req.query;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     // Check if user is admin (admins can see all documents)
     const isAdmin = await isWorkspaceAdmin(userId, workspaceId);
@@ -505,6 +506,7 @@ router.patch('/:id/content', authMiddleware, async (req: Request, res: Response)
 router.post('/', authMiddleware, async (req: Request, res: Response) => {
   const client = await pool.connect();
   try {
+    assertUserContext(req);
     const parsed = createDocumentSchema.safeParse(req.body);
     if (!parsed.success) {
       res.status(400).json({ error: 'Invalid input', details: parsed.error.errors });
@@ -528,7 +530,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
     // Default to 'workspace' visibility if not specified
     visibility = visibility || 'workspace';
 
-    await client.query('BEGIN');
+    await client.query<never>('BEGIN');
 
     const result = await client.query(
       `INSERT INTO documents (workspace_id, document_type, title, parent_id, properties, created_by, visibility, content)
@@ -542,7 +544,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
     // Handle belongs_to associations (creates document_associations records)
     if (belongs_to && belongs_to.length > 0) {
       for (const assoc of belongs_to) {
-        await client.query(
+        await client.query<never>(
           `INSERT INTO document_associations (document_id, related_id, relationship_type)
            VALUES ($1, $2, $3)
            ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -553,7 +555,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
 
     // Handle sprint_id via document_associations (backward compatibility)
     if (sprint_id) {
-      await client.query(
+      await client.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'sprint')
          ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -563,7 +565,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
 
     // Handle program_id via document_associations (mirrors column for junction table queries)
     if (program_id) {
-      await client.query(
+      await client.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')
          ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -571,18 +573,18 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
       );
     }
 
-    await client.query('COMMIT');
+    await client.query<never>('COMMIT');
 
     // Broadcast accountability update for document types that affect action items
     // Sprint plans clear the "write sprint plan" action item
     // Documents with outcome property linked to sprints clear the "write retro" action item
     if (document_type === 'weekly_plan' || (properties && 'outcome' in properties)) {
-      broadcastToUser(req.userId!, 'accountability:updated', { documentId: newDoc.id, documentType: document_type });
+      broadcastToUser(req.userId, 'accountability:updated', { documentId: newDoc.id, documentType: document_type });
     }
 
     res.status(201).json(newDoc);
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query<never>('ROLLBACK');
     console.error('Create document error:', err);
     res.status(500).json({ error: 'Internal server error' });
   } finally {
@@ -642,7 +644,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
       }
     }
 
-    await client.query('BEGIN');
+    await client.query<never>('BEGIN');
 
     const updates: string[] = [];
     const values: any[] = [];
@@ -855,7 +857,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
       for (const row of currentAssocs.rows) {
         const key = `${row.relationship_type}:${row.related_id}`;
         if (!newSet.has(key)) {
-          await client.query(
+          await client.query<never>(
             'DELETE FROM document_associations WHERE document_id = $1 AND related_id = $2 AND relationship_type = $3',
             [id, row.related_id, row.relationship_type]
           );
@@ -866,7 +868,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
       for (const bt of newBelongsTo) {
         const key = `${bt.type}:${bt.id}`;
         if (!currentSet.has(key)) {
-          await client.query(
+          await client.query<never>(
             'INSERT INTO document_associations (document_id, related_id, relationship_type) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
             [id, bt.id, bt.type]
           );
@@ -877,7 +879,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
     // Handle sprint_id via document_associations (when passed directly, not via belongs_to)
     if (data.sprint_id !== undefined && !hasBelongsToUpdate) {
       // Remove existing sprint association
-      await client.query(
+      await client.query<never>(
         `DELETE FROM document_associations WHERE document_id = $1 AND relationship_type = 'sprint'`,
         [id]
       );
@@ -891,7 +893,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
         );
 
         if (sprintCheck.rows.length > 0) {
-          await client.query(
+          await client.query<never>(
             `INSERT INTO document_associations (document_id, related_id, relationship_type) VALUES ($1, $2, 'sprint') ON CONFLICT DO NOTHING`,
             [id, data.sprint_id]
           );
@@ -902,7 +904,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
     // Handle program_id via document_associations (when passed directly, not via belongs_to)
     if (data.program_id !== undefined && !hasBelongsToUpdate) {
       // Remove existing program association
-      await client.query(
+      await client.query<never>(
         `DELETE FROM document_associations WHERE document_id = $1 AND relationship_type = 'program'`,
         [id]
       );
@@ -916,7 +918,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
         );
 
         if (programCheck.rows.length > 0) {
-          await client.query(
+          await client.query<never>(
             `INSERT INTO document_associations (document_id, related_id, relationship_type) VALUES ($1, $2, 'program') ON CONFLICT DO NOTHING`,
             [id, data.program_id]
           );
@@ -985,7 +987,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
               },
             };
 
-            await client.query(
+            await client.query<never>(
               `UPDATE documents SET properties = $1, updated_at = now()
                WHERE id = $2 AND document_type = 'sprint'`,
               [JSON.stringify(nextProps), sprint.id]
@@ -1015,7 +1017,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
       );
     }
 
-    await client.query('COMMIT');
+    await client.query<never>('COMMIT');
 
     // Post-commit operations (non-transactional)
 
@@ -1193,13 +1195,13 @@ router.post('/:id/convert', authMiddleware, async (req: Request, res: Response) 
       return;
     }
 
-    await client.query('BEGIN');
+    await client.query<never>('BEGIN');
 
     const currentProps = doc.properties || {};
     const sourceType = doc.document_type;
 
     // 1. Create snapshot of current state for undo capability
-    await client.query(
+    await client.query<never>(
       `INSERT INTO document_snapshots (
         document_id, document_type, title, properties, ticket_number,
         snapshot_reason, created_by
@@ -1261,7 +1263,7 @@ router.post('/:id/convert', authMiddleware, async (req: Request, res: Response) 
 
       // Remove 'project' associations from child issues pointing to this document
       // (They become orphaned - their parent project is being converted to an issue)
-      await client.query(
+      await client.query<never>(
         `DELETE FROM document_associations
          WHERE related_id = $1 AND relationship_type = 'project'`,
         [id]
@@ -1301,7 +1303,7 @@ router.post('/:id/convert', authMiddleware, async (req: Request, res: Response) 
     // Projects can only have: program
     if (target_type === 'project') {
       // Remove non-program associations (project can only have program)
-      await client.query(
+      await client.query<never>(
         `DELETE FROM document_associations
          WHERE document_id = $1 AND relationship_type != 'program'`,
         [id]
@@ -1309,7 +1311,7 @@ router.post('/:id/convert', authMiddleware, async (req: Request, res: Response) 
     }
     // If converting to issue, keep all associations (issues support more types)
 
-    await client.query('COMMIT');
+    await client.query<never>('COMMIT');
 
     // Return the updated document (same ID!)
     const props = updatedDoc.properties || {};
@@ -1334,7 +1336,7 @@ router.post('/:id/convert', authMiddleware, async (req: Request, res: Response) 
     });
 
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query<never>('ROLLBACK');
     console.error('Convert document error:', err);
     res.status(500).json({ error: 'Internal server error' });
   } finally {
@@ -1372,7 +1374,7 @@ router.post('/:id/undo-conversion', authMiddleware, async (req: Request, res: Re
   const client = await pool.connect();
 
   try {
-    await client.query('BEGIN');
+    await client.query<never>('BEGIN');
 
     // Get the most recent snapshot for this document
     const snapshotResult = await client.query(
@@ -1384,7 +1386,7 @@ router.post('/:id/undo-conversion', authMiddleware, async (req: Request, res: Re
     );
 
     if (snapshotResult.rows.length === 0) {
-      await client.query('ROLLBACK');
+      await client.query<never>('ROLLBACK');
       res.status(400).json({ error: 'No conversion history found for this document' });
       return;
     }
@@ -1394,7 +1396,7 @@ router.post('/:id/undo-conversion', authMiddleware, async (req: Request, res: Re
     const restoredType = snapshot.document_type;
 
     // 1. Create snapshot of current state (so user can re-convert if needed)
-    await client.query(
+    await client.query<never>(
       `INSERT INTO document_snapshots (
         document_id, document_type, title, properties, ticket_number,
         snapshot_reason, created_by
@@ -1459,7 +1461,7 @@ router.post('/:id/undo-conversion', authMiddleware, async (req: Request, res: Re
     const restoredDoc = updateResult.rows[0];
 
     // 3. Delete the snapshot we just restored from (keep the undo snapshot)
-    await client.query(
+    await client.query<never>(
       `DELETE FROM document_snapshots WHERE id = $1`,
       [snapshot.id]
     );
@@ -1467,7 +1469,7 @@ router.post('/:id/undo-conversion', authMiddleware, async (req: Request, res: Re
     // 4. Update associations based on restored type
     if (restoredType === 'project') {
       // Remove non-program associations (project can only have program)
-      await client.query(
+      await client.query<never>(
         `DELETE FROM document_associations
          WHERE document_id = $1 AND relationship_type != 'program'`,
         [id]
@@ -1475,7 +1477,7 @@ router.post('/:id/undo-conversion', authMiddleware, async (req: Request, res: Re
     }
     // If restoring to issue, keep all associations
 
-    await client.query('COMMIT');
+    await client.query<never>('COMMIT');
 
     // Return the restored document (same ID!)
     const props = restoredDoc.properties || {};
@@ -1501,7 +1503,7 @@ router.post('/:id/undo-conversion', authMiddleware, async (req: Request, res: Re
     });
 
   } catch (err) {
-    await client.query('ROLLBACK');
+    await client.query<never>('ROLLBACK');
     console.error('Undo conversion error:', err);
     res.status(500).json({ error: 'Internal server error' });
   } finally {

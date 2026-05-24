@@ -50,7 +50,7 @@ export function CommandPalette({ open, onOpenChange, currentDocument, onConvertD
       // Query for all focusable elements, including cmdk items
       const elements = Array.from(dialog.querySelectorAll<HTMLElement>(
         'input:not([disabled]), button:not([disabled]), [tabindex]:not([tabindex="-1"]), a[href], [role="option"]'
-      )).filter(el => {
+      )).filter((el: HTMLElement) => {
         // Filter out hidden elements
         const style = window.getComputedStyle(el);
         return style.display !== 'none' && style.visibility !== 'hidden';
@@ -67,7 +67,7 @@ export function CommandPalette({ open, onOpenChange, currentDocument, onConvertD
       const focusableElements = getFocusableElements();
       if (focusableElements.length === 0) return;
 
-      const currentIndex = focusableElements.findIndex(el => el === document.activeElement);
+      const currentIndex = focusableElements.findIndex((el: HTMLElement) => el === document.activeElement);
 
       let nextIndex: number;
       if (e.shiftKey) {
@@ -268,7 +268,7 @@ export function CommandPalette({ open, onOpenChange, currentDocument, onConvertD
             {/* Issues */}
             {groupedDocuments.issue.length > 0 && (
               <Command.Group heading="Issues" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted">
-                {groupedDocuments.issue.map((doc) => (
+                {groupedDocuments.issue.map((doc: SearchableDocument) => (
                   <CommandItem
                     key={doc.id}
                     onSelect={() => runCommand(() => navigate(getDocumentRoute(doc)))}
@@ -284,7 +284,7 @@ export function CommandPalette({ open, onOpenChange, currentDocument, onConvertD
             {/* Documents (Wiki) */}
             {groupedDocuments.wiki.length > 0 && (
               <Command.Group heading="Documents" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted">
-                {groupedDocuments.wiki.map((doc) => (
+                {groupedDocuments.wiki.map((doc: SearchableDocument) => (
                   <CommandItem
                     key={doc.id}
                     onSelect={() => runCommand(() => navigate(getDocumentRoute(doc)))}
@@ -300,7 +300,7 @@ export function CommandPalette({ open, onOpenChange, currentDocument, onConvertD
             {/* Programs */}
             {groupedDocuments.program.length > 0 && (
               <Command.Group heading="Programs" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted">
-                {groupedDocuments.program.map((doc) => (
+                {groupedDocuments.program.map((doc: SearchableDocument) => (
                   <CommandItem
                     key={doc.id}
                     onSelect={() => runCommand(() => navigate(getDocumentRoute(doc)))}
@@ -316,7 +316,7 @@ export function CommandPalette({ open, onOpenChange, currentDocument, onConvertD
             {/* Weeks */}
             {groupedDocuments.sprint.length > 0 && (
               <Command.Group heading="Weeks" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted">
-                {groupedDocuments.sprint.map((doc) => (
+                {groupedDocuments.sprint.map((doc: SearchableDocument) => (
                   <CommandItem
                     key={doc.id}
                     onSelect={() => runCommand(() => navigate(getDocumentRoute(doc)))}
@@ -332,7 +332,7 @@ export function CommandPalette({ open, onOpenChange, currentDocument, onConvertD
             {/* People */}
             {groupedDocuments.person.length > 0 && (
               <Command.Group heading="People" className="[&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:py-1.5 [&_[cmdk-group-heading]]:text-xs [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted">
-                {groupedDocuments.person.map((doc) => (
+                {groupedDocuments.person.map((doc: SearchableDocument) => (
                   <CommandItem
                     key={doc.id}
                     onSelect={() => runCommand(() => navigate(getDocumentRoute(doc)))}

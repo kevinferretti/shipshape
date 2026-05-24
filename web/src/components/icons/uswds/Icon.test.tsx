@@ -12,7 +12,7 @@ describe('Icon types module', () => {
 
   it('includes common USWDS icons', () => {
     const commonIcons = ['check', 'close', 'warning', 'info', 'search', 'arrow_back'];
-    commonIcons.forEach((iconName) => {
+    commonIcons.forEach((iconName: string) => {
       expect(ICON_NAMES).toContain(iconName);
     });
   });

@@ -60,7 +60,7 @@ export function MergeProgramDialog({ isOpen, onClose, sourceId, sourceName }: Me
     setError(null);
 
     apiGet(`/api/programs/${sourceId}/merge-preview?target_id=${targetId}`)
-      .then(async (res) => {
+      .then(async (res: Response) => {
         if (cancelled) return;
         if (!res.ok) {
           const data = await res.json();
@@ -197,7 +197,7 @@ export function MergeProgramDialog({ isOpen, onClose, sourceId, sourceName }: Me
 
             {preview.conflicts.length > 0 && (
               <div className="mt-2 rounded bg-amber-500/10 border border-amber-500/30 p-2">
-                {preview.conflicts.map((c, i) => (
+                {preview.conflicts.map((c: { type: string; message: string; }, i: number) => (
                   <p key={i} className="text-xs text-amber-300">{c.message}</p>
                 ))}
               </div>

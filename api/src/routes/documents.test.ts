@@ -35,7 +35,7 @@ describe('Documents API - PATCH with Issue Fields', () => {
     testUserId = userResult.rows[0].id
 
     // Create workspace membership
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
@@ -52,7 +52,7 @@ describe('Documents API - PATCH with Issue Fields', () => {
 
     // Create session
     const sessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -71,17 +71,17 @@ describe('Documents API - PATCH with Issue Fields', () => {
   })
 
   afterAll(async () => {
-    await pool.query('DELETE FROM document_associations WHERE document_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId])
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM users WHERE id = $1', [testUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM document_associations WHERE document_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   beforeEach(async () => {
     // Clean up issues from previous tests (keep the sprint)
-    await pool.query(`DELETE FROM documents WHERE workspace_id = $1 AND document_type = 'issue'`, [testWorkspaceId])
+    await pool.query<never>(`DELETE FROM documents WHERE workspace_id = $1 AND document_type = 'issue'`, [testWorkspaceId])
 
     // Create a fresh issue for each test
     const issueResult = await pool.query(
@@ -225,7 +225,7 @@ describe('Documents API - Weekly Doc Resubmission', () => {
     )
     testUserId = userResult.rows[0].id
 
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
@@ -248,7 +248,7 @@ describe('Documents API - Weekly Doc Resubmission', () => {
     testProjectId = projectResult.rows[0].id
 
     const sessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -266,16 +266,16 @@ describe('Documents API - Weekly Doc Resubmission', () => {
   })
 
   afterAll(async () => {
-    await pool.query('DELETE FROM document_associations WHERE document_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId])
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM users WHERE id = $1', [testUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM document_associations WHERE document_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   beforeEach(async () => {
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM document_associations
        WHERE document_id IN (
          SELECT id FROM documents
@@ -283,7 +283,7 @@ describe('Documents API - Weekly Doc Resubmission', () => {
        )`,
       [testWorkspaceId]
     )
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM documents
        WHERE workspace_id = $1 AND document_type IN ('sprint', 'weekly_plan', 'weekly_retro')`,
       [testWorkspaceId]
@@ -442,7 +442,7 @@ describe('Documents API - Delete', () => {
     testUserId = userResult.rows[0].id
 
     // Create workspace membership
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
@@ -450,7 +450,7 @@ describe('Documents API - Delete', () => {
 
     // Create session (sessions.id is TEXT not UUID, generated from crypto.randomBytes)
     const sessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -471,17 +471,17 @@ describe('Documents API - Delete', () => {
   // Cleanup after all tests
   afterAll(async () => {
     // Clean up test data in correct order (foreign keys)
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM users WHERE id = $1', [testUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   // Create a fresh document before each test
   beforeEach(async () => {
     // Clean up any documents from previous tests
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
 
     const docResult = await pool.query(
       `INSERT INTO documents (workspace_id, document_type, title, created_by)
@@ -556,13 +556,13 @@ describe('Documents API - Delete', () => {
       expect(response.body.error).toBe('Document not found')
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [otherDocumentId])
-      await pool.query('DELETE FROM workspaces WHERE id = $1', [otherWorkspaceId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [otherDocumentId])
+      await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [otherWorkspaceId])
     })
 
     it('should allow deleting a document with children (cascade)', async () => {
       // Create a child document
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO documents (workspace_id, document_type, title, parent_id, created_by)
          VALUES ($1, 'wiki', 'Child Document', $2, $3)`,
         [testWorkspaceId, testDocumentId, testUserId]
@@ -586,7 +586,7 @@ describe('Documents API - Delete', () => {
     it('should return 403 when session is expired (CSRF check runs first)', async () => {
       // Create expired session (sessions.id is TEXT not UUID, generated from crypto.randomBytes)
       const expiredSessionId = crypto.randomBytes(32).toString('hex')
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
          VALUES ($1, $2, $3, now() - interval '1 hour')`,
         [expiredSessionId, testUserId, testWorkspaceId]
@@ -602,7 +602,7 @@ describe('Documents API - Delete', () => {
       expect(response.status).toBe(403)
 
       // Cleanup expired session
-      await pool.query('DELETE FROM sessions WHERE id = $1', [expiredSessionId])
+      await pool.query<never>('DELETE FROM sessions WHERE id = $1', [expiredSessionId])
     })
   })
 })
@@ -639,7 +639,7 @@ describe('Documents API - Conversion', () => {
     testUserId = userResult.rows[0].id
 
     // Create workspace membership
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
@@ -656,7 +656,7 @@ describe('Documents API - Conversion', () => {
 
     // Create session
     const sessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -676,12 +676,12 @@ describe('Documents API - Conversion', () => {
 
   // Cleanup after all tests
   afterAll(async () => {
-    await pool.query('DELETE FROM document_associations WHERE document_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId])
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM users WHERE id = $1', [testUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM document_associations WHERE document_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   describe('POST /api/documents/:id/convert', () => {
@@ -696,7 +696,7 @@ describe('Documents API - Conversion', () => {
       const issueId = issueResult.rows[0].id
 
       // Add program association to the issue
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [issueId, testProgramId]
@@ -737,7 +737,7 @@ describe('Documents API - Conversion', () => {
       const projectId = projectResult.rows[0].id
 
       // Add program association to the project
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [projectId, testProgramId]
@@ -780,7 +780,7 @@ describe('Documents API - Conversion', () => {
       const originalIssueId = issueResult.rows[0].id
 
       // Add program association to the issue
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [originalIssueId, testProgramId]
@@ -836,7 +836,7 @@ describe('Documents API - Conversion', () => {
       const issueId = issueResult.rows[0].id
 
       // Add program association
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [issueId, testProgramId]

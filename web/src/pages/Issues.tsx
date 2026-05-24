@@ -20,7 +20,7 @@ export function IssuesPage() {
   const stateFilter = searchParams.get('state') || '';
 
   const handleStateFilterChange = (filter: string) => {
-    setSearchParams((prev) => {
+    setSearchParams((prev: URLSearchParams) => {
       if (filter) {
         prev.set('state', filter);
       } else {

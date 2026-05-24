@@ -16,6 +16,65 @@ declare global {
   }
 }
 
+export interface UserContext {
+  userId: string;
+}
+
+export interface WorkspaceContext {
+  workspaceId: string;
+}
+
+export type AuthContext = UserContext & WorkspaceContext;
+
+type RequestUserField = {
+  userId?: string;
+};
+
+type RequestWorkspaceField = {
+  workspaceId?: string;
+};
+
+type RequestAuthFields = RequestUserField & RequestWorkspaceField;
+
+export function getUserContext(req: RequestUserField): UserContext {
+  const { userId } = req;
+
+  if (!userId) {
+    throw new Error('Authenticated request is missing user context');
+  }
+
+  return { userId };
+}
+
+export function getWorkspaceContext(req: RequestWorkspaceField): WorkspaceContext {
+  const { workspaceId } = req;
+
+  if (!workspaceId) {
+    throw new Error('Authenticated request is missing workspace context');
+  }
+
+  return { workspaceId };
+}
+
+export function getAuthContext(req: RequestAuthFields): AuthContext {
+  return {
+    ...getUserContext(req),
+    ...getWorkspaceContext(req),
+  };
+}
+
+export function assertUserContext<T extends RequestUserField>(req: T): asserts req is T & UserContext {
+  getUserContext(req);
+}
+
+export function assertWorkspaceContext<T extends RequestWorkspaceField>(req: T): asserts req is T & WorkspaceContext {
+  getWorkspaceContext(req);
+}
+
+export function assertAuthContext<T extends RequestAuthFields>(req: T): asserts req is T & AuthContext {
+  getAuthContext(req);
+}
+
 // Hash a token for comparison
 function hashToken(token: string): string {
   return crypto.createHash('sha256').update(token).digest('hex');
@@ -49,7 +108,7 @@ async function validateApiToken(token: string): Promise<{
   if (tokenRow.expires_at && new Date(tokenRow.expires_at) < new Date()) return null;
 
   // Update last_used_at
-  await pool.query(
+  await pool.query<never>(
     'UPDATE api_tokens SET last_used_at = NOW() WHERE id = $1',
     [tokenRow.id]
   );
@@ -153,7 +212,7 @@ export async function authMiddleware(
 
     // Check 12-hour absolute session timeout (NIST SP 800-63B-4 AAL2)
     if (sessionAgeMs > ABSOLUTE_SESSION_TIMEOUT_MS) {
-      await pool.query('DELETE FROM sessions WHERE id = $1', [sessionId]);
+      await pool.query<never>('DELETE FROM sessions WHERE id = $1', [sessionId]);
 
       res.status(HTTP_STATUS.UNAUTHORIZED).json({
         success: false,
@@ -167,7 +226,7 @@ export async function authMiddleware(
 
     // Check 15-minute inactivity timeout
     if (inactivityMs > SESSION_TIMEOUT_MS) {
-      await pool.query('DELETE FROM sessions WHERE id = $1', [sessionId]);
+      await pool.query<never>('DELETE FROM sessions WHERE id = $1', [sessionId]);
 
       res.status(HTTP_STATUS.UNAUTHORIZED).json({
         success: false,
@@ -188,7 +247,7 @@ export async function authMiddleware(
 
       if (!membershipResult.rows[0]) {
         // User no longer has access - delete session
-        await pool.query('DELETE FROM sessions WHERE id = $1', [sessionId]);
+        await pool.query<never>('DELETE FROM sessions WHERE id = $1', [sessionId]);
 
         res.status(HTTP_STATUS.FORBIDDEN).json({
           success: false,
@@ -202,7 +261,7 @@ export async function authMiddleware(
     }
 
     // Update last activity
-    await pool.query(
+    await pool.query<never>(
       'UPDATE sessions SET last_activity = $1 WHERE id = $2',
       [now, sessionId]
     );

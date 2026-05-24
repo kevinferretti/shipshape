@@ -48,7 +48,7 @@ describe('Project Retros API', () => {
     otherUserId = otherUserResult.rows[0].id
 
     // Create workspace memberships (only test user)
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
@@ -59,7 +59,7 @@ describe('Project Retros API', () => {
       `INSERT INTO workspaces (name) VALUES ('Other Workspace') RETURNING id`
     )
     const otherWorkspaceId = otherWorkspaceResult.rows[0].id
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [otherWorkspaceId, otherUserId]
@@ -67,7 +67,7 @@ describe('Project Retros API', () => {
 
     // Create sessions
     const sessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -75,7 +75,7 @@ describe('Project Retros API', () => {
     sessionCookie = `session_id=${sessionId}`
 
     const otherSessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [otherSessionId, otherUserId, otherWorkspaceId]
@@ -112,16 +112,16 @@ describe('Project Retros API', () => {
   })
 
   afterAll(async () => {
-    await pool.query('DELETE FROM sessions WHERE user_id IN ($1, $2)', [testUserId, otherUserId])
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id IN ($1, $2)', [testUserId, otherUserId])
-    await pool.query('DELETE FROM users WHERE id IN ($1, $2)', [testUserId, otherUserId])
-    await pool.query(`DELETE FROM workspaces WHERE name IN ($1, 'Other Workspace')`, [testWorkspaceName])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id IN ($1, $2)', [testUserId, otherUserId])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id IN ($1, $2)', [testUserId, otherUserId])
+    await pool.query<never>('DELETE FROM users WHERE id IN ($1, $2)', [testUserId, otherUserId])
+    await pool.query<never>(`DELETE FROM workspaces WHERE name IN ($1, 'Other Workspace')`, [testWorkspaceName])
   })
 
   beforeEach(async () => {
     // Clean up projects before each test
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM documents WHERE workspace_id = $1 AND document_type IN ('project', 'sprint', 'issue')`,
       [testWorkspaceId]
     )
@@ -173,7 +173,7 @@ describe('Project Retros API', () => {
       )
       const sprintId = sprintResult.rows[0].id
       // Create project association for the sprint
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'project')`,
         [sprintId, testProjectId]
@@ -197,7 +197,7 @@ describe('Project Retros API', () => {
          RETURNING id`,
         [testWorkspaceId, testUserId, JSON.stringify({ state: 'done' })]
       )
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'project')`,
         [doneIssueResult.rows[0].id, testProjectId]
@@ -209,7 +209,7 @@ describe('Project Retros API', () => {
          RETURNING id`,
         [testWorkspaceId, testUserId, JSON.stringify({ state: 'in_progress' })]
       )
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'project')`,
         [activeIssueResult.rows[0].id, testProjectId]
@@ -221,7 +221,7 @@ describe('Project Retros API', () => {
          RETURNING id`,
         [testWorkspaceId, testUserId, JSON.stringify({ state: 'cancelled' })]
       )
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'project')`,
         [cancelledIssueResult.rows[0].id, testProjectId]

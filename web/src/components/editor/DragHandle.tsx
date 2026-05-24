@@ -191,7 +191,7 @@ export const DragHandleExtension = Extension.create({
     return [
       new Plugin({
         key: new PluginKey('dragHandle'),
-        view: (view) => {
+        view: (view: EditorView) => {
           // Create and append drag handle to editor container
           dragHandle = createDragHandle();
           dragHandle.style.position = 'absolute';
@@ -221,7 +221,7 @@ export const DragHandleExtension = Extension.create({
           });
 
           // Drag start handler
-          dragHandle.addEventListener('dragstart', (e) => {
+          dragHandle.addEventListener('dragstart', (e: DragEvent) => {
             if (!currentBlock || !e.dataTransfer) return;
 
             isDragging = true;
@@ -290,7 +290,7 @@ export const DragHandleExtension = Extension.create({
         },
         props: {
           handleDOMEvents: {
-            mousemove: (view, event) => {
+            mousemove: (view: EditorView, event: MouseEvent) => {
               if (!view.editable || isDragging) return false;
 
               // Don't clear currentBlock if mouse is over the drag handle
@@ -329,7 +329,7 @@ export const DragHandleExtension = Extension.create({
               hideDragHandle();
               return false;
             },
-            drop: (view, event) => {
+            drop: (view: EditorView, event: DragEvent) => {
               view.dom.classList.remove('dragging');
               hideDragHandle();
 
@@ -375,7 +375,7 @@ export const DragHandleExtension = Extension.create({
 
               return false;
             },
-            dragover: (_view, event) => {
+            dragover: (_view: EditorView, event: DragEvent) => {
               // CRITICAL: Must preventDefault on dragover for drop to work
               if (dragState) {
                 event.preventDefault();
@@ -383,11 +383,11 @@ export const DragHandleExtension = Extension.create({
               }
               return false;
             },
-            dragenter: (view) => {
+            dragenter: (view: EditorView) => {
               view.dom.classList.add('dragging');
               return false;
             },
-            dragend: (view) => {
+            dragend: (view: EditorView) => {
               view.dom.classList.remove('dragging');
               return false;
             },

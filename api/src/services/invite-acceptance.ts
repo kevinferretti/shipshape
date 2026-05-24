@@ -45,7 +45,7 @@ export async function linkUserToWorkspaceViaInvite(
 
   if (isNewMembership) {
     // Create membership
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, $3)`,
       [invite.workspace_id, user.id, invite.role]
@@ -71,7 +71,7 @@ export async function linkUserToWorkspaceViaInvite(
   if (existingPersonDoc.rows[0]) {
     // Update existing person doc (reuse orphaned or pending doc)
     personDocId = existingPersonDoc.rows[0].id;
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents
        SET title = $1,
            properties = jsonb_set(
@@ -96,13 +96,13 @@ export async function linkUserToWorkspaceViaInvite(
   }
 
   // Mark invite as used
-  await pool.query(
+  await pool.query<never>(
     'UPDATE workspace_invites SET used_at = NOW() WHERE id = $1',
     [invite.id]
   );
 
   // Defensive cleanup: Archive any other pending person docs for this email
-  await pool.query(
+  await pool.query<never>(
     `UPDATE documents SET archived_at = NOW()
      WHERE workspace_id = $1
        AND document_type = 'person'

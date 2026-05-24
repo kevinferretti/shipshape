@@ -51,7 +51,7 @@ export function generateWeekWindows(
   rangeStart: number,
   rangeEnd: number
 ): WeekWindow[] {
-  const sprintMap = new Map(sprints.map(s => [s.sprint_number, s]));
+  const sprintMap = new Map(sprints.map((s: Sprint) => [s.sprint_number, s]));
   const windows: WeekWindow[] = [];
 
   for (let num = rangeStart; num <= rangeEnd; num++) {
@@ -263,7 +263,7 @@ export function WeekTimeline({
   // Find selected sprint number from ID
   const selectedSprintNumber = useMemo(() => {
     if (!selectedSprintId) return currentSprintNumber;
-    const sprint = sprints.find(s => s.id === selectedSprintId);
+    const sprint = sprints.find((s: Sprint) => s.id === selectedSprintId);
     return sprint?.sprint_number ?? currentSprintNumber;
   }, [selectedSprintId, sprints, currentSprintNumber]);
 
@@ -313,7 +313,7 @@ export function WeekTimeline({
 
     // Load more on the right when within 200px of right edge
     if (scrollRight < 200) {
-      setRangeEnd(prev => prev + 13);
+      setRangeEnd((prev: number) => prev + 13);
     }
   }, [rangeStart]);
 
@@ -333,7 +333,7 @@ export function WeekTimeline({
 
     const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-    windows.forEach((window) => {
+    windows.forEach((window: WeekWindow) => {
       const monthName = monthNames[window.start_date.getMonth()];
       const year = window.start_date.getFullYear();
 
@@ -353,7 +353,7 @@ export function WeekTimeline({
     today.setHours(0, 0, 0, 0);
 
     // Find which window today falls within
-    const windowIndex = windows.findIndex(w => {
+    const windowIndex = windows.findIndex((w: WeekWindow) => {
       const windowStart = new Date(w.start_date);
       windowStart.setHours(0, 0, 0, 0);
       const windowEnd = new Date(w.end_date);
@@ -381,7 +381,7 @@ export function WeekTimeline({
   }, [windows]);
 
   const handleSelectSprint = useCallback((sprintNumber: number) => {
-    const window = windows.find(w => w.sprint_number === sprintNumber);
+    const window = windows.find((w: WeekWindow) => w.sprint_number === sprintNumber);
     onSelectSprint?.(sprintNumber, window?.sprint ?? null);
   }, [windows, onSelectSprint]);
 
@@ -399,7 +399,7 @@ export function WeekTimeline({
       <div style={{ paddingLeft: 'calc(50% - 80px)', paddingRight: 'calc(50% - 80px)' }}>
         {/* Month headers row */}
         <div className="flex gap-3 mb-2">
-          {monthGroups.map((group, idx) => (
+          {monthGroups.map((group: { month: string; year: number; windows: WeekWindow[]; }, idx: number) => (
             <div
               key={`${group.month}-${group.year}-${idx}`}
               className="flex-shrink-0"
@@ -438,7 +438,7 @@ export function WeekTimeline({
           )}
           {/* Week cards */}
           <div className="relative flex gap-3">
-            {windows.map((window) => (
+            {windows.map((window: WeekWindow) => (
               <WeekWindowCard
                 key={window.sprint_number}
                 window={window}

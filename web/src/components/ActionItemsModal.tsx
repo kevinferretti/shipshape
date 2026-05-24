@@ -159,11 +159,11 @@ export function ActionItemsModal({ open, onClose }: ActionItemsModalProps) {
   };
 
   const items = data?.items ?? [];
-  const overdueCount = items.filter(item => item.days_overdue >= 0).length;
+  const overdueCount = items.filter((item: ActionItem) => item.days_overdue >= 0).length;
   const totalCount = items.length;
 
   return (
-    <Dialog.Root open={open} onOpenChange={(isOpen) => !isOpen && onClose()}>
+    <Dialog.Root open={open} onOpenChange={(isOpen: boolean) => !isOpen && onClose()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[100] bg-black/60" />
         <Dialog.Content
@@ -225,7 +225,7 @@ export function ActionItemsModal({ open, onClose }: ActionItemsModalProps) {
               </div>
             ) : (
               <div className="divide-y divide-border">
-                {items.map((item) => (
+                {items.map((item: ActionItem) => (
                   <ActionItemRow
                     key={item.id}
                     item={item}

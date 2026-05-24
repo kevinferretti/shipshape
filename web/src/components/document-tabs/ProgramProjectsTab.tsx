@@ -108,7 +108,7 @@ export default function ProgramProjectsTab({ documentId }: DocumentTabProps) {
         </button>
       </div>
       <div className="space-y-2">
-        {projects.map((project) => (
+        {projects.map((project: ProgramProject) => (
           <div
             key={project.id}
             onClick={() => navigate(`/documents/${project.id}`)}

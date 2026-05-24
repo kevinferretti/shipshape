@@ -142,7 +142,7 @@ export function useSessionTimeout(onTimeout: () => void): SessionTimeoutState {
 
         // Start countdown
         countdownIntervalRef.current = setInterval(() => {
-          setTimeRemaining((prev) => {
+          setTimeRemaining((prev: number | null) => {
             if (prev === null || prev <= 1) {
               clearInterval(countdownIntervalRef.current!);
               countdownIntervalRef.current = null;
@@ -186,7 +186,7 @@ export function useSessionTimeout(onTimeout: () => void): SessionTimeoutState {
           clearInterval(countdownIntervalRef.current);
         }
         countdownIntervalRef.current = setInterval(() => {
-          setTimeRemaining((prev) => {
+          setTimeRemaining((prev: number | null) => {
             if (prev === null || prev <= 1) {
               clearInterval(countdownIntervalRef.current!);
               countdownIntervalRef.current = null;
@@ -210,7 +210,7 @@ export function useSessionTimeout(onTimeout: () => void): SessionTimeoutState {
 
         // Start countdown
         countdownIntervalRef.current = setInterval(() => {
-          setTimeRemaining((prev) => {
+          setTimeRemaining((prev: number | null) => {
             if (prev === null || prev <= 1) {
               clearInterval(countdownIntervalRef.current!);
               countdownIntervalRef.current = null;
@@ -251,12 +251,12 @@ export function useSessionTimeout(onTimeout: () => void): SessionTimeoutState {
   useEffect(() => {
     const events = ['mousedown', 'keydown', 'scroll', 'touchstart', 'mousemove'];
 
-    events.forEach((event) => {
+    events.forEach((event: string) => {
       document.addEventListener(event, handleActivity, { passive: true, capture: true });
     });
 
     return () => {
-      events.forEach((event) => {
+      events.forEach((event: string) => {
         document.removeEventListener(event, handleActivity, { capture: true });
       });
     };

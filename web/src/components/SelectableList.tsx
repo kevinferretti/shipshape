@@ -61,7 +61,7 @@ export function SelectableList<T extends { id: string }>({
   loading,
   emptyState,
   renderRow,
-  getItemId = (item) => item.id,
+  getItemId = (item: T) => item.id,
   selectable = true,
   initialSelectedIds,
   onSelectionChange,
@@ -132,7 +132,7 @@ export function SelectableList<T extends { id: string }>({
           <thead className="sticky top-0 bg-background z-10">
             <tr className="border-b border-border text-left text-xs text-muted">
               {selectable && <th className="w-10 px-2 py-2" aria-label="Selection"></th>}
-              {columns.map((col) => (
+              {columns.map((col: { key: string; label: string; className?: string; }) => (
                 <th key={col.key} className={cn('px-4 py-2 font-medium', col.className)}>
                   {col.label}
                 </th>
@@ -141,7 +141,7 @@ export function SelectableList<T extends { id: string }>({
           </thead>
         )}
         <tbody>
-          {items.map((item, index) => {
+          {items.map((item: T, index: number) => {
             const itemId = getItemId(item);
             const isSelected = selection.isSelected(itemId);
             const isFocused = selection.isFocused(itemId);
@@ -290,18 +290,18 @@ function SelectableListSkeleton({ columns }: { columns: number }) {
   return (
     <div className="w-full animate-pulse">
       <div className="flex border-b border-border px-4 py-3">
-        {Array.from({ length: columns }).map((_, i) => (
+        {Array.from({ length: columns }).map((_, i: number) => (
           <div key={i} className="flex-1 px-4">
             <div className="h-3 w-16 rounded bg-border/50" />
           </div>
         ))}
       </div>
-      {Array.from({ length: 8 }).map((_, rowIdx) => (
+      {Array.from({ length: 8 }).map((_, rowIdx: number) => (
         <div key={rowIdx} className="flex border-b border-border/50 px-4 py-4">
           <div className="w-10 px-2">
             <div className="h-4 w-4 rounded bg-border/30" />
           </div>
-          {Array.from({ length: columns }).map((_, colIdx) => (
+          {Array.from({ length: columns }).map((_, colIdx: number) => (
             <div key={colIdx} className="flex-1 px-4">
               <div
                 className="h-4 rounded bg-border/30"

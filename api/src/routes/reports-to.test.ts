@@ -48,11 +48,11 @@ describe('Reports-To Features', () => {
     memberUserId = memberResult.rows[0].id
 
     // Create workspace memberships
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, 'admin')`,
       [testWorkspaceId, adminUserId]
     )
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, 'member')`,
       [testWorkspaceId, memberUserId]
     )
@@ -74,7 +74,7 @@ describe('Reports-To Features', () => {
 
     // Create sessions
     const adminSessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [adminSessionId, adminUserId, testWorkspaceId]
@@ -82,7 +82,7 @@ describe('Reports-To Features', () => {
     adminCookie = `session_id=${adminSessionId}`
 
     const memberSessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [memberSessionId, memberUserId, testWorkspaceId]
@@ -121,7 +121,7 @@ describe('Reports-To Features', () => {
     testSprintId = sprintResult.rows[0].id
 
     // Associate sprint with program
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO document_associations (document_id, related_id, relationship_type)
        VALUES ($1, $2, 'program')`,
       [testSprintId, testProgramId]
@@ -129,12 +129,12 @@ describe('Reports-To Features', () => {
   })
 
   afterAll(async () => {
-    await pool.query('DELETE FROM document_associations WHERE document_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId])
-    await pool.query('DELETE FROM sessions WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspace_memberships WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM users WHERE id IN ($1, $2)', [adminUserId, memberUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM document_associations WHERE document_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM users WHERE id IN ($1, $2)', [adminUserId, memberUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   describe('reports_to admin-only restriction', () => {
@@ -189,20 +189,20 @@ describe('Reports-To Features', () => {
       )
       supervisorUserId = supervisorResult.rows[0].id
 
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, 'member')`,
         [testWorkspaceId, supervisorUserId]
       )
 
       // Create supervisor's person document
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO documents (workspace_id, document_type, title, visibility, created_by, properties)
          VALUES ($1, 'person', 'Supervisor User', 'workspace', $2, $3)`,
         [testWorkspaceId, supervisorUserId, JSON.stringify({ user_id: supervisorUserId })]
       )
 
       // Set member's reports_to to supervisor
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET properties = properties || jsonb_build_object('reports_to', $1::text)
          WHERE id = $2`,
         [supervisorUserId, memberPersonDocId]
@@ -210,7 +210,7 @@ describe('Reports-To Features', () => {
 
       // Create session for supervisor
       const sessionId = crypto.randomBytes(32).toString('hex')
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
          VALUES ($1, $2, $3, now() + interval '1 hour')`,
         [sessionId, supervisorUserId, testWorkspaceId]
@@ -223,7 +223,7 @@ describe('Reports-To Features', () => {
       if (connectSid) supervisorCookie = `${supervisorCookie}; ${connectSid}`
 
       // Create a weekly plan for the sprint (so there's something to approve)
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO documents (workspace_id, document_type, title, visibility, created_by, parent_id, properties)
          VALUES ($1, 'weekly_plan', 'Test Plan', 'workspace', $2, $3, $4)`,
         [testWorkspaceId, memberUserId, testSprintId, JSON.stringify({
@@ -234,10 +234,10 @@ describe('Reports-To Features', () => {
     })
 
     afterAll(async () => {
-      await pool.query('DELETE FROM sessions WHERE user_id = $1', [supervisorUserId])
-      await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [supervisorUserId])
-      await pool.query('DELETE FROM documents WHERE workspace_id = $1 AND properties->>\'user_id\' = $2', [testWorkspaceId, supervisorUserId])
-      await pool.query('DELETE FROM users WHERE id = $1', [supervisorUserId])
+      await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [supervisorUserId])
+      await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [supervisorUserId])
+      await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1 AND properties->>\'user_id\' = $2', [testWorkspaceId, supervisorUserId])
+      await pool.query<never>('DELETE FROM users WHERE id = $1', [supervisorUserId])
     })
 
     it('should allow supervisor to approve plan via reports_to', async () => {
@@ -260,13 +260,13 @@ describe('Reports-To Features', () => {
       )
       const randomUserId = randomResult.rows[0].id
 
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, 'member')`,
         [testWorkspaceId, randomUserId]
       )
 
       const sessionId = crypto.randomBytes(32).toString('hex')
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
          VALUES ($1, $2, $3, now() + interval '1 hour')`,
         [sessionId, randomUserId, testWorkspaceId]
@@ -286,9 +286,9 @@ describe('Reports-To Features', () => {
       expect(res.status).toBe(403)
 
       // Cleanup
-      await pool.query('DELETE FROM sessions WHERE user_id = $1', [randomUserId])
-      await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [randomUserId])
-      await pool.query('DELETE FROM users WHERE id = $1', [randomUserId])
+      await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [randomUserId])
+      await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [randomUserId])
+      await pool.query<never>('DELETE FROM users WHERE id = $1', [randomUserId])
     })
   })
 
@@ -311,7 +311,7 @@ describe('Reports-To Features', () => {
 
     it('should return correct reportsTo value for a person', async () => {
       // Set a known reports_to value
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET properties = properties || jsonb_build_object('reports_to', $1::text)
          WHERE id = $2`,
         [adminUserId, memberPersonDocId]

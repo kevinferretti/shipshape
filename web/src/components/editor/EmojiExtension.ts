@@ -75,11 +75,11 @@ function filterEmojis(query: string): EmojiItem[] {
   }
 
   const lowerQuery = query.toLowerCase();
-  return EMOJI_LIST.filter((item) => {
+  return EMOJI_LIST.filter((item: EmojiItem) => {
     // Match shortcode or keywords
     return (
       item.shortcode.toLowerCase().includes(lowerQuery) ||
-      item.keywords.some((keyword) => keyword.toLowerCase().includes(lowerQuery))
+      item.keywords.some((keyword: string) => keyword.toLowerCase().includes(lowerQuery))
     );
   }).slice(0, 20); // Limit to 20 results
 }
@@ -87,7 +87,7 @@ function filterEmojis(query: string): EmojiItem[] {
 // Find emoji by exact shortcode match
 function findEmojiByShortcode(shortcode: string): EmojiItem | undefined {
   const lowerShortcode = shortcode.toLowerCase();
-  return EMOJI_LIST.find((item) => item.shortcode.toLowerCase() === lowerShortcode);
+  return EMOJI_LIST.find((item: EmojiItem) => item.shortcode.toLowerCase() === lowerShortcode);
 }
 
 export const EmojiExtension = Node.create({
@@ -105,7 +105,7 @@ export const EmojiExtension = Node.create({
     return {
       emoji: {
         default: null,
-        parseHTML: (element) => element.getAttribute('data-emoji'),
+        parseHTML: (element: HTMLElement) => element.getAttribute('data-emoji'),
         renderHTML: (attributes) => {
           if (!attributes.emoji) {
             return {};

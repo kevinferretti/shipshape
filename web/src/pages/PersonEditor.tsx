@@ -170,7 +170,7 @@ export function PersonEditorPage() {
           isAdmin={isWorkspaceAdmin}
           onUpdateProperties={async (updates) => {
             await apiPatch(`/api/documents/${id}`, { properties: updates });
-            setPerson(prev => prev ? { ...prev, properties: { ...prev.properties, ...updates } } : prev);
+            setPerson((prev: PersonDocument | null) => prev ? { ...prev, properties: { ...prev.properties, ...updates } } : prev);
           }}
           metricsVisible={metricsVisible}
           sprintMetrics={sprintMetrics}
@@ -196,11 +196,11 @@ function PersonSidebar({ person, people, isAdmin, onUpdateProperties, metricsVis
 
   // Build people list for combobox, excluding the current person
   const comboboxPeople: Person[] = people
-    .filter(p => p.user_id !== personUserId)
-    .map(p => ({ id: p.id, user_id: p.user_id, name: p.name, email: p.email || '' }));
+    .filter((p: { id: string; user_id: string; name: string; email?: string; }) => p.user_id !== personUserId)
+    .map((p: { id: string; user_id: string; name: string; email?: string; }) => ({ id: p.id, user_id: p.user_id, name: p.name, email: p.email || '' }));
 
   // Find supervisor name for read-only display
-  const supervisor = reportsTo ? people.find(p => p.user_id === reportsTo) : null;
+  const supervisor = reportsTo ? people.find((p: { id: string; user_id: string; name: string; email?: string; }) => p.user_id === reportsTo) : null;
 
   return (
     <div className="space-y-4 p-4">
@@ -230,7 +230,7 @@ function PersonSidebar({ person, people, isAdmin, onUpdateProperties, metricsVis
           <PersonCombobox
             people={comboboxPeople}
             value={reportsTo}
-            onChange={(value) => onUpdateProperties({ reports_to: value })}
+            onChange={(value: string | null) => onUpdateProperties({ reports_to: value })}
             placeholder="Select supervisor..."
           />
         ) : (
@@ -251,14 +251,14 @@ function SprintHistory({ metrics }: { metrics: SprintMetricsResponse }) {
   const { sprints, metrics: sprintMetrics, averageRate } = metrics;
 
   // Calculate completion rates for each sprint
-  const rates = sprints.map(sprint => {
+  const rates = sprints.map((sprint: SprintInfo) => {
     const m = sprintMetrics[sprint.number];
     if (!m || m.committed === 0) return null;
     return Math.round((m.completed / m.committed) * 100);
   });
 
   // Find max rate for scaling the trend line
-  const validRates = rates.filter((r): r is number => r !== null);
+  const validRates = rates.filter((r: number | null): r is number => r !== null);
   const maxRate = Math.max(...validRates, 100);
 
   return (
@@ -291,7 +291,7 @@ function SprintHistory({ metrics }: { metrics: SprintMetricsResponse }) {
               stroke="#8b5cf6"
               strokeWidth="2"
               points={rates
-                .map((rate, i) => {
+                .map((rate: number | null, i: number) => {
                   if (rate === null) return null;
                   const x = (i / (sprints.length - 1)) * 180 + 10;
                   const y = 55 - (rate / maxRate) * 50;
@@ -303,7 +303,7 @@ function SprintHistory({ metrics }: { metrics: SprintMetricsResponse }) {
           )}
 
           {/* Data points */}
-          {rates.map((rate, i) => {
+          {rates.map((rate: number | null, i: number) => {
             if (rate === null) return null;
             const x = (i / Math.max(sprints.length - 1, 1)) * 180 + 10;
             const y = 55 - (rate / maxRate) * 50;
@@ -323,7 +323,7 @@ function SprintHistory({ metrics }: { metrics: SprintMetricsResponse }) {
 
       {/* Sprint metrics list */}
       <div className="space-y-1">
-        {sprints.map(sprint => {
+        {sprints.map((sprint: SprintInfo) => {
           const m = sprintMetrics[sprint.number];
           const committed = m?.committed || 0;
           const completed = m?.completed || 0;

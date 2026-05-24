@@ -16,6 +16,17 @@ vi.mock('../middleware/auth.js', () => ({
     req.userId = 'test-user-id';
     next();
   },
+  assertUserContext: (req: { userId?: string }) => {
+    if (!req.userId) throw new Error('Authenticated request is missing user context');
+  },
+  assertWorkspaceContext: (req: { workspaceId?: string }) => {
+    if (!req.workspaceId) throw new Error('Authenticated request is missing workspace context');
+  },
+  assertAuthContext: (req: { userId?: string; workspaceId?: string }) => {
+    if (!req.userId || !req.workspaceId) {
+      throw new Error('Authenticated request is missing user or workspace context');
+    }
+  },
 }));
 
 import activityRouter from '../routes/activity.js';
@@ -45,18 +56,13 @@ describe('Activity API', () => {
 
         // Mock entity exists check
         vi.mocked(pool.query)
-          .mockResolvedValueOnce({
-            rows: [{ id: programId }],
-            rowCount: 1,
-          } as any)
+          .mockResolvedValueOnce(({ rows: [{ id: programId }], rowCount: 1 } as any))
           // Mock activity query
-          .mockResolvedValueOnce({
-            rows: [
+          .mockResolvedValueOnce(({ rows: [
               { date: '2024-01-01', count: 5 },
               { date: '2024-01-02', count: 3 },
               { date: '2024-01-03', count: 0 },
-            ],
-          } as any);
+            ] } as any));
 
         const response = await request(app)
           .get(`/activity/program/${programId}`)
@@ -82,16 +88,11 @@ describe('Activity API', () => {
         const workspaceId = 'test-workspace-id';
 
         vi.mocked(pool.query)
-          .mockResolvedValueOnce({
-            rows: [{ id: projectId }],
-            rowCount: 1,
-          } as any)
-          .mockResolvedValueOnce({
-            rows: [
+          .mockResolvedValueOnce(({ rows: [{ id: projectId }], rowCount: 1 } as any))
+          .mockResolvedValueOnce(({ rows: [
               { date: '2024-01-10', count: 12 },
               { date: '2024-01-11', count: 8 },
-            ],
-          } as any);
+            ] } as any));
 
         const response = await request(app)
           .get(`/activity/project/${projectId}`)
@@ -115,15 +116,10 @@ describe('Activity API', () => {
         const workspaceId = 'test-workspace-id';
 
         vi.mocked(pool.query)
-          .mockResolvedValueOnce({
-            rows: [{ id: sprintId }],
-            rowCount: 1,
-          } as any)
-          .mockResolvedValueOnce({
-            rows: [
+          .mockResolvedValueOnce(({ rows: [{ id: sprintId }], rowCount: 1 } as any))
+          .mockResolvedValueOnce(({ rows: [
               { date: '2024-01-20', count: 15 },
-            ],
-          } as any);
+            ] } as any));
 
         const response = await request(app)
           .get(`/activity/sprint/${sprintId}`)
@@ -145,13 +141,8 @@ describe('Activity API', () => {
         const programId = 'empty-program';
 
         vi.mocked(pool.query)
-          .mockResolvedValueOnce({
-            rows: [{ id: programId }],
-            rowCount: 1,
-          } as any)
-          .mockResolvedValueOnce({
-            rows: [],
-          } as any);
+          .mockResolvedValueOnce(({ rows: [{ id: programId }], rowCount: 1 } as any))
+          .mockResolvedValueOnce(({ rows: [] } as any));
 
         const response = await request(app)
           .get(`/activity/program/${programId}`)
@@ -180,10 +171,7 @@ describe('Activity API', () => {
       it('returns 404 when entity does not exist', async () => {
         const nonExistentId = 'non-existent-id';
 
-        vi.mocked(pool.query).mockResolvedValueOnce({
-          rows: [],
-          rowCount: 0,
-        } as any);
+        vi.mocked(pool.query).mockResolvedValueOnce(({ rows: [], rowCount: 0 } as any));
 
         const response = await request(app)
           .get(`/activity/program/${nonExistentId}`)
@@ -198,10 +186,7 @@ describe('Activity API', () => {
         const programId = 'other-workspace-program';
 
         // Entity exists but not in user's workspace
-        vi.mocked(pool.query).mockResolvedValueOnce({
-          rows: [],
-          rowCount: 0,
-        } as any);
+        vi.mocked(pool.query).mockResolvedValueOnce(({ rows: [], rowCount: 0 } as any));
 
         const response = await request(app)
           .get(`/activity/program/${programId}`)
@@ -235,13 +220,8 @@ describe('Activity API', () => {
         const workspaceId = 'test-workspace-id';
 
         vi.mocked(pool.query)
-          .mockResolvedValueOnce({
-            rows: [{ id: programId }],
-            rowCount: 1,
-          } as any)
-          .mockResolvedValueOnce({
-            rows: [],
-          } as any);
+          .mockResolvedValueOnce(({ rows: [{ id: programId }], rowCount: 1 } as any))
+          .mockResolvedValueOnce(({ rows: [] } as any));
 
         await request(app)
           .get(`/activity/program/${programId}`)
@@ -266,16 +246,11 @@ describe('Activity API', () => {
         const programId = 'program-123';
 
         vi.mocked(pool.query)
-          .mockResolvedValueOnce({
-            rows: [{ id: programId }],
-            rowCount: 1,
-          } as any)
-          .mockResolvedValueOnce({
-            rows: Array.from({ length: 30 }, (_, i) => ({
+          .mockResolvedValueOnce(({ rows: [{ id: programId }], rowCount: 1 } as any))
+          .mockResolvedValueOnce(({ rows: Array.from({ length: 30 }, (_, i) => ({
               date: `2024-01-${String(i + 1).padStart(2, '0')}`,
               count: i % 3,
-            })),
-          } as any);
+            })) } as any));
 
         const response = await request(app)
           .get(`/activity/program/${programId}`)
@@ -297,13 +272,8 @@ describe('Activity API', () => {
         const programId = 'program-123';
 
         vi.mocked(pool.query)
-          .mockResolvedValueOnce({
-            rows: [{ id: programId }],
-            rowCount: 1,
-          } as any)
-          .mockResolvedValueOnce({
-            rows: [],
-          } as any);
+          .mockResolvedValueOnce(({ rows: [{ id: programId }], rowCount: 1 } as any))
+          .mockResolvedValueOnce(({ rows: [] } as any));
 
         await request(app)
           .get(`/activity/program/${programId}`)
@@ -324,13 +294,8 @@ describe('Activity API', () => {
         const projectId = 'project-456';
 
         vi.mocked(pool.query)
-          .mockResolvedValueOnce({
-            rows: [{ id: projectId }],
-            rowCount: 1,
-          } as any)
-          .mockResolvedValueOnce({
-            rows: [],
-          } as any);
+          .mockResolvedValueOnce(({ rows: [{ id: projectId }], rowCount: 1 } as any))
+          .mockResolvedValueOnce(({ rows: [] } as any));
 
         await request(app)
           .get(`/activity/project/${projectId}`)
@@ -349,13 +314,8 @@ describe('Activity API', () => {
         const sprintId = 'sprint-789';
 
         vi.mocked(pool.query)
-          .mockResolvedValueOnce({
-            rows: [{ id: sprintId }],
-            rowCount: 1,
-          } as any)
-          .mockResolvedValueOnce({
-            rows: [],
-          } as any);
+          .mockResolvedValueOnce(({ rows: [{ id: sprintId }], rowCount: 1 } as any))
+          .mockResolvedValueOnce(({ rows: [] } as any));
 
         await request(app)
           .get(`/activity/sprint/${sprintId}`)

@@ -88,12 +88,12 @@ const CommandList = forwardRef<CommandListRef, CommandListProps>(
     useImperativeHandle(ref, () => ({
       onKeyDown: ({ event }: { event: KeyboardEvent }) => {
         if (event.key === 'ArrowUp') {
-          setSelectedIndex((prev) => (prev + items.length - 1) % items.length);
+          setSelectedIndex((prev: number) => (prev + items.length - 1) % items.length);
           return true;
         }
 
         if (event.key === 'ArrowDown') {
-          setSelectedIndex((prev) => (prev + 1) % items.length);
+          setSelectedIndex((prev: number) => (prev + 1) % items.length);
           return true;
         }
 
@@ -112,7 +112,7 @@ const CommandList = forwardRef<CommandListRef, CommandListProps>(
 
     return (
       <div className="z-50 min-w-[200px] overflow-hidden rounded-lg border border-border bg-background shadow-lg">
-        {items.map((item, index) => (
+        {items.map((item: SlashCommandItem, index: number) => (
           <button
             key={item.title}
             onClick={() => selectItem(index)}
@@ -604,7 +604,7 @@ export function createSlashCommands({ onCreateSubDocument, onNavigateToDocument,
           items: async ({ query }: { query: string }): Promise<SlashCommandItem[]> => {
             const search = query.toLowerCase();
             const filteredCommands = slashCommands.filter(
-              (item) => {
+              (item: SlashCommandItem) => {
                 // Filter out commands that require callback when callback is not provided
                 if (item.requiresSubDocumentCallback && !onCreateSubDocument) {
                   return false;
@@ -617,17 +617,17 @@ export function createSlashCommands({ onCreateSubDocument, onNavigateToDocument,
                 }
                 // Filter by search query
                 return item.title.toLowerCase().includes(search) ||
-                  item.aliases.some((alias) => alias.toLowerCase().includes(search));
+                  item.aliases.some((alias: string) => alias.toLowerCase().includes(search));
               }
             );
 
             // If query matches document-related terms, also fetch existing documents
             const docAliases = ['doc', 'document', 'embed', 'link'];
-            const isDocQuery = docAliases.some((alias) => alias.includes(search) || search.includes(alias));
+            const isDocQuery = docAliases.some((alias: string) => alias.includes(search) || search.includes(alias));
 
             if (isDocQuery && search.length > 0) {
               const documents = await fetchDocumentsForEmbed(search);
-              const documentItems: SlashCommandItem[] = documents.map((doc) => ({
+              const documentItems: SlashCommandItem[] = documents.map((doc: { id: string; title: string; }) => ({
                 title: doc.title,
                 description: 'Embed this document',
                 aliases: [],

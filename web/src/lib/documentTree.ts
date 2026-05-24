@@ -35,7 +35,7 @@ export function buildDocumentTree(documents: WikiDocument[]): DocumentTreeNode[]
   };
 
   rootNodes.sort(sortNodes);
-  nodeMap.forEach(node => node.children.sort(sortNodes));
+  nodeMap.forEach((node: DocumentTreeNode) => node.children.sort(sortNodes));
 
   return rootNodes;
 }
@@ -45,7 +45,7 @@ export function buildDocumentTree(documents: WikiDocument[]): DocumentTreeNode[]
  */
 export function getAncestorIds(documents: WikiDocument[], documentId: string): string[] {
   const ancestors: string[] = [];
-  const docMap = new Map(documents.map(d => [d.id, d]));
+  const docMap = new Map(documents.map((d: WikiDocument) => [d.id, d]));
 
   let current = docMap.get(documentId);
   while (current?.parent_id) {

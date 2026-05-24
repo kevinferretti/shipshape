@@ -27,7 +27,7 @@ export function DashboardVariantC() {
   const timelineItems = buildTimeline(actionItems, weekNumber);
 
   // Sort action items by urgency (overdue first)
-  const sortedActions = [...actionItems].sort((a, b) => {
+  const sortedActions = [...actionItems].sort((a: ActionItem, b: ActionItem) => {
     const order = { overdue: 0, due_today: 1, due_soon: 2, upcoming: 3 };
     return order[a.urgency] - order[b.urgency];
   });
@@ -60,7 +60,7 @@ export function DashboardVariantC() {
         </div>
       ) : (
         <div className="space-y-4">
-          {sortedActions.map((item) => (
+          {sortedActions.map((item: ActionItem) => (
             <PromptCard key={item.id} item={item} />
           ))}
         </div>
@@ -77,7 +77,7 @@ export function DashboardVariantC() {
 
         {projects.length > 0 ? (
           <div className="space-y-4">
-            {projects.map((project) => (
+            {projects.map((project: ProjectFocus) => (
               <FocusCard
                 key={project.id}
                 project={project}
@@ -116,7 +116,7 @@ function buildTimeline(actionItems: ActionItem[], weekNumber: number): TimelineD
   ];
 
   // Plans are due Monday
-  const planItem = actionItems.find(a => a.type === 'plan' && a.sprint_number === weekNumber);
+  const planItem = actionItems.find((a: ActionItem) => a.type === 'plan' && a.sprint_number === weekNumber);
   if (planItem) {
     days[0].rituals.push({
       label: `Plan W${weekNumber}`,
@@ -131,7 +131,7 @@ function buildTimeline(actionItems: ActionItem[], weekNumber: number): TimelineD
   }
 
   // Retro for previous week is also due Monday
-  const retroItem = actionItems.find(a => a.type === 'retro' && a.sprint_number === weekNumber - 1);
+  const retroItem = actionItems.find((a: ActionItem) => a.type === 'retro' && a.sprint_number === weekNumber - 1);
   if (retroItem) {
     days[0].rituals.push({
       label: `Retro W${weekNumber - 1}`,
@@ -174,7 +174,7 @@ function WeekTimeline({ items, allComplete }: { items: TimelineDay[]; allComplet
 
   return (
     <div className="flex rounded-lg border border-border overflow-hidden">
-      {items.map((day, i) => {
+      {items.map((day: TimelineDay, i: number) => {
         const isToday = i === dayIndex;
 
         return (
@@ -194,7 +194,7 @@ function WeekTimeline({ items, allComplete }: { items: TimelineDay[]; allComplet
             )}>
               {day.label}
             </div>
-            {day.rituals.map((ritual, j) => {
+            {day.rituals.map((ritual: { label: string; status: "overdue" | "due" | "done" | "future"; sprintId?: string; }, j: number) => {
               const dotColor = {
                 overdue: 'bg-red-500',
                 due: 'bg-amber-500',
@@ -300,7 +300,7 @@ function FocusCard({
 
       {plan && plan.items.length > 0 ? (
         <div className="space-y-0">
-          {plan.items.map((item, i) => (
+          {plan.items.map((item: PlanItem, i: number) => (
             <div key={i} className="flex items-start gap-2.5 py-1.5">
               <span className="text-[11px] font-semibold text-muted/50 w-4 text-right shrink-0 mt-0.5">
                 {i + 1}.

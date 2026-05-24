@@ -83,10 +83,10 @@ export function WeekDetailView({
   }, [sprintId]);
 
   // Calculate estimates
-  const sprintEstimate = issues.reduce((sum, issue) => sum + (issue.estimate || 0), 0);
+  const sprintEstimate = issues.reduce((sum: number, issue: WeekIssue) => sum + (issue.estimate || 0), 0);
   const completedEstimate = issues
-    .filter(issue => issue.state === 'done')
-    .reduce((sum, issue) => sum + (issue.estimate || 0), 0);
+    .filter((issue: WeekIssue) => issue.state === 'done')
+    .reduce((sum: number, issue: WeekIssue) => sum + (issue.estimate || 0), 0);
 
   // Compute sprint dates from sprint_number
   const computeSprintDates = (sprintNumber: number, workspaceStartDate: string) => {

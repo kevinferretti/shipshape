@@ -74,7 +74,7 @@ export function DocumentListToolbar({
         <Combobox
           options={sortOptions}
           value={sortBy}
-          onChange={(v) => onSortChange(v || sortOptions[0]?.value || 'updated')}
+          onChange={(v: string | null) => onSortChange(v || sortOptions[0]?.value || 'updated')}
           placeholder="Sort by"
           aria-label="Sort by"
           id="list-sort"
@@ -150,7 +150,7 @@ export function DocumentListToolbar({
               align="end"
             >
               <div className="text-xs font-medium text-muted mb-2">Show columns</div>
-              {allColumns.map((col) => (
+              {allColumns.map((col: ColumnDefinition) => (
                 <label
                   key={col.key}
                   className={cn(

@@ -16,7 +16,7 @@ export function TabBar({ tabs, activeTab, onTabChange, rightContent }: TabBarPro
   return (
     <div className="flex items-center justify-between border-b border-border px-6">
       <div className="flex" role="tablist" aria-label="Content tabs">
-        {tabs.map((tab) => (
+        {tabs.map((tab: Tab) => (
           <button
             key={tab.id}
             role="tab"

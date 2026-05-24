@@ -10,7 +10,7 @@ export function MutationErrorToast() {
   const { showToast } = useToast();
 
   useEffect(() => {
-    const unsubscribe = subscribeToMutationErrors((error, context) => {
+    const unsubscribe = subscribeToMutationErrors((error: Error, context: { operation?: string; }) => {
       const message = context.operation
         ? `Failed to ${context.operation}`
         : error.message || 'Something went wrong';

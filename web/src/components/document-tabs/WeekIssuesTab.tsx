@@ -13,7 +13,7 @@ import type { DocumentTabProps } from '@/lib/document-tabs';
 export default function SprintIssuesTab({ documentId, document }: DocumentTabProps) {
   // Get program_id from belongs_to array (sprint's parent program via document_associations)
   const belongsTo = (document as { belongs_to?: Array<{ id: string; type: string }> }).belongs_to;
-  const programId = belongsTo?.find(b => b.type === 'program')?.id;
+  const programId = belongsTo?.find((b: { id: string; type: string; }) => b.type === 'program')?.id;
 
   return (
     <div className="flex h-full flex-col">

@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/client.js';
 import { z } from 'zod';
 import { getVisibilityContext, VISIBILITY_FILTER_SQL } from '../middleware/visibility.js';
-import { authMiddleware } from '../middleware/auth.js';
+import { authMiddleware, assertAuthContext } from '../middleware/auth.js';
 
 type RouterType = ReturnType<typeof Router>;
 const router: RouterType = Router();
@@ -15,9 +15,10 @@ const updateLinksSchema = z.object({
 // GET /api/documents/:id/backlinks - Get documents that link to this one
 router.get('/:id/backlinks', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     // Get visibility context for filtering
     const { isAdmin } = await getVisibilityContext(userId, workspaceId);
@@ -69,9 +70,10 @@ router.get('/:id/backlinks', authMiddleware, async (req: Request, res: Response)
 // POST /api/documents/:id/links - Update links for a document
 router.post('/:id/links', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     const parsed = updateLinksSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -115,10 +117,10 @@ router.post('/:id/links', authMiddleware, async (req: Request, res: Response) =>
     // Start transaction
     const client = await pool.connect();
     try {
-      await client.query('BEGIN');
+      await client.query<never>('BEGIN');
 
       // Delete existing links for this source document
-      await client.query(
+      await client.query<never>(
         'DELETE FROM document_links WHERE source_id = $1',
         [id]
       );
@@ -137,10 +139,10 @@ router.post('/:id/links', authMiddleware, async (req: Request, res: Response) =>
         );
       }
 
-      await client.query('COMMIT');
+      await client.query<never>('COMMIT');
       res.json({ success: true });
     } catch (err) {
-      await client.query('ROLLBACK');
+      await client.query<never>('ROLLBACK');
       throw err;
     } finally {
       client.release();

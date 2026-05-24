@@ -107,7 +107,7 @@ export function ContextTreeNav({ documentId, documentType }: ContextTreeNavProps
 
       <ul className="space-y-0.5 px-2" role="tree" aria-label="Document context">
         {/* Ancestors (from root to immediate parent) */}
-        {context.ancestors.map((ancestor, index) => (
+        {context.ancestors.map((ancestor, index: number) => (
           <li key={ancestor.id} role="treeitem">
             <Link
               to={getDocumentPath(ancestor.document_type, ancestor.id)}
@@ -189,7 +189,7 @@ export function DocumentBreadcrumbs({ items }: { items: BreadcrumbItem[] }) {
 
   return (
     <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-xs text-muted overflow-hidden">
-      {items.map((item, index) => {
+      {items.map((item: BreadcrumbItem, index: number) => {
         const isLast = index === items.length - 1;
         const displayTitle = item.ticket_number
           ? `#${item.ticket_number}`

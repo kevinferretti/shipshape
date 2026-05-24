@@ -89,7 +89,7 @@ export function useCreateDocument() {
         document_type: data.document_type ?? 'wiki',
         parent_id: data.parent_id ?? null,
       }),
-    onMutate: async (newDoc) => {
+    onMutate: async (newDoc: { title?: string; document_type?: string; parent_id?: string | null; visibility?: "private" | "workspace"; }) => {
       await queryClient.cancelQueries({ queryKey: documentKeys.lists() });
       const previousDocs = queryClient.getQueryData<WikiDocument[]>(documentKeys.wikiList());
 
@@ -106,21 +106,21 @@ export function useCreateDocument() {
 
       queryClient.setQueryData<WikiDocument[]>(
         documentKeys.wikiList(),
-        (old) => [optimisticDoc, ...(old || [])]
+        (old: WikiDocument[] | undefined) => [optimisticDoc, ...(old || [])]
       );
 
       return { previousDocs, optimisticId: optimisticDoc.id };
     },
-    onError: (_err, _newDoc, context) => {
+    onError: (_err: Error, _newDoc: { title?: string; document_type?: string; parent_id?: string | null; visibility?: "private" | "workspace"; }, context: { previousDocs: WikiDocument[] | undefined; optimisticId: string; } | undefined) => {
       if (context?.previousDocs) {
         queryClient.setQueryData(documentKeys.wikiList(), context.previousDocs);
       }
     },
-    onSuccess: (data, _variables, context) => {
+    onSuccess: (data: WikiDocument, _variables: { title?: string; document_type?: string; parent_id?: string | null; visibility?: "private" | "workspace"; }, context: { previousDocs: WikiDocument[] | undefined; optimisticId: string; }) => {
       if (context?.optimisticId) {
         queryClient.setQueryData<WikiDocument[]>(
           documentKeys.wikiList(),
-          (old) => old?.map(d => d.id === context.optimisticId ? data : d) || [data]
+          (old: WikiDocument[] | undefined) => old?.map((d: WikiDocument) => d.id === context.optimisticId ? data : d) || [data]
         );
       }
     },
@@ -143,20 +143,20 @@ export function useUpdateDocument() {
 
       queryClient.setQueryData<WikiDocument[]>(
         documentKeys.wikiList(),
-        (old) => old?.map(d => d.id === id ? { ...d, ...updates } : d) || []
+        (old: WikiDocument[] | undefined) => old?.map((d: WikiDocument) => d.id === id ? { ...d, ...updates } : d) || []
       );
 
       return { previousDocs };
     },
-    onError: (_err, _variables, context) => {
+    onError: (_err: Error, _variables: { id: string; updates: Partial<WikiDocument>; }, context: { previousDocs: WikiDocument[] | undefined; } | undefined) => {
       if (context?.previousDocs) {
         queryClient.setQueryData(documentKeys.wikiList(), context.previousDocs);
       }
     },
-    onSuccess: (data, { id }) => {
+    onSuccess: (data: WikiDocument, { id }) => {
       queryClient.setQueryData<WikiDocument[]>(
         documentKeys.wikiList(),
-        (old) => old?.map(d => d.id === id ? data : d) || []
+        (old: WikiDocument[] | undefined) => old?.map((d: WikiDocument) => d.id === id ? data : d) || []
       );
     },
     onSettled: () => {
@@ -171,18 +171,18 @@ export function useDeleteDocument() {
 
   return useMutation({
     mutationFn: (id: string) => deleteDocumentApi(id),
-    onMutate: async (id) => {
+    onMutate: async (id: string) => {
       await queryClient.cancelQueries({ queryKey: documentKeys.lists() });
       const previousDocs = queryClient.getQueryData<WikiDocument[]>(documentKeys.wikiList());
 
       queryClient.setQueryData<WikiDocument[]>(
         documentKeys.wikiList(),
-        (old) => old?.filter(d => d.id !== id) || []
+        (old: WikiDocument[] | undefined) => old?.filter((d: WikiDocument) => d.id !== id) || []
       );
 
       return { previousDocs };
     },
-    onError: (_err, _id, context) => {
+    onError: (_err: Error, _id: string, context: { previousDocs: WikiDocument[] | undefined; } | undefined) => {
       if (context?.previousDocs) {
         queryClient.setQueryData(documentKeys.wikiList(), context.previousDocs);
       }

@@ -1,0 +1,52 @@
+{
+  "artifacts": [
+    {
+      "path": "comparability-report.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "429dcf42c6ed0295aa7b7cf208e86263fb1c9f85d92ed13ec030c907648fd5ae",
+      "size_bytes": 190,
+      "suite_owner": "static"
+    },
+    {
+      "path": "manifest.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "5c260c523566a05b6095ae80298637c7fd10b5615439670c5e80002be5b27b00",
+      "size_bytes": 1136,
+      "suite_owner": "static"
+    },
+    {
+      "path": "methodology.md",
+      "redaction_status": "sanitized",
+      "retention_class": "long",
+      "sha256": "d30c6f424ec37135d530ea0e0eb3ea0294c5ff51d458d1776c443f7cb5e0954b",
+      "size_bytes": 1255,
+      "suite_owner": "static"
+    },
+    {
+      "path": "metrics.json",
+      "redaction_status": "sanitized",
+      "retention_class": "long",
+      "sha256": "a32647f15c13a7687115a1209c0b943b1fd2c1b28b116966acadcb8ec2c61e10",
+      "size_bytes": 818096,
+      "suite_owner": "static"
+    },
+    {
+      "path": "requirement-report.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "bb53645f010d024ea1373c02525092633c66b37b4726b932a8f032636ea186b0",
+      "size_bytes": 12163,
+      "suite_owner": "static"
+    },
+    {
+      "path": "run-context.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "1060c62b8a709aae40ecbff267e8471af9f741f5433161258968f24dac69df2c",
+      "size_bytes": 679,
+      "suite_owner": "static"
+    }
+  ]
+}

@@ -66,7 +66,7 @@ export function AdminDashboardPage() {
     const res = await api.admin.createWorkspace({ name: newWorkspaceName.trim() });
     if (res.success && res.data) {
       const { workspace } = res.data;
-      setWorkspaces(prev => [...prev, { ...workspace, memberCount: 0 }]);
+      setWorkspaces((prev: WorkspaceWithCount[]) => [...prev, { ...workspace, memberCount: 0 }]);
       setNewWorkspaceName('');
     }
     setCreating(false);
@@ -77,14 +77,14 @@ export function AdminDashboardPage() {
 
     const res = await api.admin.archiveWorkspace(workspaceId);
     if (res.success) {
-      setWorkspaces(prev => prev.filter(w => w.id !== workspaceId));
+      setWorkspaces((prev: WorkspaceWithCount[]) => prev.filter((w: WorkspaceWithCount) => w.id !== workspaceId));
     }
   }
 
   async function handleToggleSuperAdmin(userId: string, currentValue: boolean) {
     const res = await api.admin.toggleSuperAdmin(userId, !currentValue);
     if (res.success && res.data) {
-      setUsers(prev => prev.map(u => u.id === userId ? { ...u, isSuperAdmin: res.data!.isSuperAdmin } : u));
+      setUsers((prev: UserWithWorkspaces[]) => prev.map((u: UserWithWorkspaces) => u.id === userId ? { ...u, isSuperAdmin: res.data!.isSuperAdmin } : u));
     }
   }
 
@@ -298,7 +298,7 @@ function WorkspacesTab({
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {workspaces.map((ws) => (
+            {workspaces.map((ws: WorkspaceWithCount) => (
               <tr key={ws.id}>
                 <td className="px-4 py-3 text-sm font-medium">
                   <Link
@@ -362,12 +362,12 @@ function UsersTab({
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
-          {users.map((u) => (
+          {users.map((u: UserWithWorkspaces) => (
             <tr key={u.id}>
               <td className="px-4 py-3 text-sm text-foreground font-medium">{u.name}</td>
               <td className="px-4 py-3 text-sm text-muted">{u.email}</td>
               <td className="px-4 py-3 text-sm text-muted">
-                {u.workspaces.map(w => w.name).join(', ') || 'None'}
+                {u.workspaces.map((w: { id: string; name: string; role: "admin" | "member"; }) => w.name).join(', ') || 'None'}
               </td>
               <td className="px-4 py-3 text-sm">
                 <button
@@ -432,7 +432,7 @@ function AuditLogsTab({
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {auditLogs.map((log) => (
+            {auditLogs.map((log: AuditLog) => (
               <tr key={log.id}>
                 <td className="px-4 py-3 text-sm text-muted whitespace-nowrap">
                   {new Date(log.createdAt).toLocaleString()}

@@ -39,18 +39,18 @@ describe('API Content Preservation', () => {
     testUserId = userResult.rows[0].id
 
     // Create workspace membership
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
     )
   })
 
   afterAll(async () => {
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspace_memberships WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM users WHERE id = $1', [testUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   describe('Document Creation Scenarios', () => {
@@ -119,7 +119,7 @@ describe('API Content Preservation', () => {
       expect(convertedBack.content[1].type).toBe('paragraph')
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
     })
 
     it('should use default content for issues created without explicit content', async () => {
@@ -155,7 +155,7 @@ describe('API Content Preservation', () => {
       expect(fragment.length).toBe(1)
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [issueId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [issueId])
     })
 
     it('should handle rich content with formatted text', async () => {
@@ -235,7 +235,7 @@ describe('API Content Preservation', () => {
       }
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
     })
 
     it('should handle code blocks', async () => {
@@ -278,7 +278,7 @@ describe('API Content Preservation', () => {
       }
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
     })
   })
 
@@ -319,7 +319,7 @@ describe('API Content Preservation', () => {
         expect(convertedBack.content[0].content[0].text).toBe(`Content for ${docType}`)
 
         // Cleanup
-        await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+        await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
       })
     }
   })
@@ -361,7 +361,7 @@ describe('API Content Preservation', () => {
         ]
       }
 
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET content = $1, yjs_state = NULL, updated_at = now()
          WHERE id = $2`,
         [JSON.stringify(updatedContent), docId]
@@ -387,7 +387,7 @@ describe('API Content Preservation', () => {
       expect(convertedBack.content[1].content[0].text).toBe('Second paragraph added')
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
     })
 
     it('should handle Yjs state being persisted and reloaded', async () => {
@@ -417,7 +417,7 @@ describe('API Content Preservation', () => {
 
       const yjsState = Y.encodeStateAsUpdate(doc)
 
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET yjs_state = $1 WHERE id = $2`,
         [Buffer.from(yjsState), docId]
       )
@@ -441,7 +441,7 @@ describe('API Content Preservation', () => {
       expect(convertedBack.content[0].content[0].text).toBe('Will be persisted as Yjs')
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
     })
   })
 
@@ -473,7 +473,7 @@ describe('API Content Preservation', () => {
       expect(fragment.length).toBe(0)
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
     })
 
     it('should handle empty content array gracefully', async () => {
@@ -508,7 +508,7 @@ describe('API Content Preservation', () => {
       expect(convertedBack.content).toEqual([])
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
     })
 
     it('should handle malformed content structure', async () => {
@@ -544,7 +544,7 @@ describe('API Content Preservation', () => {
       expect(fragment.length).toBe(0)
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
     })
 
     it('should handle content stored as JSON string', async () => {
@@ -590,7 +590,7 @@ describe('API Content Preservation', () => {
       expect(fragment.length).toBe(1)
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
     })
   })
 
@@ -654,7 +654,7 @@ describe('API Content Preservation', () => {
 
       // Persist yjs_state (what collaboration server does)
       const yjsState = Y.encodeStateAsUpdate(doc1)
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET yjs_state = $1 WHERE id = $2`,
         [Buffer.from(yjsState), docId]
       )
@@ -670,7 +670,7 @@ describe('API Content Preservation', () => {
         ]
       }
 
-      await pool.query(
+      await pool.query<never>(
         `UPDATE documents SET content = $1, yjs_state = NULL WHERE id = $2`,
         [JSON.stringify(updatedContent), docId]
       )
@@ -700,7 +700,7 @@ describe('API Content Preservation', () => {
       expect(convertedBack.content[0].content[0].text).toBe('Updated via API')
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
     })
 
     it('should handle concurrent content updates gracefully', async () => {
@@ -736,7 +736,7 @@ describe('API Content Preservation', () => {
           ]
         }
 
-        await pool.query(
+        await pool.query<never>(
           `UPDATE documents SET content = $1, yjs_state = NULL WHERE id = $2`,
           [JSON.stringify(contentN), docId]
         )
@@ -756,7 +756,7 @@ describe('API Content Preservation', () => {
       expect(convertedBack.content[0].content[0].text).toBe('Version 5')
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [docId])
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [docId])
     })
   })
 })

@@ -21,7 +21,7 @@ describe('useSelection', () => {
       const { result } = renderHook(() =>
         useSelection({
           items: testItems,
-          getItemId: (item) => item.id,
+          getItemId: (item: TestItem) => item.id,
         })
       );
 
@@ -33,7 +33,7 @@ describe('useSelection', () => {
       const { result } = renderHook(() =>
         useSelection({
           items: testItems,
-          getItemId: (item) => item.id,
+          getItemId: (item: TestItem) => item.id,
         })
       );
 
@@ -57,7 +57,7 @@ describe('useSelection', () => {
       const { result } = renderHook(() =>
         useSelection({
           items: testItems,
-          getItemId: (item) => item.id,
+          getItemId: (item: TestItem) => item.id,
         })
       );
 
@@ -66,7 +66,7 @@ describe('useSelection', () => {
       });
 
       expect(result.current.selectedCount).toBe(5);
-      testItems.forEach((item) => {
+      testItems.forEach((item: TestItem) => {
         expect(result.current.isSelected(item.id)).toBe(true);
       });
     });
@@ -75,7 +75,7 @@ describe('useSelection', () => {
       const { result } = renderHook(() =>
         useSelection({
           items: testItems,
-          getItemId: (item) => item.id,
+          getItemId: (item: TestItem) => item.id,
         })
       );
 
@@ -102,7 +102,7 @@ describe('useSelection', () => {
       const { result } = renderHook(() =>
         useSelection({
           items: testItems,
-          getItemId: (item) => item.id,
+          getItemId: (item: TestItem) => item.id,
           initialSelectedIds: initialIds,
         })
       );
@@ -122,7 +122,7 @@ describe('useSelection', () => {
       const { result } = renderHook(() =>
         useSelection({
           items: testItems,
-          getItemId: (item) => item.id,
+          getItemId: (item: TestItem) => item.id,
           initialSelectedIds: initialIds,
         })
       );
@@ -152,7 +152,7 @@ describe('useSelection', () => {
       const { result } = renderHook(() =>
         useSelection({
           items: testItems,
-          getItemId: (item) => item.id,
+          getItemId: (item: TestItem) => item.id,
         })
       );
 
@@ -178,7 +178,7 @@ describe('useSelection', () => {
       const { result } = renderHook(() =>
         useSelection({
           items: testItems,
-          getItemId: (item) => item.id,
+          getItemId: (item: TestItem) => item.id,
         })
       );
 
@@ -197,7 +197,7 @@ describe('useSelection', () => {
       const { result } = renderHook(() =>
         useSelection({
           items: testItems,
-          getItemId: (item) => item.id,
+          getItemId: (item: TestItem) => item.id,
         })
       );
 
@@ -224,7 +224,7 @@ describe('useSelection', () => {
       const { result } = renderHook(() =>
         useSelection({
           items: testItems,
-          getItemId: (item) => item.id,
+          getItemId: (item: TestItem) => item.id,
         })
       );
 
@@ -247,7 +247,7 @@ describe('useSelection', () => {
       const { result } = renderHook(() =>
         useSelection({
           items: testItems,
-          getItemId: (item) => item.id,
+          getItemId: (item: TestItem) => item.id,
         })
       );
 

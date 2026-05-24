@@ -63,5 +63,5 @@ export function subscribeToUploads(listener: () => void): () => void {
 }
 
 function notifyListeners(): void {
-  listeners.forEach((listener) => listener());
+  listeners.forEach((listener: () => void) => listener());
 }

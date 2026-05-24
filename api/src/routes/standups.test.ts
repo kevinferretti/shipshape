@@ -48,12 +48,12 @@ describe('Standups API', () => {
     otherUserId = otherUserResult.rows[0].id
 
     // Create workspace memberships
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
     )
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, otherUserId]
@@ -61,7 +61,7 @@ describe('Standups API', () => {
 
     // Create session for test user
     const sessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -70,7 +70,7 @@ describe('Standups API', () => {
 
     // Create session for other user
     const otherSessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [otherSessionId, otherUserId, testWorkspaceId]
@@ -115,7 +115,7 @@ describe('Standups API', () => {
     testSprintId = sprintResult.rows[0].id
 
     // Associate sprint with program
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO document_associations (document_id, related_id, relationship_type)
        VALUES ($1, $2, 'program')`,
       [testSprintId, testProgramId]
@@ -123,16 +123,16 @@ describe('Standups API', () => {
   })
 
   afterAll(async () => {
-    await pool.query('DELETE FROM sessions WHERE user_id IN ($1, $2)', [testUserId, otherUserId])
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id IN ($1, $2)', [testUserId, otherUserId])
-    await pool.query('DELETE FROM users WHERE id IN ($1, $2)', [testUserId, otherUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id IN ($1, $2)', [testUserId, otherUserId])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id IN ($1, $2)', [testUserId, otherUserId])
+    await pool.query<never>('DELETE FROM users WHERE id IN ($1, $2)', [testUserId, otherUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   beforeEach(async () => {
     // Clean up standups before each test
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM documents WHERE workspace_id = $1 AND document_type = 'standup'`,
       [testWorkspaceId]
     )
@@ -191,12 +191,12 @@ describe('Standups API', () => {
   describe('GET /api/weeks/:id/standups', () => {
     it('returns array sorted newest first', async () => {
       // Create two standups with different timestamps
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO documents (workspace_id, document_type, title, parent_id, created_by, properties, visibility, created_at)
          VALUES ($1, 'standup', 'First', $2, $3, $4, 'workspace', now() - interval '1 hour')`,
         [testWorkspaceId, testSprintId, testUserId, JSON.stringify({ author_id: testUserId })]
       )
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO documents (workspace_id, document_type, title, parent_id, created_by, properties, visibility, created_at)
          VALUES ($1, 'standup', 'Second', $2, $3, $4, 'workspace', now())`,
         [testWorkspaceId, testSprintId, testUserId, JSON.stringify({ author_id: testUserId })]
@@ -376,7 +376,7 @@ describe('Standups API', () => {
       const activeSprintId = activeSprintResult.rows[0].id
 
       // Associate sprint with program
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [activeSprintId, testProgramId]
@@ -392,7 +392,7 @@ describe('Standups API', () => {
       const issueId = issueResult.rows[0].id
 
       // Create the sprint-issue association via document_associations table
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'sprint')`,
         [issueId, activeSprintId]
@@ -407,8 +407,8 @@ describe('Standups API', () => {
       expect(response.body.lastPosted).toBeNull()
 
       // Cleanup
-      await pool.query('DELETE FROM document_associations WHERE document_id IN ($1, $2)', [issueId, activeSprintId])
-      await pool.query('DELETE FROM documents WHERE id IN ($1, $2)', [activeSprintId, issueId])
+      await pool.query<never>('DELETE FROM document_associations WHERE document_id IN ($1, $2)', [issueId, activeSprintId])
+      await pool.query<never>('DELETE FROM documents WHERE id IN ($1, $2)', [activeSprintId, issueId])
     })
 
     it('returns due=false when user posted standup today', async () => {
@@ -443,7 +443,7 @@ describe('Standups API', () => {
       const activeSprintId = activeSprintResult.rows[0].id
 
       // Associate sprint with program
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [activeSprintId, testProgramId]
@@ -459,14 +459,14 @@ describe('Standups API', () => {
       const issueId = issueResult.rows[0].id
 
       // Create the sprint-issue association via document_associations table
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'sprint')`,
         [issueId, activeSprintId]
       )
 
       // Create a standup posted today
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO documents (workspace_id, document_type, title, parent_id, created_by, properties, visibility)
          VALUES ($1, 'standup', 'Today Standup', $2, $3, $4, 'workspace')`,
         [testWorkspaceId, activeSprintId, testUserId, JSON.stringify({ author_id: testUserId })]
@@ -481,9 +481,9 @@ describe('Standups API', () => {
       expect(response.body.lastPosted).not.toBeNull()
 
       // Cleanup
-      await pool.query(`DELETE FROM documents WHERE parent_id = $1 AND document_type = 'standup'`, [activeSprintId])
-      await pool.query('DELETE FROM document_associations WHERE document_id IN ($1, $2)', [issueId, activeSprintId])
-      await pool.query('DELETE FROM documents WHERE id IN ($1, $2)', [activeSprintId, issueId])
+      await pool.query<never>(`DELETE FROM documents WHERE parent_id = $1 AND document_type = 'standup'`, [activeSprintId])
+      await pool.query<never>('DELETE FROM document_associations WHERE document_id IN ($1, $2)', [issueId, activeSprintId])
+      await pool.query<never>('DELETE FROM documents WHERE id IN ($1, $2)', [activeSprintId, issueId])
     })
 
     it('returns 401 without authentication', async () => {

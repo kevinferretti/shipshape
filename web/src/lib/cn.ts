@@ -38,7 +38,7 @@ export function getContrastTextColor(hexColor: string): string {
   }
 
   // Calculate relative luminance (WCAG formula)
-  const sRGB = [r, g, b].map(c => {
+  const sRGB = [r, g, b].map((c: number) => {
     const s = c / 255;
     return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4);
   });

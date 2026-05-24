@@ -62,22 +62,22 @@ describe('Document Visibility', () => {
     adminId = adminResult.rows[0].id;
 
     // Create workspace memberships
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, 'member')`,
       [testWorkspaceId, user1Id]
     );
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, 'member')`,
       [testWorkspaceId, user2Id]
     );
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role) VALUES ($1, $2, 'admin')`,
       [testWorkspaceId, adminId]
     );
 
     // Create sessions for all users
     const session1Id = crypto.randomBytes(32).toString('hex');
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [session1Id, user1Id, testWorkspaceId]
@@ -85,7 +85,7 @@ describe('Document Visibility', () => {
     user1SessionCookie = `session_id=${session1Id}`;
 
     const session2Id = crypto.randomBytes(32).toString('hex');
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [session2Id, user2Id, testWorkspaceId]
@@ -93,7 +93,7 @@ describe('Document Visibility', () => {
     user2SessionCookie = `session_id=${session2Id}`;
 
     const adminSessionId = crypto.randomBytes(32).toString('hex');
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [adminSessionId, adminId, testWorkspaceId]
@@ -119,22 +119,22 @@ describe('Document Visibility', () => {
 
   // Cleanup after all tests
   afterAll(async () => {
-    await pool.query('DELETE FROM sessions WHERE user_id IN ($1, $2, $3)', [user1Id, user2Id, adminId]);
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId]);
-    await pool.query('DELETE FROM workspace_memberships WHERE workspace_id = $1', [testWorkspaceId]);
-    await pool.query('DELETE FROM users WHERE id IN ($1, $2, $3)', [user1Id, user2Id, adminId]);
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId]);
+    await pool.query<never>('DELETE FROM sessions WHERE user_id IN ($1, $2, $3)', [user1Id, user2Id, adminId]);
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId]);
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE workspace_id = $1', [testWorkspaceId]);
+    await pool.query<never>('DELETE FROM users WHERE id IN ($1, $2, $3)', [user1Id, user2Id, adminId]);
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId]);
   });
 
   // Clean up documents before each test
   beforeEach(async () => {
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId]);
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId]);
   });
 
   describe('Basic visibility filtering', () => {
     it('returns workspace docs to all workspace members', async () => {
       // Create workspace-visible document as user1
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO documents (workspace_id, document_type, title, visibility, created_by)
          VALUES ($1, 'wiki', 'Workspace Doc', 'workspace', $2)`,
         [testWorkspaceId, user1Id]
@@ -153,7 +153,7 @@ describe('Document Visibility', () => {
 
     it('returns private docs only to creator', async () => {
       // Create private document as user1
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO documents (workspace_id, document_type, title, visibility, created_by)
          VALUES ($1, 'wiki', 'Private Doc', 'private', $2)`,
         [testWorkspaceId, user1Id]
@@ -171,7 +171,7 @@ describe('Document Visibility', () => {
 
     it('returns private docs to workspace admins', async () => {
       // Create private document as user1
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO documents (workspace_id, document_type, title, visibility, created_by)
          VALUES ($1, 'wiki', 'Private Doc', 'private', $2)`,
         [testWorkspaceId, user1Id]
@@ -189,7 +189,7 @@ describe('Document Visibility', () => {
 
     it('excludes other users private docs from list', async () => {
       // Create private document as user1
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO documents (workspace_id, document_type, title, visibility, created_by)
          VALUES ($1, 'wiki', 'Private Doc', 'private', $2)`,
         [testWorkspaceId, user1Id]
@@ -510,7 +510,7 @@ describe('Document Visibility', () => {
   describe('Search', () => {
     it('includes private docs in search for creator', async () => {
       // Create private document with searchable title
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO documents (workspace_id, document_type, title, visibility, created_by)
          VALUES ($1, 'wiki', 'Searchable Private Doc', 'private', $2)`,
         [testWorkspaceId, user1Id]
@@ -527,7 +527,7 @@ describe('Document Visibility', () => {
 
     it('excludes private docs from search for non-creator', async () => {
       // Create private document with searchable title
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO documents (workspace_id, document_type, title, visibility, created_by)
          VALUES ($1, 'wiki', 'Searchable Private Doc', 'private', $2)`,
         [testWorkspaceId, user1Id]
@@ -543,7 +543,7 @@ describe('Document Visibility', () => {
 
     it('includes private docs in search for admin', async () => {
       // Create private document with searchable title
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO documents (workspace_id, document_type, title, visibility, created_by)
          VALUES ($1, 'wiki', 'Searchable Private Doc', 'private', $2)`,
         [testWorkspaceId, user1Id]

@@ -20,6 +20,17 @@ vi.mock('../middleware/auth.js', () => ({
     req.workspaceId = 'ws-123';
     next();
   }),
+  assertUserContext: (req: { userId?: string }) => {
+    if (!req.userId) throw new Error('Authenticated request is missing user context');
+  },
+  assertWorkspaceContext: (req: { workspaceId?: string }) => {
+    if (!req.workspaceId) throw new Error('Authenticated request is missing workspace context');
+  },
+  assertAuthContext: (req: { userId?: string; workspaceId?: string }) => {
+    if (!req.userId || !req.workspaceId) {
+      throw new Error('Authenticated request is missing user or workspace context');
+    }
+  },
 }));
 
 import { pool } from '../db/client.js';
@@ -55,11 +66,11 @@ describe('Iterations API', () => {
 
       vi.mocked(pool.query)
         // Sprint check
-        .mockResolvedValueOnce({ rows: [{ id: sprintId }] } as any)
+        .mockResolvedValueOnce(({ rows: [{ id: sprintId }] } as any))
         // Insert iteration
-        .mockResolvedValueOnce({ rows: [mockIteration] } as any)
+        .mockResolvedValueOnce(({ rows: [mockIteration] } as any))
         // Get author
-        .mockResolvedValueOnce({ rows: [{ id: 'user-123', name: 'Test User', email: 'test@example.com' }] } as any);
+        .mockResolvedValueOnce(({ rows: [{ id: 'user-123', name: 'Test User', email: 'test@example.com' }] } as any));
 
       const res = await request(app)
         .post(`/api/weeks/${sprintId}/iterations`)
@@ -102,7 +113,7 @@ describe('Iterations API', () => {
     it('returns 404 for non-existent sprint', async () => {
       vi.mocked(pool.query)
         // Sprint check - not found
-        .mockResolvedValueOnce({ rows: [] } as any);
+        .mockResolvedValueOnce(({ rows: [] } as any));
 
       const res = await request(app)
         .post('/api/weeks/nonexistent/iterations')
@@ -122,10 +133,9 @@ describe('Iterations API', () => {
 
       vi.mocked(pool.query)
         // Sprint check
-        .mockResolvedValueOnce({ rows: [{ id: sprintId }] } as any)
+        .mockResolvedValueOnce(({ rows: [{ id: sprintId }] } as any))
         // Get iterations
-        .mockResolvedValueOnce({
-          rows: [
+        .mockResolvedValueOnce(({ rows: [
             {
               id: 'iter-1',
               sprint_id: sprintId,
@@ -140,8 +150,7 @@ describe('Iterations API', () => {
               created_at: new Date(),
               updated_at: new Date(),
             },
-          ],
-        } as any);
+          ] } as any));
 
       const res = await request(app)
         .get(`/api/weeks/${sprintId}/iterations`);
@@ -155,7 +164,7 @@ describe('Iterations API', () => {
     it('returns 404 for non-existent sprint', async () => {
       vi.mocked(pool.query)
         // Sprint check - not found
-        .mockResolvedValueOnce({ rows: [] } as any);
+        .mockResolvedValueOnce(({ rows: [] } as any));
 
       const res = await request(app)
         .get('/api/weeks/nonexistent/iterations');
@@ -167,9 +176,9 @@ describe('Iterations API', () => {
     it('filters by status', async () => {
       vi.mocked(pool.query)
         // Sprint check
-        .mockResolvedValueOnce({ rows: [{ id: 'sprint-123' }] } as any)
+        .mockResolvedValueOnce(({ rows: [{ id: 'sprint-123' }] } as any))
         // Get iterations - should have status filter applied
-        .mockResolvedValueOnce({ rows: [] } as any);
+        .mockResolvedValueOnce(({ rows: [] } as any));
 
       const res = await request(app)
         .get('/api/weeks/sprint-123/iterations?status=fail');

@@ -176,7 +176,7 @@ export function ReviewsPage() {
   // Smart default: if user has direct reports, default to "my-team"
   const hasDirectReports = useMemo(() => {
     if (!data || !user?.id) return false;
-    return data.people.some(p => p.reportsTo === user.id);
+    return data.people.some((p: ReviewPerson) => p.reportsTo === user.id);
   }, [data, user?.id]);
 
   useEffect(() => {
@@ -189,7 +189,7 @@ export function ReviewsPage() {
   const filteredPeople = useMemo(() => {
     if (!data) return [];
     if (filterMode === 'my-team' && user?.id) {
-      return data.people.filter(p => p.reportsTo === user.id);
+      return data.people.filter((p: ReviewPerson) => p.reportsTo === user.id);
     }
     return data.people;
   }, [data, filterMode, user?.id]);
@@ -209,7 +209,7 @@ export function ReviewsPage() {
     if (!data) return;
 
     // Optimistic update
-    setData(prev => {
+    setData((prev: ReviewsData | null) => {
       if (!prev) return prev;
       const updated = { ...prev, reviews: { ...prev.reviews } };
       updated.reviews[personId] = { ...updated.reviews[personId] };
@@ -242,7 +242,7 @@ export function ReviewsPage() {
     const approvalField = type === 'plan' ? 'planApproval' : 'reviewApproval';
 
     // Optimistic update
-    setData(prev => {
+    setData((prev: ReviewsData | null) => {
       if (!prev) return prev;
       const updated = { ...prev, reviews: { ...prev.reviews } };
       updated.reviews[personId] = { ...updated.reviews[personId] };
@@ -267,7 +267,7 @@ export function ReviewsPage() {
     if (!data) return;
 
     // Optimistic update
-    setData(prev => {
+    setData((prev: ReviewsData | null) => {
       if (!prev) return prev;
       const updated = { ...prev, reviews: { ...prev.reviews } };
       updated.reviews[personId] = { ...updated.reviews[personId] };
@@ -329,14 +329,14 @@ export function ReviewsPage() {
       groups.get(groupKey)!.people.push(person);
     }
 
-    const sorted = Array.from(groups.values()).sort((a, b) => {
+    const sorted = Array.from(groups.values()).sort((a: ProgramGroup, b: ProgramGroup) => {
       if (a.programId === null) return 1;
       if (b.programId === null) return -1;
       return a.programName.localeCompare(b.programName);
     });
 
     for (const group of sorted) {
-      group.people.sort((a, b) => a.name.localeCompare(b.name));
+      group.people.sort((a: ReviewPerson, b: ReviewPerson) => a.name.localeCompare(b.name));
     }
 
     return sorted;
@@ -402,7 +402,7 @@ export function ReviewsPage() {
 
   const weeksDescending = useMemo(() => {
     if (!data) return [];
-    return [...data.weeks].sort((a, b) => b.number - a.number);
+    return [...data.weeks].sort((a: Week, b: Week) => b.number - a.number);
   }, [data]);
 
   const defaultPlanWeek = useMemo(() => {
@@ -413,7 +413,7 @@ export function ReviewsPage() {
       return currentWeekNumber;
     }
 
-    const latestWithPendingPlans = weeksDescending.find(week => (weekReviewCounts[week.number]?.plans ?? 0) > 0);
+    const latestWithPendingPlans = weeksDescending.find((week: Week) => (weekReviewCounts[week.number]?.plans ?? 0) > 0);
     return latestWithPendingPlans?.number ?? currentWeekNumber;
   }, [data, weekReviewCounts, weeksDescending]);
 
@@ -428,12 +428,12 @@ export function ReviewsPage() {
       return previousWeekNumber;
     }
 
-    const latestWithPendingRetros = weeksDescending.find(week => (weekReviewCounts[week.number]?.retros ?? 0) > 0);
+    const latestWithPendingRetros = weeksDescending.find((week: Week) => (weekReviewCounts[week.number]?.retros ?? 0) > 0);
     if (latestWithPendingRetros) {
       return latestWithPendingRetros.number;
     }
 
-    if (previousWeekNumber >= 1 && data.weeks.some(week => week.number === previousWeekNumber)) {
+    if (previousWeekNumber >= 1 && data.weeks.some((week: Week) => week.number === previousWeekNumber)) {
       return previousWeekNumber;
     }
 
@@ -442,7 +442,7 @@ export function ReviewsPage() {
 
   useEffect(() => {
     if (!data || defaultPlanWeek === null) return;
-    const selectedExists = selectedPlanWeek !== null && data.weeks.some(week => week.number === selectedPlanWeek);
+    const selectedExists = selectedPlanWeek !== null && data.weeks.some((week: Week) => week.number === selectedPlanWeek);
     if (!selectedExists) {
       setSelectedPlanWeek(defaultPlanWeek);
     }
@@ -450,7 +450,7 @@ export function ReviewsPage() {
 
   useEffect(() => {
     if (!data || defaultRetroWeek === null) return;
-    const selectedExists = selectedRetroWeek !== null && data.weeks.some(week => week.number === selectedRetroWeek);
+    const selectedExists = selectedRetroWeek !== null && data.weeks.some((week: Week) => week.number === selectedRetroWeek);
     if (!selectedExists) {
       setSelectedRetroWeek(defaultRetroWeek);
     }
@@ -460,13 +460,13 @@ export function ReviewsPage() {
   const effectiveRetroWeek = selectedRetroWeek ?? defaultRetroWeek ?? data?.currentSprintNumber ?? 1;
   const selectedPlanPendingCount = weekReviewCounts[effectivePlanWeek]?.plans ?? 0;
   const selectedRetroPendingCount = weekReviewCounts[effectiveRetroWeek]?.retros ?? 0;
-  const selectedPlanWeekLabel = data?.weeks.find(week => week.number === effectivePlanWeek)?.name ?? `Week ${effectivePlanWeek}`;
-  const selectedRetroWeekLabel = data?.weeks.find(week => week.number === effectiveRetroWeek)?.name ?? `Week ${effectiveRetroWeek}`;
+  const selectedPlanWeekLabel = data?.weeks.find((week: Week) => week.number === effectivePlanWeek)?.name ?? `Week ${effectivePlanWeek}`;
+  const selectedRetroWeekLabel = data?.weeks.find((week: Week) => week.number === effectiveRetroWeek)?.name ?? `Week ${effectiveRetroWeek}`;
 
   // Build batch review queue for selected week data
   const buildBatchQueue = useCallback((type: 'plans' | 'retros', weekNumber: number): SelectedCell[] => {
     if (!data) return [];
-    const selectedWeek = data.weeks.find(w => w.number === weekNumber);
+    const selectedWeek = data.weeks.find((w: Week) => w.number === weekNumber);
     if (!selectedWeek) return [];
 
     const queue: SelectedCell[] = [];
@@ -509,7 +509,7 @@ export function ReviewsPage() {
     if (selectedCells.length === 0) return;
 
     const queueItems: QueueItem[] = selectedCells
-      .map(sc => {
+      .map((sc: SelectedCell) => {
         const docId = sc.type === 'plan' ? sc.cell.planDocId : sc.cell.retroDocId;
         if (!docId) return null;
         return {
@@ -556,7 +556,7 @@ export function ReviewsPage() {
   // Scroll to current week on first render
   useEffect(() => {
     if (data && scrollContainerRef.current && !hasScrolledToCurrentRef.current) {
-      const currentWeekIndex = data.weeks.findIndex(w => w.isCurrent);
+      const currentWeekIndex = data.weeks.findIndex((w: Week) => w.isCurrent);
       if (currentWeekIndex >= 0) {
         requestAnimationFrame(() => {
           if (scrollContainerRef.current) {
@@ -587,7 +587,7 @@ export function ReviewsPage() {
 
   function toggleProgram(programId: string | null) {
     const key = programId || '__unassigned__';
-    setCollapsedPrograms(prev => {
+    setCollapsedPrograms((prev: Set<string>) => {
       const next = new Set(prev);
       if (next.has(key)) {
         next.delete(key);
@@ -701,7 +701,7 @@ export function ReviewsPage() {
               onChange={e => setSelectedPlanWeek(Number(e.target.value))}
               className="h-7 rounded border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-accent"
             >
-              {weeksDescending.map(week => {
+              {weeksDescending.map((week: Week) => {
                 const count = weekReviewCounts[week.number]?.plans ?? 0;
                 return (
                   <option key={`plan-week-${week.number}`} value={week.number}>
@@ -734,7 +734,7 @@ export function ReviewsPage() {
               onChange={e => setSelectedRetroWeek(Number(e.target.value))}
               className="h-7 rounded border border-border bg-background px-2 text-xs text-foreground focus:outline-none focus:ring-1 focus:ring-accent"
             >
-              {weeksDescending.map(week => {
+              {weeksDescending.map((week: Week) => {
                 const count = weekReviewCounts[week.number]?.retros ?? 0;
                 return (
                   <option key={`retro-week-${week.number}`} value={week.number}>
@@ -776,7 +776,7 @@ export function ReviewsPage() {
             </div>
 
             {/* Rows */}
-            {rowStructure.map((row, index) => {
+            {rowStructure.map((row, index: number) => {
               if (row.type === 'program') {
                 return (
                   <button
@@ -824,7 +824,7 @@ export function ReviewsPage() {
 
           {/* Week columns */}
           <div className="flex">
-            {data.weeks.map(week => {
+            {data.weeks.map((week: Week) => {
               const weekIsPast = week.number < data.currentSprintNumber;
 
               return (
@@ -845,7 +845,7 @@ export function ReviewsPage() {
                   </div>
 
                   {/* Cells for each row */}
-                  {rowStructure.map((row, index) => {
+                  {rowStructure.map((row, index: number) => {
                     if (row.type === 'program') {
                       return (
                         <div
@@ -932,9 +932,9 @@ export function ReviewsPage() {
           selectedCell={selectedCell}
           batchMode={batchMode}
           onClose={() => batchMode ? exitBatchMode() : setSelectedCell(null)}
-          onApprovePlan={(personId, weekNumber, sprintId, comment) => {
+          onApprovePlan={(personId: string, weekNumber: number, sprintId: string, comment: string | undefined) => {
             approvePlan(personId, weekNumber, sprintId, comment);
-            setSelectedCell(prev => prev ? {
+            setSelectedCell((prev: SelectedCell | null) => prev ? {
               ...prev,
               cell: {
                 ...prev.cell,
@@ -949,9 +949,9 @@ export function ReviewsPage() {
             // Auto-advance in batch mode
             if (batchMode) setTimeout(advanceBatch, 300);
           }}
-          onRateRetro={(personId, weekNumber, sprintId, rating, comment) => {
+          onRateRetro={(personId: string, weekNumber: number, sprintId: string, rating: number, comment: string | undefined) => {
             rateRetro(personId, weekNumber, sprintId, rating, comment);
-            setSelectedCell(prev => prev ? {
+            setSelectedCell((prev: SelectedCell | null) => prev ? {
               ...prev,
               cell: {
                 ...prev.cell,
@@ -967,10 +967,10 @@ export function ReviewsPage() {
             // Auto-advance in batch mode
             if (batchMode) setTimeout(advanceBatch, 300);
           }}
-          onRequestChanges={(personId, weekNumber, sprintId, type, feedback) => {
+          onRequestChanges={(personId: string, weekNumber: number, sprintId: string, type: "plan" | "retro", feedback: string) => {
             requestChanges(personId, weekNumber, sprintId, type, feedback);
             const approvalField = type === 'plan' ? 'planApproval' : 'reviewApproval';
-            setSelectedCell(prev => prev ? {
+            setSelectedCell((prev: SelectedCell | null) => prev ? {
               ...prev,
               cell: {
                 ...prev.cell,
@@ -1357,7 +1357,7 @@ function TipTapContent({ content }: { content: unknown }) {
 
   return (
     <div className="text-sm text-foreground space-y-2">
-      {doc.content.map((node, i) => (
+      {doc.content.map((node, i: number) => (
         <TipTapNode key={i} node={node} />
       ))}
     </div>
@@ -1379,7 +1379,7 @@ function TipTapNode({ node }: { node: unknown }) {
     return text;
   }
 
-  const children = n.content?.map((child, i) => <TipTapNode key={i} node={child} />) ?? null;
+  const children = n.content?.map((child, i: number) => <TipTapNode key={i} node={child} />) ?? null;
 
   switch (n.type) {
     case 'heading': {

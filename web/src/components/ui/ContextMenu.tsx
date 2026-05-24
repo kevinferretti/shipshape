@@ -27,7 +27,7 @@ export function ContextMenu({ x, y, onClose, children }: ContextMenuProps) {
   const registerItem = useCallback((index: number, ref: HTMLButtonElement | null, onClick: () => void, disabled?: boolean) => {
     if (ref) {
       itemsRef.current.set(index, { ref, onClick, disabled });
-      setItemCount(prev => Math.max(prev, index + 1));
+      setItemCount((prev: number) => Math.max(prev, index + 1));
     }
   }, []);
 

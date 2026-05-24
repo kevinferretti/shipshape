@@ -60,7 +60,7 @@ export function BacklogPickerModal({ isOpen, onClose, context, onIssuesAdded }: 
     const available: Issue[] = [];
     const inContext: Set<string> = new Set();
 
-    allIssues.forEach(issue => {
+    allIssues.forEach((issue: Issue) => {
       const issueSprintId = getSprintId(issue);
       const issueProjectId = getProjectId(issue);
       const issueProgramId = getProgramId(issue);
@@ -88,14 +88,14 @@ export function BacklogPickerModal({ isOpen, onClose, context, onIssuesAdded }: 
     // Apply search filter
     const searchLower = searchQuery.toLowerCase();
     const filtered = searchQuery
-      ? available.filter(issue =>
+      ? available.filter((issue: Issue) =>
           issue.title.toLowerCase().includes(searchLower) ||
           issue.ticket_number.toString().includes(searchLower)
         )
       : available;
 
     // Sort: not-in-context first, then by updated_at
-    filtered.sort((a, b) => {
+    filtered.sort((a: Issue, b: Issue) => {
       const aInContext = inContext.has(a.id);
       const bInContext = inContext.has(b.id);
       if (aInContext !== bInContext) return aInContext ? 1 : -1;
@@ -126,7 +126,7 @@ export function BacklogPickerModal({ isOpen, onClose, context, onIssuesAdded }: 
   }, [isOpen]);
 
   const toggleSelection = useCallback((id: string) => {
-    setSelectedIds(prev => {
+    setSelectedIds((prev: Set<string>) => {
       const newSet = new Set(prev);
       if (newSet.has(id)) {
         newSet.delete(id);
@@ -139,8 +139,8 @@ export function BacklogPickerModal({ isOpen, onClose, context, onIssuesAdded }: 
 
   const handleSelectAll = useCallback(() => {
     const selectableIds = availableIssues
-      .filter(issue => !alreadyInContext.has(issue.id))
-      .map(issue => issue.id);
+      .filter((issue: Issue) => !alreadyInContext.has(issue.id))
+      .map((issue: Issue) => issue.id);
     setSelectedIds(new Set(selectableIds));
   }, [availableIssues, alreadyInContext]);
 
@@ -153,7 +153,7 @@ export function BacklogPickerModal({ isOpen, onClose, context, onIssuesAdded }: 
 
     setIsAdding(true);
     try {
-      const selectedIssues = availableIssues.filter(issue => selectedIds.has(issue.id));
+      const selectedIssues = availableIssues.filter((issue: Issue) => selectedIds.has(issue.id));
       const errors: string[] = [];
 
       // Add each issue to the context
@@ -280,7 +280,7 @@ export function BacklogPickerModal({ isOpen, onClose, context, onIssuesAdded }: 
             </div>
           ) : (
             <div className="divide-y divide-border">
-              {availableIssues.map(issue => {
+              {availableIssues.map((issue: Issue) => {
                 const isInContext = alreadyInContext.has(issue.id);
                 const isSelected = selectedIds.has(issue.id);
 

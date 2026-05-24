@@ -109,7 +109,7 @@ export function WeekSidebar({
   const ownerOptions = useMemo(() => {
     // Count sprints per owner
     const ownerSprintCounts = new Map<string, number>();
-    existingSprints.forEach(s => {
+    existingSprints.forEach((s: ExistingSprint) => {
       if (s.owner?.id) {
         ownerSprintCounts.set(s.owner.id, (ownerSprintCounts.get(s.owner.id) || 0) + 1);
       }
@@ -117,8 +117,8 @@ export function WeekSidebar({
 
     // Build options with availability description
     return people
-      .filter(p => p.user_id) // Only include people with user accounts
-      .map(person => {
+      .filter((p: Person) => p.user_id) // Only include people with user accounts
+      .map((person: Person) => {
         const sprintCount = ownerSprintCounts.get(person.user_id) || 0;
         const availability = sprintCount === 0
           ? 'Available'
@@ -159,7 +159,7 @@ export function WeekSidebar({
         <Combobox
           options={ownerOptions}
           value={sprint.owner_id || null}
-          onChange={(value) => onUpdate({ owner_id: value })}
+          onChange={(value: string | null) => onUpdate({ owner_id: value })}
           placeholder="Unassigned"
           clearLabel="Unassigned"
           searchPlaceholder="Search people..."
@@ -176,7 +176,7 @@ export function WeekSidebar({
             isHighlighted('status') ? 'border-amber-500 bg-amber-500/10' : 'border-border'
           }`}
         >
-          {STATUS_OPTIONS.map((opt) => (
+          {STATUS_OPTIONS.map((opt: { value: string; label: string; color: string; }) => (
             <option key={opt.value} value={opt.value}>
               {opt.label}
             </option>
@@ -237,7 +237,7 @@ export function WeekSidebar({
             {canApprove && sprint.has_review && (
               <>
                 <div className="grid grid-cols-5 gap-1">
-                  {([1, 2, 3, 4, 5] as const).map((rating) => (
+                  {([1, 2, 3, 4, 5] as const).map((rating: 5 | 3 | 2 | 1 | 4) => (
                     <button
                       key={rating}
                       onClick={() => setSelectedReviewRating(rating)}

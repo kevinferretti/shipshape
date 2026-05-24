@@ -104,7 +104,7 @@ publicFeedbackRouter.post('/', async (req: Request, res: Response) => {
     const feedbackId = result.rows[0].id;
 
     // Create program association via document_associations
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO document_associations (document_id, related_id, relationship_type)
        VALUES ($1, $2, 'program') ON CONFLICT DO NOTHING`,
       [feedbackId, program_id]

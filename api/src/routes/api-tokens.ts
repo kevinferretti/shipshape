@@ -3,7 +3,7 @@ import type { Router as RouterType } from 'express';
 import crypto from 'crypto';
 import { z } from 'zod';
 import { pool } from '../db/client.js';
-import { authMiddleware } from '../middleware/auth.js';
+import { authMiddleware, assertUserContext } from '../middleware/auth.js';
 import { ERROR_CODES, HTTP_STATUS } from '@ship/shared';
 import { logAuditEvent } from '../services/audit.js';
 
@@ -47,6 +47,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response): Promise<vo
   const { name, expires_in_days } = parseResult.data;
 
   try {
+    assertUserContext(req);
     // Check if token with same name already exists for this user/workspace
     const existingResult = await pool.query(
       `SELECT id FROM api_tokens
@@ -79,7 +80,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response): Promise<vo
 
     await logAuditEvent({
       workspaceId: req.workspaceId,
-      actorUserId: req.userId!,
+      actorUserId: req.userId,
       action: 'api_token.created',
       resourceType: 'api_token',
       resourceId: result.rows[0].id,
@@ -153,6 +154,7 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response): Promi
   const id = String(req.params.id);
 
   try {
+    assertUserContext(req);
     // Verify the token belongs to this user and workspace
     const tokenResult = await pool.query(
       `SELECT id, name FROM api_tokens
@@ -172,14 +174,14 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response): Promi
     }
 
     // Revoke the token (soft delete - keeps audit trail)
-    await pool.query(
+    await pool.query<never>(
       `UPDATE api_tokens SET revoked_at = NOW() WHERE id = $1`,
       [id]
     );
 
     await logAuditEvent({
       workspaceId: req.workspaceId,
-      actorUserId: req.userId!,
+      actorUserId: req.userId,
       action: 'api_token.revoked',
       resourceType: 'api_token',
       resourceId: id,

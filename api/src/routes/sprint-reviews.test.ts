@@ -48,12 +48,12 @@ describe('Sprint Reviews API', () => {
     otherUserId = otherUserResult.rows[0].id
 
     // Create workspace memberships
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
     )
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, otherUserId]
@@ -61,7 +61,7 @@ describe('Sprint Reviews API', () => {
 
     // Create sessions
     const sessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -69,7 +69,7 @@ describe('Sprint Reviews API', () => {
     sessionCookie = `session_id=${sessionId}`
 
     const otherSessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [otherSessionId, otherUserId, testWorkspaceId]
@@ -106,20 +106,20 @@ describe('Sprint Reviews API', () => {
   })
 
   afterAll(async () => {
-    await pool.query('DELETE FROM sessions WHERE user_id IN ($1, $2)', [testUserId, otherUserId])
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id IN ($1, $2)', [testUserId, otherUserId])
-    await pool.query('DELETE FROM users WHERE id IN ($1, $2)', [testUserId, otherUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id IN ($1, $2)', [testUserId, otherUserId])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id IN ($1, $2)', [testUserId, otherUserId])
+    await pool.query<never>('DELETE FROM users WHERE id IN ($1, $2)', [testUserId, otherUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   beforeEach(async () => {
     // Clean up associations first, then documents
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM document_associations WHERE document_id IN (SELECT id FROM documents WHERE workspace_id = $1 AND document_type IN ('sprint', 'weekly_review', 'issue'))`,
       [testWorkspaceId]
     )
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM documents WHERE workspace_id = $1 AND document_type IN ('sprint', 'weekly_review', 'issue')`,
       [testWorkspaceId]
     )
@@ -132,7 +132,7 @@ describe('Sprint Reviews API', () => {
     )
     testSprintId = sprintResult.rows[0].id
     // Create program association for sprint
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO document_associations (document_id, related_id, relationship_type)
        VALUES ($1, $2, 'program')`,
       [testSprintId, testProgramId]
@@ -188,7 +188,7 @@ describe('Sprint Reviews API', () => {
       )
 
       // Create document_associations for sprint relationship
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'sprint'), ($3, $2, 'sprint')`,
         [doneIssueResult.rows[0].id, testSprintId, inProgressIssueResult.rows[0].id]
@@ -301,7 +301,7 @@ describe('Sprint Reviews API', () => {
 
     it('returns 404 when no review exists', async () => {
       // Delete the review first
-      await pool.query(
+      await pool.query<never>(
         `DELETE FROM documents WHERE document_type = 'weekly_review' AND properties->>'sprint_id' = $1`,
         [testSprintId]
       )

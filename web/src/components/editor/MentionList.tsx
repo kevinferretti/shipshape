@@ -45,12 +45,12 @@ export const MentionList = forwardRef<MentionListRef, MentionListProps>(
     useImperativeHandle(ref, () => ({
       onKeyDown: ({ event }: { event: KeyboardEvent }) => {
         if (event.key === 'ArrowUp') {
-          setSelectedIndex((prev) => (prev + items.length - 1) % items.length);
+          setSelectedIndex((prev: number) => (prev + items.length - 1) % items.length);
           return true;
         }
 
         if (event.key === 'ArrowDown') {
-          setSelectedIndex((prev) => (prev + 1) % items.length);
+          setSelectedIndex((prev: number) => (prev + 1) % items.length);
           return true;
         }
 
@@ -64,8 +64,8 @@ export const MentionList = forwardRef<MentionListRef, MentionListProps>(
     }));
 
     // Group items by type
-    const people = items.filter((item) => item.type === 'person');
-    const documents = items.filter((item) => item.type === 'document');
+    const people = items.filter((item: MentionItem) => item.type === 'person');
+    const documents = items.filter((item: MentionItem) => item.type === 'document');
 
     // Highlight matching text in label
     const highlightMatch = (label: string) => {
@@ -113,7 +113,7 @@ export const MentionList = forwardRef<MentionListRef, MentionListProps>(
             <div className="px-3 py-1.5 text-xs font-medium text-muted uppercase tracking-wide border-b border-border/50">
               People
             </div>
-            {people.map((item, index) => {
+            {people.map((item: MentionItem, index: number) => {
               const globalIndex = getGlobalIndex('person', index);
               return (
                 <button
@@ -141,7 +141,7 @@ export const MentionList = forwardRef<MentionListRef, MentionListProps>(
             <div className="px-3 py-1.5 text-xs font-medium text-muted uppercase tracking-wide border-b border-border/50">
               Documents
             </div>
-            {documents.map((item, index) => {
+            {documents.map((item: MentionItem, index: number) => {
               const globalIndex = getGlobalIndex('document', index);
               return (
                 <button

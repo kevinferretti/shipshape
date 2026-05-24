@@ -149,7 +149,7 @@ export function ProjectSidebar({
         <p className="text-xs text-muted mb-2">How much value will this deliver?</p>
         <ICESlider
           value={project.impact}
-          onChange={(value) => onUpdate({ impact: value })}
+          onChange={(value: number) => onUpdate({ impact: value })}
           aria-label="Impact"
           highlighted={isHighlighted('impact')}
         />
@@ -164,7 +164,7 @@ export function ProjectSidebar({
         <p className="text-xs text-muted mb-2">How sure are we about the outcome?</p>
         <ICESlider
           value={project.confidence}
-          onChange={(value) => onUpdate({ confidence: value })}
+          onChange={(value: number) => onUpdate({ confidence: value })}
           aria-label="Confidence"
           highlighted={isHighlighted('confidence')}
         />
@@ -179,7 +179,7 @@ export function ProjectSidebar({
         <p className="text-xs text-muted mb-2">How easy is this to implement?</p>
         <ICESlider
           value={project.ease}
-          onChange={(value) => onUpdate({ ease: value })}
+          onChange={(value: number) => onUpdate({ ease: value })}
           aria-label="Ease"
           highlighted={isHighlighted('ease')}
         />
@@ -190,7 +190,7 @@ export function ProjectSidebar({
         <PersonCombobox
           people={people}
           value={project.owner?.id || null}
-          onChange={(ownerId) => onUpdate({ owner_id: ownerId } as Partial<Project>)}
+          onChange={(ownerId: string | null) => onUpdate({ owner_id: ownerId } as Partial<Project>)}
           placeholder="Select owner..."
         />
       </PropertyRow>
@@ -200,7 +200,7 @@ export function ProjectSidebar({
         <PersonCombobox
           people={people}
           value={project.accountable_id || null}
-          onChange={(accountableId) => onUpdate({ accountable_id: accountableId } as Partial<Project>)}
+          onChange={(accountableId: string | null) => onUpdate({ accountable_id: accountableId } as Partial<Project>)}
           placeholder="Select approver..."
         />
       </PropertyRow>
@@ -210,7 +210,7 @@ export function ProjectSidebar({
         <MultiPersonCombobox
           people={people}
           value={project.consulted_ids || []}
-          onChange={(consultedIds) => onUpdate({ consulted_ids: consultedIds } as Partial<Project>)}
+          onChange={(consultedIds: string[]) => onUpdate({ consulted_ids: consultedIds } as Partial<Project>)}
           placeholder="Select people..."
         />
       </PropertyRow>
@@ -220,7 +220,7 @@ export function ProjectSidebar({
         <MultiPersonCombobox
           people={people}
           value={project.informed_ids || []}
-          onChange={(informedIds) => onUpdate({ informed_ids: informedIds } as Partial<Project>)}
+          onChange={(informedIds: string[]) => onUpdate({ informed_ids: informedIds } as Partial<Project>)}
           placeholder="Select people..."
         />
       </PropertyRow>
@@ -294,7 +294,7 @@ export function ProjectSidebar({
       <PropertyRow label="Icon">
         <EmojiPickerPopover
           value={project.emoji}
-          onChange={(emoji) => onUpdate({ emoji })}
+          onChange={(emoji: string | null) => onUpdate({ emoji })}
         >
           <div
             className="flex h-10 w-10 items-center justify-center rounded-lg text-lg cursor-pointer hover:ring-2 hover:ring-accent transition-all"
@@ -309,7 +309,7 @@ export function ProjectSidebar({
       {/* Color */}
       <PropertyRow label="Color">
         <div className="flex flex-wrap gap-1.5">
-          {PROJECT_COLORS.map((c) => (
+          {PROJECT_COLORS.map((c: string) => (
             <button
               key={c}
               type="button"
@@ -330,7 +330,7 @@ export function ProjectSidebar({
         <ProgramCombobox
           programs={programs}
           value={project.program_id}
-          onChange={(programId) => onUpdate({ program_id: programId })}
+          onChange={(programId: string | null) => onUpdate({ program_id: programId })}
           placeholder="No program"
         />
       </PropertyRow>
@@ -394,7 +394,7 @@ function ICESlider({
 }) {
   return (
     <div className={cn('flex gap-1 rounded p-0.5', highlighted && 'ring-1 ring-amber-500 bg-amber-500/10')} role="group" aria-label={ariaLabel}>
-      {ICE_VALUES.map((v) => (
+      {ICE_VALUES.map((v: 5 | 3 | 2 | 1 | 4) => (
         <button
           key={v}
           type="button"

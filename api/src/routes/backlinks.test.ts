@@ -39,7 +39,7 @@ describe('Backlinks API', () => {
     testUserId = userResult.rows[0].id;
 
     // Create workspace membership
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
@@ -47,7 +47,7 @@ describe('Backlinks API', () => {
 
     // Create session
     const sessionId = crypto.randomBytes(32).toString('hex');
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -69,19 +69,19 @@ describe('Backlinks API', () => {
   // Cleanup after all tests
   afterAll(async () => {
     // Clean up test data in correct order (foreign keys)
-    await pool.query('DELETE FROM document_links WHERE source_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId]);
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId]);
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [testUserId]);
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId]);
-    await pool.query('DELETE FROM users WHERE id = $1', [testUserId]);
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId]);
+    await pool.query<never>('DELETE FROM document_links WHERE source_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId]);
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId]);
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [testUserId]);
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId]);
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [testUserId]);
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId]);
   });
 
   // Create fresh documents before each test
   beforeEach(async () => {
     // Clean up any existing documents and links
-    await pool.query('DELETE FROM document_links WHERE source_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId]);
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId]);
+    await pool.query<never>('DELETE FROM document_links WHERE source_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId]);
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId]);
 
     // Create test documents
     const doc1Result = await pool.query(
@@ -112,7 +112,7 @@ describe('Backlinks API', () => {
   describe('GET /api/documents/:id/backlinks', () => {
     it('should return documents that link to the target document', async () => {
       // Create backlinks: doc2 -> doc1, doc3 -> doc1
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_links (source_id, target_id) VALUES ($1, $2), ($3, $2)`,
         [testDoc2Id, testDocId, testDoc3Id]
       );
@@ -181,8 +181,8 @@ describe('Backlinks API', () => {
       expect(response.body.error).toBe('Document not found');
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [otherDocId]);
-      await pool.query('DELETE FROM workspaces WHERE id = $1', [otherWorkspaceId]);
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [otherDocId]);
+      await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [otherWorkspaceId]);
     });
 
     it('should return 404 for non-existent document', async () => {
@@ -215,7 +215,7 @@ describe('Backlinks API', () => {
       );
 
       // Associate issue with program
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [issueResult.rows[0].id, programId]
@@ -223,7 +223,7 @@ describe('Backlinks API', () => {
       const issueId = issueResult.rows[0].id;
 
       // Create link: issue -> target doc
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_links (source_id, target_id) VALUES ($1, $2)`,
         [issueId, testDocId]
       );
@@ -240,19 +240,19 @@ describe('Backlinks API', () => {
       expect(backlink.display_id).toBe('#42');
 
       // Cleanup
-      await pool.query('DELETE FROM document_links WHERE source_id = $1', [issueId]);
-      await pool.query('DELETE FROM documents WHERE id IN ($1, $2)', [issueId, programId]);
+      await pool.query<never>('DELETE FROM document_links WHERE source_id = $1', [issueId]);
+      await pool.query<never>('DELETE FROM documents WHERE id IN ($1, $2)', [issueId, programId]);
     });
 
     it('should order backlinks by created_at DESC', async () => {
       // Create links with slight delays to ensure different timestamps
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_links (source_id, target_id, created_at)
          VALUES ($1, $2, now() - interval '2 hours')`,
         [testDoc2Id, testDocId]
       );
 
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_links (source_id, target_id, created_at)
          VALUES ($1, $2, now() - interval '1 hour')`,
         [testDoc3Id, testDocId]
@@ -295,7 +295,7 @@ describe('Backlinks API', () => {
 
     it('should replace existing links', async () => {
       // Create initial link
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_links (source_id, target_id) VALUES ($1, $2)`,
         [testDocId, testDoc2Id]
       );
@@ -321,7 +321,7 @@ describe('Backlinks API', () => {
 
     it('should clear all links when target_ids is empty', async () => {
       // Create initial links
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_links (source_id, target_id) VALUES ($1, $2), ($1, $3)`,
         [testDocId, testDoc2Id, testDoc3Id]
       );
@@ -430,8 +430,8 @@ describe('Backlinks API', () => {
       expect(response.body.error).toBe('Document not found');
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [otherDocId]);
-      await pool.query('DELETE FROM workspaces WHERE id = $1', [otherWorkspaceId]);
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [otherDocId]);
+      await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [otherWorkspaceId]);
     });
 
     it('should respect workspace scope for target documents', async () => {
@@ -462,8 +462,8 @@ describe('Backlinks API', () => {
       expect(response.body.error).toBe('One or more target documents not found');
 
       // Cleanup
-      await pool.query('DELETE FROM documents WHERE id = $1', [otherDocId]);
-      await pool.query('DELETE FROM workspaces WHERE id = $1', [otherWorkspaceId]);
+      await pool.query<never>('DELETE FROM documents WHERE id = $1', [otherDocId]);
+      await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [otherWorkspaceId]);
     });
   });
 });

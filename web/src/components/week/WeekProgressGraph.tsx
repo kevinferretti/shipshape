@@ -69,7 +69,7 @@ export function WeekProgressGraph({
       <svg width={width} height={height} className="text-muted">
         {/* Grid lines */}
         <g className="stroke-border">
-          {[0, 50, 100].map((percent) => (
+          {[0, 50, 100].map((percent: number) => (
             <line
               key={percent}
               x1={xScale(percent)}
@@ -80,7 +80,7 @@ export function WeekProgressGraph({
               strokeWidth={0.5}
             />
           ))}
-          {[0, 50, 100].map((percent) => (
+          {[0, 50, 100].map((percent: number) => (
             <line
               key={`h-${percent}`}
               x1={padding.left}

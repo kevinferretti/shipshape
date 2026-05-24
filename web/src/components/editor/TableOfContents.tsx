@@ -18,7 +18,7 @@ function TableOfContentsComponent({ editor }: NodeViewProps) {
     const items: HeadingItem[] = [];
     const { state } = editor;
 
-    state.doc.descendants((node, pos) => {
+    state.doc.descendants((node, pos: number) => {
       if (node.type.name === 'heading') {
         const level = node.attrs.level as number;
         const text = node.textContent;
@@ -83,7 +83,7 @@ function TableOfContentsComponent({ editor }: NodeViewProps) {
       <div className="toc-container">
         <div className="toc-header">Table of Contents</div>
         <div className="toc-list">
-          {headings.map((heading) => (
+          {headings.map((heading: HeadingItem) => (
             <button
               key={heading.id}
               type="button"

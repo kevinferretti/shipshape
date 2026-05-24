@@ -72,7 +72,7 @@ export function ProjectSetupWizard({
   };
 
   return (
-    <Dialog.Root open={open} onOpenChange={(isOpen) => !isOpen && handleCancel()}>
+    <Dialog.Root open={open} onOpenChange={(isOpen: boolean) => !isOpen && handleCancel()}>
       <Dialog.Portal>
         <Dialog.Overlay className="fixed inset-0 z-[100] bg-black/60" />
         <Dialog.Content
@@ -99,7 +99,7 @@ export function ProjectSetupWizard({
                 value={title}
                 onChange={(e) => {
                   setTitle(e.target.value);
-                  if (errors.title) setErrors((prev) => ({ ...prev, title: undefined }));
+                  if (errors.title) setErrors((prev: { title?: string; program?: string; }) => ({ ...prev, title: undefined }));
                 }}
                 placeholder="e.g., Q1 User Onboarding Redesign"
                 className={`mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-accent ${
@@ -122,7 +122,7 @@ export function ProjectSetupWizard({
                 value={programId}
                 onChange={(e) => {
                   setProgramId(e.target.value);
-                  if (errors.program) setErrors((prev) => ({ ...prev, program: undefined }));
+                  if (errors.program) setErrors((prev: { title?: string; program?: string; }) => ({ ...prev, program: undefined }));
                 }}
                 className={`mt-1 w-full rounded-md border bg-background px-3 py-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-accent ${
                   errors.program ? 'border-red-500' : 'border-border'

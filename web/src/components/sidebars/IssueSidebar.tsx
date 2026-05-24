@@ -166,7 +166,7 @@ export function IssueSidebar({
   // Fetch sprints when issue's program changes
   useEffect(() => {
     // Get program from belongs_to
-    const programAssoc = belongsTo.find(bt => bt.type === 'program');
+    const programAssoc = belongsTo.find((bt: BelongsTo) => bt.type === 'program');
     const programId = programAssoc?.id;
 
     if (!programId) {
@@ -178,7 +178,7 @@ export function IssueSidebar({
     let cancelled = false;
 
     fetch(`${API_URL}/api/programs/${programId}/sprints`, { credentials: 'include' })
-      .then(res => res.ok ? res.json() : { weeks: [], workspace_sprint_start_date: null })
+      .then((res: Response) => res.ok ? res.json() : { weeks: [], workspace_sprint_start_date: null })
       .then(data => {
         if (!cancelled) {
           setSprints(data.weeks || []);
@@ -223,7 +223,7 @@ export function IssueSidebar({
   // Legacy program change handler (updates belongs_to via onUpdate)
   const handleProgramChange = async (programId: string | null) => {
     // Build new belongs_to array with updated program
-    const newBelongsTo = belongsTo.filter(bt => bt.type !== 'program' && bt.type !== 'sprint');
+    const newBelongsTo = belongsTo.filter((bt: BelongsTo) => bt.type !== 'program' && bt.type !== 'sprint');
     if (programId) {
       newBelongsTo.push({ id: programId, type: 'program' });
     }
@@ -238,7 +238,7 @@ export function IssueSidebar({
     }
     setSprintError(null);
     // Build new belongs_to array with updated sprint
-    const newBelongsTo = belongsTo.filter(bt => bt.type !== 'sprint');
+    const newBelongsTo = belongsTo.filter((bt: BelongsTo) => bt.type !== 'sprint');
     if (sprintId) {
       newBelongsTo.push({ id: sprintId, type: 'sprint' });
     }
@@ -254,8 +254,8 @@ export function IssueSidebar({
   };
 
   // Get current program/sprint from belongs_to
-  const currentProgramId = belongsTo.find(bt => bt.type === 'program')?.id ?? null;
-  const currentSprintId = belongsTo.find(bt => bt.type === 'sprint')?.id ?? null;
+  const currentProgramId = belongsTo.find((bt: BelongsTo) => bt.type === 'program')?.id ?? null;
+  const currentSprintId = belongsTo.find((bt: BelongsTo) => bt.type === 'sprint')?.id ?? null;
 
   return (
     <div className="space-y-4 p-4">
@@ -346,7 +346,7 @@ export function IssueSidebar({
             isHighlighted('state') ? 'bg-amber-500/20 border border-amber-500' : 'bg-border'
           }`}
         >
-          {STATES.map((s) => (
+          {STATES.map((s: { value: string; label: string; }) => (
             <option key={s.value} value={s.value}>
               {s.label}
             </option>
@@ -363,7 +363,7 @@ export function IssueSidebar({
             isHighlighted('priority') ? 'bg-amber-500/20 border border-amber-500' : 'bg-border'
           }`}
         >
-          {PRIORITIES.map((p) => (
+          {PRIORITIES.map((p: { value: string; label: string; }) => (
             <option key={p.value} value={p.value}>
               {p.label}
             </option>
@@ -394,10 +394,10 @@ export function IssueSidebar({
       <PropertyRow label="Assignee">
         <Combobox
           options={(() => {
-            const options = teamMembers.map((m) => ({ value: m.user_id, label: m.name }));
+            const options = teamMembers.map((m: TeamMember) => ({ value: m.user_id, label: m.name }));
             // If current assignee is archived and not in the active team members list, add them
             if (issue.assignee_id && issue.assignee_archived && issue.assignee_name) {
-              const exists = options.some(o => o.value === issue.assignee_id);
+              const exists = options.some((o: { value: string; label: string; }) => o.value === issue.assignee_id);
               if (!exists) {
                 options.unshift({ value: issue.assignee_id, label: `${issue.assignee_name} (archived)` });
               }
@@ -405,7 +405,7 @@ export function IssueSidebar({
             return options;
           })()}
           value={issue.assignee_id}
-          onChange={(value) => onUpdate({ assignee_id: value })}
+          onChange={(value: string | null) => onUpdate({ assignee_id: value })}
           placeholder="Unassigned"
           clearLabel="Unassigned"
           searchPlaceholder="Search people..."
@@ -418,7 +418,7 @@ export function IssueSidebar({
       <PropertyRow label="Projects">
         <MultiAssociationChips
           associations={belongsTo}
-          options={projects.map(p => ({ id: p.id, name: p.title, color: p.color, href: `/documents/${p.id}` }))}
+          options={projects.map((p: Project) => ({ id: p.id, name: p.title, color: p.color, href: `/documents/${p.id}` }))}
           type="project"
           onAdd={handleAddAssociation}
           onRemove={handleRemoveAssociation}
@@ -431,7 +431,7 @@ export function IssueSidebar({
       <PropertyRow label="Programs">
         <MultiAssociationChips
           associations={belongsTo}
-          options={programs.map(p => ({ id: p.id, name: p.name, color: p.color, href: `/programs/${p.id}` }))}
+          options={programs.map((p: Program) => ({ id: p.id, name: p.name, color: p.color, href: `/programs/${p.id}` }))}
           type="program"
           onAdd={handleAddAssociation}
           onRemove={handleRemoveAssociation}
@@ -444,7 +444,7 @@ export function IssueSidebar({
       {currentProgramId && (
         <PropertyRow label="Week">
           <Combobox
-            options={sprints.map((s) => {
+            options={sprints.map((s: Sprint) => {
               let dateRange = '';
               if (workspaceSprintStartDate) {
                 const { start, end } = computeSprintDates(s.sprint_number, workspaceSprintStartDate);
@@ -453,7 +453,7 @@ export function IssueSidebar({
               return { value: s.id, label: s.name, description: dateRange };
             })}
             value={currentSprintId}
-            onChange={(value) => handleSprintChange(value)}
+            onChange={(value: string | null) => handleSprintChange(value)}
             placeholder="No Week"
             clearLabel="No Week"
             searchPlaceholder="Search weeks..."
@@ -522,7 +522,7 @@ export function IssueSidebar({
       >
         <div className="max-h-32 overflow-y-auto">
           <ul className="space-y-1 text-sm">
-            {cascadeWarning.incompleteChildren.map((child) => (
+            {cascadeWarning.incompleteChildren.map((child: IncompleteChild) => (
               <li key={child.id} className="flex items-center gap-2 text-muted">
                 <span className="font-mono text-xs text-accent">#{child.ticket_number}</span>
                 <span className="truncate">{child.title}</span>
