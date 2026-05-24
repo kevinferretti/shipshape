@@ -36,6 +36,34 @@ Targeted verification also passed:
 - `pnpm --filter @ship/api exec vitest run src/routes/documents.test.ts` -> 20 passed.
 - `pnpm --filter @ship/api exec vitest run src/routes/issues.test.ts` -> 22 passed.
 
+Because `PRD.md` maps these flows to browser-level audit coverage, I also added three E2E tests over the same critical paths. The before/after measurement used the same Playwright list command against the same three spec files.
+
+E2E before/after command:
+
+```powershell
+pnpm exec playwright test e2e/auth.spec.ts e2e/documents.spec.ts e2e/issues.spec.ts --list
+```
+
+E2E targeted verification command:
+
+```powershell
+pnpm exec playwright test e2e/auth.spec.ts e2e/documents.spec.ts e2e/issues.spec.ts --grep "logout invalidates|invalid content update|blocks manual deletion" --workers=1 --retries=0
+```
+
+E2E result:
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Listed E2E tests in mapped files | 24 | 27 |
+| Added meaningful E2E critical-path tests | 0 | 3 |
+| Targeted new E2E tests passing | n/a | 3 |
+
+Targeted E2E verification passed: `3 passed (30.3s)`.
+
+Full E2E slice verification after committing the tests also passed: `27 passed (45.9s)`.
+
+Supporting harness fix: the E2E fixture was spawning `npx` for `vite preview`, which failed on this Windows runner before any assertions executed (`spawn npx ENOENT`, then `spawn npx.cmd EINVAL`). The fixture now starts Vite through the local CLI JS file with `process.execPath`, preserving `vite preview` behavior without relying on shell or `.cmd` resolution.
+
 ## Improvements
 
 1. Archived last-workspace login fallback (`api/src/routes/auth.test.ts`)
@@ -67,3 +95,33 @@ Why the original coverage was suboptimal: Issue deletion was covered for normal 
 Why this is better: It catches accidental removal of automatically generated review follow-ups, which would silently erase required work from accountability workflows.
 
 Tradeoff: The issue is created directly in the database to focus the test on the deletion contract and avoid coupling it to the larger accountability generation workflow.
+
+4. E2E logout session revocation (`e2e/auth.spec.ts`)
+
+What changed: Added a browser test that logs in, captures the issued `session_id`, logs out through the UI, and then proves the old cookie can no longer access `/api/auth/me`.
+
+Why the original coverage was suboptimal: The existing E2E logout test only verified navigation back to `/login`, which would still pass if logout merely cleared client state and left the server session reusable.
+
+Why this is better: It catches a real security regression where a stolen or retained cookie remains valid after the user believes they logged out.
+
+Tradeoff: The test uses a direct API check after the UI logout because the risk is server-side session invalidation, not rendering another page after logout.
+
+5. E2E malformed document content guard (`e2e/documents.spec.ts`)
+
+What changed: Added a browser test that creates a document with valid TipTap content, opens it in the editor, sends a malformed content update through the authenticated request context, expects a 400, reloads the editor, and verifies the original content remains intact in both API and UI state.
+
+Why the original coverage was suboptimal: Existing E2E document tests covered happy-path viewing, creation, title editing, and list updates, but not corrupt payload handling for the content persistence path.
+
+Why this is better: It catches a data-loss regression where a malformed editor/API payload could overwrite or erase the last good document body.
+
+Tradeoff: The malformed update is sent through Playwright's request context instead of trying to make the editor emit invalid JSON, because the browser cannot naturally create this payload through valid UI interactions. The test still verifies the user-visible editor state before and after the rejected write.
+
+6. E2E accountability issue deletion guard (`e2e/issues.spec.ts`)
+
+What changed: Added a browser test that creates a generated `action_items` issue, opens its document route in the UI, attempts manual deletion, expects 403, and verifies the issue is still retrievable, listed by the action-items API, and visible after reloading the document route.
+
+Why the original coverage was suboptimal: Existing E2E issue tests covered navigation, creation, editing, view switching, columns, and filters, but not the protected lifecycle rule for generated accountability follow-ups.
+
+Why this is better: It catches a workflow regression where generated accountability work could disappear through a generic issue deletion path.
+
+Tradeoff: The test creates the generated issue through the API instead of running the full accountability generation workflow so the test isolates the deletion contract while still using authenticated browser infrastructure and user-visible document rendering.
