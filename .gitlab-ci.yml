@@ -48,6 +48,12 @@ variables:
   AUDIT_VIEWER_API_URL:
     value: ""
     description: "Optional audit API URL embedded into the static viewer for website-triggered runs."
+  AUDIT_VIEWER_DEPLOY_ENABLED:
+    value: "true"
+    description: "Set to true to auto-deploy the audit viewer shell on the default branch or AUDIT_VIEWER_DEPLOY_BRANCH."
+  AUDIT_VIEWER_DEPLOY_BRANCH:
+    value: "codex/audit-platform-implementation"
+    description: "Optional non-default branch allowed to auto-deploy the audit viewer shell."
   AUDIT_RUN_REQUESTED:
     value: "false"
     description: "Set by the audit API launcher so API-created pipelines run the audit job automatically."
@@ -55,6 +61,22 @@ variables:
 .lite_cd_rules:
   rules:
     - if: '$LITE_CD_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_success
+    - when: never
+
+.audit_viewer_deploy_rules:
+  rules:
+    - if: '$AUDIT_VIEWER_DEPLOY_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - .gitlab-ci.yml
+        - audit/packages/viewer/**/*
+        - audit/scripts/publish-static-viewer.mjs
+      when: on_success
+    - if: '$AUDIT_VIEWER_DEPLOY_ENABLED == "true" && $CI_COMMIT_BRANCH == $AUDIT_VIEWER_DEPLOY_BRANCH'
+      changes:
+        - .gitlab-ci.yml
+        - audit/packages/viewer/**/*
+        - audit/scripts/publish-static-viewer.mjs
       when: on_success
     - when: never
 
@@ -202,6 +224,40 @@ deploy_web:lite:
     - aws s3 sync web/dist/ "s3://${LITE_FRONTEND_BUCKET}" --delete --exclude "index.html" --cache-control "public,max-age=31536000,immutable"
     - aws s3 cp web/dist/index.html "s3://${LITE_FRONTEND_BUCKET}/index.html" --cache-control "public,max-age=300"
     - aws cloudfront create-invalidation --distribution-id "$LITE_CLOUDFRONT_DISTRIBUTION_ID" --paths "/*"
+
+deploy_audit_viewer:static:
+  stage: deploy
+  image: node:20-bookworm
+  extends: .audit_viewer_deploy_rules
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: "$GITLAB_OIDC_AUDIENCE"
+  before_script:
+    - apt-get update
+    - apt-get install -y awscli
+    - corepack enable
+    - corepack prepare pnpm@10.27.0 --activate
+    - pnpm install --frozen-lockfile
+  script:
+    - test -n "$AWS_ROLE_ARN"
+    - test -n "$AWS_DEFAULT_REGION"
+    - test -n "$AUDIT_VIEWER_BUCKET"
+    - >
+      aws_sts_output=$(aws sts assume-role-with-web-identity
+      --role-arn "$AWS_ROLE_ARN"
+      --role-session-name "GitLabRunner-${CI_PROJECT_ID}-${CI_PIPELINE_ID}"
+      --web-identity-token "$GITLAB_OIDC_TOKEN"
+      --duration-seconds 3600
+      --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]'
+      --output text)
+    - export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" $aws_sts_output)
+    - aws sts get-caller-identity
+    - export VITE_AUDIT_STATIC_DATA_URL="/data"
+    - if [ -n "$AUDIT_VIEWER_API_URL" ]; then export VITE_AUDIT_API_URL="$AUDIT_VIEWER_API_URL"; fi
+    - pnpm --filter @ship/audit-viewer build
+    - aws s3 sync audit/packages/viewer/dist/assets/ "s3://${AUDIT_VIEWER_BUCKET}/assets/" --cache-control "public,max-age=31536000,immutable" --no-progress
+    - aws s3 sync audit/packages/viewer/dist/ "s3://${AUDIT_VIEWER_BUCKET}/" --exclude "assets/*" --exclude "data/*" --cache-control "public,max-age=300" --no-progress
+    - if [ -n "$AUDIT_VIEWER_CLOUDFRONT_DISTRIBUTION_ID" ]; then aws cloudfront create-invalidation --distribution-id "$AUDIT_VIEWER_CLOUDFRONT_DISTRIBUTION_ID" --paths "/*"; fi
 
 smoke:lite:
   stage: smoke

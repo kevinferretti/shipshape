@@ -53,6 +53,8 @@ The viewer calls `POST /runs` with `targetRef`, `suites`, and `phase`. The API r
 
 For the static S3 viewer, set `AUDIT_VIEWER_API_URL` while publishing so the generated viewer knows where to send launch requests. Without that API URL, the static viewer still renders historical audit data but hides the launch panel.
 
+GitLab also auto-deploys the static viewer shell when `AUDIT_VIEWER_DEPLOY_ENABLED=true` and changes land on either the default branch or `AUDIT_VIEWER_DEPLOY_BRANCH`. That deploy updates the viewer app and assets only; it deliberately leaves `/data` alone so historical audit run data continues to be owned by `audit:manual` publishing.
+
 To orchestrate all current suites locally:
 
 ```bash
