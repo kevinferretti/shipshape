@@ -114,7 +114,7 @@ if needs_app_stack; then
   if needs_browser_runtime; then
     pnpm exec playwright install --with-deps chromium
   fi
-  bash audit/infra/scripts/start-audit-app-stack.sh docker-compose.local.yml
+  bash audit/infra/scripts/start-audit-app-stack.sh docker-compose.local.yml docker-compose.audit.yml
 fi
 
 pnpm audit:index:migrate

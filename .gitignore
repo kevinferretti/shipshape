@@ -63,6 +63,7 @@ test-results/
 
 # Audit artifacts
 .audit
+audit/tmp/
 
 # Terraform
 terraform/.terraform/
