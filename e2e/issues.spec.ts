@@ -1,4 +1,11 @@
-import { test, expect } from './fixtures/isolated-env'
+import { test, expect, type Page } from './fixtures/isolated-env'
+
+async function getCsrfToken(page: Page, apiUrl: string): Promise<string> {
+  const response = await page.request.get(`${apiUrl}/api/csrf-token`)
+  expect(response.ok()).toBe(true)
+  const data = await response.json()
+  return data.token
+}
 
 test.describe('Issues (Phase 5)', () => {
   test.beforeEach(async ({ page }) => {
@@ -117,6 +124,46 @@ test.describe('Issues (Phase 5)', () => {
 
       await expect(titleElement).toContainText('My Test Issue Title', { timeout: 5000 })
     }
+  })
+
+  test('blocks manual deletion of generated accountability issues', async ({ page, apiServer }) => {
+    const csrfToken = await getCsrfToken(page, apiServer.url)
+    const issueTitle = `Generated Accountability Follow-up ${Date.now()}`
+    const createResponse = await page.request.post(`${apiServer.url}/api/issues`, {
+      headers: { 'x-csrf-token': csrfToken },
+      data: {
+        title: issueTitle,
+        state: 'backlog',
+        priority: 'urgent',
+        source: 'action_items',
+        is_system_generated: true,
+      },
+    })
+    expect(createResponse.status()).toBe(201)
+    const issue = await createResponse.json()
+
+    await page.goto(`/documents/${issue.id}`)
+    await expect(page.getByPlaceholder('Untitled')).toHaveValue(issueTitle, { timeout: 10000 })
+
+    // Risk mitigated: generated accountability follow-ups must not disappear through manual issue deletion.
+    const deleteResponse = await page.request.delete(`${apiServer.url}/api/issues/${issue.id}`, {
+      headers: { 'x-csrf-token': csrfToken },
+    })
+    expect(deleteResponse.status()).toBe(403)
+
+    const getResponse = await page.request.get(`${apiServer.url}/api/issues/${issue.id}`)
+    expect(getResponse.status()).toBe(200)
+    const persistedIssue = await getResponse.json()
+    expect(persistedIssue.title).toBe(issueTitle)
+    expect(persistedIssue.is_system_generated).toBe(true)
+
+    const listResponse = await page.request.get(`${apiServer.url}/api/issues?source=action_items`)
+    expect(listResponse.status()).toBe(200)
+    const actionItems = await listResponse.json()
+    expect(actionItems.some((item: { id: string }) => item.id === issue.id)).toBe(true)
+
+    await page.reload()
+    await expect(page.getByPlaceholder('Untitled')).toHaveValue(issueTitle, { timeout: 10000 })
   })
 
   test('issue list shows status column', async ({ page }) => {
