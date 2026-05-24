@@ -78,8 +78,6 @@ export function App() {
 }
 
 function RunDetailView({ run }: { run: RunDetail }) {
-  const completeFields = run.requirement_rows.filter((row) => row.status === 'complete').length;
-  const totalFields = run.requirement_rows.length;
   return (
     <>
       <section className="run-header">
@@ -98,11 +96,6 @@ function RunDetailView({ run }: { run: RunDetail }) {
           <span>Status</span>
           <strong>{run.status}</strong>
           <small>audit run</small>
-        </div>
-        <div className="metric-block">
-          <span>Required Fields</span>
-          <strong>{completeFields}/{totalFields}</strong>
-          <small>{totalFields === 0 ? 'No PRD fields found' : 'PRD deliverable coverage'}</small>
         </div>
         <div className="metric-block">
           <span>Commit</span>
