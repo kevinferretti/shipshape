@@ -31,28 +31,28 @@ export function App() {
       .catch((caught: unknown) => setError(errorMessage(caught)));
   }, [selectedRunId]);
 
+  const latestCategoryRuns = useMemo(() => latestRunsByCategory(runs), [runs]);
+
   const runGroups = useMemo(() => {
-    return runs.reduce<Record<string, RunSummary[]>>((groups, run) => {
+    return latestCategoryRuns.reduce<Record<string, RunSummary[]>>((groups, run) => {
       groups[run.phase] ??= [];
       groups[run.phase]?.push(run);
       return groups;
     }, {});
-  }, [runs]);
+  }, [latestCategoryRuns]);
 
   return (
     <main className="app-shell">
       <header className="topbar">
         <div>
           <h1>ShipShape Audit Viewer</h1>
-          <p>{runs.length} PRD categories indexed</p>
         </div>
         <div className="status-strip">
-          <SummaryPill label="completed" count={runs.filter((run) => run.status === 'completed').length} />
-          <SummaryPill label="incomplete" count={runs.filter((run) => run.status === 'incomplete').length} />
+          <SummaryPill label="completed" count={latestCategoryRuns.filter((run) => run.status === 'completed').length} />
+          <SummaryPill label="incomplete" count={latestCategoryRuns.filter((run) => run.status === 'incomplete').length} />
         </div>
       </header>
 
-      {runs.length > 0 ? <AuditGate runs={runs} /> : null}
       {error ? <div className="alert">{error}</div> : null}
       {loading ? <div className="loading">Loading audit index...</div> : null}
 
@@ -131,6 +131,8 @@ function RunDetailView({ run }: { run: RunDetail }) {
         <AuditDeliverableTable category={run.category} rows={run.requirement_rows} />
       </section>
 
+      <CompareRuns currentRun={run} />
+
       {run.findings.length > 0 ? (
         <section className="content-band">
           <h3>Findings</h3>
@@ -141,17 +143,114 @@ function RunDetailView({ run }: { run: RunDetail }) {
   );
 }
 
-function AuditGate({ runs }: { runs: RunSummary[] }) {
-  const complete = runs.filter((run) => run.status === 'completed').length;
-  const incomplete = runs.length - complete;
-  const status = incomplete === 0 ? 'PASS' : 'BLOCKED';
+function CompareRuns({ currentRun }: { currentRun: RunDetail }) {
+  const [categoryRuns, setCategoryRuns] = useState<RunSummary[]>([]);
+  const [leftRunId, setLeftRunId] = useState(currentRun.run_id);
+  const [rightRunId, setRightRunId] = useState('');
+  const [leftRun, setLeftRun] = useState<RunDetail | null>(currentRun);
+  const [rightRun, setRightRun] = useState<RunDetail | null>(null);
+  const [compareError, setCompareError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchRuns()
+      .then((items) => {
+        const sameCategory = sortRunsForViewer(items).filter((run) => run.category === currentRun.category);
+        setCategoryRuns(sameCategory);
+        setLeftRunId(currentRun.run_id);
+        setRightRunId(sameCategory.find((run) => run.run_id !== currentRun.run_id)?.run_id ?? '');
+      })
+      .catch((caught: unknown) => setCompareError(errorMessage(caught)));
+  }, [currentRun.category, currentRun.run_id]);
+
+  useEffect(() => {
+    setCompareError(null);
+    setLeftRun(null);
+    setRightRun(null);
+
+    if (!leftRunId || !rightRunId || leftRunId === rightRunId) {
+      setLeftRun(leftRunId === currentRun.run_id ? currentRun : null);
+      return;
+    }
+
+    Promise.all([fetchRun(leftRunId), fetchRun(rightRunId)])
+      .then(([left, right]) => {
+        setLeftRun(left);
+        setRightRun(right);
+      })
+      .catch((caught: unknown) => setCompareError(errorMessage(caught)));
+  }, [currentRun, leftRunId, rightRunId]);
+
   return (
-    <section className={`gate-strip gate-${status.toLowerCase()}`}>
-      <strong>Audit gate {status}</strong>
-      <span>{complete}/{runs.length} PRD categories complete</span>
-      {incomplete > 0 ? <span>{incomplete} category result(s) still incomplete or failed</span> : null}
+    <section className="content-band compare-band">
+      <div className="section-heading-row">
+        <h3>Compare Runs</h3>
+        <small>{categoryLabel(currentRun.category)}</small>
+      </div>
+
+      {categoryRuns.length < 2 ? (
+        <p className="muted">Run another audit for this category to compare results over time.</p>
+      ) : (
+        <>
+          <div className="compare-controls">
+            <label>
+              Run A
+              <select value={leftRunId} onChange={(event) => setLeftRunId(event.target.value)}>
+                {categoryRuns.map((run) => <option key={run.run_id} value={run.run_id}>{runOptionLabel(run)}</option>)}
+              </select>
+            </label>
+            <label>
+              Run B
+              <select value={rightRunId} onChange={(event) => setRightRunId(event.target.value)}>
+                {categoryRuns.map((run) => <option key={run.run_id} value={run.run_id}>{runOptionLabel(run)}</option>)}
+              </select>
+            </label>
+          </div>
+
+          {compareError ? <div className="alert inline-alert">{compareError}</div> : null}
+          {leftRun && rightRun && leftRun.run_id !== rightRun.run_id ? <RunComparisonTable leftRun={leftRun} rightRun={rightRun} /> : null}
+        </>
+      )}
     </section>
   );
+}
+
+function RunComparisonTable({ leftRun, rightRun }: { leftRun: RunDetail; rightRun: RunDetail }) {
+  const leftRows = buildDeliverableRows(leftRun.category, leftRun.requirement_rows);
+  const rightRows = buildDeliverableRows(rightRun.category, rightRun.requirement_rows);
+  const labels = Array.from(new Set([...leftRows.map((row) => row.label), ...rightRows.map((row) => row.label)]));
+
+  return (
+    <div className="table-wrap compare-table">
+      <table>
+        <thead>
+          <tr>
+            <th>Metric</th>
+            <th>{shortRunLabel(leftRun)}</th>
+            <th>{shortRunLabel(rightRun)}</th>
+            <th>Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {labels.map((label) => {
+            const left = leftRows.find((row) => row.label === label);
+            const right = rightRows.find((row) => row.label === label);
+            return (
+              <tr key={label} className={comparisonChanged(left, right) ? 'row-changed' : ''}>
+                <td>{label}</td>
+                <td className="value-cell">{left?.value ?? 'MISSING'}</td>
+                <td className="value-cell">{right?.value ?? 'MISSING'}</td>
+                <td><span className={`change-pill ${comparisonChanged(left, right) ? 'change-changed' : 'change-same'}`}>{comparisonChanged(left, right) ? 'changed' : 'same'}</span></td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function comparisonChanged(left: DeliverableRow | undefined, right: DeliverableRow | undefined): boolean {
+  return left?.status !== right?.status || left?.value !== right?.value;
 }
 
 function AuditDeliverableTable({ category, rows }: { category: string; rows: RequirementRow[] }) {
@@ -384,10 +483,29 @@ function sortRunsForViewer(items: RunSummary[]): RunSummary[] {
   });
 }
 
+function latestRunsByCategory(items: RunSummary[]): RunSummary[] {
+  const seen = new Set<string>();
+  const latest = [];
+  for (const run of sortRunsForViewer(items)) {
+    if (seen.has(run.category)) continue;
+    seen.add(run.category);
+    latest.push(run);
+  }
+  return latest;
+}
+
 function phaseRank(phase: string): number {
   if (phase === 'baseline') return 0;
   if (phase === 'candidate') return 1;
   return 2;
+}
+
+function runOptionLabel(run: RunSummary): string {
+  return `${shortSha(run.git_sha)} · ${formatDate(run.created_at)} · ${run.status}`;
+}
+
+function shortRunLabel(run: RunSummary): string {
+  return `${shortSha(run.git_sha)} (${formatDate(run.created_at)})`;
 }
 
 function numberOrMissing(value: unknown): string {

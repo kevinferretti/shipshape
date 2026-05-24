@@ -19,6 +19,14 @@ await fsp.mkdir(indexDir, { recursive: true });
 runOrThrow('aws', [
   's3',
   'sync',
+  `s3://${viewerBucket}/data/`,
+  indexDir,
+  '--no-progress',
+], { maxBuffer: 50 * 1024 * 1024 });
+
+runOrThrow('aws', [
+  's3',
+  'sync',
   `s3://${artifactBucket}/${artifactPrefix}/`,
   artifactDir,
   '--exclude',
@@ -55,6 +63,9 @@ for (const runDir of runDirs) {
 if (!(await pathExists(path.join(indexDir, 'index.json')))) {
   throw new Error(`Viewer index was not written: ${path.join(indexDir, 'index.json')}`);
 }
+
+const publishedIndex = JSON.parse(await fsp.readFile(path.join(indexDir, 'index.json'), 'utf8'));
+const indexedRuns = Array.isArray(publishedIndex.runs) ? publishedIndex.runs.length : 0;
 
 runOrThrow('pnpm', ['--filter', '@ship/audit-viewer', 'build'], {
   env: { VITE_AUDIT_STATIC_DATA_URL: '/data' },
@@ -100,7 +111,8 @@ console.log(JSON.stringify({
   viewer_bucket: viewerBucket,
   distribution_id: distributionId || null,
   invalidation_id: invalidationId,
-  indexed_runs: runDirs.length,
+  published_runs: runDirs.length,
+  indexed_runs: indexedRuns,
 }, null, 2));
 
 async function listRunDirs(root) {

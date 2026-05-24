@@ -47,26 +47,6 @@ small {
   color: #66706a;
 }
 
-.gate-strip {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  padding: 10px 28px;
-  border-bottom: 1px solid #d8ddd3;
-  background: #eef4ef;
-  color: #245849;
-}
-
-.gate-strip strong,
-.gate-strip span {
-  overflow-wrap: anywhere;
-}
-
-.gate-blocked {
-  background: #fff5df;
-  color: #885317;
-}
-
 .status-strip {
   display: flex;
   gap: 10px;
@@ -246,6 +226,46 @@ small {
   margin-bottom: 22px;
 }
 
+.section-heading-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.section-heading-row h3 {
+  margin: 0;
+}
+
+.compare-band {
+  border-top: 1px solid #d8ddd3;
+  padding-top: 18px;
+}
+
+.compare-controls {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(220px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+
+.compare-controls label {
+  display: grid;
+  gap: 6px;
+  color: #45504a;
+  font-size: 0.86rem;
+}
+
+.compare-controls select {
+  width: 100%;
+  min-height: 38px;
+  border: 1px solid #bcc8c0;
+  border-radius: 6px;
+  background: #ffffff;
+  color: #202423;
+  padding: 6px 8px;
+}
+
 .table-wrap {
   margin: 12px 0 18px;
   overflow-x: auto;
@@ -324,6 +344,49 @@ tr:last-child td {
   background: #fff8e8;
 }
 
+.row-changed td {
+  background: #fffdf5;
+}
+
+.compare-table th:first-child,
+.compare-table td:first-child {
+  width: 26%;
+}
+
+.compare-table th:nth-child(2),
+.compare-table td:nth-child(2),
+.compare-table th:nth-child(3),
+.compare-table td:nth-child(3) {
+  width: 31%;
+}
+
+.compare-table th:nth-child(4),
+.compare-table td:nth-child(4) {
+  width: 110px;
+}
+
+.change-pill {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  border-radius: 999px;
+  border: 1px solid #cdd5cf;
+  padding: 2px 8px;
+  font-size: 0.78rem;
+}
+
+.change-same {
+  border-color: #cdd5cf;
+  background: #f8faf8;
+  color: #45504a;
+}
+
+.change-changed {
+  border-color: #e0b36e;
+  background: #fff5df;
+  color: #885317;
+}
+
 .finding-list {
   margin: 0;
   padding: 0;
@@ -368,6 +431,10 @@ tr:last-child td {
   color: #842f21;
 }
 
+.inline-alert {
+  margin: 12px 0;
+}
+
 .loading,
 .empty-state {
   border: 1px solid #d5ddd7;
@@ -383,7 +450,7 @@ tr:last-child td {
 @media (max-width: 760px) {
   .topbar,
   .run-header,
-  .gate-strip {
+  .section-heading-row {
     display: block;
   }
 
@@ -407,6 +474,10 @@ tr:last-child td {
   }
 
   .metrics-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .compare-controls {
     grid-template-columns: 1fr;
   }
 }
