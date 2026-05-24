@@ -1,0 +1,314 @@
+version: 1.0.0
+name: ship-core-audit
+
+scopes:
+  runtime_source:
+    - web/src
+    - api/src
+    - shared/src
+  runtime_source_exclusions:
+    - "**/*.test.ts"
+    - "**/*.test.tsx"
+    - "**/*.spec.ts"
+    - "**/*.spec.tsx"
+    - "**/__tests__/**"
+    - api/src/test/**
+    - web/src/test/**
+    - shared/src/test/**
+  test_source:
+    - "**/*.test.ts"
+    - "**/*.test.tsx"
+    - "**/*.spec.ts"
+    - "**/*.spec.tsx"
+    - "**/__tests__/**"
+  test_support_source:
+    - api/src/test/**
+    - web/src/test/**
+    - shared/src/test/**
+  generated_file_exclusions:
+    - node_modules
+    - dist
+    - build
+    - coverage
+    - audit/artifacts
+    - api/openapi.json
+    - api/openapi.yaml
+  typescript_projects:
+    - tsconfig.json
+    - web/tsconfig.json
+    - api/tsconfig.json
+    - shared/tsconfig.json
+
+seed_dataset_expectations:
+  minimum_documents: 500
+  minimum_issues: 100
+  minimum_users: 20
+  minimum_sprints: 10
+  login_email: dev@ship.local
+  login_password: admin123
+
+benchmark_settings:
+  api_base_url: http://localhost:3000
+  web_base_url: http://localhost:5173
+  concurrency_levels: [10, 25, 50]
+  warmup_requests: 5
+  requests_per_endpoint_per_concurrency: 50
+  percentiles: [50, 95, 99]
+
+bundle_size_definitions:
+  total_production_bundle_size_kb: Raw KB of production JS and CSS assets emitted under web/dist/assets, excluding source maps and non-code static assets.
+  largest_chunk_name_and_size: Largest emitted JS chunk by raw byte size, with gzip KB recorded as supporting evidence.
+  chunk_count: Count of emitted JS chunks only.
+  top_3_largest_dependencies: Third-party package contributions by actual Rollup rendered module bytes in emitted JS chunks, not installed node_modules size.
+  unused_dependencies_identified: Declared frontend runtime dependencies with no detected production import, reported as static-analysis candidates.
+
+endpoint_lists:
+  common_flow_endpoints:
+    - GET /api/dashboard/my-week
+    - GET /api/documents
+    - GET /api/documents/:id
+    - GET /api/issues
+    - GET /api/search/mentions?q=project
+
+database_user_flows:
+  - load main page: /my-week
+  - view a document: /documents/{wikiDocId}
+  - list issues: /issues
+  - load sprint board: /team/allocation
+  - search content: /api/search/mentions?q=project
+
+critical_flow_coverage_map:
+  authentication: api/src/routes/auth.ts
+  document_read_write: api/src/routes/documents.ts
+  issue_lifecycle: api/src/routes/issues.ts
+  weekly_accountability: api/src/routes/weekly-plans.ts
+  collaboration_sync: api/src/collaboration/index.ts
+  file_upload: api/src/routes/files.ts
+
+accessibility_pages:
+  - /my-week
+  - /docs
+  - /documents/{wikiDocId}
+  - /issues
+  - /projects
+  - /team/allocation
+  - /team/status
+  - /settings
+
+security_probe_boundaries:
+  auth_session:
+    - weak session tokens
+    - missing token expiry
+    - unauthenticated route access
+  authorization:
+    - super-admin versus workspace-admin versus member where seeded
+    - cross-workspace access
+    - cross-user document ownership
+  websocket:
+    - unauthenticated connection
+    - malformed message
+    - oversized message
+    - unexpected message type
+  input_sanitization:
+    - XSS
+    - SQL injection
+    - excessively long input
+    - stored vectors
+    - reflected vectors
+  platform:
+    - dependency vulnerabilities
+    - CORS
+    - CSP
+    - secret handling
+    - rate limiting
+    - verbose error leakage
+
+required_deliverable_mappings:
+  type_safety:
+    deliverable_values:
+      - total_any_types
+      - total_any_sources
+      - total_explicit_any_types
+      - total_implicit_any_types
+      - total_inferred_any_sources
+      - total_defaulted_generic_any_sources
+      - total_external_library_any_sources
+      - total_untyped_declaration_any_sources
+      - total_type_assertions
+      - total_type_assertions_using_as
+      - total_type_assertions_angle_bracket
+      - total_non_null_assertions
+      - total_ts_ignore_and_ts_expect_error
+      - strict_mode_enabled
+      - strict_mode_error_count_when_disabled
+      - top_5_violation_dense_files
+      - top_5_runtime_violation_dense_files
+      - top_5_test_violation_dense_files
+      - top_5_test_support_violation_dense_files
+      - violations_by_source_scope
+  bundle_size:
+    deliverable_values:
+      - total_production_bundle_size_kb
+      - largest_chunk_name_and_size
+      - chunk_count
+      - top_3_largest_dependencies
+      - unused_dependencies_identified
+  api_response_time:
+    deliverable_values:
+      - selected_5_endpoints
+      - p50_ms
+      - p95_ms
+      - p99_ms
+  database_query_efficiency:
+    deliverable_values:
+      - required_5_user_flows
+      - total_queries_per_flow
+      - slowest_query_time_ms
+      - n_plus_one_detected
+  test_coverage_quality:
+    deliverable_values:
+      - total_tests
+      - pass_count
+      - fail_count
+      - flaky_count
+      - suite_runtime_seconds
+      - critical_flows_with_zero_coverage
+      - line_coverage_percent_per_package
+      - branch_coverage_percent_per_package
+  runtime_error_edge_case:
+    deliverable_values:
+      - console_errors_during_normal_usage
+      - server_unhandled_promise_rejections
+      - network_disconnect_recovery_status
+      - missing_error_boundaries
+      - silent_failures_with_reproduction_steps
+  accessibility_compliance:
+    deliverable_values:
+      - lighthouse_accessibility_score_per_page
+      - total_critical_and_serious_violations
+      - keyboard_navigation_completeness
+      - color_contrast_failure_count
+      - missing_aria_labels_or_roles_with_locations
+  security_audit:
+    deliverable_values:
+      - security_probe_runnable
+      - auth_session_vulnerabilities
+      - websocket_validation_failures
+      - input_sanitization_failures
+      - high_and_critical_dependency_cves
+      - vulnerable_dependency_feature_impact
+      - cors_csp_misconfiguration_status
+      - secrets_exposure_risk_status
+      - endpoints_missing_rate_limiting
+      - verbose_error_leakage_status
+
+evidence_pack_rules:
+  retention_classes:
+    short: command logs and transient benchmark output
+    medium: metrics and summaries
+    long: final reports and methodology
+  forbidden_artifacts:
+    - raw Terraform state
+    - auth tokens
+    - cookies
+    - localStorage dumps
+    - unsanitized request headers
+    - unsanitized environment dumps
+    - unredacted secrets
+
+universal_manifest_fields:
+  - run_id
+  - phase
+  - suite
+  - timestamp
+  - git_sha
+  - branch
+  - dirty_worktree
+  - audit_contract_version
+  - audit_contract_hash
+  - tool_versions
+
+suite_context_fields:
+  static:
+    - source_roots
+    - source_scopes
+    - typescript_projects
+    - excluded_paths
+  bundle:
+    - lockfile_hash
+    - skip_build
+    - build_commands
+  api:
+    - api_base_url
+    - selected_endpoints
+    - benchmark_settings
+  database:
+    - selected_routes
+    - migration_hash
+    - database_target
+  seed:
+    - seed_dataset
+    - migration_hash
+    - database_target
+  tests:
+    - lockfile_hash
+    - test_database_target
+    - repeated_runs_per_suite
+    - coverage_scope
+  runtime:
+    - web_base_url
+    - api_base_url
+    - selected_routes
+  accessibility:
+    - web_base_url
+    - api_base_url
+    - selected_routes
+  security:
+    - api_base_url
+    - lockfile_hash
+    - authenticated_probe_user_present
+    - member_probe_user_present
+
+suite_level_comparability_fields:
+  universal:
+    - audit_contract_hash
+  context_by_suite:
+    static:
+      - source_roots
+      - source_scopes
+      - typescript_projects
+      - excluded_paths
+    bundle:
+      - lockfile_hash
+      - skip_build
+      - build_commands
+    api:
+      - api_base_url
+      - selected_endpoints
+      - benchmark_settings
+    database:
+      - selected_routes
+      - migration_hash
+      - database_target
+    seed:
+      - seed_dataset
+      - migration_hash
+      - database_target
+    tests:
+      - lockfile_hash
+      - test_database_target
+      - repeated_runs_per_suite
+      - coverage_scope
+    runtime:
+      - web_base_url
+      - api_base_url
+      - selected_routes
+    accessibility:
+      - web_base_url
+      - api_base_url
+      - selected_routes
+    security:
+      - api_base_url
+      - lockfile_hash
+      - authenticated_probe_user_present
+      - member_probe_user_present
