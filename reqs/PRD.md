@@ -157,11 +157,11 @@ What you are measuring: What the existing test suite covers, what it misses, and
 
 #### How to Measure
 
-- Run the full test suite: `pnpm test`. Record pass/fail counts and total runtime.
-- Read the test files. Catalog what user flows are covered and which are not.
-- Identify flaky tests: run the suite 3 times and note any tests that pass sometimes and fail others.
-- Map critical user flows (document CRUD, real-time sync, auth, sprint management) against existing test coverage.
-- If code coverage tooling is not configured, configure it and report line/branch coverage per package.
+- Run the Category 5 audit harness: `pnpm audit:tests`. This is the full audited test set for this category: API Vitest, web Vitest, and Playwright E2E. Do not use root `pnpm test` as the full-suite metric because it currently runs API Vitest only.
+- Record pass/fail counts, skipped counts, flaky tests, and total runtime from structured test runner output, not hand-parsed console summaries.
+- Identify flaky tests by running each audited suite 3 times with Playwright retries disabled for the audit run. A retry-passed Playwright test must still be visible as a reliability problem, not hidden by the runner.
+- Map critical user flows (document CRUD, real-time sync, auth, sprint management, issue lifecycle, file upload) through the maintained `audit/test-flow-map.json` contract. Treat a flow as zero coverage only when none of its mapped test files exist with executable test definitions.
+- If code coverage tooling is not configured, configure it and report line/branch coverage per package. Coverage percentages must come from full API/web coverage runs; do not substitute passing-subset coverage when the full suite fails.
 
 #### Audit Deliverable
 
@@ -172,6 +172,8 @@ What you are measuring: What the existing test suite covers, what it misses, and
 | Suite runtime | ___s |
 | Critical flows with zero coverage | List them |
 | Code coverage % (if measured) | web: ___% / api: ___% |
+
+The audit artifacts must also preserve the command matrix, per-test pass/fail matrix across repeated runs, critical-flow map hash, test config hashes, Playwright worker count, retry policy, and whether E2E was included so before/after runs can be compared under the same measurement conditions.
 
 #### Improvement Target
 

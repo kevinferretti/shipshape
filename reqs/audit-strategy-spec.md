@@ -726,13 +726,14 @@ The Test Coverage and Quality suite measures test counts, pass/fail/flaky status
 
 Required contract inputs:
 
-- test commands
+- test command matrix covering API Vitest, web Vitest, and Playwright E2E
 - repeated run count for flake detection
 - timeout settings
 - coverage commands
 - critical flow taxonomy
 - flow-to-test mapping
 - package coverage expectations
+- Playwright audit retry policy and worker count
 
 Required deterministic outputs:
 
@@ -743,6 +744,7 @@ Required deterministic outputs:
 - critical flows with zero coverage
 - line and branch coverage per package where coverage tooling supports it
 - failed test summaries
+- command matrix hash, test config hashes, critical-flow map hash, and E2E inclusion status
 
 Required artifacts:
 

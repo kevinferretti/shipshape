@@ -74,11 +74,11 @@ The assignment is evidence-driven across 8 required categories, including Securi
 
 ### Category 5: Test Coverage and Quality
 
-- Run the full test suite with `pnpm test` and record total tests, pass/fail counts, flaky tests, and runtime.
+- Run the full Category 5 audited suite with `pnpm audit:tests`; root `pnpm test` is not sufficient because it currently runs API Vitest only.
 - Read test files and catalog covered user flows.
-- Run the suite 3 times to identify flaky tests.
-- Map critical flows, including document CRUD, real-time sync, auth, and sprint management, against existing coverage.
-- If coverage tooling is not configured, configure it and report line and branch coverage per package.
+- Run each audited suite 3 times with Playwright audit retries disabled to identify flaky tests.
+- Map critical flows, including document CRUD, real-time sync, auth, sprint management, issue lifecycle, and file upload, against `audit/test-flow-map.json`.
+- If coverage tooling is not configured, configure it and report line and branch coverage per package. Coverage must come from full coverage runs, not passing-subset fallbacks.
 - Improvement target: add meaningful tests for 3 previously untested critical paths, or fix 3 flaky tests with documented root cause analysis. Each new test must include a comment explaining the regression risk it mitigates.
 
 ### Category 6: Runtime Error and Edge Case Handling
