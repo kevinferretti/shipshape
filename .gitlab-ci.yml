@@ -36,6 +36,15 @@ variables:
   AUDIT_INDEX_DATABASE_URL_SECRET_ARN:
     value: ""
     description: "Secrets Manager ARN containing AUDIT_INDEX_DATABASE_URL for the audit host."
+  AUDIT_VIEWER_PUBLISH:
+    value: "true"
+    description: "Set to true to publish the successful audit run into the static audit viewer."
+  AUDIT_VIEWER_BUCKET:
+    value: "shipshape-audit-viewer-834822127881-us-east-1"
+    description: "S3 bucket that hosts the static audit viewer."
+  AUDIT_VIEWER_CLOUDFRONT_DISTRIBUTION_ID:
+    value: "E3C376LMASX7U7"
+    description: "CloudFront distribution to invalidate after publishing the static audit viewer."
 
 .lite_cd_rules:
   rules:
@@ -226,7 +235,8 @@ audit:manual:
       git fetch --depth=1 origin "$AUDIT_TARGET_REF";
       git checkout --detach FETCH_HEAD;
       fi
-    - export AUDIT_SOURCE_BUNDLE_URI="s3://$AUDIT_ARTIFACT_BUCKET/audit-runs/$CI_PIPELINE_ID/$CI_JOB_ID/source/shipshape-source.bundle"
+    - export AUDIT_ARTIFACT_PREFIX="audit-runs/$CI_PIPELINE_ID/$CI_JOB_ID"
+    - export AUDIT_SOURCE_BUNDLE_URI="s3://$AUDIT_ARTIFACT_BUCKET/$AUDIT_ARTIFACT_PREFIX/source/shipshape-source.bundle"
     - git bundle create /tmp/shipshape-source.bundle HEAD
     - aws s3 cp /tmp/shipshape-source.bundle "$AUDIT_SOURCE_BUNDLE_URI" --no-progress
     - pnpm install --frozen-lockfile
@@ -246,11 +256,21 @@ audit:manual:
       -var="audit_suites=$AUDIT_SUITES"
       -var="audit_contract_version=$AUDIT_CONTRACT_VERSION"
       -var="artifact_bucket=$AUDIT_ARTIFACT_BUCKET"
-      -var="artifact_prefix=audit-runs/$CI_PIPELINE_ID/$CI_JOB_ID"
+      -var="artifact_prefix=$AUDIT_ARTIFACT_PREFIX"
       -var="audit_index_database_url_secret_arn=$AUDIT_INDEX_DATABASE_URL_SECRET_ARN"
-    - bash audit/infra/scripts/wait-for-audit-host.sh "s3://$AUDIT_ARTIFACT_BUCKET/audit-runs/$CI_PIPELINE_ID/$CI_JOB_ID/host-status.json"
+    - bash audit/infra/scripts/wait-for-audit-host.sh "s3://$AUDIT_ARTIFACT_BUCKET/$AUDIT_ARTIFACT_PREFIX/host-status.json"
+    - |
+      if [ "$AUDIT_VIEWER_PUBLISH" = "true" ]; then
+        test -n "$AUDIT_VIEWER_BUCKET"
+        pnpm audit:viewer:publish \
+          --artifact-bucket "$AUDIT_ARTIFACT_BUCKET" \
+          --artifact-prefix "$AUDIT_ARTIFACT_PREFIX" \
+          --viewer-bucket "$AUDIT_VIEWER_BUCKET" \
+          --distribution-id "$AUDIT_VIEWER_CLOUDFRONT_DISTRIBUTION_ID"
+      fi
   after_script:
     - if [ -z "$AUDIT_TARGET_REF" ] || [ "$AUDIT_TARGET_REF" = '$CI_COMMIT_SHA' ]; then export AUDIT_TARGET_REF="$CI_COMMIT_SHA"; fi
+    - export AUDIT_ARTIFACT_PREFIX="audit-runs/$CI_PIPELINE_ID/$CI_JOB_ID"
     - >
       terraform -chdir=audit/infra/runner-host destroy -auto-approve
       -var="aws_region=$AUDIT_AWS_REGION"
@@ -262,7 +282,7 @@ audit:manual:
       -var="audit_suites=$AUDIT_SUITES"
       -var="audit_contract_version=$AUDIT_CONTRACT_VERSION"
       -var="artifact_bucket=$AUDIT_ARTIFACT_BUCKET"
-      -var="artifact_prefix=audit-runs/$CI_PIPELINE_ID/$CI_JOB_ID"
+      -var="artifact_prefix=$AUDIT_ARTIFACT_PREFIX"
       -var="audit_index_database_url_secret_arn=$AUDIT_INDEX_DATABASE_URL_SECRET_ARN"
       || true
   artifacts:

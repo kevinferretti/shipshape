@@ -46,6 +46,7 @@
     "audit:platform:test": "pnpm --filter @ship/audit-schema test && pnpm --filter @ship/audit-ingest test",
     "audit:index:migrate": "pnpm --filter @ship/audit-ingest migrate",
     "audit:ingest": "pnpm --filter @ship/audit-schema build && pnpm --filter @ship/audit-ingest ingest",
+    "audit:viewer:publish": "node audit/scripts/publish-static-viewer.mjs",
     "audit:run": "pnpm --filter @ship/audit-schema build && pnpm --filter @ship/audit-runner run run",
     "audit:platform:api": "pnpm --filter @ship/audit-schema build && pnpm --filter @ship/audit-api dev",
     "audit:platform:viewer": "pnpm --filter @ship/audit-viewer dev",
