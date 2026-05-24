@@ -204,10 +204,15 @@ function renderAuditDeliverable(category, values) {
 
   if (category === 'accessibility_compliance') return metricTable([
     ['Lighthouse accessibility score (per page)', formatRecord(values.lighthouse_accessibility_score_per_page, (score) => numberOrMissing(score))],
-    ['Total Critical/Serious violations', numberOrMissing(values.total_critical_and_serious_violations)],
+    ['Total Critical/Serious violations', `${numberOrMissing(values.total_critical_and_serious_violations)} node instances / ${numberOrMissing(values.total_critical_and_serious_rule_count)} rules`],
     ['Keyboard navigation completeness', textOrMissing(values.keyboard_navigation_completeness)],
+    ['Keyboard reachability by route', formatRecord(values.keyboard_reachability_by_route)],
     ['Color contrast failures', numberOrMissing(values.color_contrast_failure_count)],
     ['Missing ARIA labels or roles', formatFindings(values.missing_aria_labels_or_roles_with_locations)],
+    ['Axe violations by impact', formatRecord(values.axe_violations_by_impact)],
+    ['Accessibility sample', formatAccessibilitySample(values.accessibility_sample)],
+    ['Screen reader manual test status', textOrMissing(values.screen_reader_manual_test_status)],
+    ['Conformance claim status', textOrMissing(values.conformance_claim_status)],
   ]);
 
   if (category === 'security_audit') return metricTable([
@@ -333,6 +338,18 @@ function formatFinding(item) {
     ? ` (${item.reproduction_steps.join('; ')})`
     : '';
   return `${prefix}${label}${steps}`;
+}
+
+function formatAccessibilitySample(sample) {
+  if (!sample || typeof sample !== 'object') return 'MISSING';
+  const routes = Array.isArray(sample.resolved_routes)
+    ? sample.resolved_routes.map((item) => item.route || item.route_template).filter(Boolean).join(', ')
+    : 'MISSING';
+  return [
+    `sample_hash: ${sample.sample_hash || 'MISSING'}`,
+    `routes: ${routes || 'None'}`,
+    `document_counts: ${formatRecord(sample.document_counts_by_type)}`,
+  ].join('<br>');
 }
 
 function formatCves(count, cves) {

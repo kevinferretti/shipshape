@@ -498,10 +498,15 @@ function buildDeliverableRows(category: string, rows: RequirementRow[]): Deliver
 
   if (category === 'accessibility_compliance') return metricRows(rowMap, values, [
     ['Lighthouse accessibility score (per page)', ['lighthouse_accessibility_score_per_page'], () => formatRecord(values.lighthouse_accessibility_score_per_page, (score) => numberOrMissing(score))],
-    ['Total Critical/Serious violations', ['total_critical_and_serious_violations'], () => numberOrMissing(values.total_critical_and_serious_violations)],
+    ['Total Critical/Serious violations', ['total_critical_and_serious_violations', 'total_critical_and_serious_rule_count'], () => `${numberOrMissing(values.total_critical_and_serious_violations)} node instances / ${numberOrMissing(values.total_critical_and_serious_rule_count)} rules`],
     ['Keyboard navigation completeness', ['keyboard_navigation_completeness'], () => textOrMissing(values.keyboard_navigation_completeness)],
+    ['Keyboard reachability by route', ['keyboard_reachability_by_route'], () => formatRecord(values.keyboard_reachability_by_route)],
     ['Color contrast failures', ['color_contrast_failure_count'], () => numberOrMissing(values.color_contrast_failure_count)],
     ['Missing ARIA labels or roles', ['missing_aria_labels_or_roles_with_locations'], () => formatFindings(values.missing_aria_labels_or_roles_with_locations)],
+    ['Axe violations by impact', ['axe_violations_by_impact'], () => formatRecord(values.axe_violations_by_impact)],
+    ['Accessibility sample', ['accessibility_sample'], () => formatAccessibilitySample(values.accessibility_sample)],
+    ['Screen reader manual test status', ['screen_reader_manual_test_status'], () => textOrMissing(values.screen_reader_manual_test_status)],
+    ['Conformance claim status', ['conformance_claim_status'], () => textOrMissing(values.conformance_claim_status)],
   ]);
 
   if (category === 'security_audit') return metricRows(rowMap, values, [
@@ -727,6 +732,22 @@ function formatFinding(value: unknown): string {
     ? ` (${item.reproduction_steps.join('; ')})`
     : '';
   return `${severity ? `${severity}: ` : ''}${label}${steps}`;
+}
+
+function formatAccessibilitySample(value: unknown): string {
+  const sample = objectValue(value);
+  if (!sample) return 'MISSING';
+  const routes = Array.isArray(sample.resolved_routes)
+    ? sample.resolved_routes
+      .map((item) => objectValue(item)?.route ?? objectValue(item)?.route_template)
+      .filter(Boolean)
+      .join(', ')
+    : 'MISSING';
+  return [
+    `sample_hash: ${textOrMissing(sample.sample_hash)}`,
+    `routes: ${routes || 'None'}`,
+    `document_counts: ${formatRecord(sample.document_counts_by_type)}`,
+  ].join('\n');
 }
 
 function formatCves(count: unknown, cves: unknown): string {

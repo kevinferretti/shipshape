@@ -91,9 +91,15 @@ export const requiredDeliverableFieldsByCategory = {
   accessibility_compliance: [
     'lighthouse_accessibility_score_per_page',
     'total_critical_and_serious_violations',
+    'total_critical_and_serious_rule_count',
     'keyboard_navigation_completeness',
+    'keyboard_reachability_by_route',
     'color_contrast_failure_count',
     'missing_aria_labels_or_roles_with_locations',
+    'axe_violations_by_impact',
+    'accessibility_sample',
+    'screen_reader_manual_test_status',
+    'conformance_claim_status',
   ],
   security_audit: [
     'security_probe_runnable',

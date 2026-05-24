@@ -132,7 +132,15 @@ function comparableContextFields(category, baselineRun, afterRun) {
       'e2e_included',
     ],
     runtime: ['web_base_url', 'api_base_url', 'selected_routes'],
-    accessibility: ['web_base_url', 'api_base_url', 'selected_routes'],
+    accessibility: [
+      'web_base_url',
+      'api_base_url',
+      'selected_routes',
+      'selected_route_templates',
+      'resolved_route_parameters',
+      'accessibility_sample_hash',
+      'accessibility_run_settings',
+    ],
     security: ['api_base_url', 'lockfile_hash', 'authenticated_probe_user_present', 'member_probe_user_present'],
   };
   return bySuite[suite] || [];

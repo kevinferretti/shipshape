@@ -107,6 +107,26 @@ accessibility_pages:
   - /team/status
   - /settings
 
+accessibility_audit_settings:
+  prd_headline_metric: lighthouse_accessibility_score_per_page
+  wcag_target: WCAG 2.1 Level AA
+  section_508_reference: Revised Section 508 incorporates WCAG 2.0 Level AA; WCAG 2.1 AA is the project target.
+  automated_scanner_tags:
+    - wcag2a
+    - wcag2aa
+    - wcag21a
+    - wcag21aa
+  comparable_run_context:
+    - selected_route_templates
+    - resolved_route_parameters
+    - accessibility_sample_hash
+    - accessibility_run_settings
+  manual_evidence_required_for_conformance:
+    - screen reader task pass
+    - focus order and focus return
+    - dynamic announcement review
+    - visual contrast state review
+
 security_probe_boundaries:
   auth_session:
     - weak session tokens
@@ -198,9 +218,15 @@ required_deliverable_mappings:
     deliverable_values:
       - lighthouse_accessibility_score_per_page
       - total_critical_and_serious_violations
+      - total_critical_and_serious_rule_count
       - keyboard_navigation_completeness
+      - keyboard_reachability_by_route
       - color_contrast_failure_count
       - missing_aria_labels_or_roles_with_locations
+      - axe_violations_by_impact
+      - accessibility_sample
+      - screen_reader_manual_test_status
+      - conformance_claim_status
   security_audit:
     deliverable_values:
       - security_probe_runnable
@@ -294,6 +320,11 @@ suite_context_fields:
     - web_base_url
     - api_base_url
     - selected_routes
+    - selected_route_templates
+    - resolved_route_parameters
+    - accessibility_sample_hash
+    - accessibility_sample_document_counts
+    - accessibility_run_settings
   security:
     - api_base_url
     - lockfile_hash
@@ -357,6 +388,10 @@ suite_level_comparability_fields:
       - web_base_url
       - api_base_url
       - selected_routes
+      - selected_route_templates
+      - resolved_route_parameters
+      - accessibility_sample_hash
+      - accessibility_run_settings
     security:
       - api_base_url
       - lockfile_hash
