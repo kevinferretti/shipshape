@@ -265,6 +265,8 @@ universal_manifest_fields:
   - dirty_worktree
   - audit_contract_version
   - audit_contract_hash
+  - audit_harness_git_sha
+  - product_git_sha
   - tool_versions
 
 suite_context_fields:
@@ -335,6 +337,7 @@ suite_context_fields:
 suite_level_comparability_fields:
   universal:
     - audit_contract_hash
+    - audit_harness_git_sha
   context_by_suite:
     static:
       - source_roots

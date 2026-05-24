@@ -42,6 +42,7 @@
     "audit:security": "node audit/scripts/security-probe.mjs --phase baseline",
     "audit:report": "node audit/scripts/generate-report.mjs --phase baseline",
     "audit:compare": "node audit/scripts/compare-runs.mjs",
+    "audit:setup-comparison": "node audit/scripts/setup-comparison-worktrees.mjs",
     "audit:platform:build": "pnpm --filter @ship/audit-schema build && pnpm --filter @ship/audit-ingest build && pnpm --filter @ship/audit-api build && pnpm --filter @ship/audit-worker build && pnpm --filter @ship/audit-runner build && pnpm --filter @ship/audit-viewer build",
     "audit:platform:test": "pnpm --filter @ship/audit-schema test && pnpm --filter @ship/audit-ingest test",
     "audit:index:migrate": "pnpm --filter @ship/audit-ingest migrate",

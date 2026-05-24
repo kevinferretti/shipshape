@@ -11,5 +11,6 @@ services:
     environment:
       AUDIT_DB_QUERY_LOG_PATH: /tmp/ship-audit/db-query-events.ndjson
       AUDIT_DB_QUERY_CAPTURE_PARAMS: "1"
+      E2E_TEST: "1"
     volumes:
       - ./audit/tmp:/tmp/ship-audit

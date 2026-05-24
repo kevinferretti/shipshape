@@ -1,0 +1,24 @@
+# Files copied from the final harness ref onto the product baseline worktree.
+# Keep this list focused on measurement tooling/configuration, not product fixes
+# or before/after evidence artifacts.
+audit/audit-contract.yml
+audit/BEFORE_AFTER_WORKFLOW.md
+audit/comparison-harness-paths.txt
+audit/db
+audit/manual
+audit/packages
+audit/playwright.audit.config.ts
+audit/scripts
+audit/test-flow-map.json
+audit/Dockerfile.api
+audit/README.md
+api/src/app.ts
+api/src/db/client.ts
+api/src/db/queryAudit.ts
+api/vitest.config.ts
+docker-compose.audit.yml
+package.json
+playwright.config.ts
+pnpm-lock.yaml
+pnpm-workspace.yaml
+web/vite.config.ts

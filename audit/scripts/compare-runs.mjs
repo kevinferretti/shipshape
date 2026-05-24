@@ -18,7 +18,7 @@ for (const category of categories) {
   }
 
   const differences = [];
-  for (const field of ['audit_contract_hash']) {
+  for (const field of ['audit_contract_hash', 'audit_harness_git_sha']) {
     if (baselineRun.manifest[field] !== afterRun.manifest[field]) {
       differences.push(`${field} differs`);
     }

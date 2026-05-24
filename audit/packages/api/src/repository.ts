@@ -289,6 +289,7 @@ function compareFields(fields: string[], baselineManifest: Record<string, unknow
 function comparableFieldsForSuite(suite: string): string[] {
   return [
     'audit_contract_hash',
+    'audit_harness_git_sha',
     ...({
       static: ['source_roots', 'source_scopes', 'typescript_projects', 'excluded_paths'],
       bundle: ['lockfile_hash', 'skip_build', 'build_commands'],

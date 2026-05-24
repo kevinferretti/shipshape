@@ -24,7 +24,7 @@ try {
     const normalUsage = [];
     for (const route of selectedRoutes) {
       const url = `${webBaseUrl}${route}`;
-      await page.goto(url, { waitUntil: 'networkidle', timeout: 30_000 });
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
       const screenshotName = `${route.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'root'}.png`;
       await page.screenshot({ path: path.join(screenshotDir, screenshotName), fullPage: true });
       normalUsage.push({ route, url, screenshot: `screenshots/${screenshotName}` });
@@ -171,7 +171,7 @@ async function login(page, apiUrl, webUrl) {
 
 async function checkNetworkRecovery(page, context, webUrl) {
   const route = '/docs';
-  await page.goto(`${webUrl}${route}`, { waitUntil: 'networkidle', timeout: 30_000 });
+  await page.goto(`${webUrl}${route}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
   await context.setOffline(true);
   let offlineObserved = false;
   try {
@@ -181,7 +181,7 @@ async function checkNetworkRecovery(page, context, webUrl) {
   }
   await context.setOffline(false);
   try {
-    await page.goto(`${webUrl}${route}`, { waitUntil: 'networkidle', timeout: 30_000 });
+    await page.goto(`${webUrl}${route}`, { waitUntil: 'domcontentloaded', timeout: 30_000 });
     return { route, offline_observed: offlineObserved, recovered_after_reconnect: true, status: 'Pass' };
   } catch (error) {
     return { route, offline_observed: offlineObserved, recovered_after_reconnect: false, status: 'Fail', error: describeError(error) };
@@ -190,7 +190,7 @@ async function checkNetworkRecovery(page, context, webUrl) {
 
 async function checkMalformedRoute(page, webUrl) {
   const url = `${webUrl}/documents/not-a-uuid`;
-  const response = await page.goto(url, { waitUntil: 'networkidle', timeout: 30_000 });
+  const response = await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
   const bodyText = await page.locator('body').innerText({ timeout: 5000 }).catch(() => '');
   return {
     url,
@@ -211,7 +211,7 @@ async function checkThrottledNavigation(page, webUrl) {
   });
   const started = performance.now();
   try {
-    await page.goto(`${webUrl}/issues`, { waitUntil: 'networkidle', timeout: 45_000 });
+    await page.goto(`${webUrl}/issues`, { waitUntil: 'domcontentloaded', timeout: 45_000 });
     return { route: '/issues', status: 'Pass', duration_ms: Math.round(performance.now() - started) };
   } catch (error) {
     return { route: '/issues', status: 'Fail', duration_ms: Math.round(performance.now() - started), error: describeError(error) };

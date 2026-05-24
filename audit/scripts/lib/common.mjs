@@ -191,6 +191,7 @@ export async function createRun(phase, suite) {
 
 export async function buildManifest({ phase, suite, runId, git, extra = {} }) {
   const contract = await readText(contractPath);
+  const measurementIdentity = await readMeasurementIdentity();
 
   return {
     run_id: runId,
@@ -202,9 +203,21 @@ export async function buildManifest({ phase, suite, runId, git, extra = {} }) {
     dirty_worktree: git.dirty,
     audit_contract_version: readContractVersion(contract),
     audit_contract_hash: hashString(contract),
+    ...(measurementIdentity ? {
+      product_git_sha: measurementIdentity.product_under_test_sha ?? git.sha,
+      audit_harness_git_sha: measurementIdentity.harness_sha ?? git.sha,
+      measurement_role: measurementIdentity.role ?? null,
+      measurement_identity: measurementIdentity,
+    } : {}),
     tool_versions: await getToolVersions(),
     ...extra,
   };
+}
+
+async function readMeasurementIdentity() {
+  const measurementPath = path.join(auditRoot, 'comparison-manifest.json');
+  if (!(await pathExists(measurementPath))) return null;
+  return readJson(measurementPath);
 }
 
 export async function buildRunContext({

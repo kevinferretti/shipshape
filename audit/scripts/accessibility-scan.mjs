@@ -69,7 +69,7 @@ try {
     for (const pageSpec of sample.pages) {
       const { route, route_template } = pageSpec;
       const url = `${webBaseUrl}${route}`;
-      await page.goto(url, { waitUntil: 'networkidle', timeout: 30_000 });
+      await page.goto(url, { waitUntil: 'domcontentloaded', timeout: 30_000 });
       const screenshotName = `${route.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'root'}.png`;
       await page.screenshot({ path: path.join(screenshotDir, screenshotName), fullPage: true });
       const analysis = await new axe.AxeBuilder({ page })

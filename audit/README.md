@@ -4,6 +4,8 @@ This directory contains the repo-native audit platform around the existing deter
 
 The suite scripts remain the measurement layer. The platform packages validate, normalize, persist, index, compare, display, and synthesize findings from the artifacts those scripts emit.
 
+For PRD before/after proof, use [BEFORE_AFTER_WORKFLOW.md](BEFORE_AFTER_WORKFLOW.md). That workflow creates baseline and after measurement worktrees, records `product_git_sha` separately from `audit_harness_git_sha`, and compares only runs produced by the same harness and contract.
+
 ## Packages
 
 | Package | Purpose |
