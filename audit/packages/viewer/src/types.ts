@@ -108,6 +108,7 @@ export interface TriggerAuditRunRequest {
   targetRef: string;
   suites: string;
   phase?: string;
+  allowIncomplete?: boolean;
 }
 
 export interface TriggeredAuditRun {
@@ -120,4 +121,5 @@ export interface TriggeredAuditRun {
   targetSha: string;
   suites: string;
   phase: string;
+  allowIncomplete: boolean;
 }

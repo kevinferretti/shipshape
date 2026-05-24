@@ -34,6 +34,7 @@ export function createAuditApi(
         targetRef: typeof req.body?.targetRef === 'string' ? req.body.targetRef : undefined,
         suites: typeof req.body?.suites === 'string' ? req.body.suites : undefined,
         phase: typeof req.body?.phase === 'string' ? req.body.phase : undefined,
+        allowIncomplete: req.body?.allowIncomplete === true,
       });
       res.status(202).json({ run });
     } catch (error) {

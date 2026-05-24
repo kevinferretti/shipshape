@@ -35,6 +35,12 @@ variable "audit_suites" {
   description = "Comma-separated suite list or all."
 }
 
+variable "audit_allow_incomplete" {
+  type        = string
+  description = "Set to 1 to publish incomplete suite evidence without failing the orchestration job."
+  default     = "false"
+}
+
 variable "audit_contract_version" {
   type        = string
   description = "Required audit contract version."

@@ -102,6 +102,7 @@ resource "aws_instance" "audit_host" {
     target_ref             = var.target_ref
     audit_phase            = var.audit_phase
     audit_suites           = var.audit_suites
+    audit_allow_incomplete = var.audit_allow_incomplete
     audit_contract_version = var.audit_contract_version
     artifact_bucket        = var.artifact_bucket
     artifact_prefix        = var.artifact_prefix

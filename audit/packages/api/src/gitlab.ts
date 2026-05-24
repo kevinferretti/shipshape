@@ -32,6 +32,7 @@ export interface TriggerAuditRunInput {
   targetRef?: string;
   suites?: string;
   phase?: string;
+  allowIncomplete?: boolean;
 }
 
 export interface TriggeredAuditRun {
@@ -44,6 +45,7 @@ export interface TriggeredAuditRun {
   targetSha: string;
   suites: string;
   phase: string;
+  allowIncomplete: boolean;
 }
 
 interface GitLabLauncherConfig {
@@ -203,6 +205,9 @@ class GitLabAuditRunLauncher implements AuditRunLauncher {
     if (this.config.publishViewer) {
       variables.push(['AUDIT_VIEWER_PUBLISH', this.config.publishViewer]);
     }
+    if (input.allowIncomplete) {
+      variables.push(['AUDIT_ALLOW_INCOMPLETE', '1']);
+    }
 
     const pipeline = await this.gitlabRequest<GitLabPipelineResponse>(
       `/projects/${this.projectPath}/pipeline?${params.toString()}`,
@@ -225,6 +230,7 @@ class GitLabAuditRunLauncher implements AuditRunLauncher {
       targetSha: targetCommit.id,
       suites,
       phase,
+      allowIncomplete: input.allowIncomplete === true,
     };
   }
 

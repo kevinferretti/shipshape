@@ -189,7 +189,7 @@ function parseArgs(args: string[]): RunnerOptions {
     ingestDryRun: hasFlag(args, 'ingest-dry-run') || process.env.AUDIT_INGEST_DRY_RUN === '1',
     requireDb: hasFlag(args, 'require-db'),
     requireS3: hasFlag(args, 'require-s3'),
-    allowIncomplete: hasFlag(args, 'allow-incomplete') || process.env.AUDIT_ALLOW_INCOMPLETE === '1',
+    allowIncomplete: hasFlag(args, 'allow-incomplete') || parseBooleanEnv(process.env.AUDIT_ALLOW_INCOMPLETE),
   };
 }
 
@@ -212,6 +212,11 @@ function valueFor(args: string[], name: string): string | undefined {
 
 function hasFlag(args: string[], name: string): boolean {
   return args.includes(`--${name}`);
+}
+
+function parseBooleanEnv(value: string | undefined): boolean {
+  if (!value) return false;
+  return ['1', 'true', 'yes'].includes(value.toLowerCase());
 }
 
 main().catch((error) => {

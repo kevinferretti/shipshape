@@ -51,7 +51,7 @@ To enable website-triggered audit runs, run `@ship/audit-api` with GitLab projec
 | `AUDIT_GITLAB_PIPELINE_REF` | No | Branch/tag whose `.gitlab-ci.yml` should run the audit pipeline. Defaults to `main`. |
 | `AUDIT_GITLAB_DEFAULT_REF` | No | Ref used for the recent commit picker. Defaults to the pipeline ref. |
 
-The viewer calls `POST /runs` with `targetRef`, `suites`, and `phase`. The API resolves the target commit through GitLab, then creates a pipeline on `AUDIT_GITLAB_PIPELINE_REF` with `AUDIT_RUN_REQUESTED=true`, `AUDIT_TARGET_REF=<resolved sha>`, `AUDIT_SUITES`, and `AUDIT_PHASE`. The GitLab job rule for API-created launcher pipelines runs `audit:manual` automatically only when `AUDIT_RUN_REQUESTED` is true.
+The viewer calls `POST /runs` with `targetRef`, `suites`, and `phase`. Automation clients may also pass `allowIncomplete: true` to publish incomplete suite evidence without failing the orchestration job. The API resolves the target commit through GitLab, then creates a pipeline on `AUDIT_GITLAB_PIPELINE_REF` with `AUDIT_RUN_REQUESTED=true`, `AUDIT_TARGET_REF=<resolved sha>`, `AUDIT_SUITES`, and `AUDIT_PHASE`. When `allowIncomplete` is true, it also sets `AUDIT_ALLOW_INCOMPLETE=1`. The GitLab job rule for API-created launcher pipelines runs `audit:manual` automatically only when `AUDIT_RUN_REQUESTED` is true.
 
 For the static S3 viewer, set `AUDIT_VIEWER_API_URL` while publishing so the generated viewer knows where to send launch requests. The hosted AWS viewer uses the same-origin `/api` path by default. Without that API URL, the static viewer still renders historical audit data but hides the launch panel.
 

@@ -66,6 +66,9 @@ variables:
   AUDIT_RUN_REQUESTED:
     value: "false"
     description: "Set by the audit API launcher so API-created pipelines run the audit job automatically."
+  AUDIT_ALLOW_INCOMPLETE:
+    value: "false"
+    description: "Set to 1 to publish incomplete suite evidence without failing the orchestration job."
 
 .lite_cd_rules:
   rules:
@@ -420,6 +423,7 @@ audit:manual:
       -var="target_ref=$AUDIT_TARGET_REF"
       -var="audit_phase=$AUDIT_PHASE"
       -var="audit_suites=$AUDIT_SUITES"
+      -var="audit_allow_incomplete=$AUDIT_ALLOW_INCOMPLETE"
       -var="audit_contract_version=$AUDIT_CONTRACT_VERSION"
       -var="artifact_bucket=$AUDIT_ARTIFACT_BUCKET"
       -var="artifact_prefix=$AUDIT_ARTIFACT_PREFIX"
@@ -446,6 +450,7 @@ audit:manual:
       -var="target_ref=$AUDIT_TARGET_REF"
       -var="audit_phase=$AUDIT_PHASE"
       -var="audit_suites=$AUDIT_SUITES"
+      -var="audit_allow_incomplete=$AUDIT_ALLOW_INCOMPLETE"
       -var="audit_contract_version=$AUDIT_CONTRACT_VERSION"
       -var="artifact_bucket=$AUDIT_ARTIFACT_BUCKET"
       -var="artifact_prefix=$AUDIT_ARTIFACT_PREFIX"
