@@ -1,6 +1,8 @@
-import { useState, useRef, useEffect } from 'react';
-import EmojiPicker, { Theme, EmojiClickData } from 'emoji-picker-react';
+import { lazy, Suspense, useState, useRef, useEffect } from 'react';
+import type { EmojiClickData, Theme as EmojiPickerTheme } from 'emoji-picker-react';
 import { cn } from '@/lib/cn';
+
+const EmojiPicker = lazy(() => import('emoji-picker-react'));
 
 interface EmojiPickerPopoverProps {
   value?: string | null;
@@ -73,15 +75,23 @@ export function EmojiPickerPopover({ value, onChange, children, className }: Emo
                 Remove emoji
               </button>
             )}
-            <EmojiPicker
-              onEmojiClick={handleEmojiClick}
-              skinTonesDisabled={true}
-              theme={Theme.DARK}
-              height={350}
-              width={300}
-              searchPlaceholder="Search emoji..."
-              previewConfig={{ showPreview: false }}
-            />
+            <Suspense
+              fallback={
+                <div className="flex h-[350px] w-[300px] items-center justify-center text-sm text-muted">
+                  Loading...
+                </div>
+              }
+            >
+              <EmojiPicker
+                onEmojiClick={handleEmojiClick}
+                skinTonesDisabled={true}
+                theme={'dark' as EmojiPickerTheme}
+                height={350}
+                width={300}
+                searchPlaceholder="Search emoji..."
+                previewConfig={{ showPreview: false }}
+              />
+            </Suspense>
           </div>
         </div>
       )}
