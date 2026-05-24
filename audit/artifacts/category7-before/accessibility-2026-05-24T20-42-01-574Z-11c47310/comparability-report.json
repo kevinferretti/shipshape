@@ -1,0 +1,9 @@
+{
+  "comparable": "not_compared",
+  "differences": [],
+  "notes": [
+    "Run was created without an explicit baseline comparison."
+  ],
+  "phase": "category7-before",
+  "suite": "accessibility"
+}

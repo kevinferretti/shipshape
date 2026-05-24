@@ -1,0 +1,103 @@
+{
+  "accessibility_run_settings": {
+    "axe_tags": [
+      "wcag2a",
+      "wcag2aa",
+      "wcag21a",
+      "wcag21aa"
+    ],
+    "color_scheme": "light",
+    "lighthouse_categories": [
+      "accessibility"
+    ],
+    "lighthouse_form_factor": "desktop",
+    "max_tab_stops": 200,
+    "reduced_motion": "reduce",
+    "section_508_reference": "Revised Section 508 references WCAG 2.0 Level AA; WCAG 2.1 AA is the project target.",
+    "viewport": {
+      "height": 900,
+      "width": 1366
+    },
+    "wcag_target": "WCAG 2.1 Level AA"
+  },
+  "accessibility_sample_document_counts": {
+    "issue": 104,
+    "person": 20,
+    "program": 5,
+    "project": 15,
+    "sprint": 35,
+    "standup": 6,
+    "weekly_plan": 34,
+    "weekly_retro": 25,
+    "weekly_review": 15,
+    "wiki": 500
+  },
+  "accessibility_sample_hash": "b72c983ee757689a8c9c2e66c1a97fa1c18288b708c6e609c55300f61e0ce5c8",
+  "api_base_url": "http://localhost:3000",
+  "environment": {
+    "api_base_url": "http://localhost:3000",
+    "arch": "x64",
+    "ci": false,
+    "database_url_present": true,
+    "hardware": {
+      "cpu_count": 16,
+      "cpu_model_hash": "6dc91a7037cfb0e2a946a2067b1f5c355e5ec4299bd843a61a0164b18e4490e0",
+      "hostname_hash": "3acc9133e767eab884811f2561e5acbf9e82c0e7ba9cf1e8d276be06ae348896",
+      "total_memory_mb": 32213
+    },
+    "node_env": null,
+    "node_version": "v24.15.0",
+    "platform": "win32",
+    "web_base_url": "http://localhost:5173"
+  },
+  "feature_flags": {},
+  "resolved_route_parameters": {
+    "issueDocId": {
+      "document_type": "issue",
+      "id": "f2366afd-ff4f-46b6-b71b-6737cda46f9b",
+      "title": "Add AI-powered suggestions"
+    },
+    "programDocId": {
+      "document_type": "program",
+      "id": "0ebc7510-99d3-4d52-a3f0-a414a52b597f",
+      "title": "API Platform"
+    },
+    "projectDocId": {
+      "document_type": "project",
+      "id": "dfbdfe14-b70d-40ef-8774-e59635463814",
+      "title": "API Platform - Bug Fixes"
+    },
+    "sprintDocId": {
+      "document_type": "sprint",
+      "id": "2c7a3a84-1e37-4bdf-a831-9d5ef1c65b7d",
+      "title": "Week 10"
+    },
+    "wikiDocId": {
+      "document_type": "wiki",
+      "id": "8eebfcfb-041f-410b-814b-2c50934dc0aa",
+      "title": "Advanced Topics"
+    }
+  },
+  "run_context_schema_version": 1,
+  "selected_route_templates": [
+    "/my-week",
+    "/docs",
+    "/documents/{wikiDocId}",
+    "/issues",
+    "/projects",
+    "/team/allocation",
+    "/team/status",
+    "/settings"
+  ],
+  "selected_routes": [
+    "/my-week",
+    "/docs",
+    "/documents/8eebfcfb-041f-410b-814b-2c50934dc0aa",
+    "/issues",
+    "/projects",
+    "/team/allocation",
+    "/team/status",
+    "/settings"
+  ],
+  "web_base_url": "http://localhost:5173"
+}
