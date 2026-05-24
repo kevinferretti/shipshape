@@ -1,0 +1,29 @@
+{
+  "name": "@ship/audit-worker",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Asynchronous audit finding synthesis worker",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "ship-audit-worker": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist",
+    "type-check": "tsc --noEmit",
+    "worker": "tsx src/cli.ts"
+  },
+  "dependencies": {
+    "@aws-sdk/client-bedrock-runtime": "^3.987.0",
+    "@ship/audit-schema": "workspace:*",
+    "pg": "^8.13.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.3",
+    "@types/pg": "^8.11.10",
+    "tsx": "^4.21.0",
+    "typescript": "^5.7.2"
+  }
+}
