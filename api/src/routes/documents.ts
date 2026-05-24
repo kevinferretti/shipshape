@@ -1,4 +1,4 @@
-import { Router, Request, Response } from 'express';
+import { Router, NextFunction, Request, Response } from 'express';
 import { pool } from '../db/client.js';
 import { z } from 'zod';
 import { authMiddleware, assertAuthContext, assertUserContext } from '../middleware/auth.js';
@@ -89,6 +89,17 @@ const updateDocumentSchema = z.object({
   hypothesis: z.string().optional(),
   plan: z.string().optional(), // Alias for hypothesis (frontend sends 'plan', stored as 'plan' in properties)
 });
+
+const documentIdSchema = z.string().uuid();
+
+function validateDocumentIdParam(req: Request, res: Response, next: NextFunction): void {
+  const parsed = documentIdSchema.safeParse(req.params.id);
+  if (!parsed.success) {
+    res.status(400).json({ error: 'Invalid document ID' });
+    return;
+  }
+  next();
+}
 
 // List documents
 router.get('/', authMiddleware, async (req: Request, res: Response) => {
@@ -219,7 +230,7 @@ router.get('/converted/list', authMiddleware, async (req: Request, res: Response
 });
 
 // Get single document
-router.get('/:id', authMiddleware, async (req: Request, res: Response) => {
+router.get('/:id', authMiddleware, validateDocumentIdParam, async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
     const userId = String(req.userId);
@@ -371,7 +382,7 @@ router.get('/:id', authMiddleware, async (req: Request, res: Response) => {
 // Get document content as TipTap JSON
 // This endpoint converts Yjs state to TipTap JSON if content is null
 // Useful for API-based document editing without using the collaborative editor
-router.get('/:id/content', authMiddleware, async (req: Request, res: Response) => {
+router.get('/:id/content', authMiddleware, validateDocumentIdParam, async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
     const userId = String(req.userId);
@@ -426,7 +437,7 @@ router.get('/:id/content', authMiddleware, async (req: Request, res: Response) =
 // Update document content with TipTap JSON
 // This endpoint updates content and clears yjs_state (forcing regeneration)
 // Useful for API-based document editing without using the collaborative editor
-router.patch('/:id/content', authMiddleware, async (req: Request, res: Response) => {
+router.patch('/:id/content', authMiddleware, validateDocumentIdParam, async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
     const userId = String(req.userId);
@@ -593,7 +604,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
 });
 
 // Update document
-router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
+router.patch('/:id', authMiddleware, validateDocumentIdParam, async (req: Request, res: Response) => {
   const client = await pool.connect();
   try {
     const id = String(req.params.id);
@@ -1101,7 +1112,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
 });
 
 // Delete document
-router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
+router.delete('/:id', authMiddleware, validateDocumentIdParam, async (req: Request, res: Response) => {
   try {
     const id = String(req.params.id);
     const userId = String(req.userId);
@@ -1143,7 +1154,7 @@ const convertDocumentSchema = z.object({
   target_type: z.enum(['issue', 'project']),
 });
 
-router.post('/:id/convert', authMiddleware, async (req: Request, res: Response) => {
+router.post('/:id/convert', authMiddleware, validateDocumentIdParam, async (req: Request, res: Response) => {
   const client = await pool.connect();
   try {
     const id = String(req.params.id);
@@ -1345,7 +1356,7 @@ router.post('/:id/convert', authMiddleware, async (req: Request, res: Response) 
 });
 
 // POST /documents/:id/undo-conversion - Undo a document conversion using snapshots
-router.post('/:id/undo-conversion', authMiddleware, async (req: Request, res: Response) => {
+router.post('/:id/undo-conversion', authMiddleware, validateDocumentIdParam, async (req: Request, res: Response) => {
   const id = String(req.params.id);
   const userId = String(req.userId);
   const workspaceId = String(req.workspaceId);

@@ -22,6 +22,12 @@ import {
   type TabCounts,
 } from '@/lib/document-tabs';
 
+const DOCUMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isValidDocumentId(id: string | undefined): boolean {
+  return typeof id === 'string' && DOCUMENT_ID_PATTERN.test(id);
+}
+
 /**
  * UnifiedDocumentPage - Renders any document type via /documents/:id route
  *
@@ -47,6 +53,11 @@ export function UnifiedDocumentPage() {
   const { data: document, isLoading, error } = useQuery<DocumentResponse>({
     queryKey: ['document', id],
     queryFn: async () => {
+      if (!isValidDocumentId(id)) {
+        const invalidIdError = new Error('Invalid document link') as Error & { status: number };
+        invalidIdError.status = 400;
+        throw invalidIdError;
+      }
       const response = await apiGet(`/api/documents/${id}`);
       if (!response.ok) {
         if (response.status === 404) {

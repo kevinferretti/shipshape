@@ -492,6 +492,17 @@ describe('Documents API - Delete', () => {
     testDocumentId = docResult.rows[0].id
   })
 
+  describe('GET /api/documents/:id', () => {
+    it('should reject malformed document ids without surfacing an internal server error', async () => {
+      const response = await request(app)
+        .get('/api/documents/not-a-uuid')
+        .set('Cookie', sessionCookie)
+
+      expect(response.status).toBe(400)
+      expect(response.body.error).toBe('Invalid document ID')
+    })
+  })
+
   describe('DELETE /api/documents/:id', () => {
     it('should delete a document and return 204', async () => {
       const response = await request(app)
