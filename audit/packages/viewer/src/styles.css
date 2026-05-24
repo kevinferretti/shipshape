@@ -32,7 +32,7 @@ select {
 .topbar p,
 .run-header h2,
 .run-header p,
-.run-phase h2 {
+.run-section h2 {
   margin: 0;
 }
 
@@ -83,11 +83,11 @@ small {
   overflow: auto;
 }
 
-.run-phase {
+.run-section {
   margin-bottom: 22px;
 }
 
-.run-phase h2,
+.run-section h2,
 .content-band h3 {
   font-size: 0.9rem;
   text-transform: uppercase;

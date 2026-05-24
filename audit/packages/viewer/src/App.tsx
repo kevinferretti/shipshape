@@ -33,14 +33,6 @@ export function App() {
 
   const latestCategoryRuns = useMemo(() => latestRunsByCategory(runs), [runs]);
 
-  const runGroups = useMemo(() => {
-    return latestCategoryRuns.reduce<Record<string, RunSummary[]>>((groups, run) => {
-      groups[run.phase] ??= [];
-      groups[run.phase]?.push(run);
-      return groups;
-    }, {});
-  }, [latestCategoryRuns]);
-
   return (
     <main className="app-shell">
       <header className="topbar">
@@ -58,25 +50,23 @@ export function App() {
 
       <section className="layout">
         <aside className="run-list" aria-label="Audit runs">
-          {Object.entries(runGroups).map(([phase, phaseRuns]) => (
-            <section className="run-phase" key={phase}>
-              <h2>{phase}</h2>
-              {phaseRuns.map((run) => (
-                <button
-                  className={`run-row ${run.run_id === selectedRunId ? 'is-active' : ''}`}
-                  key={run.run_id}
-                  onClick={() => setSelectedRunId(run.run_id)}
-                  type="button"
-                >
-                  <span className={`status-dot status-${run.status}`} aria-hidden="true" />
-                  <span>
-                    <strong>{categoryLabel(run.category)}</strong>
-                    <small>{run.status} · {formatDate(run.created_at)}</small>
-                  </span>
-                </button>
-              ))}
-            </section>
-          ))}
+          <section className="run-section">
+            <h2>Categories</h2>
+            {latestCategoryRuns.map((run) => (
+              <button
+                className={`run-row ${run.run_id === selectedRunId ? 'is-active' : ''}`}
+                key={run.run_id}
+                onClick={() => setSelectedRunId(run.run_id)}
+                type="button"
+              >
+                <span className={`status-dot status-${run.status}`} aria-hidden="true" />
+                <span>
+                  <strong>{categoryLabel(run.category)}</strong>
+                  <small>{run.status} · {formatDate(run.created_at)}</small>
+                </span>
+              </button>
+            ))}
+          </section>
         </aside>
 
         <section className="detail-pane">
@@ -95,7 +85,7 @@ function RunDetailView({ run }: { run: RunDetail }) {
       <section className="run-header">
         <div>
           <h2>{categoryLabel(run.category)}</h2>
-          <p>{run.status} baseline · {formatDate(run.created_at)}</p>
+          <p>{run.status} · {formatDate(run.created_at)}</p>
         </div>
         <div className="run-meta">
           <Badge value={run.status} />
@@ -107,7 +97,7 @@ function RunDetailView({ run }: { run: RunDetail }) {
         <div className="metric-block">
           <span>Status</span>
           <strong>{run.status}</strong>
-          <small>{run.phase}</small>
+          <small>audit run</small>
         </div>
         <div className="metric-block">
           <span>Required Fields</span>
@@ -263,7 +253,7 @@ function AuditDeliverableTable({ category, rows }: { category: string; rows: Req
           <tr>
             <th>Metric</th>
             <th>Status</th>
-            <th>Your Baseline</th>
+            <th>Measured Value</th>
           </tr>
         </thead>
         <tbody>
@@ -473,9 +463,6 @@ function categoryRank(category: string): number {
 
 function sortRunsForViewer(items: RunSummary[]): RunSummary[] {
   return [...items].sort((left, right) => {
-    const phaseOrder = phaseRank(left.phase) - phaseRank(right.phase);
-    if (phaseOrder !== 0) return phaseOrder;
-
     const categoryOrderResult = categoryRank(left.category) - categoryRank(right.category);
     if (categoryOrderResult !== 0) return categoryOrderResult;
 
@@ -492,12 +479,6 @@ function latestRunsByCategory(items: RunSummary[]): RunSummary[] {
     latest.push(run);
   }
   return latest;
-}
-
-function phaseRank(phase: string): number {
-  if (phase === 'baseline') return 0;
-  if (phase === 'candidate') return 1;
-  return 2;
 }
 
 function runOptionLabel(run: RunSummary): string {
