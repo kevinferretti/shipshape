@@ -50,9 +50,11 @@ seed_dataset_expectations:
 benchmark_settings:
   api_base_url: http://localhost:3000
   web_base_url: http://localhost:5173
+  benchmark_tool: autocannon
   concurrency_levels: [10, 25, 50]
   warmup_requests: 5
   requests_per_endpoint_per_concurrency: 50
+  repeated_iterations: 3
   percentiles: [50, 95, 99]
 
 bundle_size_definitions:
@@ -65,10 +67,10 @@ bundle_size_definitions:
 endpoint_lists:
   common_flow_endpoints:
     - GET /api/dashboard/my-week
-    - GET /api/documents
+    - GET /api/documents?type=wiki
     - GET /api/documents/:id
     - GET /api/issues
-    - GET /api/search/mentions?q=project
+    - GET /api/search/mentions?q=Audit
 
 database_user_flows:
   - load main page: /my-week
@@ -240,8 +242,15 @@ suite_context_fields:
     - build_commands
   api:
     - api_base_url
+    - benchmark_tool
     - selected_endpoints
+    - selected_endpoint_paths
     - benchmark_settings
+    - seed_dataset
+    - database_target
+    - migration_hash
+    - authenticated_user
+    - environment
   database:
     - selected_routes
     - migration_hash
@@ -284,8 +293,15 @@ suite_level_comparability_fields:
       - build_commands
     api:
       - api_base_url
+      - benchmark_tool
       - selected_endpoints
+      - selected_endpoint_paths
       - benchmark_settings
+      - seed_dataset
+      - database_target
+      - migration_hash
+      - authenticated_user
+      - environment
     database:
       - selected_routes
       - migration_hash

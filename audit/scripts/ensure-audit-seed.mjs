@@ -1,10 +1,11 @@
 import path from 'node:path';
-import { buildManifest, buildRunContext, categoryRequirementReport, createRun, describeError, getArg, hashString, repoRoot, writeStandardRunFiles } from './lib/common.mjs';
+import { buildManifest, buildRunContext, categoryRequirementReport, createRun, describeError, getArg, hashString, writeStandardRunFiles } from './lib/common.mjs';
 
 const phase = getArg('phase', 'baseline');
 const suite = 'seed';
 const { runId, runDir, git } = await createRun(phase, suite);
 const databaseUrl = process.env.DATABASE_URL || 'postgres://ship:ship_dev_password@localhost:5432/ship_dev';
+const databaseTarget = summarizeDatabaseTarget(databaseUrl, Boolean(process.env.DATABASE_URL));
 
 let metrics;
 let seedDataset = null;
@@ -15,7 +16,7 @@ try {
   const { Pool } = pg.default || pg;
   const pool = new Pool({ connectionString: databaseUrl, ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false });
   try {
-    const result = await ensureSeed(pool);
+    const result = await ensureSeed(pool, databaseTarget);
     seedDataset = result.seed_dataset;
     metrics = result;
   } finally {
@@ -36,7 +37,7 @@ const runContext = await buildRunContext({
   includeEnvironment: true,
   includeMigrationHash: true,
   extra: {
-    database_target: process.env.DATABASE_URL ? 'env:DATABASE_URL' : 'local_default',
+    database_target: databaseTarget,
   },
 });
 const requirementReport = {
@@ -63,7 +64,7 @@ Rows are tagged with \`properties.audit_seed = true\` so they can be distinguish
 await writeStandardRunFiles({ runDir, manifest, runContext, metrics, requirementReport, methodology });
 console.log(`Audit seed run complete. Artifacts: ${path.relative(process.cwd(), runDir)}`);
 
-async function ensureSeed(pool) {
+async function ensureSeed(pool, target) {
   const workspace = await pool.query(`SELECT id FROM workspaces WHERE name = 'Ship Workspace' ORDER BY created_at LIMIT 1`);
   if (!workspace.rows[0]) {
     throw new Error('Ship Workspace not found. Run pnpm db:migrate and pnpm db:seed before audit:seed.');
@@ -94,17 +95,68 @@ async function ensureSeed(pool) {
      GROUP BY document_type`,
     [workspaceId]
   );
+  const auditSeedRowsResult = await pool.query(
+    `SELECT id::text, document_type, title, parent_id::text, position, ticket_number,
+            properties, created_by::text, visibility
+     FROM documents
+     WHERE workspace_id = $1
+       AND deleted_at IS NULL
+       AND properties->>'audit_seed' = 'true'
+     ORDER BY document_type, title, id`,
+    [workspaceId]
+  );
+  const benchmarkSurfaceResult = await pool.query(
+    `SELECT id::text, document_type, title, parent_id::text, position, ticket_number,
+            properties, created_by::text, visibility
+     FROM documents
+     WHERE workspace_id = $1
+       AND document_type IN ('wiki', 'issue', 'sprint', 'project', 'program', 'person')
+       AND deleted_at IS NULL
+     ORDER BY document_type, title, id`,
+    [workspaceId]
+  );
+  const usersSurfaceResult = await pool.query(
+    `SELECT u.id::text, u.email, u.name, wm.role
+     FROM users u
+     JOIN workspace_memberships wm ON wm.user_id = u.id
+     WHERE wm.workspace_id = $1
+     ORDER BY lower(u.email), u.id`,
+    [workspaceId]
+  );
   const counts = countsResult.rows[0];
-  const checksum = hashString(JSON.stringify({ workspaceId, counts, samples: sampleResult.rows }));
+  const auditSeedRowsChecksum = hashString(JSON.stringify(auditSeedRowsResult.rows));
+  const benchmarkSurfaceChecksum = hashString(JSON.stringify(benchmarkSurfaceResult.rows));
+  const usersSurface = usersSurfaceResult.rows.map((row) => ({
+    id: row.id,
+    email_hash: hashString(String(row.email).toLowerCase()),
+    name: row.name,
+    role: row.role,
+  }));
+  const usersSurfaceChecksum = hashString(JSON.stringify(usersSurface));
+  const checksum = hashString(JSON.stringify({
+    target,
+    workspaceId,
+    counts,
+    samples: sampleResult.rows,
+    auditSeedRowsChecksum,
+    benchmarkSurfaceChecksum,
+    usersSurfaceChecksum,
+  }));
   return {
     status: 'complete',
     missing_fields: [],
     seed_dataset: {
       id: `audit-seed-${checksum.slice(0, 12)}`,
       checksum,
+      database_target: target,
       workspace_id_hash: hashString(workspaceId),
       counts,
       samples: sampleResult.rows,
+      audit_seed_rows: auditSeedRowsResult.rows.length,
+      audit_seed_rows_checksum: auditSeedRowsChecksum,
+      benchmark_surface_rows: benchmarkSurfaceResult.rows.length,
+      benchmark_surface_checksum: benchmarkSurfaceChecksum,
+      users_surface_checksum: usersSurfaceChecksum,
       minimums_met: counts.documents >= 500 && counts.issues >= 100 && counts.users >= 20 && counts.sprints >= 10,
     },
   };
@@ -164,4 +216,35 @@ async function ensureDocuments(pool, workspaceId, devUserId, type, minimum) {
       [workspaceId, type, title, JSON.stringify(content), JSON.stringify(properties), devUserId, i, ticketNumber]
     );
   }
+}
+
+function summarizeDatabaseTarget(connectionString, fromEnvironment) {
+  try {
+    const parsed = new URL(connectionString);
+    const databaseName = parsed.pathname.replace(/^\//, '');
+    const redacted = `${parsed.protocol}//${parsed.username ? '<user>@' : ''}${parsed.hostname}:${parsed.port || defaultPort(parsed.protocol)}/${databaseName}`;
+    return {
+      source: fromEnvironment ? 'env:DATABASE_URL' : 'local_default',
+      protocol: parsed.protocol.replace(/:$/, ''),
+      host_hash: hashString(parsed.hostname),
+      port: parsed.port || defaultPort(parsed.protocol),
+      database_hash: hashString(databaseName),
+      username_hash: parsed.username ? hashString(parsed.username) : null,
+      fingerprint: hashString(redacted),
+    };
+  } catch {
+    return {
+      source: fromEnvironment ? 'env:DATABASE_URL' : 'local_default',
+      protocol: null,
+      host_hash: null,
+      port: null,
+      database_hash: null,
+      username_hash: null,
+      fingerprint: hashString(connectionString.replace(/:[^:@/]+@/, ':<password>@')),
+    };
+  }
+}
+
+function defaultPort(protocol) {
+  return protocol === 'postgres:' || protocol === 'postgresql:' ? '5432' : '';
 }

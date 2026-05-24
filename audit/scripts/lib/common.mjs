@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import fsp from 'node:fs/promises';
+import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
@@ -256,11 +257,23 @@ function summarizeFeatureFlags() {
 }
 
 function summarizeEnvironment() {
+  const cpus = os.cpus();
+  const cpuModels = Array.from(new Set(cpus.map((cpu) => cpu.model))).sort();
   return {
     database_url_present: Boolean(process.env.DATABASE_URL),
     node_env: process.env.NODE_ENV || null,
     api_base_url: process.env.AUDIT_API_BASE_URL || 'http://localhost:3000',
     web_base_url: process.env.AUDIT_WEB_BASE_URL || 'http://localhost:5173',
+    node_version: process.version,
+    platform: process.platform,
+    arch: process.arch,
+    ci: Boolean(process.env.CI),
+    hardware: {
+      hostname_hash: hashString(os.hostname()),
+      cpu_count: cpus.length,
+      cpu_model_hash: hashString(cpuModels.join('|')),
+      total_memory_mb: Math.round(os.totalmem() / 1024 / 1024),
+    },
   };
 }
 

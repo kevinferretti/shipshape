@@ -47,6 +47,15 @@ pnpm audit:run -- --phase baseline --suites all --ingest-dry-run
 
 The command above still runs real deterministic suites. It does not provision AWS and does not upload artifacts.
 
+For Category 3 API response-time runs, run the seed suite before the API suite so the API benchmark can record and compare the exact seeded data fingerprint:
+
+```bash
+pnpm audit:seed -- --phase baseline
+pnpm audit:api -- --phase baseline
+```
+
+The API benchmark uses `autocannon`, captures per-request latency samples, records the exact endpoint paths and seed checksum, and marks the category incomplete if any benchmarked request returns non-2xx or transport errors.
+
 ## Audit Index Database
 
 The audit platform uses a separate Postgres index schema. It does not use the production app migrations.
