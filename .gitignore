@@ -83,6 +83,12 @@ terraform/test-runner/.terraform/
 terraform/test-runner/.terraform.lock.hcl
 terraform/test-runner/terraform.tfstate
 terraform/test-runner/terraform.tfstate.backup
+audit/infra/**/.terraform/
+audit/infra/**/.terraform.lock.hcl
+audit/infra/**/terraform.tfstate
+audit/infra/**/terraform.tfstate.backup
+audit/infra/**/*.tfplan
+audit/infra/**/*.tfvars
 
 # Elastic Beanstalk
 api/.elasticbeanstalk/

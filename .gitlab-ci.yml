@@ -1,0 +1,97 @@
+stages:
+  - audit
+
+variables:
+  AUDIT_PHASE:
+    value: "baseline"
+    description: "Audit phase label to write under audit/artifacts/<phase>."
+  AUDIT_SUITES:
+    value: "all"
+    description: "Comma-separated suite list, 1-8/categories-1-8, core/categories-1-7, or all."
+  AUDIT_TARGET_REF:
+    value: "$CI_COMMIT_SHA"
+    description: "Git ref or SHA the audit host should check out."
+  AUDIT_CONTRACT_VERSION:
+    value: "1.0.0"
+    description: "Expected audit/audit-contract.yml version."
+  AUDIT_AWS_REGION:
+    value: "us-east-1"
+    description: "AWS region for audit infrastructure."
+  AUDIT_HOST_SUBNET_ID:
+    value: ""
+    description: "Optional subnet for the ephemeral audit host. Leave empty to let Terraform choose."
+  AUDIT_REPO_URL:
+    value: ""
+    description: "Optional non-secret clone URL fallback. The default job uploads a source bundle instead."
+  AUDIT_INDEX_DATABASE_URL_SECRET_ARN:
+    value: ""
+    description: "Secrets Manager ARN containing AUDIT_INDEX_DATABASE_URL for the audit host."
+
+audit:manual:
+  stage: audit
+  image: node:20-bookworm
+  tags:
+    - shipshape-audit
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"'
+      when: manual
+    - when: never
+  resource_group: shipshape-audit
+  before_script:
+    - corepack enable
+    - corepack prepare pnpm@10.27.0 --activate
+    - apt-get update
+    - apt-get install -y curl unzip jq awscli
+    - curl -fsSL https://releases.hashicorp.com/terraform/1.9.8/terraform_1.9.8_linux_amd64.zip -o /tmp/terraform.zip
+    - unzip -o /tmp/terraform.zip -d /usr/local/bin
+    - test -n "$AUDIT_ARTIFACT_BUCKET"
+    - if [ -z "$AUDIT_TARGET_REF" ] || [ "$AUDIT_TARGET_REF" = '$CI_COMMIT_SHA' ]; then export AUDIT_TARGET_REF="$CI_COMMIT_SHA"; fi
+    - >
+      if ! git checkout --detach "$AUDIT_TARGET_REF"; then
+      git fetch --depth=1 origin "$AUDIT_TARGET_REF";
+      git checkout --detach FETCH_HEAD;
+      fi
+    - export AUDIT_SOURCE_BUNDLE_URI="s3://$AUDIT_ARTIFACT_BUCKET/audit-runs/$CI_PIPELINE_ID/$CI_JOB_ID/source/shipshape-source.bundle"
+    - git bundle create /tmp/shipshape-source.bundle HEAD
+    - aws s3 cp /tmp/shipshape-source.bundle "$AUDIT_SOURCE_BUNDLE_URI" --no-progress
+    - pnpm install --frozen-lockfile
+    - pnpm audit:platform:build
+  script:
+    - test -n "$AUDIT_INDEX_DATABASE_URL_SECRET_ARN"
+    - terraform -chdir=audit/infra/runner-host init
+    - >
+      terraform -chdir=audit/infra/runner-host apply -auto-approve
+      -var="aws_region=$AUDIT_AWS_REGION"
+      -var="run_id=$CI_PIPELINE_ID-$CI_JOB_ID"
+      -var="repo_url=$AUDIT_REPO_URL"
+      -var="source_bundle_uri=$AUDIT_SOURCE_BUNDLE_URI"
+      -var="subnet_id=$AUDIT_HOST_SUBNET_ID"
+      -var="target_ref=$AUDIT_TARGET_REF"
+      -var="audit_phase=$AUDIT_PHASE"
+      -var="audit_suites=$AUDIT_SUITES"
+      -var="audit_contract_version=$AUDIT_CONTRACT_VERSION"
+      -var="artifact_bucket=$AUDIT_ARTIFACT_BUCKET"
+      -var="artifact_prefix=audit-runs/$CI_PIPELINE_ID/$CI_JOB_ID"
+      -var="audit_index_database_url_secret_arn=$AUDIT_INDEX_DATABASE_URL_SECRET_ARN"
+    - bash audit/infra/scripts/wait-for-audit-host.sh "s3://$AUDIT_ARTIFACT_BUCKET/audit-runs/$CI_PIPELINE_ID/$CI_JOB_ID/host-status.json"
+  after_script:
+    - if [ -z "$AUDIT_TARGET_REF" ] || [ "$AUDIT_TARGET_REF" = '$CI_COMMIT_SHA' ]; then export AUDIT_TARGET_REF="$CI_COMMIT_SHA"; fi
+    - >
+      terraform -chdir=audit/infra/runner-host destroy -auto-approve
+      -var="aws_region=$AUDIT_AWS_REGION"
+      -var="run_id=$CI_PIPELINE_ID-$CI_JOB_ID"
+      -var="repo_url=$AUDIT_REPO_URL"
+      -var="subnet_id=$AUDIT_HOST_SUBNET_ID"
+      -var="target_ref=$AUDIT_TARGET_REF"
+      -var="audit_phase=$AUDIT_PHASE"
+      -var="audit_suites=$AUDIT_SUITES"
+      -var="audit_contract_version=$AUDIT_CONTRACT_VERSION"
+      -var="artifact_bucket=$AUDIT_ARTIFACT_BUCKET"
+      -var="artifact_prefix=audit-runs/$CI_PIPELINE_ID/$CI_JOB_ID"
+      -var="audit_index_database_url_secret_arn=$AUDIT_INDEX_DATABASE_URL_SECRET_ARN"
+      || true
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - audit/artifacts/

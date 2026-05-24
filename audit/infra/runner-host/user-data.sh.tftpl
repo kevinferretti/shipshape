@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+export AUDIT_REPO_URL='${repo_url}'
+export AUDIT_SOURCE_BUNDLE_URI='${source_bundle_uri}'
+export AUDIT_TARGET_REF='${target_ref}'
+export AUDIT_PHASE='${audit_phase}'
+export AUDIT_SUITES='${audit_suites}'
+export AUDIT_CONTRACT_VERSION='${audit_contract_version}'
+export AUDIT_ARTIFACT_BUCKET='${artifact_bucket}'
+export AUDIT_ARTIFACT_PREFIX='${artifact_prefix}'
+export AUDIT_INDEX_DATABASE_URL_SECRET_ARN='${db_secret_arn}'
+export AUDIT_AWS_REGION='${aws_region}'
+export AWS_REGION='${aws_region}'
+export AUDIT_INDEX_DATABASE_SSL=require
+export DATABASE_URL='postgres://ship:ship_dev_password@localhost:5433/ship_dev'
+export AUDIT_TEST_DATABASE_URL='postgres://ship:ship_dev_password@localhost:5433/ship_test'
+export AUDIT_API_BASE_URL='http://localhost:3000'
+export AUDIT_WEB_BASE_URL='http://localhost:5173'
+export AUDIT_EMAIL='dev@ship.local'
+export AUDIT_PASSWORD='admin123'
+export HOME=/root
+
+mkdir -p /opt/shipshape-audit /var/log/ship-audit
+exec > >(tee -a /var/log/ship-audit/bootstrap.log | logger -t shipshape-audit -s 2>/dev/console) 2>&1
+
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y ca-certificates curl git unzip
+
+case "$(uname -m)" in
+  x86_64) awscli_arch="x86_64" ;;
+  aarch64|arm64) awscli_arch="aarch64" ;;
+  *) echo "Unsupported architecture for AWS CLI: $(uname -m)" >&2; exit 1 ;;
+esac
+curl -fsSL "https://awscli.amazonaws.com/awscli-exe-linux-$awscli_arch.zip" -o /tmp/awscliv2.zip
+rm -rf /tmp/aws
+unzip -q /tmp/awscliv2.zip -d /tmp
+/tmp/aws/install --update
+
+audit_host_completed=0
+mark_audit_host_failed() {
+  exit_code=$?
+  if [ "$audit_host_completed" -eq 0 ]; then
+    set +e
+    cat >/var/log/ship-audit/status.json <<STATUS
+{"status":"failed","failed_at":"$(date -Iseconds)"}
+STATUS
+    if command -v aws >/dev/null 2>&1; then
+      aws s3 cp /var/log/ship-audit/bootstrap.log "s3://${artifact_bucket}/${artifact_prefix}/bootstrap.log" --no-progress || true
+      aws s3 cp /var/log/ship-audit/status.json "s3://${artifact_bucket}/${artifact_prefix}/host-status.json" --no-progress || true
+    fi
+  fi
+  exit "$exit_code"
+}
+trap mark_audit_host_failed EXIT
+
+normalized_audit_suites=",$${AUDIT_SUITES,,},"
+normalized_audit_suites="$${normalized_audit_suites// /}"
+
+audit_suites_include() {
+  local suite
+  for suite in "$@"; do
+    case "$normalized_audit_suites" in
+      *,"$suite",*) return 0 ;;
+    esac
+  done
+  return 1
+}
+
+needs_app_stack() {
+  audit_suites_include all 1-8 categories-1-8 core 1-7 categories-1-7 seed api database tests runtime accessibility security
+}
+
+needs_browser_runtime() {
+  audit_suites_include all 1-8 categories-1-8 core 1-7 categories-1-7 runtime accessibility
+}
+
+cat >/var/log/ship-audit/status.json <<STATUS
+{"status":"running","started_at":"$(date -Iseconds)"}
+STATUS
+aws s3 cp /var/log/ship-audit/status.json "s3://${artifact_bucket}/${artifact_prefix}/host-status.json" --no-progress || true
+
+cd /opt/shipshape-audit
+if [ -n "$AUDIT_SOURCE_BUNDLE_URI" ]; then
+  aws s3 cp "$AUDIT_SOURCE_BUNDLE_URI" /tmp/shipshape-source.bundle
+  git clone /tmp/shipshape-source.bundle ship
+  cd ship
+  git checkout --detach HEAD
+else
+  if [ -z "$AUDIT_REPO_URL" ]; then
+    echo "AUDIT_REPO_URL is required when AUDIT_SOURCE_BUNDLE_URI is not set." >&2
+    exit 1
+  fi
+  git clone "$${AUDIT_REPO_URL}" ship
+  cd ship
+  git fetch --all --tags
+  git checkout "$${AUDIT_TARGET_REF}"
+fi
+
+export AUDIT_INDEX_DATABASE_URL="$(aws secretsmanager get-secret-value --secret-id "$${AUDIT_INDEX_DATABASE_URL_SECRET_ARN}" --query SecretString --output text)"
+
+curl -fsSL https://raw.githubusercontent.com/nvm-sh/nvm/v0.40.1/install.sh | bash
+export NVM_DIR="$HOME/.nvm"
+. "$NVM_DIR/nvm.sh"
+nvm install 20
+corepack enable
+corepack prepare pnpm@10.27.0 --activate
+
+pnpm install --frozen-lockfile
+pnpm audit:platform:build
+
+if needs_app_stack; then
+  if needs_browser_runtime; then
+    pnpm exec playwright install --with-deps chromium
+  fi
+  bash audit/infra/scripts/start-audit-app-stack.sh docker-compose.local.yml
+fi
+
+pnpm audit:index:migrate
+pnpm audit:run -- --phase "$${AUDIT_PHASE}" --suites "$${AUDIT_SUITES}" --target-ref "$${AUDIT_TARGET_REF}" --contract-version "$${AUDIT_CONTRACT_VERSION}" --require-db --require-s3
+
+cat >/var/log/ship-audit/status.json <<STATUS
+{"status":"completed","completed_at":"$(date -Iseconds)"}
+STATUS
+aws s3 cp /var/log/ship-audit/bootstrap.log "s3://${artifact_bucket}/${artifact_prefix}/bootstrap.log" --no-progress || true
+aws s3 cp /var/log/ship-audit/status.json "s3://${artifact_bucket}/${artifact_prefix}/host-status.json" --no-progress
+audit_host_completed=1
+trap - EXIT
+shutdown -h +1
