@@ -74,3 +74,33 @@ variable "audit_index_database_url_secret_arn" {
   type        = string
   description = "Secrets Manager ARN containing AUDIT_INDEX_DATABASE_URL for API and worker tasks."
 }
+
+variable "audit_gitlab_token_secret_arn" {
+  type        = string
+  description = "Optional Secrets Manager ARN containing AUDIT_GITLAB_TOKEN for website-triggered audit runs."
+  default     = ""
+}
+
+variable "audit_gitlab_api_url" {
+  type        = string
+  description = "GitLab API base URL used by the audit API run launcher."
+  default     = "https://gitlab.com/api/v4"
+}
+
+variable "audit_gitlab_project_id" {
+  type        = string
+  description = "GitLab project ID or project path used by the audit API run launcher."
+  default     = ""
+}
+
+variable "audit_gitlab_pipeline_ref" {
+  type        = string
+  description = "Branch or tag whose .gitlab-ci.yml should create audit pipelines."
+  default     = "main"
+}
+
+variable "audit_gitlab_default_ref" {
+  type        = string
+  description = "Default branch/ref shown in the audit viewer commit picker."
+  default     = "main"
+}

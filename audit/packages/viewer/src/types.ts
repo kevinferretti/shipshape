@@ -84,3 +84,40 @@ export interface RunComparison {
     }>;
   }>;
 }
+
+export interface AuditRunLauncherConfig {
+  enabled: boolean;
+  provider: 'gitlab';
+  pipelineRef: string | null;
+  defaultTargetRef: string | null;
+  defaultSuites: string;
+  defaultPhase: string;
+  disabledReason?: string;
+}
+
+export interface GitLabCommitSummary {
+  id: string;
+  short_id: string;
+  title: string;
+  author_name: string;
+  committed_date: string;
+  web_url: string | null;
+}
+
+export interface TriggerAuditRunRequest {
+  targetRef: string;
+  suites: string;
+  phase: string;
+}
+
+export interface TriggeredAuditRun {
+  pipelineId: number;
+  pipelineIid: number | null;
+  status: string;
+  webUrl: string;
+  pipelineRef: string;
+  targetRef: string;
+  targetSha: string;
+  suites: string;
+  phase: string;
+}

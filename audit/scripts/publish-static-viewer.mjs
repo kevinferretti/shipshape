@@ -68,7 +68,10 @@ const publishedIndex = JSON.parse(await fsp.readFile(path.join(indexDir, 'index.
 const indexedRuns = Array.isArray(publishedIndex.runs) ? publishedIndex.runs.length : 0;
 
 runOrThrow('pnpm', ['--filter', '@ship/audit-viewer', 'build'], {
-  env: { VITE_AUDIT_STATIC_DATA_URL: '/data' },
+  env: {
+    VITE_AUDIT_STATIC_DATA_URL: '/data',
+    ...(process.env.AUDIT_VIEWER_API_URL ? { VITE_AUDIT_API_URL: process.env.AUDIT_VIEWER_API_URL } : {}),
+  },
   maxBuffer: 50 * 1024 * 1024,
 });
 

@@ -1,4 +1,12 @@
-import { RunComparison, RunDetail, RunSummary } from './types';
+import {
+  AuditRunLauncherConfig,
+  GitLabCommitSummary,
+  RunComparison,
+  RunDetail,
+  RunSummary,
+  TriggerAuditRunRequest,
+  TriggeredAuditRun,
+} from './types';
 
 const apiBaseUrl = (import.meta.env.VITE_AUDIT_API_URL ?? 'http://localhost:4178').replace(/\/$/, '');
 const staticDataUrl = import.meta.env.VITE_AUDIT_STATIC_DATA_URL
@@ -36,8 +44,36 @@ export async function fetchComparison(baseline: string, candidate: string): Prom
   return request<RunComparison>(`/compare?${params.toString()}`);
 }
 
-async function request<T>(pathname: string): Promise<T> {
-  const response = await fetch(`${apiBaseUrl}${pathname}`);
+export function fetchRunLauncherConfig(): Promise<AuditRunLauncherConfig> {
+  return request<AuditRunLauncherConfig>('/run-launcher');
+}
+
+export async function fetchLauncherCommits(ref?: string): Promise<GitLabCommitSummary[]> {
+  const params = new URLSearchParams();
+  if (ref) params.set('ref', ref);
+  params.set('limit', '20');
+  const data = await request<{ commits: GitLabCommitSummary[] }>(`/run-launcher/commits?${params.toString()}`);
+  return data.commits;
+}
+
+export async function triggerAuditRun(input: TriggerAuditRunRequest): Promise<TriggeredAuditRun> {
+  const data = await request<{ run: TriggeredAuditRun }>('/runs', {
+    method: 'POST',
+    body: JSON.stringify(input),
+  });
+  return data.run;
+}
+
+async function request<T>(pathname: string, options: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = {};
+  if (options.body) headers['Content-Type'] = 'application/json';
+  const response = await fetch(`${apiBaseUrl}${pathname}`, {
+    ...options,
+    headers: {
+      ...headers,
+      ...(options.headers ?? {}),
+    },
+  });
   if (!response.ok) {
     const body = await response.text();
     throw new Error(body || `Audit API returned HTTP ${response.status}`);

@@ -39,6 +39,20 @@ pnpm audit:platform:viewer
 
 The API listens on `http://localhost:4178` by default. The viewer listens on `http://127.0.0.1:5178` and reads `VITE_AUDIT_API_URL` when set.
 
+To enable website-triggered audit runs, run `@ship/audit-api` with GitLab project configuration. The viewer asks the API whether launching is configured; the launch panel stays hidden when these values are absent.
+
+| Variable | Required | Purpose |
+| --- | --- | --- |
+| `AUDIT_GITLAB_TOKEN` | Yes | GitLab token with API access used by the audit API to list commits and create pipelines. Keep this server-side only. |
+| `AUDIT_GITLAB_PROJECT_ID` | Yes | GitLab project ID or project path. |
+| `AUDIT_GITLAB_API_URL` | No | GitLab API base URL. Defaults to `https://gitlab.com/api/v4`. |
+| `AUDIT_GITLAB_PIPELINE_REF` | No | Branch/tag whose `.gitlab-ci.yml` should run the audit pipeline. Defaults to `main`. |
+| `AUDIT_GITLAB_DEFAULT_REF` | No | Ref used for the recent commit picker. Defaults to the pipeline ref. |
+
+The viewer calls `POST /runs` with `targetRef`, `suites`, and `phase`. The API resolves the target commit through GitLab, then creates a pipeline on `AUDIT_GITLAB_PIPELINE_REF` with `AUDIT_RUN_REQUESTED=true`, `AUDIT_TARGET_REF=<resolved sha>`, `AUDIT_SUITES`, and `AUDIT_PHASE`. The GitLab job rule for API-created launcher pipelines runs `audit:manual` automatically only when `AUDIT_RUN_REQUESTED` is true.
+
+For the static S3 viewer, set `AUDIT_VIEWER_API_URL` while publishing so the generated viewer knows where to send launch requests. Without that API URL, the static viewer still renders historical audit data but hides the launch panel.
+
 To orchestrate all current suites locally:
 
 ```bash
@@ -157,6 +171,7 @@ Required Terraform/GitLab variables:
 | `AUDIT_PHASE` | Yes | Phase label such as `baseline` or `after`. |
 | `AUDIT_SUITES` | Yes | `all` or comma-separated suite IDs. |
 | `AUDIT_CONTRACT_VERSION` | Yes | Expected `audit/audit-contract.yml` version. |
+| `AUDIT_RUN_REQUESTED` | No | Set by the audit API launcher so API-created pipelines run the audit job automatically. |
 | `AUDIT_REPO_URL` | No | Optional non-secret clone URL fallback for direct Terraform runs. Do not use token-bearing URLs. |
 | `AUDIT_INDEX_DATABASE_SSL` | No | Set to `require` for RDS or any Postgres endpoint that requires TLS. |
 | `AUDIT_LLM_PROVIDER` | No | `bedrock` enables finding synthesis. |
@@ -168,7 +183,7 @@ If the database URL contains credentials, URL-encode reserved characters in the 
 
 For a low-cost sandbox, leave `db_deletion_protection = false` and `db_skip_final_snapshot = true` in the local Terraform variables so the audit index database can be destroyed quickly. For a durable shared environment, set deletion protection to true and keep final snapshots.
 
-The manual GitLab job is web-triggered only and uses `resource_group: shipshape-audit` so expensive audit infrastructure is not started automatically on push.
+The manual GitLab job is web-triggered by default and uses `resource_group: shipshape-audit` so expensive audit infrastructure is not started automatically on push. API-triggered pipelines run the job automatically only when `AUDIT_RUN_REQUESTED=true`.
 
 ## Verification Commands
 

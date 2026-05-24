@@ -1,6 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
-import { fetchRun, fetchRuns } from './api';
-import { Finding, RequirementRow, RunDetail, RunSummary } from './types';
+import { useEffect, useMemo, useState, type FormEvent } from 'react';
+import { fetchLauncherCommits, fetchRun, fetchRunLauncherConfig, fetchRuns, triggerAuditRun } from './api';
+import {
+  AuditRunLauncherConfig,
+  Finding,
+  GitLabCommitSummary,
+  RequirementRow,
+  RunDetail,
+  RunSummary,
+  TriggeredAuditRun,
+} from './types';
 
 export function App() {
   const [runs, setRuns] = useState<RunSummary[]>([]);
@@ -50,6 +58,8 @@ export function App() {
 
       <section className="layout">
         <aside className="run-list" aria-label="Audit runs">
+          <RunAuditLauncher />
+
           <section className="run-section">
             <h2>Categories</h2>
             {latestCategoryRuns.map((run) => (
@@ -74,6 +84,150 @@ export function App() {
         </section>
       </section>
     </main>
+  );
+}
+
+function RunAuditLauncher() {
+  const [config, setConfig] = useState<AuditRunLauncherConfig | null>(null);
+  const [commits, setCommits] = useState<GitLabCommitSummary[]>([]);
+  const [targetRef, setTargetRef] = useState('');
+  const [suites, setSuites] = useState('all');
+  const [phase, setPhase] = useState('baseline');
+  const [launcherError, setLauncherError] = useState<string | null>(null);
+  const [isLoadingCommits, setIsLoadingCommits] = useState(false);
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [triggeredRun, setTriggeredRun] = useState<TriggeredAuditRun | null>(null);
+
+  useEffect(() => {
+    let canceled = false;
+    fetchRunLauncherConfig()
+      .then((nextConfig) => {
+        if (canceled) return;
+        setConfig(nextConfig);
+        setTargetRef(nextConfig.defaultTargetRef ?? '');
+        setSuites(nextConfig.defaultSuites);
+        setPhase(nextConfig.defaultPhase);
+      })
+      .catch(() => {
+        if (!canceled) setConfig(null);
+      });
+    return () => {
+      canceled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!config?.enabled) return;
+    let canceled = false;
+    setIsLoadingCommits(true);
+    fetchLauncherCommits(config.defaultTargetRef ?? undefined)
+      .then((items) => {
+        if (canceled) return;
+        setCommits(items);
+        setTargetRef((current) =>
+          !current || current === config.defaultTargetRef
+            ? items[0]?.id || config.defaultTargetRef || ''
+            : current
+        );
+      })
+      .catch((caught: unknown) => {
+        if (!canceled) setLauncherError(errorMessage(caught));
+      })
+      .finally(() => {
+        if (!canceled) setIsLoadingCommits(false);
+      });
+    return () => {
+      canceled = true;
+    };
+  }, [config]);
+
+  if (!config?.enabled) {
+    return null;
+  }
+
+  async function submitRun(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setLauncherError(null);
+    setTriggeredRun(null);
+    setIsSubmitting(true);
+    try {
+      const run = await triggerAuditRun({ targetRef, suites, phase });
+      setTriggeredRun(run);
+    } catch (caught: unknown) {
+      setLauncherError(errorMessage(caught));
+    } finally {
+      setIsSubmitting(false);
+    }
+  }
+
+  return (
+    <section className="run-section run-launcher">
+      <div className="section-heading-row">
+        <h2>Run Audit</h2>
+        <small>{config.pipelineRef}</small>
+      </div>
+
+      <form onSubmit={submitRun} className="launcher-form">
+        <label>
+          Commit
+          <select
+            value={commits.some((commit) => commit.id === targetRef) ? targetRef : ''}
+            onChange={(event) => setTargetRef(event.target.value)}
+            disabled={isLoadingCommits || commits.length === 0}
+          >
+            <option value="">{isLoadingCommits ? 'Loading commits...' : 'Custom ref'}</option>
+            {commits.map((commit) => (
+              <option key={commit.id} value={commit.id}>
+                {commit.short_id} · {commit.title}
+              </option>
+            ))}
+          </select>
+        </label>
+
+        <label>
+          Ref or SHA
+          <input
+            value={targetRef}
+            onChange={(event) => setTargetRef(event.target.value)}
+            placeholder="commit SHA, branch, or tag"
+            required
+          />
+        </label>
+
+        <div className="launcher-grid">
+          <label>
+            Suites
+            <select value={suites} onChange={(event) => setSuites(event.target.value)}>
+              <option value="all">All</option>
+              <option value="core">Core</option>
+              <option value="static,bundle">Static + Bundle</option>
+              <option value="api,database">API + Database</option>
+              <option value="tests">Tests</option>
+              <option value="runtime,accessibility">Runtime + Accessibility</option>
+              <option value="security">Security</option>
+            </select>
+          </label>
+
+          <label>
+            Phase
+            <input value={phase} onChange={(event) => setPhase(event.target.value)} required />
+          </label>
+        </div>
+
+        <button type="submit" disabled={isSubmitting || !targetRef.trim()}>
+          {isSubmitting ? 'Starting...' : 'Start Audit'}
+        </button>
+      </form>
+
+      {launcherError ? <div className="alert inline-alert">{launcherError}</div> : null}
+      {triggeredRun ? (
+        <div className="launch-result">
+          <strong>Pipeline #{triggeredRun.pipelineIid ?? triggeredRun.pipelineId}</strong>
+          <span>{shortSha(triggeredRun.targetSha)} · {triggeredRun.suites}</span>
+          {triggeredRun.webUrl ? <a href={triggeredRun.webUrl} target="_blank" rel="noreferrer">Open pipeline</a> : null}
+        </div>
+      ) : null}
+    </section>
   );
 }
 

@@ -10,6 +10,7 @@ body {
 }
 
 button,
+input,
 select {
   font: inherit;
 }
@@ -85,6 +86,77 @@ small {
 
 .run-section {
   margin-bottom: 22px;
+}
+
+.run-launcher {
+  border: 1px solid #d5ddd7;
+  border-radius: 6px;
+  background: #f8faf8;
+  padding: 12px;
+}
+
+.launcher-form {
+  display: grid;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.launcher-form label {
+  display: grid;
+  gap: 5px;
+  color: #45504a;
+  font-size: 0.84rem;
+}
+
+.launcher-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(92px, 120px);
+  gap: 8px;
+}
+
+.launcher-form input,
+.launcher-form select,
+.launcher-form button {
+  width: 100%;
+  min-height: 36px;
+  border-radius: 6px;
+}
+
+.launcher-form input,
+.launcher-form select {
+  border: 1px solid #bcc8c0;
+  background: #ffffff;
+  color: #202423;
+  padding: 6px 8px;
+}
+
+.launcher-form button {
+  border: 1px solid #245849;
+  background: #245849;
+  color: #ffffff;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.launcher-form button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.launch-result {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+  border: 1px solid #8bb59f;
+  border-radius: 6px;
+  background: #e9f5ee;
+  padding: 10px;
+  font-size: 0.84rem;
+}
+
+.launch-result a {
+  color: #1d6548;
+  font-weight: 600;
 }
 
 .run-section h2,

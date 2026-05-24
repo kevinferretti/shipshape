@@ -45,6 +45,12 @@ variables:
   AUDIT_VIEWER_CLOUDFRONT_DISTRIBUTION_ID:
     value: "E3C376LMASX7U7"
     description: "CloudFront distribution to invalidate after publishing the static audit viewer."
+  AUDIT_VIEWER_API_URL:
+    value: ""
+    description: "Optional audit API URL embedded into the static viewer for website-triggered runs."
+  AUDIT_RUN_REQUESTED:
+    value: "false"
+    description: "Set by the audit API launcher so API-created pipelines run the audit job automatically."
 
 .lite_cd_rules:
   rules:
@@ -217,6 +223,8 @@ audit:manual:
   tags:
     - shipshape-audit
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "api" && $AUDIT_RUN_REQUESTED == "true"'
+      when: on_success
     - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"'
       when: manual
     - when: never

@@ -1,3 +1,21 @@
+locals {
+  api_secrets = concat(
+    [{
+      name      = "AUDIT_INDEX_DATABASE_URL"
+      valueFrom = var.audit_index_database_url_secret_arn
+    }],
+    var.audit_gitlab_token_secret_arn == "" ? [] : [{
+      name      = "AUDIT_GITLAB_TOKEN"
+      valueFrom = var.audit_gitlab_token_secret_arn
+    }]
+  )
+
+  audit_api_secret_arns = compact([
+    var.audit_index_database_url_secret_arn,
+    var.audit_gitlab_token_secret_arn,
+  ])
+}
+
 resource "aws_s3_bucket" "artifacts" {
   bucket = var.artifact_bucket_name
 }
@@ -274,7 +292,7 @@ resource "aws_iam_role_policy" "task" {
       {
         Effect   = "Allow"
         Action   = ["secretsmanager:GetSecretValue"]
-        Resource = var.audit_index_database_url_secret_arn
+        Resource = local.audit_api_secret_arns
       }
     ]
   })
@@ -294,10 +312,7 @@ resource "aws_ecs_task_definition" "api" {
     image        = var.api_image
     essential    = true
     portMappings = [{ containerPort = 4178 }]
-    secrets = [{
-      name      = "AUDIT_INDEX_DATABASE_URL"
-      valueFrom = var.audit_index_database_url_secret_arn
-    }]
+    secrets      = local.api_secrets
     environment = [
       {
         name  = "AUDIT_ARTIFACT_BUCKET"
@@ -306,6 +321,22 @@ resource "aws_ecs_task_definition" "api" {
       {
         name  = "AUDIT_INDEX_DATABASE_SSL"
         value = "require"
+      },
+      {
+        name  = "AUDIT_GITLAB_API_URL"
+        value = var.audit_gitlab_api_url
+      },
+      {
+        name  = "AUDIT_GITLAB_PROJECT_ID"
+        value = var.audit_gitlab_project_id
+      },
+      {
+        name  = "AUDIT_GITLAB_PIPELINE_REF"
+        value = var.audit_gitlab_pipeline_ref
+      },
+      {
+        name  = "AUDIT_GITLAB_DEFAULT_REF"
+        value = var.audit_gitlab_default_ref
       }
     ]
     logConfiguration = {
