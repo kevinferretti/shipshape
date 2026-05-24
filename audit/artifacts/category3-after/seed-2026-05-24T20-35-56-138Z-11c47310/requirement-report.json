@@ -1,0 +1,51 @@
+{
+  "categories": [
+    {
+      "category": "seed_dataset",
+      "missing_fields": [],
+      "status": "complete",
+      "values": {
+        "audit_seed_rows": 501,
+        "audit_seed_rows_checksum": "2bc98c4b0e194235f0619cc03fbb992ead7dda268722ab756cfac2f5e017558d",
+        "benchmark_surface_checksum": "962674d10dd112adb89ebcea4d810c9d6496ee3b7704e6d0682557dbd3495baa",
+        "benchmark_surface_rows": 679,
+        "checksum": "a51c60003d16ba2f1dfc6ff06c24d01e5e415778f274cafd0b4a2599091a926a",
+        "counts": {
+          "documents": 759,
+          "issues": 104,
+          "sprints": 35,
+          "users": 20
+        },
+        "database_target": {
+          "database_hash": "e3e7443c8361494002e99ebc061721ff08a180303b25f9321770cae0df61c20c",
+          "fingerprint": "ef8e06fe6dca2879ea5e12bc3bb8fbcd5225a30bee6b61d4d7d0e8c5eff1380e",
+          "host_hash": "49960de5880e8c687434170f6476605b8fe4aeb9a28632c7995cf3ba831d9763",
+          "port": "5433",
+          "protocol": "postgres",
+          "source": "env:DATABASE_URL",
+          "username_hash": "e5d5b971139eefeb36d6edb9938fa246740c90da2003626487eb2d5d9646aec6"
+        },
+        "id": "audit-seed-a51c60003d16",
+        "minimums_met": true,
+        "samples": [
+          {
+            "document_type": "sprint",
+            "sample_id": "00053ef4-73f8-4ee8-8e61-4cf4afb2cb64"
+          },
+          {
+            "document_type": "issue",
+            "sample_id": "0185cc37-ad42-4367-903e-a624062ddd3a"
+          },
+          {
+            "document_type": "wiki",
+            "sample_id": "0125fa02-83cc-4fd0-a21f-b80f132b3001"
+          }
+        ],
+        "users_surface_checksum": "97f9d55030e1b436dd5d3aea4b3f42983c594f633ed4fb31b5dabb466cf1107e",
+        "workspace_id_hash": "29bbdd68ec31cc20da659f82d9b64737012ede5ed1af04006c2854d989aca58c"
+      }
+    }
+  ],
+  "status": "complete",
+  "suite": "seed"
+}
