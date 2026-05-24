@@ -51,9 +51,9 @@ To enable website-triggered audit runs, run `@ship/audit-api` with GitLab projec
 
 The viewer calls `POST /runs` with `targetRef`, `suites`, and `phase`. The API resolves the target commit through GitLab, then creates a pipeline on `AUDIT_GITLAB_PIPELINE_REF` with `AUDIT_RUN_REQUESTED=true`, `AUDIT_TARGET_REF=<resolved sha>`, `AUDIT_SUITES`, and `AUDIT_PHASE`. The GitLab job rule for API-created launcher pipelines runs `audit:manual` automatically only when `AUDIT_RUN_REQUESTED` is true.
 
-For the static S3 viewer, set `AUDIT_VIEWER_API_URL` while publishing so the generated viewer knows where to send launch requests. Without that API URL, the static viewer still renders historical audit data but hides the launch panel.
+For the static S3 viewer, set `AUDIT_VIEWER_API_URL` while publishing so the generated viewer knows where to send launch requests. The hosted AWS viewer uses the same-origin `/api` path by default. Without that API URL, the static viewer still renders historical audit data but hides the launch panel.
 
-GitLab also auto-deploys the static viewer shell when `AUDIT_VIEWER_DEPLOY_ENABLED=true` and changes land on either the default branch or `AUDIT_VIEWER_DEPLOY_BRANCH`. That deploy updates the viewer app and assets only; it deliberately leaves `/data` alone so historical audit run data continues to be owned by `audit:manual` publishing.
+GitLab also auto-deploys the static viewer shell when `AUDIT_VIEWER_DEPLOY_ENABLED=true` and changes land on either the default branch or `AUDIT_VIEWER_DEPLOY_BRANCH`. That deploy updates the viewer app and assets only; it deliberately leaves `/data` alone so historical audit run data continues to be owned by `audit:manual` publishing. API changes build `audit/Dockerfile.api`, push the image to ECR, and deploy the low-traffic audit API host through SSM when `AUDIT_API_DEPLOY_ENABLED=true`.
 
 To orchestrate all current suites locally:
 
@@ -149,9 +149,10 @@ Long-lived resources live in `audit/infra/long-lived`:
 
 - Private S3 bucket for durable evidence
 - Private S3 bucket and CloudFront distribution for the viewer
+- Same-origin `/api` CloudFront route to a tiny EC2 audit API origin
 - RDS Postgres audit index
 - SQS queue for finding work
-- ECS cluster and task definitions for the audit API and worker
+- ECS cluster and task definitions for future API/worker service expansion
 - IAM roles scoped to audit artifacts, queue, Bedrock, and the database URL secret
 
 Ephemeral audit host resources live in `audit/infra/runner-host`:

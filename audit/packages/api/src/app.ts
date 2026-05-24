@@ -10,6 +10,7 @@ export function createAuditApi(
   const app = express();
   app.use(cors({ origin: process.env.AUDIT_VIEWER_ORIGIN ?? true }));
   app.use(express.json({ limit: '1mb' }));
+  app.use(rewriteConfiguredPrefix(process.env.AUDIT_API_PREFIX));
 
   app.get('/health', (_req, res) => {
     res.json({ status: 'ok' });
@@ -147,4 +148,21 @@ export function createAuditApi(
   });
 
   return app;
+}
+
+function rewriteConfiguredPrefix(prefix: string | undefined): express.RequestHandler {
+  const normalized = normalizePrefix(prefix);
+  return (req, _res, next) => {
+    if (normalized && (req.url === normalized || req.url.startsWith(`${normalized}/`))) {
+      req.url = req.url.slice(normalized.length) || '/';
+    }
+    next();
+  };
+}
+
+function normalizePrefix(prefix: string | undefined): string {
+  if (!prefix) return '';
+  const trimmed = prefix.trim().replace(/\/+$/, '');
+  if (!trimmed || trimmed === '/') return '';
+  return trimmed.startsWith('/') ? trimmed : `/${trimmed}`;
 }

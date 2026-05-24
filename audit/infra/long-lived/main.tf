@@ -125,6 +125,8 @@ EOT
 }
 
 resource "aws_cloudfront_distribution" "viewer" {
+  depends_on = [aws_eip_association.api_host]
+
   enabled             = true
   default_root_object = "index.html"
 
@@ -132,6 +134,38 @@ resource "aws_cloudfront_distribution" "viewer" {
     domain_name              = aws_s3_bucket.viewer.bucket_regional_domain_name
     origin_id                = "viewer-s3"
     origin_access_control_id = aws_cloudfront_origin_access_control.viewer.id
+  }
+
+  origin {
+    domain_name = aws_eip.api_host.public_dns
+    origin_id   = "audit-api"
+
+    custom_origin_config {
+      http_port              = 80
+      https_port             = 443
+      origin_protocol_policy = "http-only"
+      origin_ssl_protocols   = ["TLSv1.2"]
+    }
+  }
+
+  ordered_cache_behavior {
+    path_pattern             = "${trimprefix(local.audit_api_prefix, "/")}/*"
+    allowed_methods          = ["DELETE", "GET", "HEAD", "OPTIONS", "PATCH", "POST", "PUT"]
+    cached_methods           = ["GET", "HEAD"]
+    target_origin_id         = "audit-api"
+    viewer_protocol_policy   = "redirect-to-https"
+    compress                 = false
+    cache_policy_id          = aws_cloudfront_cache_policy.api_disabled.id
+    origin_request_policy_id = aws_cloudfront_origin_request_policy.api_all_viewer.id
+
+    dynamic "function_association" {
+      for_each = var.viewer_basic_auth_token == "" ? [] : [aws_cloudfront_function.viewer_basic_auth[0].arn]
+
+      content {
+        event_type   = "viewer-request"
+        function_arn = function_association.value
+      }
+    }
   }
 
   default_cache_behavior {

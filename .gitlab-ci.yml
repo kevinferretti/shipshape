@@ -46,14 +46,23 @@ variables:
     value: "E3C376LMASX7U7"
     description: "CloudFront distribution to invalidate after publishing the static audit viewer."
   AUDIT_VIEWER_API_URL:
-    value: ""
-    description: "Optional audit API URL embedded into the static viewer for website-triggered runs."
+    value: "/api"
+    description: "Audit API URL embedded into the static viewer for website-triggered runs."
   AUDIT_VIEWER_DEPLOY_ENABLED:
     value: "true"
     description: "Set to true to auto-deploy the audit viewer shell on the default branch or AUDIT_VIEWER_DEPLOY_BRANCH."
   AUDIT_VIEWER_DEPLOY_BRANCH:
     value: "codex/audit-platform-implementation"
     description: "Optional non-default branch allowed to auto-deploy the audit viewer shell."
+  AUDIT_API_DEPLOY_ENABLED:
+    value: "true"
+    description: "Set to true to auto-build and deploy the low-traffic audit API host."
+  AUDIT_API_ECR_REPOSITORY_URL:
+    value: ""
+    description: "ECR repository URL for the audit API image."
+  AUDIT_API_EC2_INSTANCE_ID:
+    value: ""
+    description: "EC2 instance ID for the audit API host SSM deployment."
   AUDIT_RUN_REQUESTED:
     value: "false"
     description: "Set by the audit API launcher so API-created pipelines run the audit job automatically."
@@ -66,17 +75,43 @@ variables:
 
 .audit_viewer_deploy_rules:
   rules:
-    - if: '$AUDIT_VIEWER_DEPLOY_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$AUDIT_VIEWER_DEPLOY_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes:
         - .gitlab-ci.yml
         - audit/packages/viewer/**/*
         - audit/scripts/publish-static-viewer.mjs
       when: on_success
-    - if: '$AUDIT_VIEWER_DEPLOY_ENABLED == "true" && $CI_COMMIT_BRANCH == $AUDIT_VIEWER_DEPLOY_BRANCH'
+    - if: '$AUDIT_VIEWER_DEPLOY_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $AUDIT_VIEWER_DEPLOY_BRANCH'
       changes:
         - .gitlab-ci.yml
         - audit/packages/viewer/**/*
         - audit/scripts/publish-static-viewer.mjs
+      when: on_success
+    - when: never
+
+.audit_api_deploy_rules:
+  rules:
+    - if: '$AUDIT_API_DEPLOY_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - .gitlab-ci.yml
+        - audit/Dockerfile.api
+        - audit/packages/api/**/*
+        - audit/packages/schema/**/*
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - tsconfig.json
+      when: on_success
+    - if: '$AUDIT_API_DEPLOY_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $AUDIT_VIEWER_DEPLOY_BRANCH'
+      changes:
+        - .gitlab-ci.yml
+        - audit/Dockerfile.api
+        - audit/packages/api/**/*
+        - audit/packages/schema/**/*
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - tsconfig.json
       when: on_success
     - when: never
 
@@ -225,9 +260,74 @@ deploy_web:lite:
     - aws s3 cp web/dist/index.html "s3://${LITE_FRONTEND_BUCKET}/index.html" --cache-control "public,max-age=300"
     - aws cloudfront create-invalidation --distribution-id "$LITE_CLOUDFRONT_DISTRIBUTION_ID" --paths "/*"
 
+build_audit_api:static:
+  stage: build
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
+  tags:
+    - shipshape-audit
+  extends: .audit_api_deploy_rules
+  script:
+    - test -n "$AWS_DEFAULT_REGION"
+    - test -n "$AUDIT_API_ECR_REPOSITORY_URL"
+    - export AUDIT_API_IMAGE_URI="${AUDIT_API_ECR_REPOSITORY_URL}:${CI_COMMIT_SHA}"
+    - >
+      /kaniko/executor
+      --context "$CI_PROJECT_DIR"
+      --dockerfile "$CI_PROJECT_DIR/audit/Dockerfile.api"
+      --destination "$AUDIT_API_IMAGE_URI"
+    - echo "AUDIT_API_IMAGE_URI=$AUDIT_API_IMAGE_URI" > audit-api-deploy.env
+  artifacts:
+    reports:
+      dotenv: audit-api-deploy.env
+
+deploy_audit_api:static:
+  stage: deploy
+  image:
+    name: public.ecr.aws/aws-cli/aws-cli:latest
+    entrypoint: [""]
+  tags:
+    - shipshape-audit
+  extends: .audit_api_deploy_rules
+  needs:
+    - build_audit_api:static
+  id_tokens:
+    GITLAB_OIDC_TOKEN:
+      aud: "$GITLAB_OIDC_AUDIENCE"
+  script:
+    - test -n "$AWS_DEFAULT_REGION"
+    - >
+      if [ -n "${AWS_ROLE_ARN:-}" ]; then
+      test -n "${GITLAB_OIDC_TOKEN:-}";
+      aws_sts_output=$(aws sts assume-role-with-web-identity
+      --role-arn "$AWS_ROLE_ARN"
+      --role-session-name "GitLabRunner-${CI_PROJECT_ID}-${CI_PIPELINE_ID}"
+      --web-identity-token "$GITLAB_OIDC_TOKEN"
+      --duration-seconds 3600
+      --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]'
+      --output text);
+      export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" $aws_sts_output);
+      fi
+    - aws sts get-caller-identity
+    - test -n "$AUDIT_API_IMAGE_URI"
+    - test -n "$AUDIT_API_EC2_INSTANCE_ID"
+    - >
+      command_id=$(aws ssm send-command
+      --instance-ids "$AUDIT_API_EC2_INSTANCE_ID"
+      --document-name "AWS-RunShellScript"
+      --comment "Deploy Ship audit API ${CI_COMMIT_SHA}"
+      --parameters "commands=[\"sudo /usr/local/bin/ship-deploy-audit-api ${AUDIT_API_IMAGE_URI}\",\"curl -fsS http://localhost/api/health\"]"
+      --query "Command.CommandId"
+      --output text)
+    - aws ssm wait command-executed --command-id "$command_id" --instance-id "$AUDIT_API_EC2_INSTANCE_ID"
+    - aws ssm get-command-invocation --command-id "$command_id" --instance-id "$AUDIT_API_EC2_INSTANCE_ID" --query '{Status:Status,Stdout:StandardOutputContent,Stderr:StandardErrorContent}' --output json
+
 deploy_audit_viewer:static:
   stage: deploy
   image: node:20-bookworm
+  tags:
+    - shipshape-audit
   extends: .audit_viewer_deploy_rules
   id_tokens:
     GITLAB_OIDC_TOKEN:
@@ -239,18 +339,20 @@ deploy_audit_viewer:static:
     - corepack prepare pnpm@10.27.0 --activate
     - pnpm install --frozen-lockfile
   script:
-    - test -n "$AWS_ROLE_ARN"
     - test -n "$AWS_DEFAULT_REGION"
     - test -n "$AUDIT_VIEWER_BUCKET"
     - >
+      if [ -n "${AWS_ROLE_ARN:-}" ]; then
+      test -n "${GITLAB_OIDC_TOKEN:-}";
       aws_sts_output=$(aws sts assume-role-with-web-identity
       --role-arn "$AWS_ROLE_ARN"
       --role-session-name "GitLabRunner-${CI_PROJECT_ID}-${CI_PIPELINE_ID}"
       --web-identity-token "$GITLAB_OIDC_TOKEN"
       --duration-seconds 3600
       --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]'
-      --output text)
-    - export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" $aws_sts_output)
+      --output text);
+      export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" $aws_sts_output);
+      fi
     - aws sts get-caller-identity
     - export VITE_AUDIT_STATIC_DATA_URL="/data"
     - if [ -n "$AUDIT_VIEWER_API_URL" ]; then export VITE_AUDIT_API_URL="$AUDIT_VIEWER_API_URL"; fi

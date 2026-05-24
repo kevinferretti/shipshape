@@ -60,6 +60,35 @@ variable "db_skip_final_snapshot" {
   default     = true
 }
 
+variable "api_host_subnet_id" {
+  type        = string
+  description = "Subnet ID for the tiny audit API host. Defaults to the first db_subnet_ids entry."
+  default     = ""
+}
+
+variable "api_host_instance_type" {
+  type        = string
+  description = "EC2 instance type for the low-traffic audit API origin."
+  default     = "t3.micro"
+}
+
+variable "api_host_ami_architecture" {
+  type        = string
+  description = "AMI architecture for the audit API host. The default x86_64 matches the GitLab Docker build platform."
+  default     = "x86_64"
+
+  validation {
+    condition     = contains(["arm64", "x86_64"], var.api_host_ami_architecture)
+    error_message = "api_host_ami_architecture must be arm64 or x86_64."
+  }
+}
+
+variable "api_host_root_volume_size" {
+  type        = number
+  description = "Root EBS volume size for the audit API host, in GB."
+  default     = 20
+}
+
 variable "api_image" {
   type        = string
   description = "Container image URI for @ship/audit-api."

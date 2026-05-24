@@ -1,0 +1,91 @@
+#!/bin/bash
+set -euo pipefail
+
+dnf update -y
+dnf install -y docker awscli jq
+systemctl enable --now docker
+
+cat >/usr/local/bin/ship-deploy-audit-api <<'SCRIPT'
+#!/bin/bash
+set -euo pipefail
+
+IMAGE_URI="$${1:?Usage: ship-deploy-audit-api <image-uri>}"
+AWS_REGION="${aws_region}"
+LOG_GROUP_NAME="${log_group_name}"
+AUDIT_ARTIFACT_BUCKET="${artifact_bucket}"
+AUDIT_INDEX_DATABASE_URL_SECRET_ARN="${audit_index_database_url_secret_arn}"
+AUDIT_GITLAB_TOKEN_SECRET_ARN="${audit_gitlab_token_secret_arn}"
+AUDIT_GITLAB_API_URL="${audit_gitlab_api_url}"
+AUDIT_GITLAB_PROJECT_ID="${audit_gitlab_project_id}"
+AUDIT_GITLAB_PIPELINE_REF="${audit_gitlab_pipeline_ref}"
+AUDIT_GITLAB_DEFAULT_REF="${audit_gitlab_default_ref}"
+AUDIT_API_PREFIX="${audit_api_prefix}"
+REGISTRY="$${IMAGE_URI%%/*}"
+
+if [ -z "$AUDIT_INDEX_DATABASE_URL_SECRET_ARN" ]; then
+  echo "AUDIT_INDEX_DATABASE_URL_SECRET_ARN is required" >&2
+  exit 1
+fi
+
+AUDIT_INDEX_DATABASE_URL="$(aws secretsmanager get-secret-value --region "$AWS_REGION" --secret-id "$AUDIT_INDEX_DATABASE_URL_SECRET_ARN" --query SecretString --output text)"
+AUDIT_GITLAB_TOKEN=""
+if [ -n "$AUDIT_GITLAB_TOKEN_SECRET_ARN" ]; then
+  AUDIT_GITLAB_TOKEN="$(aws secretsmanager get-secret-value --region "$AWS_REGION" --secret-id "$AUDIT_GITLAB_TOKEN_SECRET_ARN" --query SecretString --output text)"
+fi
+
+ENV_FILE="$(mktemp)"
+chmod 600 "$ENV_FILE"
+cat >"$ENV_FILE" <<EOF
+NODE_ENV=production
+AWS_REGION=$AWS_REGION
+AUDIT_API_PORT=4178
+PORT=4178
+AUDIT_API_PREFIX=$AUDIT_API_PREFIX
+AUDIT_ARTIFACT_BUCKET=$AUDIT_ARTIFACT_BUCKET
+AUDIT_INDEX_DATABASE_URL=$AUDIT_INDEX_DATABASE_URL
+AUDIT_INDEX_DATABASE_SSL=require
+AUDIT_GITLAB_API_URL=$AUDIT_GITLAB_API_URL
+AUDIT_GITLAB_PROJECT_ID=$AUDIT_GITLAB_PROJECT_ID
+AUDIT_GITLAB_PIPELINE_REF=$AUDIT_GITLAB_PIPELINE_REF
+AUDIT_GITLAB_DEFAULT_REF=$AUDIT_GITLAB_DEFAULT_REF
+AUDIT_VIEWER_PUBLISH=true
+AUDIT_DEFAULT_SUITES=all
+AUDIT_DEFAULT_PHASE=baseline
+EOF
+
+if [ -n "$AUDIT_GITLAB_TOKEN" ]; then
+  printf 'AUDIT_GITLAB_TOKEN=%s\n' "$AUDIT_GITLAB_TOKEN" >>"$ENV_FILE"
+fi
+
+aws ecr get-login-password --region "$AWS_REGION" | docker login --username AWS --password-stdin "$REGISTRY"
+docker pull "$IMAGE_URI"
+
+docker rm -f ship-audit-api 2>/dev/null || true
+docker run -d \
+  --name ship-audit-api \
+  --restart unless-stopped \
+  --pull never \
+  -p 80:4178 \
+  --env-file "$ENV_FILE" \
+  --log-driver=awslogs \
+  --log-opt awslogs-region="$AWS_REGION" \
+  --log-opt awslogs-group="$LOG_GROUP_NAME" \
+  --log-opt awslogs-stream=ship-audit-api \
+  "$IMAGE_URI"
+
+rm -f "$ENV_FILE"
+
+for attempt in $(seq 1 30); do
+  if curl -fsS "http://localhost$AUDIT_API_PREFIX/health" >/dev/null; then
+    echo "Ship audit API is healthy"
+    exit 0
+  fi
+  sleep 2
+done
+
+echo "Ship audit API did not become healthy" >&2
+docker logs ship-audit-api >&2 || true
+exit 1
+SCRIPT
+
+chmod +x /usr/local/bin/ship-deploy-audit-api
