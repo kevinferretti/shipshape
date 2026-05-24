@@ -55,6 +55,16 @@ benchmark_settings:
   requests_per_endpoint_per_concurrency: 50
   percentiles: [50, 95, 99]
 
+database_query_settings:
+  api_base_url: http://localhost:3000
+  query_capture_mode: http-flow-api-pg-instrumentation
+  query_log_host_path: audit/tmp/db-query-events.ndjson
+  audit_flow_header: x-ship-audit-flow-id
+  postgres_statement_logging: all
+  slow_query_threshold_ms: 100
+  n_plus_one_repeated_fingerprint_threshold: 5
+  explain_top_queries_per_flow: 1
+
 bundle_size_definitions:
   total_production_bundle_size_kb: Raw KB of production JS and CSS assets emitted under web/dist/assets, excluding source maps and non-code static assets.
   largest_chunk_name_and_size: Largest emitted JS chunk by raw byte size, with gzip KB recorded as supporting evidence.
@@ -246,6 +256,11 @@ suite_context_fields:
     - selected_routes
     - migration_hash
     - database_target
+    - api_base_url
+    - seed_dataset_checksum
+    - row_count_snapshot
+    - query_logging_settings
+    - database_server_settings
   seed:
     - seed_dataset
     - migration_hash
@@ -290,6 +305,11 @@ suite_level_comparability_fields:
       - selected_routes
       - migration_hash
       - database_target
+      - api_base_url
+      - seed_dataset_checksum
+      - row_count_snapshot
+      - query_logging_settings
+      - database_server_settings
     seed:
       - seed_dataset
       - migration_hash

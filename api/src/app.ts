@@ -35,6 +35,7 @@ import weeklyPlansRoutes, { weeklyRetrosRouter } from './routes/weekly-plans.js'
 import { documentCommentsRouter, commentsRouter } from './routes/comments.js';
 import { setupSwagger } from './swagger.js';
 import { initializeCAIA } from './services/caia.js';
+import { withQueryAuditContext } from './db/queryAudit.js';
 
 // Validate SESSION_SECRET in production
 if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
@@ -106,6 +107,26 @@ export function createApp(corsOrigin: string = 'http://localhost:5173'): express
       next();
     });
   }
+
+  app.use((req, _res, next) => {
+    const flowId = req.headers['x-ship-audit-flow-id'];
+    if (typeof flowId !== 'string' || flowId.length === 0) {
+      next();
+      return;
+    }
+
+    const requestIdHeader = req.headers['x-ship-audit-request-id'];
+    const requestId = typeof requestIdHeader === 'string' && requestIdHeader.length > 0
+      ? requestIdHeader
+      : `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+
+    withQueryAuditContext({
+      flowId,
+      requestId,
+      method: req.method,
+      path: req.originalUrl || req.url,
+    }, next);
+  });
 
   // Middleware - Security headers
   app.use(helmet({

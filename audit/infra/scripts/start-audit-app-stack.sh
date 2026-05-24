@@ -1,7 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-compose_file="${1:-docker-compose.local.yml}"
+compose_files=("$@")
+if [ "${#compose_files[@]}" -eq 0 ]; then
+  compose_files=("docker-compose.local.yml")
+fi
+compose_args=()
+for compose_file in "${compose_files[@]}"; do
+  compose_args+=("-f" "$compose_file")
+done
 
 wait_for_url() {
   local name="$1"
@@ -20,8 +27,8 @@ wait_for_url() {
     now="$(date +%s)"
     if [ "$((now - started_at))" -gt "$timeout_seconds" ]; then
       echo "Timed out waiting for $name at $url" >&2
-      docker compose -f "$compose_file" ps >&2 || true
-      docker compose -f "$compose_file" logs --tail=200 >&2 || true
+      docker compose "${compose_args[@]}" ps >&2 || true
+      docker compose "${compose_args[@]}" logs --tail=200 >&2 || true
       return 1
     fi
     sleep 5
@@ -60,10 +67,10 @@ start_docker
 
 export COMPOSE_DOCKER_CLI_BUILD=1
 
-docker compose -f "$compose_file" down -v --remove-orphans || true
-docker compose -f "$compose_file" up -d --build postgres api web
+docker compose "${compose_args[@]}" down -v --remove-orphans || true
+docker compose "${compose_args[@]}" up -d --build postgres api web
 
 wait_for_url "API" "http://localhost:3000/health" 300
 wait_for_url "web" "http://localhost:5173" 300
 
-docker compose -f "$compose_file" ps
+docker compose "${compose_args[@]}" ps

@@ -47,6 +47,13 @@ pnpm audit:run -- --phase baseline --suites all --ingest-dry-run
 
 The command above still runs real deterministic suites. It does not provision AWS and does not upload artifacts.
 
+For database query efficiency runs, start the app stack with the audit Compose override so PostgreSQL statement logging and API query-event capture are enabled:
+
+```bash
+bash audit/infra/scripts/start-audit-app-stack.sh docker-compose.local.yml docker-compose.audit.yml
+pnpm audit:db
+```
+
 ## Audit Index Database
 
 The audit platform uses a separate Postgres index schema. It does not use the production app migrations.

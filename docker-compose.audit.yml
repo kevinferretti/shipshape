@@ -1,0 +1,15 @@
+services:
+  postgres:
+    command:
+      - postgres
+      - -c
+      - log_statement=all
+      - -c
+      - log_min_duration_statement=0
+
+  api:
+    environment:
+      AUDIT_DB_QUERY_LOG_PATH: /tmp/ship-audit/db-query-events.ndjson
+      AUDIT_DB_QUERY_CAPTURE_PARAMS: "1"
+    volumes:
+      - ./audit/tmp:/tmp/ship-audit
