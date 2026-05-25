@@ -2,6 +2,7 @@ import { spawnSync } from 'node:child_process';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import YAML from 'yaml';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '../..');
@@ -172,153 +173,46 @@ async function readTextIfExists(filePath) {
 }
 
 function mergeLockfileText({ targetLockfileText, harnessLockfileText, harnessPaths }) {
-  const targetSections = parseTopLevelSections(targetLockfileText);
-  const harnessSections = parseTopLevelSections(harnessLockfileText);
-  const targetByName = new Map(targetSections.map((section) => [section.name, section]));
-  const renderedSections = [];
+  const targetLockfile = YAML.parse(targetLockfileText);
+  const harnessLockfile = YAML.parse(harnessLockfileText);
+  const targetImporters = targetLockfile.importers ?? {};
+  const harnessImporters = harnessLockfile.importers ?? {};
+  const mergedImporters = {};
 
-  for (const harnessSection of harnessSections) {
-    if (harnessSection.name === 'importers') {
-      renderedSections.push(renderImportersSection({
-        harnessSection,
-        targetSection: targetByName.get('importers'),
-        harnessPaths,
-      }));
-      continue;
-    }
-
-    if (['packages', 'snapshots'].includes(harnessSection.name)) {
-      renderedSections.push(renderUnionMapSection(harnessSection, targetByName.get(harnessSection.name)));
-      continue;
-    }
-
-    renderedSections.push(trimTrailingBlankLines(harnessSection.text));
+  for (const key of Object.keys(harnessImporters)) {
+    mergedImporters[key] = isHarnessImporter(key, harnessPaths)
+      ? harnessImporters[key]
+      : targetImporters[key] ?? harnessImporters[key];
+  }
+  for (const key of Object.keys(targetImporters)) {
+    if (!(key in mergedImporters)) mergedImporters[key] = targetImporters[key];
   }
 
-  for (const targetSection of targetSections) {
-    if (!harnessSections.some((section) => section.name === targetSection.name)) {
-      renderedSections.push(trimTrailingBlankLines(targetSection.text));
-    }
-  }
+  const mergedLockfile = {
+    ...targetLockfile,
+    ...harnessLockfile,
+    importers: mergedImporters,
+    packages: {
+      ...(targetLockfile.packages ?? {}),
+      ...(harnessLockfile.packages ?? {}),
+    },
+    snapshots: {
+      ...(targetLockfile.snapshots ?? {}),
+      ...(harnessLockfile.snapshots ?? {}),
+    },
+  };
 
-  return `${renderedSections.filter(Boolean).join('\n\n')}\n`;
-}
-
-function renderImportersSection({ harnessSection, targetSection, harnessPaths }) {
-  const harnessEntries = parseMapEntries(harnessSection);
-  const targetEntries = targetSection ? parseMapEntries(targetSection) : new Map();
-  const entryKeys = [...harnessEntries.keys()];
-  for (const key of targetEntries.keys()) {
-    if (!entryKeys.includes(key)) entryKeys.push(key);
-  }
-
-  const renderedEntries = entryKeys.flatMap((key) => {
-    const shouldUseHarness = isHarnessImporter(key, harnessPaths);
-    const entry = shouldUseHarness
-      ? harnessEntries.get(key) ?? targetEntries.get(key)
-      : targetEntries.get(key) ?? harnessEntries.get(key);
-    return entry ? [trimTrailingBlankLines(entry)] : [];
-  });
-
-  return renderMapSection(harnessSection.header, renderedEntries);
-}
-
-function renderUnionMapSection(harnessSection, targetSection) {
-  const harnessEntries = parseMapEntries(harnessSection);
-  const targetEntries = targetSection ? parseMapEntries(targetSection) : new Map();
-  const mergedEntries = new Map(targetEntries);
-  for (const [key, entry] of harnessEntries) {
-    mergedEntries.set(key, entry);
-  }
-  const keys = [...targetEntries.keys(), ...[...harnessEntries.keys()].filter((key) => !targetEntries.has(key))];
-  return renderMapSection(harnessSection.header, keys.map((key) => mergedEntries.get(key)).filter(Boolean));
-}
-
-function parseTopLevelSections(text) {
-  const lines = text.replace(/\r\n/g, '\n').split('\n');
-  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
-  const sections = [];
-  let current = null;
-
-  for (const line of lines) {
-    const topLevelMatch = line.match(/^(\S[^:]*):/);
-    if (topLevelMatch) {
-      if (current) sections.push(current);
-      current = {
-        name: topLevelMatch[1],
-        header: line,
-        lines: [line],
-      };
-      continue;
-    }
-
-    if (current) current.lines.push(line);
-  }
-
-  if (current) sections.push(current);
-  return sections.map((section) => ({
-    name: section.name,
-    header: section.header,
-    text: section.lines.join('\n'),
-  }));
-}
-
-function parseMapEntries(section) {
-  const lines = section.text.split('\n').slice(1);
-  const entries = new Map();
-  let currentKey = null;
-  let currentLines = [];
-
-  for (const line of lines) {
-    const key = mapEntryKey(line);
-    if (key) {
-      if (currentKey) entries.set(currentKey, currentLines.join('\n'));
-      currentKey = key;
-      currentLines = [line];
-      continue;
-    }
-
-    if (currentKey) currentLines.push(line);
-  }
-
-  if (currentKey) entries.set(currentKey, currentLines.join('\n'));
-  return entries;
-}
-
-function mapEntryKey(line) {
-  const match = line.match(/^  (\S.*):\s*$/);
-  return match?.[1] ?? null;
-}
-
-function renderMapSection(header, entries) {
-  const renderedEntries = entries.map(trimTrailingBlankLines).filter(Boolean);
-  if (renderedEntries.length === 0) return header;
-  return `${header}\n\n${renderedEntries.join('\n\n')}`;
-}
-
-function trimTrailingBlankLines(text) {
-  return text.replace(/\n+$/g, '');
+  return YAML.stringify(mergedLockfile, { lineWidth: 0 });
 }
 
 function isHarnessImporter(importerKey, harnessPaths) {
   const packageJsonPath = importerKey === '.'
     ? 'package.json'
-    : `${unquoteYamlKey(importerKey)}/package.json`;
+    : `${importerKey}/package.json`;
   return harnessPaths.some((harnessPath) =>
     harnessPath === packageJsonPath ||
     packageJsonPath.startsWith(`${harnessPath.replace(/\/$/, '')}/`)
   );
-}
-
-function unquoteYamlKey(key) {
-  const trimmed = key.trim();
-  if (
-    (trimmed.startsWith("'") && trimmed.endsWith("'")) ||
-    (trimmed.startsWith('"') && trimmed.endsWith('"'))
-  ) {
-    return trimmed.slice(1, -1);
-  }
-  return trimmed;
 }
 
 function isGeneratedPath(sourcePath) {
