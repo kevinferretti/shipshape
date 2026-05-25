@@ -13,6 +13,15 @@ import { broadcastToUser } from '../collaboration/index.js';
 import { extractText } from '../utils/document-content.js';
 
 type RouterType = ReturnType<typeof Router>;
+type ApiRequest = Request<
+  Record<string, string>,
+  unknown,
+  Record<string, unknown>,
+  Record<string, string | undefined>,
+  Record<string, unknown>
+>;
+type ApiResponse = Response<unknown, Record<string, unknown>>;
+
 const router: RouterType = Router();
 
 /**
@@ -85,7 +94,7 @@ async function broadcastAccountabilityUpdateToSprintOwner(
 }
 
 // GET /api/weeks/lookup-person - Find person document by user_id
-router.get('/lookup-person', authMiddleware, async (req: Request, res: Response) => {
+router.get('/lookup-person', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const workspaceId = req.workspaceId;
@@ -118,7 +127,7 @@ router.get('/lookup-person', authMiddleware, async (req: Request, res: Response)
 
 // GET /api/weeks/lookup - Find sprint by project_id + sprint_number
 // Returns the sprint document with its approval properties
-router.get('/lookup', authMiddleware, async (req: Request, res: Response) => {
+router.get('/lookup', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const workspaceId = req.workspaceId;
@@ -275,7 +284,7 @@ async function takeSprintSnapshot(sprintId: string): Promise<string[]> {
 
 // Get all active sprints across the workspace
 // Active = sprint_number matches the current 7-day window based on workspace.sprint_start_date
-router.get('/', authMiddleware, async (req: Request, res: Response) => {
+router.get('/', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const userId = req.userId;
@@ -379,7 +388,7 @@ router.get('/', authMiddleware, async (req: Request, res: Response) => {
 
 // Get action items for current user (sprints needing docs)
 // Returns sprints owned by the user that need plan or retro
-router.get('/my-action-items', authMiddleware, async (req: Request, res: Response) => {
+router.get('/my-action-items', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const userId = req.userId;
@@ -549,7 +558,7 @@ router.get('/my-action-items', authMiddleware, async (req: Request, res: Respons
 // Get "My Week" view - aggregates issues from all active sprints
 // Virtual aggregation: no 'week' document created, purely computed
 // Supports historical week viewing via sprint_number query param
-router.get('/my-week', authMiddleware, async (req: Request, res: Response) => {
+router.get('/my-week', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const userId = req.userId;
@@ -743,7 +752,7 @@ router.get('/my-week', authMiddleware, async (req: Request, res: Response) => {
 
 // Get single sprint
 // Automatically takes a plan snapshot when sprint becomes active (start_date reached)
-router.get('/:id', authMiddleware, async (req: Request, res: Response) => {
+router.get('/:id', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -833,7 +842,7 @@ router.get('/:id', authMiddleware, async (req: Request, res: Response) => {
 // Create sprint (creates a document with document_type = 'sprint')
 // Only stores sprint_number and owner_id - dates/status computed from sprint_number
 // program_id is optional - allows creating projectless sprints for ad-hoc work
-router.post('/', authMiddleware, async (req: Request, res: Response) => {
+router.post('/', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const userId = req.userId;
@@ -1023,7 +1032,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
 
 // Update sprint - title, owner_id, and sprint_number can be updated
 // When sprint_number changes, the plan snapshot is cleared and will be retaken when the new date arrives
-router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
+router.patch('/:id', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -1206,7 +1215,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
 
 // Start sprint - manually activate a planning sprint with scope snapshot
 // POST /api/weeks/:id/start
-router.post('/:id/start', authMiddleware, async (req: Request, res: Response) => {
+router.post('/:id/start', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -1313,7 +1322,7 @@ router.post('/:id/start', authMiddleware, async (req: Request, res: Response) =>
 });
 
 // Delete sprint
-router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
+router.delete('/:id', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -1356,7 +1365,7 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
 
 // Update sprint plan (append mode - preserves history)
 // PATCH /api/weeks/:id/plan
-router.patch('/:id/plan', authMiddleware, async (req: Request, res: Response) => {
+router.patch('/:id/plan', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -1518,7 +1527,7 @@ router.patch('/:id/plan', authMiddleware, async (req: Request, res: Response) =>
 });
 
 // Get sprint issues
-router.get('/:id/issues', authMiddleware, async (req: Request, res: Response) => {
+router.get('/:id/issues', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -1618,7 +1627,7 @@ router.get('/:id/issues', authMiddleware, async (req: Request, res: Response) =>
 
 // Get sprint scope changes
 // Returns: { originalScope, currentScope, scopeChangePercent, scopeChanges }
-router.get('/:id/scope-changes', authMiddleware, async (req: Request, res: Response) => {
+router.get('/:id/scope-changes', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -1843,7 +1852,7 @@ function formatStandupResponse(row: any) {
  *       404:
  *         description: Sprint not found
  */
-router.get('/:id/standups', authMiddleware, async (req: Request, res: Response) => {
+router.get('/:id/standups', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -1937,7 +1946,7 @@ router.get('/:id/standups', authMiddleware, async (req: Request, res: Response) 
  *       404:
  *         description: Sprint not found
  */
-router.post('/:id/standups', authMiddleware, async (req: Request, res: Response) => {
+router.post('/:id/standups', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -2169,7 +2178,7 @@ async function generatePrefilledReviewContent(sprintData: any, issues: any[]) {
 }
 
 // GET /api/weeks/:id/review - Get or generate pre-filled sprint review
-router.get('/:id/review', authMiddleware, async (req: Request, res: Response) => {
+router.get('/:id/review', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -2284,7 +2293,7 @@ router.get('/:id/review', authMiddleware, async (req: Request, res: Response) =>
 });
 
 // POST /api/weeks/:id/review - Create finalized sprint review
-router.post('/:id/review', authMiddleware, async (req: Request, res: Response) => {
+router.post('/:id/review', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -2398,7 +2407,7 @@ router.post('/:id/review', authMiddleware, async (req: Request, res: Response) =
 });
 
 // PATCH /api/weeks/:id/review - Update existing sprint review
-router.patch('/:id/review', authMiddleware, async (req: Request, res: Response) => {
+router.patch('/:id/review', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -2566,7 +2575,7 @@ const carryoverSchema = z.object({
 });
 
 // POST /api/weeks/:id/carryover - Move incomplete issues to another sprint
-router.post('/:id/carryover', authMiddleware, async (req: Request, res: Response) => {
+router.post('/:id/carryover', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id: sourceSprintId } = req.params;
@@ -2700,7 +2709,7 @@ router.post('/:id/carryover', authMiddleware, async (req: Request, res: Response
 });
 
 // POST /api/weeks/:id/approve-plan - Approve sprint plan
-router.post('/:id/approve-plan', authMiddleware, async (req: Request, res: Response) => {
+router.post('/:id/approve-plan', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -2801,7 +2810,7 @@ router.post('/:id/approve-plan', authMiddleware, async (req: Request, res: Respo
 });
 
 // POST /api/weeks/:id/unapprove-plan - Revoke plan approval (logged to history)
-router.post('/:id/unapprove-plan', authMiddleware, async (req: Request, res: Response) => {
+router.post('/:id/unapprove-plan', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -2861,7 +2870,7 @@ router.post('/:id/unapprove-plan', authMiddleware, async (req: Request, res: Res
 });
 
 // POST /api/weeks/:id/approve-review - Approve sprint review (rating required)
-router.post('/:id/approve-review', authMiddleware, async (req: Request, res: Response) => {
+router.post('/:id/approve-review', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -2991,7 +3000,7 @@ router.post('/:id/approve-review', authMiddleware, async (req: Request, res: Res
 });
 
 // POST /api/weeks/:id/request-plan-changes - Request changes on sprint plan
-router.post('/:id/request-plan-changes', authMiddleware, async (req: Request, res: Response) => {
+router.post('/:id/request-plan-changes', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
@@ -3085,7 +3094,7 @@ router.post('/:id/request-plan-changes', authMiddleware, async (req: Request, re
 });
 
 // POST /api/weeks/:id/request-retro-changes - Request changes on sprint retro
-router.post('/:id/request-retro-changes', authMiddleware, async (req: Request, res: Response) => {
+router.post('/:id/request-retro-changes', authMiddleware, async (req: ApiRequest, res: ApiResponse) => {
   try {
     assertAuthContext(req);
     const { id } = req.params;
