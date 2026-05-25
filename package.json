@@ -44,7 +44,7 @@
     "audit:compare": "node audit/scripts/compare-runs.mjs",
     "audit:setup-comparison": "node audit/scripts/setup-comparison-worktrees.mjs",
     "audit:platform:build": "pnpm --filter @ship/audit-schema build && pnpm --filter @ship/audit-ingest build && pnpm --filter @ship/audit-api build && pnpm --filter @ship/audit-worker build && pnpm --filter @ship/audit-runner build && pnpm --filter @ship/audit-viewer build",
-    "audit:platform:test": "pnpm --filter @ship/audit-schema test && pnpm --filter @ship/audit-ingest test",
+    "audit:platform:test": "pnpm --filter @ship/audit-schema test && pnpm --filter @ship/audit-ingest test && pnpm --filter @ship/audit-api test",
     "audit:index:migrate": "pnpm --filter @ship/audit-ingest migrate",
     "audit:ingest": "pnpm --filter @ship/audit-schema build && pnpm --filter @ship/audit-ingest ingest",
     "audit:viewer:publish": "node audit/scripts/publish-static-viewer.mjs",
