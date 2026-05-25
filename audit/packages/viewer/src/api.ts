@@ -76,7 +76,7 @@ async function request<T>(pathname: string, options: RequestInit = {}): Promise<
   });
   if (!response.ok) {
     const body = await response.text();
-    throw new Error(body || `Audit API returned HTTP ${response.status}`);
+    throw new Error(responseErrorMessage(body, response.status, 'Audit API'));
   }
   return response.json() as Promise<T>;
 }
@@ -85,9 +85,24 @@ async function requestStatic<T>(pathname: string): Promise<T> {
   const response = await fetch(`${staticDataUrl}${pathname}`);
   if (!response.ok) {
     const body = await response.text();
-    throw new Error(body || `Static audit data returned HTTP ${response.status}`);
+    throw new Error(responseErrorMessage(body, response.status, 'Static audit data'));
   }
   return response.json() as Promise<T>;
+}
+
+function responseErrorMessage(body: string, status: number, source: string): string {
+  const trimmed = body.trim();
+  if (!trimmed) return `${source} returned HTTP ${status}`;
+
+  try {
+    const parsed = JSON.parse(trimmed) as { message?: unknown; error?: unknown };
+    if (typeof parsed.message === 'string' && parsed.message.trim()) return parsed.message;
+    if (typeof parsed.error === 'string' && parsed.error.trim()) return parsed.error;
+  } catch {
+    // Fall through to the raw response text.
+  }
+
+  return trimmed;
 }
 
 async function fetchStaticRun(runId: string): Promise<RunDetail> {

@@ -69,6 +69,10 @@ interface GitLabCommitResponse {
   web_url?: string;
 }
 
+interface GitLabRefResponse {
+  commit?: GitLabCommitResponse;
+}
+
 interface GitLabPipelineResponse {
   id: number;
   iid?: number;
@@ -83,6 +87,7 @@ export class AuditRunLauncherError extends Error {
     message: string,
     readonly statusCode: number,
     readonly code: string,
+    readonly upstreamStatusCode?: number,
   ) {
     super(message);
   }
@@ -235,10 +240,33 @@ class GitLabAuditRunLauncher implements AuditRunLauncher {
   }
 
   private async resolveCommit(ref: string): Promise<GitLabCommitSummary> {
-    const commit = await this.gitlabRequest<GitLabCommitResponse>(
-      `/projects/${this.projectPath}/repository/commits/${encodeURIComponent(ref)}`,
-    );
-    return normalizeCommit(commit);
+    const encodedRef = encodeURIComponent(ref);
+    const resolvers: Array<() => Promise<GitLabCommitSummary>> = [
+      async () => normalizeCommit(await this.gitlabRequest<GitLabCommitResponse>(
+        `/projects/${this.projectPath}/repository/commits/${encodedRef}`,
+      )),
+      async () => normalizeCommitFromRef(await this.gitlabRequest<GitLabRefResponse>(
+        `/projects/${this.projectPath}/repository/branches/${encodedRef}`,
+      ), 'branch'),
+      async () => normalizeCommitFromRef(await this.gitlabRequest<GitLabRefResponse>(
+        `/projects/${this.projectPath}/repository/tags/${encodedRef}`,
+      ), 'tag'),
+    ];
+
+    let notFound: AuditRunLauncherError | null = null;
+    for (const resolve of resolvers) {
+      try {
+        return await resolve();
+      } catch (error) {
+        if (isGitLabNotFound(error)) {
+          notFound = error;
+          continue;
+        }
+        throw error;
+      }
+    }
+
+    throw notFound ?? new AuditRunLauncherError(`Could not resolve GitLab ref ${ref}.`, 400, 'gitlab_api_error');
   }
 
   private async gitlabRequest<T>(pathname: string, init: RequestInit = {}): Promise<T> {
@@ -253,9 +281,10 @@ class GitLabAuditRunLauncher implements AuditRunLauncher {
     if (!response.ok) {
       const body = await response.text();
       throw new AuditRunLauncherError(
-        body || `GitLab API returned HTTP ${response.status}`,
+        gitlabErrorMessage(body, response.status),
         response.status >= 400 && response.status < 500 ? 400 : 502,
         'gitlab_api_error',
+        response.status,
       );
     }
 
@@ -272,6 +301,50 @@ function normalizeCommit(commit: GitLabCommitResponse): GitLabCommitSummary {
     committed_date: commit.committed_date ?? '',
     web_url: commit.web_url ?? null,
   };
+}
+
+function normalizeCommitFromRef(ref: GitLabRefResponse, refType: 'branch' | 'tag'): GitLabCommitSummary {
+  if (!ref.commit) {
+    throw new AuditRunLauncherError(`GitLab ${refType} response did not include a commit.`, 502, 'gitlab_api_error');
+  }
+  return normalizeCommit(ref.commit);
+}
+
+function isGitLabNotFound(error: unknown): error is AuditRunLauncherError {
+  return error instanceof AuditRunLauncherError
+    && error.code === 'gitlab_api_error'
+    && error.upstreamStatusCode === 404;
+}
+
+function gitlabErrorMessage(body: string, status: number): string {
+  const trimmed = body.trim();
+  if (!trimmed) return `GitLab API returned HTTP ${status}`;
+
+  try {
+    return formatGitLabMessage(JSON.parse(trimmed)) || trimmed;
+  } catch {
+    return trimmed;
+  }
+}
+
+function formatGitLabMessage(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (Array.isArray(value)) return value.map(formatGitLabMessage).filter(Boolean).join(', ');
+  if (!value || typeof value !== 'object') return '';
+
+  const record = value as Record<string, unknown>;
+  for (const key of ['message', 'error_description', 'error']) {
+    const formatted = formatGitLabMessage(record[key]);
+    if (formatted) return formatted;
+  }
+
+  return Object.entries(record)
+    .map(([key, nested]) => {
+      const formatted = formatGitLabMessage(nested);
+      return formatted ? `${key}: ${formatted}` : '';
+    })
+    .filter(Boolean)
+    .join(', ');
 }
 
 function validateRef(value: string, field: string): string {
