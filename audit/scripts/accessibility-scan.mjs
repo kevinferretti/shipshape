@@ -136,7 +136,9 @@ const runContext = await buildRunContext({
     api_base_url: apiBaseUrl,
     selected_route_templates: selectedPageTemplates,
     resolved_route_parameters: sample.resolved_parameters,
+    resolved_route_parameter_semantics: sample.resolved_parameter_semantics,
     accessibility_sample_hash: sample.sample_hash,
+    accessibility_raw_sample_hash: sample.raw_sample_hash,
     accessibility_sample_document_counts: sample.document_counts_by_type,
     accessibility_run_settings: auditSettings,
   },
@@ -201,8 +203,10 @@ function emptySample(routeTemplates) {
     route_templates: routeTemplates,
     pages: [],
     resolved_parameters: {},
+    resolved_parameter_semantics: {},
     document_counts_by_type: {},
     sample_hash: hashString(JSON.stringify({ routeTemplates, pages: [] })),
+    raw_sample_hash: hashString(JSON.stringify({ routeTemplates, pages: [] })),
     missing_fields: [],
   };
 }
@@ -212,6 +216,7 @@ async function buildAccessibilitySample(page, apiUrl, routeTemplates) {
   const documents = await fetchDocuments(page, apiUrl, missingFields);
   const documentCountsByType = countDocumentsByType(documents);
   const resolvedParameters = selectResolvedParameters(documents);
+  const resolvedParameterSemantics = semanticResolvedParameters(resolvedParameters);
   const pages = [];
 
   for (const routeTemplate of routeTemplates) {
@@ -225,6 +230,11 @@ async function buildAccessibilitySample(page, apiUrl, routeTemplates) {
 
   const sampleHashInput = {
     route_templates: routeTemplates,
+    resolved_parameters: resolvedParameterSemantics,
+    document_counts_by_type: documentCountsByType,
+  };
+  const rawSampleHashInput = {
+    route_templates: routeTemplates,
     pages,
     resolved_parameters: resolvedParameters,
     document_counts_by_type: documentCountsByType,
@@ -234,8 +244,10 @@ async function buildAccessibilitySample(page, apiUrl, routeTemplates) {
     route_templates: routeTemplates,
     pages,
     resolved_parameters: resolvedParameters,
+    resolved_parameter_semantics: resolvedParameterSemantics,
     document_counts_by_type: documentCountsByType,
     sample_hash: hashString(JSON.stringify(sampleHashInput)),
+    raw_sample_hash: hashString(JSON.stringify(rawSampleHashInput)),
     missing_fields: missingFields,
   };
 }
@@ -282,6 +294,20 @@ function selectResolvedParameters(documents) {
     programDocId: byType.get('program') || null,
     sprintDocId: byType.get('sprint') || null,
   };
+}
+
+function semanticResolvedParameters(resolvedParameters) {
+  return Object.fromEntries(
+    Object.entries(resolvedParameters).map(([name, document]) => [
+      name,
+      document
+        ? {
+            title: document.title || null,
+            document_type: document.document_type || null,
+          }
+        : null,
+    ])
+  );
 }
 
 function compareDocumentsForAuditSample(left, right) {
@@ -726,8 +752,10 @@ function summarize(results, currentSample, currentScreenReaderEvidence) {
       axe_violations_by_impact: summarizeAxeByImpact(violations),
       accessibility_sample: {
         sample_hash: currentSample.sample_hash,
+        raw_sample_hash: currentSample.raw_sample_hash,
         route_templates: currentSample.route_templates,
         resolved_routes: currentSample.pages,
+        resolved_parameter_semantics: currentSample.resolved_parameter_semantics,
         document_counts_by_type: currentSample.document_counts_by_type,
       },
       screen_reader_manual_test_status: currentScreenReaderEvidence.status,

@@ -252,6 +252,13 @@ function RunDetailView({ run }: { run: RunDetail }) {
           <strong>{run.suite}</strong>
           <small>{run.suites[0]?.metric_count ?? 0} measured values</small>
         </div>
+        {categoryMetricBlocks(run).map((block) => (
+          <div className="metric-block" key={block.label}>
+            <span>{block.label}</span>
+            <strong>{block.value}</strong>
+            <small>{block.helper}</small>
+          </div>
+        ))}
       </section>
 
       <section className="content-band">
@@ -268,6 +275,38 @@ function RunDetailView({ run }: { run: RunDetail }) {
         </section>
       ) : null}
     </>
+  );
+}
+
+function categoryMetricBlocks(run: RunDetail): Array<{ label: string; value: string; helper: string }> {
+  if (run.category !== 'bundle_size') return [];
+
+  const values = valuesFromRequirementRows(run.requirement_rows);
+  const largestChunk = objectValue(values.largest_chunk_name_and_size);
+  return [
+    {
+      label: 'Total bundle',
+      value: formatKbValue(values.total_production_bundle_size_kb),
+      helper: 'web JS + CSS output',
+    },
+    {
+      label: 'Initial load',
+      value: formatKbWithGzip(values.initial_page_load_bundle_size_kb, values.initial_page_load_bundle_gzip_kb),
+      helper: 'entry JS + linked CSS',
+    },
+    {
+      label: 'Largest chunk',
+      value: formatKbValue(largestChunk?.size_kb),
+      helper: String(largestChunk?.name ?? 'emitted JS chunk'),
+    },
+  ];
+}
+
+function valuesFromRequirementRows(rows: RequirementRow[]): Record<string, unknown> {
+  return Object.fromEntries(
+    rows
+      .filter((row) => row.status === 'complete')
+      .map((row) => [row.field, row.value])
   );
 }
 
@@ -362,12 +401,13 @@ function RunComparisonTable({ leftRun, rightRun }: { leftRun: RunDetail; rightRu
           {labels.map((label) => {
             const left = leftRows.find((row) => row.label === label);
             const right = rightRows.find((row) => row.label === label);
+            const changed = comparisonChanged(left, right);
             return (
-              <tr key={label} className={comparisonChanged(left, right) ? 'row-changed' : ''}>
+              <tr key={label} className={changed ? 'row-changed' : ''}>
                 <td>{label}</td>
                 <td className="value-cell">{left?.value ?? 'MISSING'}</td>
                 <td className="value-cell">{right?.value ?? 'MISSING'}</td>
-                <td><span className={`change-pill ${comparisonChanged(left, right) ? 'change-changed' : 'change-same'}`}>{comparisonChanged(left, right) ? 'changed' : 'same'}</span></td>
+                <td><span className={`change-pill ${changed ? 'change-changed' : 'change-same'}`}>{comparisonChangeText(left, right)}</span></td>
               </tr>
             );
           })}
@@ -379,6 +419,22 @@ function RunComparisonTable({ leftRun, rightRun }: { leftRun: RunDetail; rightRu
 
 function comparisonChanged(left: DeliverableRow | undefined, right: DeliverableRow | undefined): boolean {
   return left?.status !== right?.status || left?.value !== right?.value;
+}
+
+function comparisonChangeText(left: DeliverableRow | undefined, right: DeliverableRow | undefined): string {
+  if (!comparisonChanged(left, right)) return 'same';
+
+  const leftNumber = numberValue(left?.rawValue);
+  const rightNumber = numberValue(right?.rawValue);
+  if (leftNumber === null || rightNumber === null) return 'changed';
+
+  const delta = rightNumber - leftNumber;
+  const unit = right?.unit ?? left?.unit ?? '';
+  const unitSuffix = unit ? ` ${unit}` : '';
+  if (leftNumber === 0) return `${formatSignedNumber(delta)}${unitSuffix}`;
+
+  const percent = (delta / leftNumber) * 100;
+  return `${formatSignedNumber(percent)}% (${formatSignedNumber(delta)}${unitSuffix})`;
 }
 
 function AuditDeliverableTable({ category, rows }: { category: string; rows: RequirementRow[] }) {
@@ -416,6 +472,8 @@ interface DeliverableRow {
   label: string;
   status: 'complete' | 'incomplete';
   value: string;
+  rawValue?: unknown;
+  unit?: string;
 }
 
 type RequirementMap = Map<string, RequirementRow>;
@@ -440,8 +498,10 @@ function buildDeliverableRows(category: string, rows: RequirementRow[]): Deliver
 
   if (category === 'bundle_size') return metricRows(rowMap, values, [
     ['Total production bundle size', ['total_production_bundle_size_kb'], () => formatKbValue(values.total_production_bundle_size_kb)],
-    ['Largest chunk', ['largest_chunk_name_and_size'], () => formatLargestChunk(values.largest_chunk_name_and_size)],
-    ['Number of chunks', ['chunk_count'], () => numberOrMissing(values.chunk_count)],
+    ['Initial page load bundle size (JS + CSS)', ['initial_page_load_bundle_size_kb', 'initial_page_load_bundle_gzip_kb'], () => formatKbWithGzip(values.initial_page_load_bundle_size_kb, values.initial_page_load_bundle_gzip_kb), () => values.initial_page_load_bundle_size_kb, 'KB'],
+    ['Initial page load JS size', ['initial_page_load_js_size_kb', 'initial_page_load_js_gzip_kb'], () => formatKbWithGzip(values.initial_page_load_js_size_kb, values.initial_page_load_js_gzip_kb), () => values.initial_page_load_js_size_kb, 'KB'],
+    ['Largest chunk', ['largest_chunk_name_and_size'], () => formatLargestChunk(values.largest_chunk_name_and_size), () => objectValue(values.largest_chunk_name_and_size)?.size_kb, 'KB'],
+    ['Number of chunks', ['chunk_count'], () => numberOrMissing(values.chunk_count), () => values.chunk_count],
     ['Top 3 largest dependencies', ['top_3_largest_dependencies'], () => formatDependencies(values.top_3_largest_dependencies)],
     ['Unused dependencies identified', ['unused_dependencies_identified'], () => formatList(values.unused_dependencies_identified)],
   ]);
@@ -531,17 +591,23 @@ function buildDeliverableRows(category: string, rows: RequirementRow[]): Deliver
 
 function metricRows(
   rowMap: RequirementMap,
-  _values: Record<string, unknown>,
-  definitions: Array<[string, string[], () => string]>
+  values: Record<string, unknown>,
+  definitions: Array<[string, string[], () => string, (() => unknown)?, string?]>
 ): DeliverableRow[] {
-  return definitions.map(([label, fields, formatter]) => {
+  return definitions.map(([label, fields, formatter, rawValue, unit]) => {
     const status = rowStatus(rowMap, fields);
     return {
       label,
       status,
       value: status === 'complete' ? formatter() : missingReason(rowMap, fields),
+      rawValue: status === 'complete' ? rawValue?.() ?? defaultRawValue(values, fields) : undefined,
+      unit,
     };
   });
+}
+
+function defaultRawValue(values: Record<string, unknown>, fields: string[]): unknown {
+  return fields.length === 1 ? values[fields[0]] : undefined;
 }
 
 function rowStatus(rowMap: RequirementMap, fields: string[]): 'complete' | 'incomplete' {
@@ -659,6 +725,12 @@ function formatKbValue(value: unknown): string {
   return value === null || value === undefined || value === '' ? 'MISSING' : `${value} KB`;
 }
 
+function formatKbWithGzip(value: unknown, gzipValue: unknown): string {
+  if (value === null || value === undefined || value === '') return 'MISSING';
+  const gzip = gzipValue === null || gzipValue === undefined || gzipValue === '' ? '' : `, gzip ${gzipValue} KB`;
+  return `${value} KB${gzip}`;
+}
+
 function formatLargestChunk(value: unknown): string {
   const chunk = objectValue(value);
   if (!chunk) return 'MISSING';
@@ -712,6 +784,19 @@ function formatCoverage(lineCoverage: unknown, branchCoverage: unknown): string 
 
 function formatPercent(value: unknown): string {
   return value === null || value === undefined ? 'MISSING' : `${value}%`;
+}
+
+function numberValue(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value;
+  if (typeof value !== 'string' || value.trim() === '') return null;
+  const numeric = Number(value);
+  return Number.isFinite(numeric) ? numeric : null;
+}
+
+function formatSignedNumber(value: number): string {
+  const rounded = Math.round(value * 10) / 10;
+  if (Object.is(rounded, -0)) return '0';
+  return rounded > 0 ? `+${rounded}` : String(rounded);
 }
 
 function formatFindings(value: unknown): string {

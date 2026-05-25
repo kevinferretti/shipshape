@@ -28,10 +28,21 @@ const e2eWorkerCount = normalizePositiveInteger(process.env.AUDIT_PLAYWRIGHT_WOR
 const apiTestDatabaseUrl = process.env.AUDIT_TEST_DATABASE_URL || 'postgres://ship:ship_dev_password@localhost:5433/ship_test';
 const testFlowMapPath = path.join(repoRoot, 'audit/test-flow-map.json');
 const { runId, runDir, git } = await createRun(phase, suite);
+const apiCoverageDir = path.join(runDir, 'api-coverage');
+const webCoverageDir = path.join(runDir, 'web-coverage');
+const apiCoverageSummaryPath = path.join(apiCoverageDir, 'coverage-summary.json');
+const webCoverageSummaryPath = path.join(webCoverageDir, 'coverage-summary.json');
 
 const testCommandMatrix = buildTestCommandMatrix({ repeatCount, includeE2E, e2eWorkerCount });
 const commands = [];
 
+commands.push({
+  run: 0,
+  kind: 'shared-build',
+  ...runMeasuredCommand('pnpm', ['--filter', '@ship/shared', 'build'], {
+    maxBuffer: 50 * 1024 * 1024,
+  }),
+});
 commands.push({ run: 0, kind: 'api-test-db-setup', ...await prepareApiTestDatabase(apiTestDatabaseUrl) });
 
 for (let run = 1; run <= repeatCount; run += 1) {
@@ -56,7 +67,18 @@ commands.push({
   run: 1,
   kind: 'api-coverage',
   coverage_scope: 'full api Vitest suite',
-  ...runMeasuredCommand('pnpm', ['--filter', '@ship/api', 'test:coverage'], {
+  coverage_summary_file: relativeRepo(apiCoverageSummaryPath),
+  ...runMeasuredCommand('pnpm', [
+    '--filter',
+    '@ship/api',
+    'exec',
+    'vitest',
+    'run',
+    '--coverage',
+    '--coverage.reporter=text',
+    '--coverage.reporter=json-summary',
+    `--coverage.reportsDirectory=${apiCoverageDir}`,
+  ], {
     env: { DATABASE_URL: apiTestDatabaseUrl, NODE_ENV: 'test' },
     maxBuffer: 50 * 1024 * 1024,
   }),
@@ -65,7 +87,18 @@ commands.push({
   run: 1,
   kind: 'web-coverage',
   coverage_scope: 'full web Vitest suite',
-  ...runMeasuredCommand('pnpm', ['--filter', '@ship/web', 'exec', 'vitest', 'run', '--coverage'], {
+  coverage_summary_file: relativeRepo(webCoverageSummaryPath),
+  ...runMeasuredCommand('pnpm', [
+    '--filter',
+    '@ship/web',
+    'exec',
+    'vitest',
+    'run',
+    '--coverage',
+    '--coverage.reporter=text',
+    '--coverage.reporter=json-summary',
+    `--coverage.reportsDirectory=${webCoverageDir}`,
+  ], {
     maxBuffer: 50 * 1024 * 1024,
   }),
 });
@@ -81,8 +114,8 @@ const latestRuns = latestByKind(parsedRuns);
 const aggregate = aggregateRuns(latestRuns);
 const flaky = detectFlakes(parsedRuns, repeatCount);
 const statusMatrix = buildTestStatusMatrix(parsedRuns);
-const apiCoverage = parseCoverage(commands.find((command) => command.kind === 'api-coverage'));
-const webCoverage = parseCoverage(commands.find((command) => command.kind === 'web-coverage'));
+const apiCoverage = await parseCoverage(commands.find((command) => command.kind === 'api-coverage'));
+const webCoverage = await parseCoverage(commands.find((command) => command.kind === 'web-coverage'));
 const criticalFlowCoverage = await evaluateCriticalFlowCoverage(testFlowMapPath, parsedRuns);
 const criticalFlowsWithZeroCoverage = criticalFlowCoverage.flows
   .filter((flow) => !flow.covered)
@@ -90,7 +123,7 @@ const criticalFlowsWithZeroCoverage = criticalFlowCoverage.flows
 const failed = commands.filter((command) => !command.ok);
 
 const missing = [];
-const setupFailures = failed.filter((item) => item.kind === 'api-test-db-setup');
+const setupFailures = failed.filter((item) => ['shared-build', 'api-test-db-setup'].includes(item.kind));
 if (setupFailures.length > 0) missing.push(`Test setup failed: ${setupFailures.map((item) => `${item.kind}#${item.run}`).join(', ')}`);
 for (const kind of includeE2E ? ['api-test', 'web-test', 'e2e-test'] : ['api-test', 'web-test']) {
   const latest = latestRuns.find((run) => run.kind === kind);
@@ -570,8 +603,11 @@ function countStatuses(tests) {
   };
 }
 
-function parseCoverage(command) {
+async function parseCoverage(command) {
   if (!command) return {};
+  const summary = await readCoverageSummary(command.coverage_summary_file);
+  if (summary) return summary;
+
   const output = stripAnsi(`${command.stdout}\n${command.stderr}`);
   const allLine = output.split(/\r?\n/).find((line) => /^\s*All files\s+\|/.test(line));
   if (!allLine) return {};
@@ -582,6 +618,25 @@ function parseCoverage(command) {
     function_percent: Number(columns[3]) || null,
     line_percent: Number(columns[4]) || null,
   };
+}
+
+async function readCoverageSummary(relativeSummaryPath) {
+  if (!relativeSummaryPath) return null;
+  const filePath = path.join(repoRoot, relativeSummaryPath);
+  if (!(await pathExists(filePath))) return null;
+  try {
+    const json = await readJson(filePath);
+    const total = json?.total;
+    if (!total) return null;
+    return {
+      statement_percent: numberOrNull(total.statements?.pct),
+      branch_percent: numberOrNull(total.branches?.pct),
+      function_percent: numberOrNull(total.functions?.pct),
+      line_percent: numberOrNull(total.lines?.pct),
+    };
+  } catch {
+    return null;
+  }
 }
 
 async function evaluateCriticalFlowCoverage(flowMapPath, runs) {
@@ -664,6 +719,11 @@ function runMeasuredCommand(command, args = [], options = {}) {
 
 function buildTestCommandMatrix({ repeatCount, includeE2E, e2eWorkerCount }) {
   return {
+    shared_build: {
+      framework: 'tsc',
+      command: 'pnpm --filter @ship/shared build',
+      purpose: 'Build workspace package entrypoints before full-suite tests and coverage import @ship/shared.',
+    },
     api_test: {
       framework: 'vitest',
       repeated_runs: repeatCount,
@@ -686,13 +746,15 @@ function buildTestCommandMatrix({ repeatCount, includeE2E, e2eWorkerCount }) {
     },
     api_coverage: {
       framework: 'vitest',
-      command: 'pnpm --filter @ship/api test:coverage',
+      command: 'pnpm --filter @ship/api exec vitest run --coverage --coverage.reporter=text --coverage.reporter=json-summary --coverage.reportsDirectory=<runDir>/api-coverage',
       scope: 'full suite only',
+      summary: 'coverage-summary.json',
     },
     web_coverage: {
       framework: 'vitest',
-      command: 'pnpm --filter @ship/web exec vitest run --coverage',
+      command: 'pnpm --filter @ship/web exec vitest run --coverage --coverage.reporter=text --coverage.reporter=json-summary --coverage.reportsDirectory=<runDir>/web-coverage',
       scope: 'full suite only',
+      summary: 'coverage-summary.json',
     },
   };
 }

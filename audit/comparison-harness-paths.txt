@@ -18,6 +18,9 @@ api/src/db/client.ts
 api/src/db/queryAudit.ts
 api/vitest.config.ts
 docker-compose.audit.yml
+e2e/fixtures/isolated-env.ts
+e2e/global-setup.ts
+e2e/progress-reporter.ts
 package.json
 playwright.config.ts
 pnpm-lock.yaml

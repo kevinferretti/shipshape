@@ -47,6 +47,8 @@ Product behavior improvements must not begin until this gate is `PASS` for all 8
 | Metric | Your Baseline |
 | --- | --- |
 | Total production bundle size | 2262.7 KB |
+| Initial page load bundle size (JS + CSS) | 2090.1 KB, gzip 588.6 KB |
+| Initial page load JS size | 2025.1 KB, gzip 575.7 KB |
 | Largest chunk | assets/index-C2vAyoQ1.js (2025.1 KB, gzip 575.7 KB) |
 | Number of chunks | 261 |
 | Top 3 largest dependencies | emoji-picker-react (399.6 KB)<br>highlight.js (377.9 KB)<br>yjs (264.9 KB) |
@@ -133,4 +135,3 @@ Product behavior improvements must not begin until this gate is `PASS` for all 8
 | Secrets exposure risk | MISSING |
 | Rate limiting absent on endpoints | MISSING |
 | Verbose error leakage | MISSING |
-

@@ -59,6 +59,10 @@ export const requiredDeliverableFieldsByCategory = {
   ],
   bundle_size: [
     'total_production_bundle_size_kb',
+    'initial_page_load_bundle_size_kb',
+    'initial_page_load_bundle_gzip_kb',
+    'initial_page_load_js_size_kb',
+    'initial_page_load_js_gzip_kb',
     'largest_chunk_name_and_size',
     'chunk_count',
     'top_3_largest_dependencies',

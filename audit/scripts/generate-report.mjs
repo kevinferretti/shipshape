@@ -150,6 +150,8 @@ function renderAuditDeliverable(category, values) {
 
   if (category === 'bundle_size') return metricTable([
     ['Total production bundle size', formatKbValue(values.total_production_bundle_size_kb)],
+    ['Initial page load bundle size (JS + CSS)', formatKbWithGzip(values.initial_page_load_bundle_size_kb, values.initial_page_load_bundle_gzip_kb)],
+    ['Initial page load JS size', formatKbWithGzip(values.initial_page_load_js_size_kb, values.initial_page_load_js_gzip_kb)],
     ['Largest chunk', formatLargestChunk(values.largest_chunk_name_and_size)],
     ['Number of chunks', numberOrMissing(values.chunk_count)],
     ['Top 3 largest dependencies', formatDependencies(values.top_3_largest_dependencies)],
@@ -273,6 +275,12 @@ function formatSeconds(value) {
 
 function formatKbValue(value) {
   return value === null || value === undefined || value === '' ? 'MISSING' : `${value} KB`;
+}
+
+function formatKbWithGzip(value, gzipValue) {
+  if (value === null || value === undefined || value === '') return 'MISSING';
+  const gzip = gzipValue === null || gzipValue === undefined || gzipValue === '' ? '' : `, gzip ${gzipValue} KB`;
+  return `${value} KB${gzip}`;
 }
 
 function formatLargestChunk(chunk) {
@@ -485,9 +493,11 @@ function impactRanking(category, status, values, missing) {
 
   if (category === 'bundle_size') {
     const totalKb = Number(values.total_production_bundle_size_kb || 0);
+    const initialKb = Number(values.initial_page_load_bundle_size_kb || 0);
     const largestKb = Number(values.largest_chunk_name_and_size?.size_kb || 0);
-    if (largestKb > 500 || totalKb > 1024) return `High: ${totalKb} KB total bundle and ${largestKb} KB largest chunk indicate meaningful load-time risk.`;
-    if (largestKb > 250 || totalKb > 512) return `Medium: ${totalKb} KB total bundle and ${largestKb} KB largest chunk.`;
+    const initialText = initialKb > 0 ? `, ${initialKb} KB initial page load` : '';
+    if (largestKb > 500 || totalKb > 1024 || initialKb > 500) return `High: ${totalKb} KB total bundle${initialText}, and ${largestKb} KB largest chunk indicate meaningful load-time risk.`;
+    if (largestKb > 250 || totalKb > 512 || initialKb > 250) return `Medium: ${totalKb} KB total bundle${initialText}, and ${largestKb} KB largest chunk.`;
     return `Low: ${totalKb} KB total bundle.`;
   }
 

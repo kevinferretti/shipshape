@@ -1,0 +1,49 @@
+{
+  "schema_version": 1,
+  "reviewed_by": "Codex audit reviewer",
+  "reviewed_at": "2026-05-24T00:00:00-05:00",
+  "target": {
+    "api_base_url": "http://localhost:3000",
+    "web_base_url": "http://localhost:5173",
+    "environment": "before-after audit harness"
+  },
+  "items": {
+    "cors_csp": {
+      "status": "pass_with_notes",
+      "misconfigured": false,
+      "summary": "API CORS is restricted to the configured frontend origin, credentials are explicitly enabled, and Helmet installs a CSP with default-src self, object-src none, frame-src none, base-uri self, and form-action self. Inline script/style remain allowed for existing admin and TipTap behavior and should be revisited separately.",
+      "evidence": [
+        "api/src/app.ts createApp() applies helmet() before routes and cors({ origin: corsOrigin, credentials: true }).",
+        "audit/scripts/security-probe.mjs checkCorsAndCsp records CSP and CORS headers from /health.",
+        "terraform/web-delivery configuration was reviewed for static viewer delivery; API response security headers are application-owned."
+      ]
+    },
+    "secret_handling": {
+      "status": "pass_with_notes",
+      "exposure_risk": false,
+      "summary": "Production secrets are loaded server-side through SSM/Secrets Manager paths and are not referenced from web/src or shared/src. The static secret scan output is retained in each security probe artifact for false-positive review.",
+      "evidence": [
+        "api/src/config/ssm.ts centralizes production secret loading into process.env for API runtime only.",
+        "web/src does not read SESSION_SECRET, DATABASE_URL, JWT/session secrets, or AWS secret values.",
+        "audit/scripts/security-probe.mjs scanSecretRisk searches api/src, web/src, shared/src, and terraform and records findings in secret-scan-summary.json."
+      ],
+      "details": []
+    },
+    "rate_limiting": {
+      "status": "pass_with_notes",
+      "absent_on_endpoints": [],
+      "summary": "REST API routes have express-rate-limit coverage and representative authenticated endpoints expose standard RateLimit headers. Login has a stricter failed-attempt limiter. WebSocket collaboration also rejects oversized messages and tracks per-connection rate-limit violations.",
+      "evidence": [
+        "api/src/app.ts applies apiLimiter to /api/ and loginLimiter to /api/auth/login with standardHeaders enabled.",
+        "audit/scripts/security-probe.mjs checkRateLimitHeaders checks /api/documents, /api/auth/me, and /api/search/mentions?q=project.",
+        "api/src/collaboration/index.ts maintains WebSocket rate-limit violation counters and closes abusive connections."
+      ]
+    },
+    "error_verbosity": {
+      "status": "pass_with_notes",
+      "leakage_detected": false,
+      "summary": "Representative malformed inputs return sanitized 4xx/5xx JSON rather than stack traces, SQL text, filesystem paths, or raw exception objects. Server logs still retain internal errors for operators.",
+      "examples": []
+    }
+  }
+}

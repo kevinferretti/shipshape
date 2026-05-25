@@ -69,6 +69,10 @@ database_query_settings:
 
 bundle_size_definitions:
   total_production_bundle_size_kb: Raw KB of production JS and CSS assets emitted under web/dist/assets, excluding source maps and non-code static assets.
+  initial_page_load_bundle_size_kb: Raw KB of JS chunks required by the Vite entry chunk and CSS stylesheets linked from web/dist/index.html before dynamic imports load.
+  initial_page_load_bundle_gzip_kb: Gzip KB for the initial page load JS chunks plus linked CSS stylesheets, summed per emitted file.
+  initial_page_load_js_size_kb: Raw KB of JS chunks required by the Vite entry chunk before dynamic imports load.
+  initial_page_load_js_gzip_kb: Gzip KB of JS chunks required by the Vite entry chunk before dynamic imports load, summed per emitted file.
   largest_chunk_name_and_size: Largest emitted JS chunk by raw byte size, with gzip KB recorded as supporting evidence.
   chunk_count: Count of emitted JS chunks only.
   top_3_largest_dependencies: Third-party package contributions by actual Rollup rendered module bytes in emitted JS chunks, not installed node_modules size.
@@ -118,7 +122,7 @@ accessibility_audit_settings:
     - wcag21aa
   comparable_run_context:
     - selected_route_templates
-    - resolved_route_parameters
+    - resolved_route_parameter_semantics
     - accessibility_sample_hash
     - accessibility_run_settings
   manual_evidence_required_for_conformance:
@@ -181,6 +185,10 @@ required_deliverable_mappings:
   bundle_size:
     deliverable_values:
       - total_production_bundle_size_kb
+      - initial_page_load_bundle_size_kb
+      - initial_page_load_bundle_gzip_kb
+      - initial_page_load_js_size_kb
+      - initial_page_load_js_gzip_kb
       - largest_chunk_name_and_size
       - chunk_count
       - top_3_largest_dependencies
@@ -325,7 +333,9 @@ suite_context_fields:
     - selected_routes
     - selected_route_templates
     - resolved_route_parameters
+    - resolved_route_parameter_semantics
     - accessibility_sample_hash
+    - accessibility_raw_sample_hash
     - accessibility_sample_document_counts
     - accessibility_run_settings
   security:
@@ -391,9 +401,7 @@ suite_level_comparability_fields:
     accessibility:
       - web_base_url
       - api_base_url
-      - selected_routes
       - selected_route_templates
-      - resolved_route_parameters
       - accessibility_sample_hash
       - accessibility_run_settings
     security:

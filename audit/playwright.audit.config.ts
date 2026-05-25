@@ -1,9 +1,7 @@
 import { defineConfig } from '@playwright/test';
 import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import baseConfig from '../playwright.config';
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 const workerCount = Number(process.env.AUDIT_PLAYWRIGHT_WORKERS || 2);
 
