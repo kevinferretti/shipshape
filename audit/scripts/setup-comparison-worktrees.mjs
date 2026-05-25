@@ -41,7 +41,7 @@ await fsp.mkdir(options.outDir, { recursive: true });
 git(['worktree', 'add', '-b', options.baselineBranch, options.baselinePath, baselineSha]);
 git(['worktree', 'add', '-b', options.afterBranch, options.afterPath, finalSha]);
 
-await applyHarnessOverlay(options.baselinePath, options.harnessSource, harnessCommitSha, harnessPaths);
+await applyHarnessOverlayWithLockfileMerge(options.baselinePath, options.harnessSource, harnessCommitSha, harnessPaths);
 await writeMeasurementManifest(options.baselinePath, {
   role: 'baseline',
   productRef: options.baselineRef,
@@ -57,7 +57,7 @@ git(['commit', '-m', 'audit: overlay final measurement harness'], { cwd: options
 
 const afterNeedsHarnessOverlay = options.harnessSource === 'working-tree' || harnessCommitSha !== finalSha;
 if (afterNeedsHarnessOverlay) {
-  await applyHarnessOverlay(options.afterPath, options.harnessSource, harnessCommitSha, harnessPaths);
+  await applyHarnessOverlayWithLockfileMerge(options.afterPath, options.harnessSource, harnessCommitSha, harnessPaths);
 }
 await writeMeasurementManifest(options.afterPath, {
   role: 'after',
@@ -143,6 +143,182 @@ async function applyHarnessOverlay(worktreePath, source, harnessCommitSha, harne
       filter: (sourcePath) => !isGeneratedPath(sourcePath),
     });
   }
+}
+
+async function applyHarnessOverlayWithLockfileMerge(worktreePath, source, harnessCommitSha, harnessPaths) {
+  const lockfilePath = path.join(worktreePath, 'pnpm-lock.yaml');
+  const shouldMergeLockfile = harnessPaths.includes('pnpm-lock.yaml');
+  const targetLockfileText = shouldMergeLockfile ? await readTextIfExists(lockfilePath) : null;
+
+  await applyHarnessOverlay(worktreePath, source, harnessCommitSha, harnessPaths);
+
+  if (!targetLockfileText) return;
+  const harnessLockfileText = await readTextIfExists(lockfilePath);
+  if (!harnessLockfileText) return;
+  await fsp.writeFile(lockfilePath, mergeLockfileText({
+    targetLockfileText,
+    harnessLockfileText,
+    harnessPaths,
+  }));
+}
+
+async function readTextIfExists(filePath) {
+  try {
+    return await fsp.readFile(filePath, 'utf8');
+  } catch (error) {
+    if (error?.code === 'ENOENT') return null;
+    throw error;
+  }
+}
+
+function mergeLockfileText({ targetLockfileText, harnessLockfileText, harnessPaths }) {
+  const targetSections = parseTopLevelSections(targetLockfileText);
+  const harnessSections = parseTopLevelSections(harnessLockfileText);
+  const targetByName = new Map(targetSections.map((section) => [section.name, section]));
+  const renderedSections = [];
+
+  for (const harnessSection of harnessSections) {
+    if (harnessSection.name === 'importers') {
+      renderedSections.push(renderImportersSection({
+        harnessSection,
+        targetSection: targetByName.get('importers'),
+        harnessPaths,
+      }));
+      continue;
+    }
+
+    if (['packages', 'snapshots'].includes(harnessSection.name)) {
+      renderedSections.push(renderUnionMapSection(harnessSection, targetByName.get(harnessSection.name)));
+      continue;
+    }
+
+    renderedSections.push(trimTrailingBlankLines(harnessSection.text));
+  }
+
+  for (const targetSection of targetSections) {
+    if (!harnessSections.some((section) => section.name === targetSection.name)) {
+      renderedSections.push(trimTrailingBlankLines(targetSection.text));
+    }
+  }
+
+  return `${renderedSections.filter(Boolean).join('\n\n')}\n`;
+}
+
+function renderImportersSection({ harnessSection, targetSection, harnessPaths }) {
+  const harnessEntries = parseMapEntries(harnessSection);
+  const targetEntries = targetSection ? parseMapEntries(targetSection) : new Map();
+  const entryKeys = [...harnessEntries.keys()];
+  for (const key of targetEntries.keys()) {
+    if (!entryKeys.includes(key)) entryKeys.push(key);
+  }
+
+  const renderedEntries = entryKeys.flatMap((key) => {
+    const shouldUseHarness = isHarnessImporter(key, harnessPaths);
+    const entry = shouldUseHarness
+      ? harnessEntries.get(key) ?? targetEntries.get(key)
+      : targetEntries.get(key) ?? harnessEntries.get(key);
+    return entry ? [trimTrailingBlankLines(entry)] : [];
+  });
+
+  return renderMapSection(harnessSection.header, renderedEntries);
+}
+
+function renderUnionMapSection(harnessSection, targetSection) {
+  const harnessEntries = parseMapEntries(harnessSection);
+  const targetEntries = targetSection ? parseMapEntries(targetSection) : new Map();
+  const mergedEntries = new Map(targetEntries);
+  for (const [key, entry] of harnessEntries) {
+    mergedEntries.set(key, entry);
+  }
+  const keys = [...targetEntries.keys(), ...[...harnessEntries.keys()].filter((key) => !targetEntries.has(key))];
+  return renderMapSection(harnessSection.header, keys.map((key) => mergedEntries.get(key)).filter(Boolean));
+}
+
+function parseTopLevelSections(text) {
+  const lines = text.replace(/\r\n/g, '\n').split('\n');
+  while (lines.length > 0 && lines[lines.length - 1] === '') lines.pop();
+  const sections = [];
+  let current = null;
+
+  for (const line of lines) {
+    const topLevelMatch = line.match(/^(\S[^:]*):/);
+    if (topLevelMatch) {
+      if (current) sections.push(current);
+      current = {
+        name: topLevelMatch[1],
+        header: line,
+        lines: [line],
+      };
+      continue;
+    }
+
+    if (current) current.lines.push(line);
+  }
+
+  if (current) sections.push(current);
+  return sections.map((section) => ({
+    name: section.name,
+    header: section.header,
+    text: section.lines.join('\n'),
+  }));
+}
+
+function parseMapEntries(section) {
+  const lines = section.text.split('\n').slice(1);
+  const entries = new Map();
+  let currentKey = null;
+  let currentLines = [];
+
+  for (const line of lines) {
+    const key = mapEntryKey(line);
+    if (key) {
+      if (currentKey) entries.set(currentKey, currentLines.join('\n'));
+      currentKey = key;
+      currentLines = [line];
+      continue;
+    }
+
+    if (currentKey) currentLines.push(line);
+  }
+
+  if (currentKey) entries.set(currentKey, currentLines.join('\n'));
+  return entries;
+}
+
+function mapEntryKey(line) {
+  const match = line.match(/^  (\S.*):\s*$/);
+  return match?.[1] ?? null;
+}
+
+function renderMapSection(header, entries) {
+  const renderedEntries = entries.map(trimTrailingBlankLines).filter(Boolean);
+  if (renderedEntries.length === 0) return header;
+  return `${header}\n\n${renderedEntries.join('\n\n')}`;
+}
+
+function trimTrailingBlankLines(text) {
+  return text.replace(/\n+$/g, '');
+}
+
+function isHarnessImporter(importerKey, harnessPaths) {
+  const packageJsonPath = importerKey === '.'
+    ? 'package.json'
+    : `${unquoteYamlKey(importerKey)}/package.json`;
+  return harnessPaths.some((harnessPath) =>
+    harnessPath === packageJsonPath ||
+    packageJsonPath.startsWith(`${harnessPath.replace(/\/$/, '')}/`)
+  );
+}
+
+function unquoteYamlKey(key) {
+  const trimmed = key.trim();
+  if (
+    (trimmed.startsWith("'") && trimmed.endsWith("'")) ||
+    (trimmed.startsWith('"') && trimmed.endsWith('"'))
+  ) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed;
 }
 
 function isGeneratedPath(sourcePath) {
