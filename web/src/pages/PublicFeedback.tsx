@@ -29,7 +29,7 @@ export function PublicFeedbackPage() {
     }
 
     fetch(`${API_URL}/api/feedback/program/${programId}`)
-      .then(res => {
+      .then((res: Response) => {
         if (!res.ok) throw new Error('Program not found');
         return res.json();
       })

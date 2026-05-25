@@ -1,0 +1,26 @@
+aws_region  = "us-east-1"
+environment = "lite"
+
+# Start small. Upgrade to db.t4g.small if CloudWatch shows memory, CPU, or
+# connection pressure.
+db_instance_class = "db.t4g.micro"
+
+# Use t3.small with the default x86_64 AMI so Docker images built by GitLab's
+# default amd64 runners run without a multi-architecture build step.
+api_instance_type        = "t3.small"
+api_ami_architecture     = "x86_64"
+api_root_volume_size     = 30
+db_allocated_storage     = 20
+db_max_allocated_storage = 100
+
+# Optional custom domain.
+# app_domain_name = "ship.example.com"
+# route53_zone_id = "Z1234567890"
+
+# Optional GitLab deploy role creation.
+# gitlab_oidc_provider_arn = "arn:aws:iam::<account-id>:oidc-provider/gitlab.com"
+# gitlab_project_path      = "group/subgroup/project"
+# gitlab_deploy_ref        = "main"
+
+# Optional SNS topic ARN for CloudWatch alarms.
+# alarm_actions = ["arn:aws:sns:us-east-1:<account-id>:ship-alerts"]

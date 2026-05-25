@@ -75,7 +75,7 @@ export const documentTabConfigs: Record<string, DocumentTabConfig[]> = {
   project: [
     {
       id: 'issues',
-      label: (_, counts) => counts?.issues ? `Issues (${counts.issues})` : 'Issues',
+      label: (_: DocumentResponse, counts: TabCounts | undefined) => counts?.issues ? `Issues (${counts.issues})` : 'Issues',
       component: ProjectIssuesTab,
     },
     {
@@ -103,17 +103,17 @@ export const documentTabConfigs: Record<string, DocumentTabConfig[]> = {
     },
     {
       id: 'issues',
-      label: (_, counts) => counts?.issues ? `Issues (${counts.issues})` : 'Issues',
+      label: (_: DocumentResponse, counts: TabCounts | undefined) => counts?.issues ? `Issues (${counts.issues})` : 'Issues',
       component: ProgramIssuesTab,
     },
     {
       id: 'projects',
-      label: (_, counts) => counts?.projects ? `Projects (${counts.projects})` : 'Projects',
+      label: (_: DocumentResponse, counts: TabCounts | undefined) => counts?.projects ? `Projects (${counts.projects})` : 'Projects',
       component: ProgramProjectsTab,
     },
     {
       id: 'weeks',
-      label: (_, counts) => counts?.weeks ? `Weeks (${counts.weeks})` : 'Weeks',
+      label: (_: DocumentResponse, counts: TabCounts | undefined) => counts?.weeks ? `Weeks (${counts.weeks})` : 'Weeks',
       component: ProgramWeeksTab,
     },
   ],
@@ -239,7 +239,7 @@ export function resolveTabLabels(
   document: DocumentResponse,
   counts?: TabCounts
 ): Array<{ id: string; label: string }> {
-  return tabs.map(tab => ({
+  return tabs.map((tab: DocumentTabConfig) => ({
     id: tab.id,
     label: typeof tab.label === 'function' ? tab.label(document, counts) : tab.label,
   }));

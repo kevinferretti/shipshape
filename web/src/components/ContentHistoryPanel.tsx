@@ -100,7 +100,7 @@ export function ContentHistoryPanel({
 
           {!isLoading && history && history.length > 0 && (
             <div className="space-y-1">
-              {history.map((entry) => (
+              {history.map((entry: ContentHistoryEntry) => (
                 <HistoryEntry
                   key={entry.id}
                   entry={entry}

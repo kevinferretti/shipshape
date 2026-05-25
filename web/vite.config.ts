@@ -1,8 +1,9 @@
+import type { Plugin } from 'vite';
 import { defineConfig, loadEnv } from 'vite';
 import react from '@vitejs/plugin-react';
 import svgr from 'vite-plugin-svgr';
-import { resolve } from 'path';
-import { readFileSync, existsSync } from 'fs';
+import { dirname, resolve } from 'path';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs';
 
 // Read API port from environment or .ports file (created by scripts/dev.sh)
 function getApiPort(): number {
@@ -19,6 +20,59 @@ function getApiPort(): number {
   }
   // Fallback to default
   return 3000;
+}
+
+function auditBundleStatsPlugin(statsPath: string | undefined): Plugin | null {
+  if (!statsPath) return null;
+
+  return {
+    name: 'ship-audit-bundle-stats',
+    apply: 'build',
+    generateBundle(_options, bundle) {
+      const chunks = Object.entries(bundle)
+        .filter((entry): entry is [string, Extract<(typeof bundle)[string], { type: 'chunk' }>] => entry[1].type === 'chunk')
+        .map(([fileName, chunk]) => ({
+          fileName,
+          name: chunk.name,
+          isEntry: chunk.isEntry,
+          isDynamicEntry: chunk.isDynamicEntry,
+          facadeModuleId: normalizeModuleId(chunk.facadeModuleId),
+          imports: chunk.imports,
+          dynamicImports: chunk.dynamicImports,
+          modules: Object.entries(chunk.modules).map(([id, moduleInfo]) => ({
+            id: normalizeModuleId(id),
+            renderedLength: moduleInfo.renderedLength,
+            originalLength: moduleInfo.originalLength,
+            renderedExports: moduleInfo.renderedExports,
+            removedExports: moduleInfo.removedExports,
+          })),
+        }));
+
+      const assets = Object.entries(bundle)
+        .filter((entry): entry is [string, Extract<(typeof bundle)[string], { type: 'asset' }>] => entry[1].type === 'asset')
+        .map(([fileName, asset]) => ({
+          fileName,
+          name: asset.name,
+          originalFileNames: asset.originalFileNames,
+          sourceLength: typeof asset.source === 'string' ? asset.source.length : asset.source.byteLength,
+        }));
+
+      mkdirSync(dirname(statsPath), { recursive: true });
+      writeFileSync(statsPath, JSON.stringify({
+        generatedAt: new Date().toISOString(),
+        chunks,
+        assets,
+      }, null, 2));
+    },
+  };
+}
+
+function normalizeModuleId(id: string | null): string | null {
+  if (!id) return null;
+
+  const repoRoot = resolve(__dirname, '..').replaceAll('\\', '/');
+  const normalized = id.replaceAll('\\', '/');
+  return normalized.startsWith(`${repoRoot}/`) ? normalized.slice(repoRoot.length + 1) : normalized;
 }
 
 export default defineConfig(({ mode }) => {
@@ -73,6 +127,7 @@ export default defineConfig(({ mode }) => {
           },
         },
       }),
+      auditBundleStatsPlugin(process.env.AUDIT_BUNDLE_STATS_PATH),
     ],
     resolve: {
       alias: {

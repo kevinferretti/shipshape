@@ -92,7 +92,7 @@ function EmptySprintState({
   workspaceSprintStartDate,
 }: EmptySprintStateProps) {
   const currentSprintNumber = getCurrentSprintNumber(workspaceSprintStartDate);
-  const activeSprint = sprints.find(s => s.sprint_number === currentSprintNumber);
+  const activeSprint = sprints.find((s: Sprint) => s.sprint_number === currentSprintNumber);
 
   if (sprints.length === 0) {
     return (

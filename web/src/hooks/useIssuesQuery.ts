@@ -49,7 +49,7 @@ export interface Issue {
 
 // Helper to extract association ID by type
 export function getAssociationId(issue: Issue, type: BelongsToType): string | null {
-  const association = issue.belongs_to?.find(a => a.type === type);
+  const association = issue.belongs_to?.find((a: BelongsTo) => a.type === type);
   return association?.id ?? null;
 }
 
@@ -70,7 +70,7 @@ export function getProjectId(issue: Issue): string | null {
 
 // Helper to get association title by type (e.g., program name)
 export function getAssociationTitle(issue: Issue, type: BelongsToType): string | null {
-  const association = issue.belongs_to?.find(a => a.type === type);
+  const association = issue.belongs_to?.find((a: BelongsTo) => a.type === type);
   return association?.title ?? null;
 }
 
@@ -136,8 +136,8 @@ async function fetchIssues(filters?: IssueFilters): Promise<Issue[]> {
 
   // Client-side filter for projectId (API doesn't support direct project_id param)
   if (filters?.projectId) {
-    issues = issues.filter(issue => {
-      const projectAssoc = issue.belongs_to?.find(a => a.type === 'project');
+    issues = issues.filter((issue: Issue) => {
+      const projectAssoc = issue.belongs_to?.find((a: BelongsTo) => a.type === 'project');
       return projectAssoc?.id === filters.projectId;
     });
   }
@@ -209,7 +209,7 @@ export function useCreateIssue() {
 
   return useMutation({
     mutationFn: (data?: CreateIssueData) => createIssueApi(data || {}),
-    onMutate: async (newIssue) => {
+    onMutate: async (newIssue: CreateIssueData | undefined) => {
       await queryClient.cancelQueries({ queryKey: issueKeys.lists() });
       const previousIssues = queryClient.getQueryData<Issue[]>(issueKeys.lists());
 
@@ -235,21 +235,21 @@ export function useCreateIssue() {
 
       queryClient.setQueryData<Issue[]>(
         issueKeys.lists(),
-        (old) => [optimisticIssue, ...(old || [])]
+        (old: Issue[] | undefined) => [optimisticIssue, ...(old || [])]
       );
 
       return { previousIssues, optimisticId: optimisticIssue.id };
     },
-    onError: (_err, _newIssue, context) => {
+    onError: (_err: Error, _newIssue: CreateIssueData | undefined, context: { previousIssues: Issue[] | undefined; optimisticId: string; } | undefined) => {
       if (context?.previousIssues) {
         queryClient.setQueryData(issueKeys.lists(), context.previousIssues);
       }
     },
-    onSuccess: (data, _variables, context) => {
+    onSuccess: (data: Issue, _variables: CreateIssueData | undefined, context: { previousIssues: Issue[] | undefined; optimisticId: string; }) => {
       if (context?.optimisticId) {
         queryClient.setQueryData<Issue[]>(
           issueKeys.lists(),
-          (old) => old?.map(i => i.id === context.optimisticId ? data : i) || [data]
+          (old: Issue[] | undefined) => old?.map((i: Issue) => i.id === context.optimisticId ? data : i) || [data]
         );
       }
     },
@@ -272,7 +272,7 @@ export function useUpdateIssue() {
 
       queryClient.setQueryData<Issue[]>(
         issueKeys.lists(),
-        (old) => old?.map(i => {
+        (old: Issue[] | undefined) => old?.map((i: Issue) => {
           if (i.id !== id) return i;
 
           // Merge belongs_to: if updates contains belongs_to, use it; otherwise keep existing
@@ -284,15 +284,15 @@ export function useUpdateIssue() {
 
       return { previousIssues };
     },
-    onError: (_err, _variables, context) => {
+    onError: (_err: Error, _variables: { id: string; updates: Partial<Issue>; }, context: { previousIssues: Issue[] | undefined; } | undefined) => {
       if (context?.previousIssues) {
         queryClient.setQueryData(issueKeys.lists(), context.previousIssues);
       }
     },
-    onSuccess: (data, { id }) => {
+    onSuccess: (data: Issue, { id }) => {
       queryClient.setQueryData<Issue[]>(
         issueKeys.lists(),
-        (old) => old?.map(i => i.id === id ? data : i) || []
+        (old: Issue[] | undefined) => old?.map((i: Issue) => i.id === id ? data : i) || []
       );
     },
     onSettled: () => {
@@ -338,15 +338,15 @@ export function useBulkUpdateIssues() {
       await queryClient.cancelQueries({ queryKey: issueKeys.lists() });
       const previousIssues = queryClient.getQueryData<Issue[]>(issueKeys.lists());
 
-      queryClient.setQueryData<Issue[]>(issueKeys.lists(), (old) => {
+      queryClient.setQueryData<Issue[]>(issueKeys.lists(), (old: Issue[] | undefined) => {
         if (!old) return old;
 
         if (action === 'archive' || action === 'delete') {
-          return old.filter(i => !ids.includes(i.id));
+          return old.filter((i: Issue) => !ids.includes(i.id));
         }
 
         if (action === 'update' && updates) {
-          return old.map(i => {
+          return old.map((i: Issue) => {
             if (!ids.includes(i.id)) return i;
 
             // Start with existing belongs_to
@@ -354,7 +354,7 @@ export function useBulkUpdateIssues() {
 
             // Handle project_id update: update or add project association
             if ('project_id' in updates) {
-              newBelongsTo = newBelongsTo.filter(a => a.type !== 'project');
+              newBelongsTo = newBelongsTo.filter((a: BelongsTo) => a.type !== 'project');
               if (updates.project_id) {
                 newBelongsTo.push({ id: updates.project_id, type: 'project' });
               }
@@ -362,7 +362,7 @@ export function useBulkUpdateIssues() {
 
             // Handle sprint_id update: update or add sprint association
             if ('sprint_id' in updates) {
-              newBelongsTo = newBelongsTo.filter(a => a.type !== 'sprint');
+              newBelongsTo = newBelongsTo.filter((a: BelongsTo) => a.type !== 'sprint');
               if (updates.sprint_id) {
                 newBelongsTo.push({ id: updates.sprint_id, type: 'sprint' });
               }
@@ -379,7 +379,7 @@ export function useBulkUpdateIssues() {
 
       return { previousIssues };
     },
-    onError: (_err, _variables, context) => {
+    onError: (_err: Error, _variables: BulkUpdateRequest, context: { previousIssues: Issue[] | undefined; } | undefined) => {
       if (context?.previousIssues) {
         queryClient.setQueryData(issueKeys.lists(), context.previousIssues);
       }

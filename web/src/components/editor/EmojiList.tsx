@@ -39,12 +39,12 @@ export const EmojiList = forwardRef<EmojiListRef, EmojiListProps>(
     useImperativeHandle(ref, () => ({
       onKeyDown: ({ event }: { event: KeyboardEvent }) => {
         if (event.key === 'ArrowUp') {
-          setSelectedIndex((prev) => (prev + items.length - 1) % items.length);
+          setSelectedIndex((prev: number) => (prev + items.length - 1) % items.length);
           return true;
         }
 
         if (event.key === 'ArrowDown') {
-          setSelectedIndex((prev) => (prev + 1) % items.length);
+          setSelectedIndex((prev: number) => (prev + 1) % items.length);
           return true;
         }
 
@@ -94,7 +94,7 @@ export const EmojiList = forwardRef<EmojiListRef, EmojiListProps>(
         <div className="px-3 py-2 text-xs font-medium text-muted border-b border-border/50">
           Type to filter emojis
         </div>
-        {items.map((item, index) => (
+        {items.map((item: EmojiItem, index: number) => (
           <button
             key={`${item.emoji}-${item.shortcode}`}
             onClick={() => selectItem(index)}

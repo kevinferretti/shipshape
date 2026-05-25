@@ -53,7 +53,7 @@ export const DetailsExtension = Node.create<DetailsOptions>({
     return {
       open: {
         default: true, // Start expanded so user can add content
-        parseHTML: (element) => element.hasAttribute('open'),
+        parseHTML: (element: HTMLElement) => element.hasAttribute('open'),
         renderHTML: (attributes) => {
           if (attributes.open) {
             return { open: '', 'data-open': 'true' };
@@ -68,7 +68,7 @@ export const DetailsExtension = Node.create<DetailsOptions>({
     return [
       {
         tag: 'details',
-        getAttrs: (node) => {
+        getAttrs: (node: HTMLElement) => {
           if (typeof node === 'string') return {};
           const element = node as HTMLElement;
           return {
@@ -78,7 +78,7 @@ export const DetailsExtension = Node.create<DetailsOptions>({
       },
       {
         tag: 'div[data-type="details"]',
-        getAttrs: (node) => {
+        getAttrs: (node: HTMLElement) => {
           if (typeof node === 'string') return {};
           const element = node as HTMLElement;
           return {

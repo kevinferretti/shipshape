@@ -1,0 +1,33 @@
+{
+  "categories": [
+    {
+      "category": "test_coverage_quality",
+      "missing_fields": [
+        "e2e-test test counts were not parsed from structured runner output.",
+        "API coverage percentages were not parsed from full-suite coverage output.",
+        "Web coverage percentages were not parsed from full-suite coverage output."
+      ],
+      "status": "incomplete",
+      "values": {
+        "branch_coverage_percent_per_package": {
+          "api": null,
+          "shared": null,
+          "web": null
+        },
+        "critical_flows_with_zero_coverage": [],
+        "fail_count": 12,
+        "flaky_count": 0,
+        "line_coverage_percent_per_package": {
+          "api": null,
+          "shared": null,
+          "web": null
+        },
+        "pass_count": 255,
+        "suite_runtime_seconds": 18.5,
+        "total_tests": 267
+      }
+    }
+  ],
+  "status": "incomplete",
+  "suite": "tests"
+}

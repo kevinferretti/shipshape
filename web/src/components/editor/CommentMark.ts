@@ -83,7 +83,7 @@ export const CommentMark = Mark.create<CommentMarkOptions, CommentMarkStorage>({
         (commentId: string) =>
         ({ tr, state }) => {
           const { doc } = state;
-          doc.descendants((node, pos) => {
+          doc.descendants((node, pos: number) => {
             node.marks.forEach((mark) => {
               if (mark.type.name === this.name && mark.attrs.commentId === commentId) {
                 tr.removeMark(pos, pos + node.nodeSize, mark.type);

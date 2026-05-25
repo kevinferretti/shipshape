@@ -40,7 +40,7 @@ describe('Workspaces API', () => {
     testUserId = userResult.rows[0].id
 
     // Create workspace membership for regular user
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
@@ -48,7 +48,7 @@ describe('Workspaces API', () => {
 
     // Create session for regular user (sessions.id is TEXT not UUID, generated from crypto.randomBytes)
     const sessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -65,7 +65,7 @@ describe('Workspaces API', () => {
     superAdminUserId = superAdminResult.rows[0].id
 
     // Create workspace membership for super admin
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'admin')`,
       [testWorkspaceId, superAdminUserId]
@@ -73,7 +73,7 @@ describe('Workspaces API', () => {
 
     // Create session for super admin (sessions.id is TEXT not UUID, generated from crypto.randomBytes)
     const superSessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [superSessionId, superAdminUserId, testWorkspaceId]
@@ -104,10 +104,10 @@ describe('Workspaces API', () => {
   // Cleanup after all tests
   afterAll(async () => {
     // Clean up test data in correct order (foreign keys)
-    await pool.query('DELETE FROM sessions WHERE user_id IN ($1, $2)', [testUserId, superAdminUserId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id IN ($1, $2)', [testUserId, superAdminUserId])
-    await pool.query('DELETE FROM users WHERE id IN ($1, $2)', [testUserId, superAdminUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id IN ($1, $2)', [testUserId, superAdminUserId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id IN ($1, $2)', [testUserId, superAdminUserId])
+    await pool.query<never>('DELETE FROM users WHERE id IN ($1, $2)', [testUserId, superAdminUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   describe('GET /api/workspaces', () => {
@@ -174,7 +174,7 @@ describe('Workspaces API', () => {
       expect(response.status).toBe(403)
 
       // Cleanup
-      await pool.query('DELETE FROM workspaces WHERE id = $1', [otherWorkspaceId])
+      await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [otherWorkspaceId])
     })
   })
 
@@ -319,8 +319,8 @@ describe('Workspaces API', () => {
 
     // Cleanup after invite tests
     afterAll(async () => {
-      await pool.query('DELETE FROM workspace_invites WHERE workspace_id = $1', [testWorkspaceId])
-      await pool.query(`DELETE FROM documents WHERE workspace_id = $1 AND document_type = 'person' AND properties->>'invite_id' IS NOT NULL`, [testWorkspaceId])
+      await pool.query<never>('DELETE FROM workspace_invites WHERE workspace_id = $1', [testWorkspaceId])
+      await pool.query<never>(`DELETE FROM documents WHERE workspace_id = $1 AND document_type = 'person' AND properties->>'invite_id' IS NOT NULL`, [testWorkspaceId])
     })
   })
 
@@ -379,7 +379,7 @@ describe('Admin API', () => {
     )
     superAdminUserId = superAdminResult.rows[0].id
 
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'admin')`,
       [testWorkspaceId, superAdminUserId]
@@ -387,7 +387,7 @@ describe('Admin API', () => {
 
     // sessions.id is TEXT not UUID, generated from crypto.randomBytes
     const superSessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [superSessionId, superAdminUserId, testWorkspaceId]
@@ -403,7 +403,7 @@ describe('Admin API', () => {
     )
     regularUserId = regularResult.rows[0].id
 
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, regularUserId]
@@ -411,7 +411,7 @@ describe('Admin API', () => {
 
     // sessions.id is TEXT not UUID, generated from crypto.randomBytes
     const regularSessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [regularSessionId, regularUserId, testWorkspaceId]
@@ -440,12 +440,12 @@ describe('Admin API', () => {
   })
 
   afterAll(async () => {
-    await pool.query('DELETE FROM sessions WHERE user_id IN ($1, $2)', [superAdminUserId, regularUserId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id IN ($1, $2)', [superAdminUserId, regularUserId])
-    await pool.query('DELETE FROM audit_logs WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspaces WHERE name LIKE $1', ['Admin Created%'])
-    await pool.query('DELETE FROM users WHERE id IN ($1, $2)', [superAdminUserId, regularUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id IN ($1, $2)', [superAdminUserId, regularUserId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id IN ($1, $2)', [superAdminUserId, regularUserId])
+    await pool.query<never>('DELETE FROM audit_logs WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspaces WHERE name LIKE $1', ['Admin Created%'])
+    await pool.query<never>('DELETE FROM users WHERE id IN ($1, $2)', [superAdminUserId, regularUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   describe('GET /api/admin/workspaces', () => {
@@ -565,7 +565,7 @@ describe('Invite Validation API', () => {
     )
     testUserId = userResult.rows[0].id
 
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'admin')`,
       [testWorkspaceId, testUserId]
@@ -573,7 +573,7 @@ describe('Invite Validation API', () => {
 
     // sessions.id is TEXT not UUID, generated from crypto.randomBytes
     const sessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -591,11 +591,11 @@ describe('Invite Validation API', () => {
   })
 
   afterAll(async () => {
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM workspace_invites WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM users WHERE id = $1', [testUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM workspace_invites WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   describe('GET /api/invites/:token', () => {
@@ -617,7 +617,7 @@ describe('Invite Validation API', () => {
 
     it('should return 400 for expired token', async () => {
       // Create expired invite with unique token
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO workspace_invites (workspace_id, email, role, invited_by_user_id, token, expires_at)
          VALUES ($1, $2, 'member', $3, $4, now() - interval '1 day')`,
         [testWorkspaceId, `expired-${testRunId}@test.com`, testUserId, expiredTokenSuffix]

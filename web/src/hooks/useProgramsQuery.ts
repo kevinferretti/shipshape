@@ -88,7 +88,7 @@ export function useCreateProgram() {
   return useMutation({
     mutationFn: (data?: { title?: string }) =>
       createProgramApi({ title: data?.title ?? 'Untitled' }),
-    onMutate: async (newProgram) => {
+    onMutate: async (newProgram: { title?: string; } | undefined) => {
       await queryClient.cancelQueries({ queryKey: programKeys.lists() });
       const previousPrograms = queryClient.getQueryData<Program[]>(programKeys.lists());
 
@@ -105,21 +105,21 @@ export function useCreateProgram() {
 
       queryClient.setQueryData<Program[]>(
         programKeys.lists(),
-        (old) => [optimisticProgram, ...(old || [])]
+        (old: Program[] | undefined) => [optimisticProgram, ...(old || [])]
       );
 
       return { previousPrograms, optimisticId: optimisticProgram.id };
     },
-    onError: (_err, _newProgram, context) => {
+    onError: (_err: Error, _newProgram: { title?: string; } | undefined, context: { previousPrograms: Program[] | undefined; optimisticId: string; } | undefined) => {
       if (context?.previousPrograms) {
         queryClient.setQueryData(programKeys.lists(), context.previousPrograms);
       }
     },
-    onSuccess: (data, _variables, context) => {
+    onSuccess: (data: Program, _variables: { title?: string; } | undefined, context: { previousPrograms: Program[] | undefined; optimisticId: string; }) => {
       if (context?.optimisticId) {
         queryClient.setQueryData<Program[]>(
           programKeys.lists(),
-          (old) => old?.map(p => p.id === context.optimisticId ? data : p) || [data]
+          (old: Program[] | undefined) => old?.map((p: Program) => p.id === context.optimisticId ? data : p) || [data]
         );
       }
     },
@@ -149,20 +149,20 @@ export function useUpdateProgram() {
 
       queryClient.setQueryData<Program[]>(
         programKeys.lists(),
-        (old) => old?.map(p => p.id === id ? { ...p, ...updates } : p) || []
+        (old: Program[] | undefined) => old?.map((p: Program) => p.id === id ? { ...p, ...updates } : p) || []
       );
 
       return { previousPrograms };
     },
-    onError: (_err, _variables, context) => {
+    onError: (_err: Error, _variables: { id: string; updates: Partial<Program> & { owner_id?: string | null; }; }, context: { previousPrograms: Program[] | undefined; } | undefined) => {
       if (context?.previousPrograms) {
         queryClient.setQueryData(programKeys.lists(), context.previousPrograms);
       }
     },
-    onSuccess: (data, { id }) => {
+    onSuccess: (data: Program, { id }) => {
       queryClient.setQueryData<Program[]>(
         programKeys.lists(),
-        (old) => old?.map(p => p.id === id ? { ...p, ...data } : p) || []
+        (old: Program[] | undefined) => old?.map((p: Program) => p.id === id ? { ...p, ...data } : p) || []
       );
     },
     onSettled: () => {
@@ -177,18 +177,18 @@ export function useDeleteProgram() {
 
   return useMutation({
     mutationFn: (id: string) => deleteProgramApi(id),
-    onMutate: async (id) => {
+    onMutate: async (id: string) => {
       await queryClient.cancelQueries({ queryKey: programKeys.lists() });
       const previousPrograms = queryClient.getQueryData<Program[]>(programKeys.lists());
 
       queryClient.setQueryData<Program[]>(
         programKeys.lists(),
-        (old) => old?.filter(p => p.id !== id) || []
+        (old: Program[] | undefined) => old?.filter((p: Program) => p.id !== id) || []
       );
 
       return { previousPrograms };
     },
-    onError: (_err, _id, context) => {
+    onError: (_err: Error, _id: string, context: { previousPrograms: Program[] | undefined; } | undefined) => {
       if (context?.previousPrograms) {
         queryClient.setQueryData(programKeys.lists(), context.previousPrograms);
       }

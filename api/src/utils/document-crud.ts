@@ -54,7 +54,7 @@ export async function logDocumentChange(
   queryRunner?: { query: typeof pool.query }
 ): Promise<void> {
   const db = queryRunner || pool;
-  await db.query(
+  await db.query<never>(
     `INSERT INTO document_history (document_id, field, old_value, new_value, changed_by, automated_by)
      VALUES ($1, $2, $3, $4, $5, $6)`,
     [documentId, field, oldValue, newValue, changedBy, automatedBy ?? null]
@@ -197,14 +197,14 @@ export async function syncBelongsToAssociations(
   associations: Array<{ id: string; type: string }>
 ): Promise<void> {
   // Delete existing associations
-  await pool.query(
+  await pool.query<never>(
     'DELETE FROM document_associations WHERE document_id = $1',
     [documentId]
   );
 
   // Insert new associations
   for (const assoc of associations) {
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO document_associations (document_id, related_id, relationship_type)
        VALUES ($1, $2, $3)`,
       [documentId, assoc.id, assoc.type]
@@ -223,7 +223,7 @@ export async function addBelongsToAssociation(
   relatedId: string,
   relationshipType: string
 ): Promise<void> {
-  await pool.query(
+  await pool.query<never>(
     `INSERT INTO document_associations (document_id, related_id, relationship_type)
      VALUES ($1, $2, $3)
      ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -242,7 +242,7 @@ export async function removeBelongsToAssociation(
   relatedId: string,
   relationshipType: string
 ): Promise<void> {
-  await pool.query(
+  await pool.query<never>(
     `DELETE FROM document_associations
      WHERE document_id = $1 AND related_id = $2 AND relationship_type = $3`,
     [documentId, relatedId, relationshipType]
@@ -259,7 +259,7 @@ export async function removeAssociationsByType(
   documentId: string,
   relationshipType: string
 ): Promise<void> {
-  await pool.query(
+  await pool.query<never>(
     `DELETE FROM document_associations
      WHERE document_id = $1 AND relationship_type = $2`,
     [documentId, relationshipType]

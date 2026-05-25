@@ -90,7 +90,7 @@ export function KanbanBoard({
   );
 
   const getIssuesByColumn = (columnId: string) => {
-    return issues.filter((issue) => issue.state === columnId);
+    return issues.filter((issue: Issue) => issue.state === columnId);
   };
 
   const handleDragStart = (event: DragStartEvent) => {
@@ -106,18 +106,18 @@ export function KanbanBoard({
 
     if (!over) return;
 
-    const activeIssue = issues.find((i) => i.id === active.id);
+    const activeIssue = issues.find((i: Issue) => i.id === active.id);
     if (!activeIssue) return;
 
     // Determine target column
     let targetColumn: string | null = null;
 
     // Check if dropped on a column
-    if (COLUMNS.some((col) => col.id === over.id)) {
+    if (COLUMNS.some((col: { id: string; title: string; color: string; }) => col.id === over.id)) {
       targetColumn = over.id as string;
     } else {
       // Dropped on another issue - find its column
-      const overIssue = issues.find((i) => i.id === over.id);
+      const overIssue = issues.find((i: Issue) => i.id === over.id);
       if (overIssue) {
         targetColumn = overIssue.state;
       }
@@ -128,7 +128,7 @@ export function KanbanBoard({
     }
   };
 
-  const activeIssue = activeId ? issues.find((i) => i.id === activeId) : null;
+  const activeIssue = activeId ? issues.find((i: Issue) => i.id === activeId) : null;
 
   return (
     <DndContext
@@ -143,7 +143,7 @@ export function KanbanBoard({
         aria-roledescription="sortable kanban board"
         className="flex h-full gap-4 overflow-x-auto p-4"
       >
-        {COLUMNS.map((column) => (
+        {COLUMNS.map((column: { id: string; title: string; color: string; }) => (
           <KanbanColumn
             key={column.id}
             column={column}
@@ -203,10 +203,10 @@ function KanbanColumn({
         aria-label={`${column.title} issues`}
       >
         <SortableContext
-          items={issues.map((i) => i.id)}
+          items={issues.map((i: Issue) => i.id)}
           strategy={verticalListSortingStrategy}
         >
-          {issues.map((issue) => (
+          {issues.map((issue: Issue) => (
             <li key={issue.id} className="list-none">
               <SortableIssueCard
                 issue={issue}

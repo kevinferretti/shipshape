@@ -22,6 +22,12 @@ import {
   type TabCounts,
 } from '@/lib/document-tabs';
 
+const DOCUMENT_ID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+function isValidDocumentId(id: string | undefined): boolean {
+  return typeof id === 'string' && DOCUMENT_ID_PATTERN.test(id);
+}
+
 /**
  * UnifiedDocumentPage - Renders any document type via /documents/:id route
  *
@@ -47,6 +53,11 @@ export function UnifiedDocumentPage() {
   const { data: document, isLoading, error } = useQuery<DocumentResponse>({
     queryKey: ['document', id],
     queryFn: async () => {
+      if (!isValidDocumentId(id)) {
+        const invalidIdError = new Error('Invalid document link') as Error & { status: number };
+        invalidIdError.status = 400;
+        throw invalidIdError;
+      }
       const response = await apiGet(`/api/documents/${id}`);
       if (!response.ok) {
         if (response.status === 404) {
@@ -235,6 +246,7 @@ export function UnifiedDocumentPage() {
 
   // Update mutation with optimistic updates
   const updateMutation = useMutation({
+    retry: false,
     mutationFn: async ({ documentId, updates }: { documentId: string; updates: Partial<DocumentResponse> }) => {
       const response = await apiPatch(`/api/documents/${documentId}`, updates);
       if (!response.ok) {
@@ -257,7 +269,7 @@ export function UnifiedDocumentPage() {
       // Return context with the previous value for rollback
       return { previousDocument, documentId };
     },
-    onError: (_err, _variables, context) => {
+    onError: (_err: Error, _variables: { documentId: string; updates: Partial<DocumentResponse>; }, context) => {
       // Rollback to the previous value on error
       if (context?.previousDocument && context?.documentId) {
         queryClient.setQueryData(['document', context.documentId], context.previousDocument);
@@ -383,8 +395,8 @@ export function UnifiedDocumentPage() {
 
     // Extract program_id from belongs_to array (via document_associations)
     const belongsTo = document.belongs_to as Array<{ id: string; type: string }> | undefined;
-    const programIdFromBelongsTo = belongsTo?.find(b => b.type === 'program')?.id;
-    const sprintIdFromBelongsTo = belongsTo?.find(b => b.type === 'sprint')?.id;
+    const programIdFromBelongsTo = belongsTo?.find((b: { id: string; type: string; }) => b.type === 'program')?.id;
+    const sprintIdFromBelongsTo = belongsTo?.find((b: { id: string; type: string; }) => b.type === 'sprint')?.id;
 
     return {
       id: document.id,
@@ -485,7 +497,7 @@ export function UnifiedDocumentPage() {
           <TabBar
             tabs={tabs}
             activeTab={activeTab || tabs[0]?.id}
-            onTabChange={(tab) => {
+            onTabChange={(tab: string) => {
               // Navigate to new URL - first tab gets clean URL, others get tab suffix
               if (tab === tabConfig[0]?.id) {
                 navigate(`/documents/${id}`);

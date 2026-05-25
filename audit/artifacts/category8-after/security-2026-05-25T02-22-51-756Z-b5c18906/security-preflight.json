@@ -1,0 +1,13 @@
+[
+  {
+    "commands": [],
+    "first_check": {
+      "attempts": 1,
+      "available": true,
+      "error": null
+    },
+    "local_url": true,
+    "reason": "initial",
+    "url": "http://127.0.0.1:3000/health"
+  }
+]

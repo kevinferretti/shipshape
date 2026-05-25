@@ -1,0 +1,792 @@
+import path from 'node:path';
+import {
+  buildManifest,
+  buildRunContext,
+  categoryRequirementReport,
+  createRun,
+  describeError,
+  getArg,
+  hasFlag,
+  hashFile,
+  hashManyFiles,
+  hashString,
+  pathExists,
+  readJson,
+  readText,
+  repoRoot,
+  runCommand,
+  stableJson,
+  writeJson,
+  writeStandardRunFiles,
+} from './lib/common.mjs';
+
+const phase = getArg('phase', 'baseline');
+const suite = 'tests';
+const repeatCount = normalizePositiveInteger(getArg('repeat', process.env.AUDIT_TEST_REPEAT_COUNT || '3'), 3);
+const includeE2E = !hasFlag('skip-e2e') && process.env.AUDIT_TEST_INCLUDE_E2E !== 'false';
+const e2eWorkerCount = normalizePositiveInteger(process.env.AUDIT_PLAYWRIGHT_WORKERS || '2', 2);
+const apiTestDatabaseUrl = process.env.AUDIT_TEST_DATABASE_URL || 'postgres://ship:ship_dev_password@localhost:5433/ship_test';
+const testFlowMapPath = path.join(repoRoot, 'audit/test-flow-map.json');
+const { runId, runDir, git } = await createRun(phase, suite);
+const apiCoverageDir = path.join(runDir, 'api-coverage');
+const webCoverageDir = path.join(runDir, 'web-coverage');
+const apiCoverageSummaryPath = path.join(apiCoverageDir, 'coverage-summary.json');
+const webCoverageSummaryPath = path.join(webCoverageDir, 'coverage-summary.json');
+
+const testCommandMatrix = buildTestCommandMatrix({ repeatCount, includeE2E, e2eWorkerCount });
+const commands = [];
+
+commands.push({
+  run: 0,
+  kind: 'shared-build',
+  ...runMeasuredCommand('pnpm', ['--filter', '@ship/shared', 'build'], {
+    maxBuffer: 50 * 1024 * 1024,
+  }),
+});
+commands.push({ run: 0, kind: 'api-test-db-setup', ...await prepareApiTestDatabase(apiTestDatabaseUrl) });
+
+for (let run = 1; run <= repeatCount; run += 1) {
+  commands.push(runStructuredVitest({
+    run,
+    kind: 'api-test',
+    packageFilter: '@ship/api',
+    env: { DATABASE_URL: apiTestDatabaseUrl, NODE_ENV: 'test' },
+  }));
+  commands.push(runStructuredVitest({
+    run,
+    kind: 'web-test',
+    packageFilter: '@ship/web',
+  }));
+
+  if (includeE2E) {
+    commands.push(runStructuredPlaywright({ run }));
+  }
+}
+
+commands.push({
+  run: 1,
+  kind: 'api-coverage',
+  coverage_scope: 'full api Vitest suite',
+  coverage_summary_file: relativeRepo(apiCoverageSummaryPath),
+  ...runMeasuredCommand('pnpm', [
+    '--filter',
+    '@ship/api',
+    'exec',
+    'vitest',
+    'run',
+    '--coverage',
+    '--coverage.reporter=text',
+    '--coverage.reporter=json-summary',
+    `--coverage.reportsDirectory=${apiCoverageDir}`,
+  ], {
+    env: { DATABASE_URL: apiTestDatabaseUrl, NODE_ENV: 'test' },
+    maxBuffer: 50 * 1024 * 1024,
+  }),
+});
+commands.push({
+  run: 1,
+  kind: 'web-coverage',
+  coverage_scope: 'full web Vitest suite',
+  coverage_summary_file: relativeRepo(webCoverageSummaryPath),
+  ...runMeasuredCommand('pnpm', [
+    '--filter',
+    '@ship/web',
+    'exec',
+    'vitest',
+    'run',
+    '--coverage',
+    '--coverage.reporter=text',
+    '--coverage.reporter=json-summary',
+    `--coverage.reportsDirectory=${webCoverageDir}`,
+  ], {
+    maxBuffer: 50 * 1024 * 1024,
+  }),
+});
+
+await writeJson(path.join(runDir, 'test-command-logs.json'), commands);
+
+const parsedRuns = [];
+for (const command of commands.filter((item) => ['api-test', 'web-test', 'e2e-test'].includes(item.kind))) {
+  parsedRuns.push(await parseStructuredRun(command));
+}
+
+const latestRuns = latestByKind(parsedRuns);
+const aggregate = aggregateRuns(latestRuns);
+const flaky = detectFlakes(parsedRuns, repeatCount);
+const statusMatrix = buildTestStatusMatrix(parsedRuns);
+const apiCoverage = await parseCoverage(commands.find((command) => command.kind === 'api-coverage'));
+const webCoverage = await parseCoverage(commands.find((command) => command.kind === 'web-coverage'));
+const criticalFlowCoverage = await evaluateCriticalFlowCoverage(testFlowMapPath, parsedRuns);
+const criticalFlowsWithZeroCoverage = criticalFlowCoverage.flows
+  .filter((flow) => !flow.covered)
+  .map((flow) => flow.id);
+const failed = commands.filter((command) => !command.ok);
+
+const missing = [];
+const setupFailures = failed.filter((item) => ['shared-build', 'api-test-db-setup'].includes(item.kind));
+if (setupFailures.length > 0) missing.push(`Test setup failed: ${setupFailures.map((item) => `${item.kind}#${item.run}`).join(', ')}`);
+for (const kind of includeE2E ? ['api-test', 'web-test', 'e2e-test'] : ['api-test', 'web-test']) {
+  const latest = latestRuns.find((run) => run.kind === kind);
+  if (!latest?.total_tests) missing.push(`${kind} test counts were not parsed from structured runner output.`);
+}
+if (!includeE2E) missing.push('Playwright E2E was skipped; Category 5 full-suite metrics are incomplete.');
+if (!apiCoverage.line_percent || !apiCoverage.branch_percent) missing.push('API coverage percentages were not parsed from full-suite coverage output.');
+if (!webCoverage.line_percent || !webCoverage.branch_percent) missing.push('Web coverage percentages were not parsed from full-suite coverage output.');
+if (criticalFlowCoverage.errors.length > 0) missing.push(...criticalFlowCoverage.errors);
+if (!aggregate.total_tests) missing.push('No test counts were parsed from package test output.');
+
+const values = {
+  total_tests: aggregate.total_tests,
+  pass_count: aggregate.pass_count,
+  fail_count: aggregate.fail_count,
+  flaky_count: flaky.length,
+  suite_runtime_seconds: aggregate.runtime_seconds,
+  critical_flows_with_zero_coverage: criticalFlowsWithZeroCoverage,
+  line_coverage_percent_per_package: { api: apiCoverage.line_percent ?? null, web: webCoverage.line_percent ?? null, shared: null },
+  branch_coverage_percent_per_package: { api: apiCoverage.branch_percent ?? null, web: webCoverage.branch_percent ?? null, shared: null },
+};
+
+const coverageScope = {
+  api: 'full api Vitest suite',
+  web: 'full web Vitest suite',
+  e2e: includeE2E ? 'full Playwright suite, chromium project, retries disabled' : 'not run',
+};
+const metrics = {
+  status: missing.length === 0 ? 'complete' : 'incomplete',
+  missing_fields: missing,
+  deliverable_values: values,
+  parsed_runs: parsedRuns.map((run) => ({
+    kind: run.kind,
+    framework: run.framework,
+    run: run.run,
+    ok: run.ok,
+    status: run.status,
+    total_tests: run.total_tests,
+    pass_count: run.pass_count,
+    fail_count: run.fail_count,
+    skipped_count: run.skipped_count,
+    runtime_seconds: run.runtime_seconds,
+    json_output_file: run.json_output_file,
+  })),
+  flaky_tests: flaky,
+  test_status_matrix: statusMatrix,
+  critical_flow_coverage: criticalFlowCoverage.flows,
+  command_failures: failed.map((item) => ({ kind: item.kind, run: item.run, status: item.status })),
+  coverage_scope: coverageScope,
+  test_command_matrix: testCommandMatrix,
+};
+const manifest = await buildManifest({ phase, suite, runId, git });
+const runContext = await buildRunContext({
+  includeLockfileHash: true,
+  includeEnvironment: true,
+  includeFeatureFlags: true,
+  extra: {
+    test_database_target: process.env.AUDIT_TEST_DATABASE_URL ? 'env:AUDIT_TEST_DATABASE_URL' : 'local_default',
+    repeated_runs_per_suite: repeatCount,
+    coverage_scope: coverageScope,
+    test_command_matrix_hash: hashString(stableJson(testCommandMatrix)),
+    test_config_hash: await hashManyFiles([
+      path.join(repoRoot, 'package.json'),
+      path.join(repoRoot, 'api/package.json'),
+      path.join(repoRoot, 'api/vitest.config.ts'),
+      path.join(repoRoot, 'web/package.json'),
+      path.join(repoRoot, 'web/vitest.config.ts'),
+    ]),
+    e2e_config_hash: await hashManyFiles([
+      path.join(repoRoot, 'playwright.config.ts'),
+      path.join(repoRoot, 'audit/playwright.audit.config.ts'),
+      path.join(repoRoot, 'e2e/global-setup.ts'),
+      path.join(repoRoot, 'e2e/fixtures/isolated-env.ts'),
+      path.join(repoRoot, 'e2e/progress-reporter.ts'),
+    ]),
+    critical_flow_map_hash: await hashFile(testFlowMapPath),
+    playwright_workers: includeE2E ? e2eWorkerCount : null,
+    playwright_retries: includeE2E ? 0 : null,
+    e2e_included: includeE2E,
+  },
+});
+const requirementReport = {
+  suite,
+  status: missing.length === 0 ? 'complete' : 'incomplete',
+  categories: [
+    categoryRequirementReport('test_coverage_quality', missing.length === 0 ? 'complete' : 'incomplete', values, missing),
+  ],
+};
+const methodology = `# Test Audit Methodology
+
+Command: \`node audit/scripts/run-tests-audit.mjs --phase ${phase}\`
+
+The suite runs API Vitest, web Vitest, and Playwright E2E ${repeatCount} times for baseline flake detection. Test commands emit structured JSON artifacts so pass/fail counts, runtimes, and flaky tests are derived per test instead of from aggregate console text.
+
+API tests use \`AUDIT_TEST_DATABASE_URL\` when provided, or \`postgres://ship:ship_dev_password@localhost:5433/ship_test\` by default, so test cleanup does not truncate the seeded benchmark database.
+
+Playwright uses \`audit/playwright.audit.config.ts\`, which preserves the application E2E fixture setup but disables retries and pins the worker count to \`${e2eWorkerCount}\` by default. Retries are disabled because retry-passed tests would hide flakiness in audit metrics.
+
+Critical-flow coverage is evaluated from \`audit/test-flow-map.json\`. A flow is reported as zero coverage only when none of its mapped test files exist with executable test definitions. Per-run pass/fail status for the mapped tests is preserved separately in \`metrics.json\`.
+
+Coverage percentages come only from full API and web Vitest coverage commands. The audit no longer substitutes passing-subset coverage when the full suite fails; that would produce non-comparable coverage values.
+`;
+
+await writeStandardRunFiles({ runDir, manifest, runContext, metrics, requirementReport, methodology });
+console.log(`Test audit complete. Artifacts: ${path.relative(process.cwd(), runDir)}`);
+
+function runStructuredVitest({ run, kind, packageFilter, env = {} }) {
+  const outputPath = path.join(runDir, `${kind}-run-${run}.json`);
+  return {
+    run,
+    kind,
+    framework: 'vitest',
+    json_output_file: relativeRepo(outputPath),
+    ...runMeasuredCommand('pnpm', [
+      '--filter',
+      packageFilter,
+      'exec',
+      'vitest',
+      'run',
+      '--reporter=json',
+      `--outputFile=${outputPath}`,
+    ], {
+      env,
+      maxBuffer: 50 * 1024 * 1024,
+    }),
+  };
+}
+
+function runStructuredPlaywright({ run }) {
+  const outputPath = path.join(runDir, `e2e-test-run-${run}.json`);
+  const htmlOutputPath = path.join(runDir, `playwright-report-run-${run}`);
+  return {
+    run,
+    kind: 'e2e-test',
+    framework: 'playwright',
+    json_output_file: relativeRepo(outputPath),
+    html_output_dir: relativeRepo(htmlOutputPath),
+    ...runMeasuredCommand('pnpm', ['exec', 'playwright', 'test', '--config', 'audit/playwright.audit.config.ts'], {
+      env: {
+        AUDIT_PLAYWRIGHT_JSON_OUTPUT: outputPath,
+        AUDIT_PLAYWRIGHT_HTML_OUTPUT: htmlOutputPath,
+        AUDIT_PLAYWRIGHT_WORKERS: String(e2eWorkerCount),
+      },
+      maxBuffer: 50 * 1024 * 1024,
+    }),
+  };
+}
+
+async function prepareApiTestDatabase(databaseUrl) {
+  try {
+    const pg = await import('pg');
+    const { Client } = pg.default || pg;
+    const parsed = new URL(databaseUrl);
+    const databaseName = parsed.pathname.replace(/^\//, '');
+    const adminUrl = new URL(databaseUrl);
+    adminUrl.pathname = '/postgres';
+    const client = new Client({ connectionString: adminUrl.toString() });
+    await client.connect();
+    try {
+      const existing = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [databaseName]);
+      if (existing.rowCount === 0) {
+        await client.query(`CREATE DATABASE ${quoteIdentifier(databaseName)}`);
+      }
+    } finally {
+      await client.end();
+    }
+    return runCommand('pnpm', ['--filter', '@ship/api', 'db:migrate'], {
+      env: {
+        DATABASE_URL: databaseUrl,
+        NODE_ENV: 'test',
+      },
+    });
+  } catch (error) {
+    return {
+      command: 'prepare API test database',
+      cwd: process.cwd(),
+      status: 1,
+      signal: null,
+      stdout: '',
+      stderr: describeError(error),
+      ok: false,
+      error: describeError(error),
+    };
+  }
+}
+
+function quoteIdentifier(value) {
+  return `"${String(value).replaceAll('"', '""')}"`;
+}
+
+async function parseStructuredRun(command) {
+  if (command.framework === 'playwright') return parsePlaywrightRun(command);
+  if (command.framework === 'vitest') return parseVitestRun(command);
+  return parseTextRun(command);
+}
+
+async function parseVitestRun(command) {
+  const json = await readCommandJson(command);
+  const tests = json ? collectVitestTests(json, command) : [];
+  const outputSummary = parseTextRun(command);
+  const counts = countStatuses(tests);
+  return {
+    ...outputSummary,
+    framework: 'vitest',
+    total_tests: numberOrNull(json?.numTotalTests) ?? counts.total ?? outputSummary.total_tests,
+    pass_count: numberOrNull(json?.numPassedTests) ?? counts.pass_count ?? outputSummary.pass_count,
+    fail_count: numberOrNull(json?.numFailedTests) ?? counts.fail_count ?? outputSummary.fail_count,
+    skipped_count: parseVitestSkippedCount(json) ?? counts.skipped_count ?? outputSummary.skipped_count,
+    runtime_seconds: parseVitestJsonRuntime(json) ?? outputSummary.runtime_seconds,
+    tests,
+  };
+}
+
+async function parsePlaywrightRun(command) {
+  const json = await readCommandJson(command);
+  const tests = json ? collectPlaywrightTests(json, command) : [];
+  const counts = countStatuses(tests);
+  return {
+    kind: command.kind,
+    framework: 'playwright',
+    run: command.run,
+    ok: command.ok,
+    status: command.status,
+    json_output_file: command.json_output_file,
+    total_tests: counts.total,
+    pass_count: counts.pass_count,
+    fail_count: counts.fail_count,
+    skipped_count: counts.skipped_count,
+    runtime_seconds: json?.stats?.duration ? roundSeconds(Number(json.stats.duration) / 1000) : command.duration_seconds ?? null,
+    tests,
+  };
+}
+
+function parseTextRun(command) {
+  const output = stripAnsi(`${command.stdout}\n${command.stderr}`);
+  const testCounts = parseCountLine(output, 'Tests');
+  const duration = output.match(/Duration\s+([\d.]+)(ms|s)/i);
+  return {
+    kind: command.kind,
+    framework: command.framework,
+    run: command.run,
+    ok: command.ok,
+    status: command.status,
+    json_output_file: command.json_output_file,
+    total_tests: testCounts.total,
+    pass_count: testCounts.passed,
+    fail_count: testCounts.failed ?? (command.ok ? 0 : null),
+    skipped_count: testCounts.skipped,
+    runtime_seconds: duration ? normalizeSeconds(Number(duration[1]), duration[2]) : command.duration_seconds ?? null,
+    tests: [],
+  };
+}
+
+async function readCommandJson(command) {
+  if (!command.json_output_file) return null;
+  const filePath = path.join(repoRoot, command.json_output_file);
+  if (!(await pathExists(filePath))) return null;
+  try {
+    return await readJson(filePath);
+  } catch {
+    return null;
+  }
+}
+
+function collectVitestTests(json, command) {
+  const tests = [];
+  for (const testFile of json.testResults || []) {
+    const file = normalizeRepoRelativePath(testFile.name || testFile.file || testFile.filepath);
+    for (const assertion of testFile.assertionResults || []) {
+      const title = assertion.fullName || [...(assertion.ancestorTitles || []), assertion.title].filter(Boolean).join(' ');
+      const status = normalizeVitestStatus(assertion.status);
+      tests.push({
+        id: `${command.kind}:${file}:${title}`,
+        kind: command.kind,
+        framework: 'vitest',
+        run: command.run,
+        file,
+        title,
+        status,
+        duration_ms: numberOrNull(assertion.duration),
+      });
+    }
+  }
+  return tests;
+}
+
+function collectPlaywrightTests(json, command) {
+  const tests = [];
+  for (const suite of json.suites || []) {
+    collectPlaywrightSuiteTests(suite, command, [], tests);
+  }
+  return tests;
+}
+
+function collectPlaywrightSuiteTests(suite, command, titlePath, tests) {
+  const nextTitlePath = suite.title ? [...titlePath, suite.title] : titlePath;
+  for (const child of suite.suites || []) {
+    collectPlaywrightSuiteTests(child, command, nextTitlePath, tests);
+  }
+  for (const spec of suite.specs || []) {
+    const file = normalizeRepoRelativePath(spec.file || suite.file);
+    for (const test of spec.tests || []) {
+      const titleParts = [...nextTitlePath, spec.title, test.projectName].filter(Boolean);
+      const title = titleParts.join(' ');
+      const status = normalizePlaywrightStatus(test);
+      const finalResult = Array.isArray(test.results) ? test.results.at(-1) : null;
+      tests.push({
+        id: `${command.kind}:${file}:${title}`,
+        kind: command.kind,
+        framework: 'playwright',
+        run: command.run,
+        file,
+        title,
+        status,
+        duration_ms: numberOrNull(finalResult?.duration),
+        retry_count: Array.isArray(test.results) ? Math.max(0, test.results.length - 1) : 0,
+      });
+    }
+  }
+}
+
+function normalizeVitestStatus(status) {
+  if (status === 'passed') return 'passed';
+  if (['pending', 'skipped', 'todo', 'disabled'].includes(status)) return 'skipped';
+  return 'failed';
+}
+
+function normalizePlaywrightStatus(test) {
+  if (test.status === 'skipped' || test.outcome === 'skipped') return 'skipped';
+  const finalResult = Array.isArray(test.results) ? test.results.at(-1) : null;
+  if (finalResult?.status === 'passed') return 'passed';
+  if (finalResult?.status === 'skipped') return 'skipped';
+  if (test.status === 'expected') return test.expectedStatus === 'skipped' ? 'skipped' : 'passed';
+  if (test.status === 'flaky') return 'passed';
+  return 'failed';
+}
+
+function parseCountLine(output, label) {
+  const line = output.split(/\r?\n/).find((item) => item.trim().startsWith(label));
+  const counts = { passed: null, failed: null, skipped: null, total: null };
+  if (!line) return counts;
+  for (const match of line.matchAll(/(\d+)\s+(passed|failed|skipped)/gi)) {
+    counts[match[2].toLowerCase()] = Number(match[1]);
+  }
+  const values = [counts.passed, counts.failed, counts.skipped].filter((value) => typeof value === 'number');
+  counts.total = values.length > 0 ? values.reduce((sum, value) => sum + value, 0) : null;
+  if (counts.total !== null) {
+    counts.passed ??= 0;
+    counts.failed ??= 0;
+    counts.skipped ??= 0;
+  }
+  return counts;
+}
+
+function normalizeSeconds(value, unit) {
+  return unit === 'ms' ? roundSeconds(value / 1000) : value;
+}
+
+function parseVitestJsonRuntime(json) {
+  if (!json) return null;
+  if (typeof json.startTime === 'number' && typeof json.endTime === 'number') {
+    return roundSeconds((json.endTime - json.startTime) / 1000);
+  }
+  if (typeof json.duration === 'number') return roundSeconds(json.duration / 1000);
+  return null;
+}
+
+function parseVitestSkippedCount(json) {
+  if (!json) return null;
+  const pending = numberOrNull(json.numPendingTests);
+  const todo = numberOrNull(json.numTodoTests);
+  if (pending === null && todo === null) return null;
+  return (pending || 0) + (todo || 0);
+}
+
+function detectFlakes(runs, expectedRunCount) {
+  const findings = [];
+  for (const [kind, kindRuns] of groupByKind(runs)) {
+    const expectedRuns = Array.from({ length: expectedRunCount }, (_, index) => index + 1);
+    const tests = new Map();
+    for (const run of kindRuns) {
+      for (const test of run.tests || []) {
+        const record = tests.get(test.id) || {
+          id: test.id,
+          kind,
+          file: test.file,
+          title: test.title,
+          status_by_run: {},
+        };
+        record.status_by_run[run.run] = test.status;
+        tests.set(test.id, record);
+      }
+    }
+    for (const record of tests.values()) {
+      const statuses = expectedRuns.map((run) => record.status_by_run[run] || 'not_reported');
+      const meaningfulStatuses = new Set(statuses.filter((status) => status !== 'not_reported'));
+      if (meaningfulStatuses.size > 1 || (meaningfulStatuses.has('passed') && statuses.includes('not_reported'))) {
+        findings.push(record);
+      }
+    }
+  }
+  return findings;
+}
+
+function buildTestStatusMatrix(runs) {
+  const matrix = [];
+  for (const [kind, kindRuns] of groupByKind(runs)) {
+    const tests = new Map();
+    for (const run of kindRuns) {
+      for (const test of run.tests || []) {
+        const record = tests.get(test.id) || {
+          id: test.id,
+          kind,
+          file: test.file,
+          title: test.title,
+          status_by_run: {},
+        };
+        record.status_by_run[run.run] = test.status;
+        tests.set(test.id, record);
+      }
+    }
+    matrix.push(...tests.values());
+  }
+  return matrix.sort((a, b) => a.id.localeCompare(b.id));
+}
+
+function latestByKind(runs) {
+  const latest = [];
+  for (const [, kindRuns] of groupByKind(runs)) {
+    latest.push(kindRuns.sort((a, b) => a.run - b.run).at(-1));
+  }
+  return latest.filter(Boolean);
+}
+
+function aggregateRuns(runs) {
+  const totals = {
+    total_tests: 0,
+    pass_count: 0,
+    fail_count: 0,
+    skipped_count: 0,
+    runtime_seconds: 0,
+  };
+  for (const run of runs) {
+    totals.total_tests += run.total_tests ?? 0;
+    totals.pass_count += run.pass_count ?? 0;
+    totals.fail_count += run.fail_count ?? 0;
+    totals.skipped_count += run.skipped_count ?? 0;
+    totals.runtime_seconds += run.runtime_seconds ?? 0;
+  }
+  return {
+    ...totals,
+    total_tests: totals.total_tests || null,
+    pass_count: totals.total_tests ? totals.pass_count : null,
+    fail_count: totals.total_tests ? totals.fail_count : null,
+    skipped_count: totals.total_tests ? totals.skipped_count : null,
+    runtime_seconds: totals.runtime_seconds ? roundSeconds(totals.runtime_seconds) : null,
+  };
+}
+
+function groupByKind(runs) {
+  const groups = new Map();
+  for (const run of runs) {
+    const values = groups.get(run.kind) || [];
+    values.push(run);
+    groups.set(run.kind, values);
+  }
+  return groups.entries();
+}
+
+function countStatuses(tests) {
+  if (!tests.length) return { total: null, pass_count: null, fail_count: null, skipped_count: null };
+  return {
+    total: tests.length,
+    pass_count: tests.filter((test) => test.status === 'passed').length,
+    fail_count: tests.filter((test) => test.status === 'failed').length,
+    skipped_count: tests.filter((test) => test.status === 'skipped').length,
+  };
+}
+
+async function parseCoverage(command) {
+  if (!command) return {};
+  const summary = await readCoverageSummary(command.coverage_summary_file);
+  if (summary) return summary;
+
+  const output = stripAnsi(`${command.stdout}\n${command.stderr}`);
+  const allLine = output.split(/\r?\n/).find((line) => /^\s*All files\s+\|/.test(line));
+  if (!allLine) return {};
+  const columns = allLine.split('|').map((item) => item.trim());
+  return {
+    statement_percent: Number(columns[1]) || null,
+    branch_percent: Number(columns[2]) || null,
+    function_percent: Number(columns[3]) || null,
+    line_percent: Number(columns[4]) || null,
+  };
+}
+
+async function readCoverageSummary(relativeSummaryPath) {
+  if (!relativeSummaryPath) return null;
+  const filePath = path.join(repoRoot, relativeSummaryPath);
+  if (!(await pathExists(filePath))) return null;
+  try {
+    const json = await readJson(filePath);
+    const total = json?.total;
+    if (!total) return null;
+    return {
+      statement_percent: numberOrNull(total.statements?.pct),
+      branch_percent: numberOrNull(total.branches?.pct),
+      function_percent: numberOrNull(total.functions?.pct),
+      line_percent: numberOrNull(total.lines?.pct),
+    };
+  } catch {
+    return null;
+  }
+}
+
+async function evaluateCriticalFlowCoverage(flowMapPath, runs) {
+  if (!(await pathExists(flowMapPath))) {
+    return { flows: [], errors: ['Critical flow map audit/test-flow-map.json is missing.'] };
+  }
+  const flowMap = await readJson(flowMapPath);
+  if (!Array.isArray(flowMap.critical_flows)) {
+    return { flows: [], errors: ['Critical flow map does not contain a critical_flows array.'] };
+  }
+  const testsByFile = testsByRelativeFile(runs);
+  const flows = [];
+  const errors = [];
+  for (const flow of flowMap.critical_flows) {
+    const mappedTests = [];
+    const missingFiles = [];
+    for (const testRef of flow.tests || []) {
+      const file = normalizeRepoRelativePath(testRef.file);
+      const absolutePath = path.join(repoRoot, file);
+      const exists = await pathExists(absolutePath);
+      const staticTestDefinitions = exists ? await countTestDefinitions(absolutePath) : 0;
+      const observed = testsByFile.get(file) || [];
+      if (!exists) missingFiles.push(file);
+      mappedTests.push({
+        suite: testRef.suite,
+        file,
+        risk: testRef.risk,
+        exists,
+        static_test_definitions: staticTestDefinitions,
+        observed_tests: observed.length,
+        observed_passed: observed.filter((test) => test.status === 'passed').length,
+        observed_failed: observed.filter((test) => test.status === 'failed').length,
+        observed_skipped: observed.filter((test) => test.status === 'skipped').length,
+      });
+    }
+    const executableDefinitions = mappedTests.reduce((sum, test) => sum + test.static_test_definitions, 0);
+    const covered = executableDefinitions > 0;
+    if (!Array.isArray(flow.tests) || flow.tests.length === 0) {
+      errors.push(`Critical flow ${flow.id} has no mapped tests.`);
+    }
+    flows.push({
+      id: flow.id,
+      label: flow.label,
+      covered,
+      executable_test_definitions: executableDefinitions,
+      mapped_tests: mappedTests,
+      missing_files: missingFiles,
+    });
+  }
+  return { flows, errors };
+}
+
+function testsByRelativeFile(runs) {
+  const byFile = new Map();
+  for (const run of runs) {
+    for (const test of run.tests || []) {
+      const file = normalizeRepoRelativePath(test.file);
+      const values = byFile.get(file) || [];
+      values.push(test);
+      byFile.set(file, values);
+    }
+  }
+  return byFile;
+}
+
+async function countTestDefinitions(filePath) {
+  const text = await readText(filePath);
+  const matches = text.match(/\b(?:test|it)(?:\.(?:only|concurrent|sequential))?\s*\(/g);
+  return matches ? matches.length : 0;
+}
+
+function runMeasuredCommand(command, args = [], options = {}) {
+  const startedAt = Date.now();
+  const result = runCommand(command, args, options);
+  return {
+    ...result,
+    duration_seconds: roundSeconds((Date.now() - startedAt) / 1000),
+  };
+}
+
+function buildTestCommandMatrix({ repeatCount, includeE2E, e2eWorkerCount }) {
+  return {
+    shared_build: {
+      framework: 'tsc',
+      command: 'pnpm --filter @ship/shared build',
+      purpose: 'Build workspace package entrypoints before full-suite tests and coverage import @ship/shared.',
+    },
+    api_test: {
+      framework: 'vitest',
+      repeated_runs: repeatCount,
+      command: 'pnpm --filter @ship/api exec vitest run --reporter=json --outputFile=<runDir>/api-test-run-N.json',
+      env: ['DATABASE_URL', 'NODE_ENV'],
+    },
+    web_test: {
+      framework: 'vitest',
+      repeated_runs: repeatCount,
+      command: 'pnpm --filter @ship/web exec vitest run --reporter=json --outputFile=<runDir>/web-test-run-N.json',
+      env: [],
+    },
+    e2e_test: {
+      framework: 'playwright',
+      repeated_runs: includeE2E ? repeatCount : 0,
+      command: 'pnpm exec playwright test --config audit/playwright.audit.config.ts',
+      env: ['AUDIT_PLAYWRIGHT_JSON_OUTPUT', 'AUDIT_PLAYWRIGHT_HTML_OUTPUT', 'AUDIT_PLAYWRIGHT_WORKERS'],
+      workers: includeE2E ? e2eWorkerCount : null,
+      retries: includeE2E ? 0 : null,
+    },
+    api_coverage: {
+      framework: 'vitest',
+      command: 'pnpm --filter @ship/api exec vitest run --coverage --coverage.reporter=text --coverage.reporter=json-summary --coverage.reportsDirectory=<runDir>/api-coverage',
+      scope: 'full suite only',
+      summary: 'coverage-summary.json',
+    },
+    web_coverage: {
+      framework: 'vitest',
+      command: 'pnpm --filter @ship/web exec vitest run --coverage --coverage.reporter=text --coverage.reporter=json-summary --coverage.reportsDirectory=<runDir>/web-coverage',
+      scope: 'full suite only',
+      summary: 'coverage-summary.json',
+    },
+  };
+}
+
+function normalizeRepoRelativePath(value) {
+  if (!value) return 'unknown';
+  const normalized = String(value).replaceAll('\\', '/');
+  const repo = repoRoot.replaceAll('\\', '/');
+  if (normalized.startsWith(`${repo}/`)) return normalized.slice(repo.length + 1);
+  const marker = '/ship/';
+  const markerIndex = normalized.indexOf(marker);
+  if (markerIndex !== -1) return normalized.slice(markerIndex + marker.length);
+  return normalized.replace(/^\.\//, '');
+}
+
+function relativeRepo(filePath) {
+  return path.relative(repoRoot, filePath).replaceAll(path.sep, '/');
+}
+
+function numberOrNull(value) {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function normalizePositiveInteger(value, fallback) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function roundSeconds(value) {
+  return Math.round(value * 100) / 100;
+}
+
+function stripAnsi(value) {
+  return String(value).replace(/\u001b\[[0-9;]*m/g, '');
+}

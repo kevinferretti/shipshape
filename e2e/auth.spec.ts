@@ -74,6 +74,31 @@ test.describe('Authentication', () => {
     await expect(page).toHaveURL('/login', { timeout: 5000 })
   })
 
+  test('logout invalidates the previous server session cookie', async ({ page, apiServer }) => {
+    await page.goto('/login')
+    await page.locator('#email').fill('dev@ship.local')
+    await page.locator('#password').fill('admin123')
+    await page.getByRole('button', { name: 'Sign in', exact: true }).click()
+    await expect(page).not.toHaveURL('/login', { timeout: 5000 })
+    await expect(page.locator('h1', { hasText: 'Documents' })).toBeVisible({ timeout: 5000 })
+
+    const oldSession = (await page.context().cookies()).find(cookie => cookie.name === 'session_id')
+    expect(oldSession, 'login should issue a session cookie').toBeTruthy()
+
+    const meBeforeLogout = await page.request.get(`${apiServer.url}/api/auth/me`)
+    expect(meBeforeLogout.status()).toBe(200)
+
+    const logoutButton = page.locator('button').filter({ hasText: /^[A-Z]$/ }).last()
+    await logoutButton.click()
+    await expect(page).toHaveURL('/login', { timeout: 5000 })
+
+    // Risk mitigated: logout must revoke the server-side session, not just remove the browser cookie.
+    const meWithOldSession = await page.request.get(`${apiServer.url}/api/auth/me`, {
+      headers: { Cookie: `session_id=${oldSession!.value}` },
+    })
+    expect(meWithOldSession.status()).toBe(401)
+  })
+
   test('protected route redirects to login when not authenticated', async ({ page }) => {
     // Try to access protected route directly
     await page.goto('/docs')

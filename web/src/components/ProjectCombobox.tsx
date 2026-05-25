@@ -39,15 +39,15 @@ export function ProjectCombobox({
   const [search, setSearch] = useState('');
   const [isHovered, setIsHovered] = useState(false);
 
-  const selectedProject = projects.find((p) => p.id === value);
+  const selectedProject = projects.find((p: Project) => p.id === value);
 
   // Check if previous week's project is valid (exists in available projects)
   const validPreviousWeekProject = previousWeekProject
-    ? projects.find((p) => p.id === previousWeekProject.id)
+    ? projects.find((p: Project) => p.id === previousWeekProject.id)
     : null;
 
   // Group projects by program
-  const projectsByProgram = projects.reduce<Record<string, Project[]>>((acc, project) => {
+  const projectsByProgram = projects.reduce<Record<string, Project[]>>((acc: Record<string, Project[]>, project: Project) => {
     const key = project.programId || '__unassigned__';
     if (!acc[key]) acc[key] = [];
     acc[key].push(project);
@@ -55,7 +55,7 @@ export function ProjectCombobox({
   }, {});
 
   // Sort programs alphabetically, with Unassigned last
-  const sortedProgramKeys = Object.keys(projectsByProgram).sort((a, b) => {
+  const sortedProgramKeys = Object.keys(projectsByProgram).sort((a: string, b: string) => {
     if (a === '__unassigned__') return 1;
     if (b === '__unassigned__') return -1;
     const nameA = projectsByProgram[a][0]?.programName || '';
@@ -151,8 +151,8 @@ export function ProjectCombobox({
         >
           <Command
             className="flex flex-col"
-            filter={(value, search) => {
-              const project = projects.find((p) => p.id === value);
+            filter={(value: string, search: string) => {
+              const project = projects.find((p: Project) => p.id === value);
               if (!project) return 0;
               const title = (project.title || '').toLowerCase();
               const programName = (project.programName || '').toLowerCase();
@@ -220,7 +220,7 @@ export function ProjectCombobox({
               </Command.Item>
 
               {/* Projects grouped by program */}
-              {sortedProgramKeys.map((programKey) => {
+              {sortedProgramKeys.map((programKey: string) => {
                 const programProjects = projectsByProgram[programKey];
                 const firstProject = programProjects[0];
                 const programName = programKey === '__unassigned__'
@@ -243,7 +243,7 @@ export function ProjectCombobox({
                     </div>
 
                     {/* Projects under this program */}
-                    {programProjects.map((project) => (
+                    {programProjects.map((project: Project) => (
                       <Command.Item
                         key={project.id}
                         value={project.id}

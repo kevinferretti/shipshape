@@ -260,7 +260,7 @@ export const AIScoringDisplayExtension = Extension.create<Record<string, never>,
               // fall back to regular list items (free-form retros)
               const planRefNodes = findPlanReferenceNodes(doc);
               const listItems = planRefNodes.length > 0 ? planRefNodes : findListItems(doc);
-              const coverageItems = retroAnalysis.plan_coverage.map(c => ({ text: c.plan_item }));
+              const coverageItems = retroAnalysis.plan_coverage.map((c: RetroItemAnalysis) => ({ text: c.plan_item }));
               const matches = matchAnalysisToListItems(listItems, coverageItems);
 
               for (const [listIdx, coverageIdx] of matches) {

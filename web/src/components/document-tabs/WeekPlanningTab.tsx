@@ -26,7 +26,7 @@ export default function SprintPlanningTab({ documentId, document }: DocumentTabP
 
   // Get program_id from belongs_to array (sprint's parent program via document_associations)
   const belongsTo = (document as { belongs_to?: Array<{ id: string; type: string }> }).belongs_to;
-  const programId = belongsTo?.find(b => b.type === 'program')?.id;
+  const programId = belongsTo?.find((b: { id: string; type: string; }) => b.type === 'program')?.id;
   // Sprint status is stored in properties.status
   const properties = document.properties as { status?: string; issue_count?: number } | undefined;
   const status = properties?.status || 'planning';

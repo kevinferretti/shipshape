@@ -1,0 +1,35 @@
+{
+  "coverage_scope": {
+    "api": "full api Vitest suite",
+    "e2e": "full Playwright suite, chromium project, retries disabled",
+    "web": "full web Vitest suite"
+  },
+  "critical_flow_map_hash": "97dc06bf6687b341ffdb1ded93ca08ff83ab7108371bf6e8416b3bfc4dca0911",
+  "e2e_config_hash": "f7f39f46ccf329d6733d7c048df980f7e4cf1711e0841f1e957d212f761678c6",
+  "e2e_included": true,
+  "environment": {
+    "api_base_url": "http://localhost:3000",
+    "arch": "x64",
+    "ci": false,
+    "database_url_present": false,
+    "hardware": {
+      "cpu_count": 16,
+      "cpu_model_hash": "6dc91a7037cfb0e2a946a2067b1f5c355e5ec4299bd843a61a0164b18e4490e0",
+      "hostname_hash": "3acc9133e767eab884811f2561e5acbf9e82c0e7ba9cf1e8d276be06ae348896",
+      "total_memory_mb": 32213
+    },
+    "node_env": null,
+    "node_version": "v24.15.0",
+    "platform": "win32",
+    "web_base_url": "http://localhost:5173"
+  },
+  "feature_flags": {},
+  "lockfile_hash": "e418a6ed4ef8fcccf3abcabf4e62f1a52837a121fce15c5bf61d5b4cae1dfab2",
+  "playwright_retries": 0,
+  "playwright_workers": 2,
+  "repeated_runs_per_suite": 1,
+  "run_context_schema_version": 1,
+  "test_command_matrix_hash": "bedd8427099b9cba0fc58c5bc41a68c85b40a9d9ded74dc8ea2556234a7ab594",
+  "test_config_hash": "0d139315dfbba90afa34e75a4d0484fc136663842a03b8da9b5506cd0141b58a",
+  "test_database_target": "local_default"
+}

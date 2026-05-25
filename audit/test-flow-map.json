@@ -1,0 +1,166 @@
+{
+  "schema_version": 1,
+  "critical_flows": [
+    {
+      "id": "authentication",
+      "label": "Authentication and session handling",
+      "source_paths": [
+        "api/src/routes/auth.ts",
+        "api/src/middleware/auth.ts"
+      ],
+      "tests": [
+        {
+          "suite": "e2e",
+          "file": "e2e/auth.spec.ts",
+          "risk": "Login, logout, and authenticated route access regressions"
+        },
+        {
+          "suite": "e2e",
+          "file": "e2e/session-timeout.spec.ts",
+          "risk": "Expired session and timeout handling regressions"
+        },
+        {
+          "suite": "e2e",
+          "file": "e2e/authorization.spec.ts",
+          "risk": "Cross-user and cross-workspace authorization regressions"
+        }
+      ]
+    },
+    {
+      "id": "document_crud",
+      "label": "Document create, read, update, and delete",
+      "source_paths": [
+        "api/src/routes/documents.ts",
+        "web/src/pages/UnifiedDocumentPage.tsx"
+      ],
+      "tests": [
+        {
+          "suite": "e2e",
+          "file": "e2e/documents.spec.ts",
+          "risk": "Core document load and editing regressions"
+        },
+        {
+          "suite": "e2e",
+          "file": "e2e/document-workflows.spec.ts",
+          "risk": "Document workflow and navigation regressions"
+        },
+        {
+          "suite": "e2e",
+          "file": "e2e/document-isolation.spec.ts",
+          "risk": "Document isolation and visibility regressions"
+        },
+        {
+          "suite": "api",
+          "file": "api/src/routes/documents-visibility.test.ts",
+          "risk": "Document visibility and search authorization regressions"
+        }
+      ]
+    },
+    {
+      "id": "realtime_sync",
+      "label": "Real-time collaboration and synchronization",
+      "source_paths": [
+        "api/src/collaboration/index.ts",
+        "web/src/hooks/useCollaboration.ts"
+      ],
+      "tests": [
+        {
+          "suite": "e2e",
+          "file": "e2e/real-integration.spec.ts",
+          "risk": "End-to-end integration regressions across live app services"
+        },
+        {
+          "suite": "e2e",
+          "file": "e2e/race-conditions.spec.ts",
+          "risk": "Concurrent editing and timing regressions"
+        },
+        {
+          "suite": "e2e",
+          "file": "e2e/autosave-race-conditions.spec.ts",
+          "risk": "Autosave and collaboration race regressions"
+        },
+        {
+          "suite": "e2e",
+          "file": "e2e/data-integrity.spec.ts",
+          "risk": "Data loss and synchronization integrity regressions"
+        }
+      ]
+    },
+    {
+      "id": "sprint_management",
+      "label": "Sprint and team planning workflows",
+      "source_paths": [
+        "api/src/routes/weekly-plans.ts",
+        "api/src/routes/sprint-reviews.ts",
+        "web/src/pages/TeamAllocationPage.tsx"
+      ],
+      "tests": [
+        {
+          "suite": "e2e",
+          "file": "e2e/weeks.spec.ts",
+          "risk": "Week and sprint navigation regressions"
+        },
+        {
+          "suite": "e2e",
+          "file": "e2e/project-weeks.spec.ts",
+          "risk": "Project week planning regressions"
+        },
+        {
+          "suite": "e2e",
+          "file": "e2e/team-mode.spec.ts",
+          "risk": "Team allocation and planning regressions"
+        },
+        {
+          "suite": "api",
+          "file": "api/src/routes/sprint-reviews.test.ts",
+          "risk": "Sprint review pre-fill and issue summary regressions"
+        }
+      ]
+    },
+    {
+      "id": "issue_lifecycle",
+      "label": "Issue lifecycle",
+      "source_paths": [
+        "api/src/routes/issues.ts",
+        "web/src/pages/IssuesPage.tsx"
+      ],
+      "tests": [
+        {
+          "suite": "e2e",
+          "file": "e2e/issues.spec.ts",
+          "risk": "Issue listing, creation, and update regressions"
+        },
+        {
+          "suite": "e2e",
+          "file": "e2e/issue-display-id.spec.ts",
+          "risk": "Issue identifier display regressions"
+        },
+        {
+          "suite": "e2e",
+          "file": "e2e/issues-bulk-operations.spec.ts",
+          "risk": "Bulk issue operation regressions"
+        }
+      ]
+    },
+    {
+      "id": "file_upload",
+      "label": "File upload and attachments",
+      "source_paths": [
+        "api/src/routes/files.ts",
+        "web/src/components/FileAttachments.tsx"
+      ],
+      "tests": [
+        {
+          "suite": "e2e",
+          "file": "e2e/file-attachments.spec.ts",
+          "risk": "Attachment UI and persistence regressions"
+        },
+        {
+          "suite": "e2e",
+          "file": "e2e/file-upload-api.spec.ts",
+          "risk": "File upload API regressions"
+        }
+      ]
+    }
+  ]
+}

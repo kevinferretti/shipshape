@@ -36,7 +36,7 @@ export default function ProgramOverviewTab({ documentId, document }: DocumentTab
       }
       return response.json();
     },
-    onMutate: async (updates) => {
+    onMutate: async (updates: Partial<UnifiedDocument>) => {
       // Cancel any outgoing refetches
       await queryClient.cancelQueries({ queryKey: ['document', documentId] });
       await queryClient.cancelQueries({ queryKey: ['programs'] });
@@ -53,7 +53,7 @@ export default function ProgramOverviewTab({ documentId, document }: DocumentTab
       // Return context with the previous value for rollback
       return { previousDocument };
     },
-    onError: (_err, _updates, context) => {
+    onError: (_err: Error, _updates: Partial<UnifiedDocument>, context) => {
       // Rollback to the previous value on error
       if (context?.previousDocument) {
         queryClient.setQueryData(['document', documentId], context.previousDocument);

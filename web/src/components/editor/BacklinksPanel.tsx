@@ -180,7 +180,7 @@ export function BacklinksPanel({ documentId }: BacklinksPanelProps) {
         <div className="text-xs text-muted">No backlinks</div>
       ) : (
         <div className="space-y-1">
-          {backlinks.map((backlink) => (
+          {backlinks.map((backlink: Backlink) => (
             <div
               key={backlink.id}
               className="group relative"

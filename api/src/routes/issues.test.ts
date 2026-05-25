@@ -36,7 +36,7 @@ describe('Issues API', () => {
     testUserId = userResult.rows[0].id
 
     // Create workspace membership
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
@@ -44,7 +44,7 @@ describe('Issues API', () => {
 
     // Create session
     const sessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -91,12 +91,12 @@ describe('Issues API', () => {
 
   afterAll(async () => {
     // Clean up in correct order (foreign key constraints)
-    await pool.query('DELETE FROM document_associations WHERE document_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId])
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM users WHERE id = $1', [testUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM document_associations WHERE document_id IN (SELECT id FROM documents WHERE workspace_id = $1)', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   describe('GET /api/issues', () => {
@@ -113,7 +113,7 @@ describe('Issues API', () => {
       testIssueId = issueResult.rows[0].id
 
       // Create project association in junction table
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'project')`,
         [testIssueId, testProjectId]
@@ -146,7 +146,7 @@ describe('Issues API', () => {
       const sprintIssueId = sprintIssueResult.rows[0].id
 
       // Create sprint association in junction table
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'sprint')`,
         [sprintIssueId, testSprintId]
@@ -392,6 +392,42 @@ describe('Issues API', () => {
 
       expect(getRes.status).toBe(404)
     })
+
+    it('should prevent deleting system-generated accountability issues', async () => {
+      const issueResult = await pool.query(
+        `INSERT INTO documents (workspace_id, document_type, title, visibility, created_by, properties)
+         VALUES ($1, 'issue', 'Required Accountability Follow-up', 'workspace', $2, $3)
+         RETURNING id`,
+        [
+          testWorkspaceId,
+          testUserId,
+          JSON.stringify({
+            state: 'backlog',
+            priority: 'urgent',
+            source: 'action_items',
+            is_system_generated: true,
+          }),
+        ]
+      )
+      const issueId = issueResult.rows[0].id
+
+      // Risk mitigated: generated accountability follow-ups must not be manually deleted and disappear from review workflows.
+      const res = await request(app)
+        .delete(`/api/issues/${issueId}`)
+        .set('Cookie', sessionCookie)
+        .set('x-csrf-token', csrfToken)
+
+      expect(res.status).toBe(403)
+      expect(res.body.error).toBe('Cannot delete system-generated accountability issues')
+
+      const getRes = await request(app)
+        .get(`/api/issues/${issueId}`)
+        .set('Cookie', sessionCookie)
+
+      expect(getRes.status).toBe(200)
+      expect(getRes.body.id).toBe(issueId)
+      expect(getRes.body.is_system_generated).toBe(true)
+    })
   })
 
   describe('GET /api/issues/:id/children', () => {
@@ -418,7 +454,7 @@ describe('Issues API', () => {
       childIssueId = childResult.rows[0].id
 
       // Create parent association in junction table (child points to parent)
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'parent')`,
         [childIssueId, parentIssueId]

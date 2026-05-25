@@ -1,0 +1,67 @@
+{
+  "phase": "category6-before",
+  "generated_at": "2026-05-24T20:43:19.832Z",
+  "git_sha": "11c4731",
+  "conditions": {
+    "web_base_url": "http://localhost:5174",
+    "api_base_url": "http://localhost:3002",
+    "viewport": {
+      "width": 1280,
+      "height": 720
+    },
+    "account": "dev@ship.local"
+  },
+  "scenarios": {
+    "title_autosave_failure": {
+      "reproduction_steps": [
+        "Create a wiki document.",
+        "Open the document editor.",
+        "Force PATCH /api/documents/:id to return HTTP 503.",
+        "Change the title and wait for autosave retries to finish."
+      ],
+      "attempted_title": "Cat6 Autosave 1779655387157 - unsaved",
+      "visible_title": "Cat6 Autosave 1779655387157 - unsaved",
+      "persisted_title": "Cat6 Autosave 1779655387157",
+      "status_text": "Saved",
+      "toast_text": "Failed to update document",
+      "screenshot": "screenshots/title-autosave-failure.png"
+    },
+    "bulk_issue_delete_partial_failure": {
+      "reproduction_steps": [
+        "Open the issues list.",
+        "Select two issues.",
+        "Force POST /api/issues/bulk to return HTTP 200 with zero updated issues and two failed issue IDs.",
+        "Click Delete in the bulk action bar."
+      ],
+      "toast_text": "2 issues deleted Undo",
+      "screenshot": "screenshots/bulk-issue-delete-partial-failure.png"
+    },
+    "malformed_document_route": {
+      "reproduction_steps": [
+        "Request GET /api/documents/not-a-uuid while authenticated.",
+        "Open /documents/not-a-uuid in the web app."
+      ],
+      "api_status": 500,
+      "api_body": {
+        "error": "Internal server error"
+      },
+      "page_text": "Skip to main content 2 overdue accountability items need attention. 2 View items S D Docs WORKSPACE Cat6 Autosave 1779655387157 Cat6 Autosave 1779655352936 Cat6 Autosave 1779655312903 Debug Doc Cat6 Autosave 1779655249823 Welcome to Ship Project Overview Architecture Guide API Reference Development Setup Failed to fetch document Go to Documents",
+      "screenshot": "screenshots/malformed-document-route.png"
+    }
+  },
+  "console_errors": [
+    "Failed to load resource: the server responded with a status of 401 (Unauthorized)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Mutation failed: Error: Failed to update document\n    at Object.mutationFn (http://localhost:5174/src/pages/UnifiedDocumentPage.tsx:193:15) _a7",
+    "Failed to load resource: the server responded with a status of 503 (Service Unavailable)",
+    "Mutation failed: Error: Failed to update document\n    at Object.mutationFn (http://localhost:5174/src/pages/UnifiedDocumentPage.tsx:193:15) _a7",
+    "Failed to load resource: the server responded with a status of 500 (Internal Server Error)",
+    "Query document,not-a-uuid failed: Error: Failed to fetch document\n    at queryFn (http://localhost:5174/src/pages/UnifiedDocumentPage.tsx:57:15)"
+  ]
+}

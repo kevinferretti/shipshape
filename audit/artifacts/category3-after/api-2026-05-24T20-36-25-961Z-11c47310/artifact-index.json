@@ -1,0 +1,60 @@
+{
+  "artifacts": [
+    {
+      "path": "benchmark-raw.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "352523ee8c2d518f0719c9eae8f8b4dda63aebc74e8843795129862a83d06017",
+      "size_bytes": 565238,
+      "suite_owner": "api"
+    },
+    {
+      "path": "comparability-report.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "d3be809fb1b5a97d2ed198fc3d53bb42471c4ca414cef1c77a61397c13bf848a",
+      "size_bytes": 185,
+      "suite_owner": "api"
+    },
+    {
+      "path": "manifest.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "73863a29da139934870bd01d8bc2e4bf785f5852702f6f536c2f8fb8b09955b8",
+      "size_bytes": 1134,
+      "suite_owner": "api"
+    },
+    {
+      "path": "methodology.md",
+      "redaction_status": "sanitized",
+      "retention_class": "long",
+      "sha256": "92c18c40b68231904e7bc733ca665a87a250b4781ed993db2061d32779d92fd3",
+      "size_bytes": 754,
+      "suite_owner": "api"
+    },
+    {
+      "path": "metrics.json",
+      "redaction_status": "sanitized",
+      "retention_class": "long",
+      "sha256": "45b9c48d8ccbe982b095d88c3be501ea67fb93fbbce3260001bbc5a86df9b141",
+      "size_bytes": 642966,
+      "suite_owner": "api"
+    },
+    {
+      "path": "requirement-report.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "2b730eb06f220d6bee753ebafd7b5999d9ea03638ba244eb8b4686703f4924f4",
+      "size_bytes": 1200,
+      "suite_owner": "api"
+    },
+    {
+      "path": "run-context.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "0b5c0e41100ef6ca7f3e58a760344a135f2b0d675f8d7e71760dae22d2ec8ae7",
+      "size_bytes": 4906,
+      "suite_owner": "api"
+    }
+  ]
+}

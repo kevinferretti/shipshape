@@ -1,0 +1,84 @@
+{
+  "artifacts": [
+    {
+      "path": "comparability-report.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "bc9da59edfacb485093ac18c7867b7b5e692d4309ec338b71ddb34d73e1da8d3",
+      "size_bytes": 191,
+      "suite_owner": "database"
+    },
+    {
+      "path": "explain-raw.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "508b09c9fe5534f1a332f45ad9e54c0968552ae0ceca6691828e5c50824810fe",
+      "size_bytes": 63045,
+      "suite_owner": "database"
+    },
+    {
+      "path": "manifest.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "5c7e95d4bdbd216ce3ce28a1b8081cdedb8b6baf0de0602f1144dae2e830f3c5",
+      "size_bytes": 1148,
+      "suite_owner": "database"
+    },
+    {
+      "path": "methodology.md",
+      "redaction_status": "sanitized",
+      "retention_class": "long",
+      "sha256": "3fa9809a4fa0e2e6c9e39785a1432e157c0bfa61454ded911a195adb2b1aa16f",
+      "size_bytes": 1320,
+      "suite_owner": "database"
+    },
+    {
+      "path": "metrics.json",
+      "redaction_status": "sanitized",
+      "retention_class": "long",
+      "sha256": "1231ddf8fbcf60f4007e965d7e05ef878bfc08086f60d3fab765f8b017dd62d8",
+      "size_bytes": 203099,
+      "suite_owner": "database"
+    },
+    {
+      "path": "query-events.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "d31ad4b937ee69cb996c524432d1878800e9384bbe5a9a08dd36bb76caa51d03",
+      "size_bytes": 37804,
+      "suite_owner": "database"
+    },
+    {
+      "path": "query-fingerprint-summary.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "51e5c4aad2d620c31186205a8ad35e583cae8aa75b52cda555dcd926cb01db89",
+      "size_bytes": 26629,
+      "suite_owner": "database"
+    },
+    {
+      "path": "requirement-report.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "7231383df89900ce27259f1abc978789636070f3fde58517058d2d63a509b225",
+      "size_bytes": 36520,
+      "suite_owner": "database"
+    },
+    {
+      "path": "row-count-snapshot.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "1b447582d3e8c6754dd2e2bccc9ae21ae982fcec2cad6de817a2b7ca870dbee0",
+      "size_bytes": 190,
+      "suite_owner": "database"
+    },
+    {
+      "path": "run-context.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "15a23b447add0d1647e45dcc57dfeedbb1e8e51999253b373010d2995c096bb8",
+      "size_bytes": 1847,
+      "suite_owner": "database"
+    }
+  ]
+}

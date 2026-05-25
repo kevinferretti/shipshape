@@ -67,7 +67,7 @@ export async function storeOAuthState(
     await pool.query('DELETE FROM oauth_state WHERE expires_at < NOW()').catch(() => {});
   }
 
-  await pool.query(
+  await pool.query<never>(
     'INSERT INTO oauth_state (state_id, nonce, code_verifier, expires_at) VALUES ($1, $2, $3, $4)',
     [state, nonce, codeVerifier, expiresAt]
   );

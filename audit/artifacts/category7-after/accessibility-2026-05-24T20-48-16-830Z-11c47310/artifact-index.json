@@ -1,0 +1,84 @@
+{
+  "artifacts": [
+    {
+      "path": "accessibility-smoke.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "7a1d0ddea6f23fd3e4e831fe217fb6fae9839351bfcd41a06b340d79eeb69941",
+      "size_bytes": 34540,
+      "suite_owner": "accessibility"
+    },
+    {
+      "path": "axe-results.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "21c73010fefc3c0327635defbf4d843046a0d0d218542d62d43777eade0eef9a",
+      "size_bytes": 36623,
+      "suite_owner": "accessibility"
+    },
+    {
+      "path": "comparability-report.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "0d78d1caa458fdb5ba6588d96d4d33282acf986d378721f506afb49c08753164",
+      "size_bytes": 195,
+      "suite_owner": "accessibility"
+    },
+    {
+      "path": "lighthouse-summary.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "6d188467718efe07034b8fbbecaf4baf1318c61f030b9363d6f7932c7ca5a16f",
+      "size_bytes": 725,
+      "suite_owner": "accessibility"
+    },
+    {
+      "path": "manifest.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "220e788ff804382be647a14368464b0c548b4c7c76233f9eca5b14d7b84d9021",
+      "size_bytes": 1150,
+      "suite_owner": "accessibility"
+    },
+    {
+      "path": "methodology.md",
+      "redaction_status": "sanitized",
+      "retention_class": "long",
+      "sha256": "bacf33ac4680c66a385f61d0712fa7d0e3c7ccb97db6952326ab405668268658",
+      "size_bytes": 1632,
+      "suite_owner": "accessibility"
+    },
+    {
+      "path": "metrics.json",
+      "redaction_status": "sanitized",
+      "retention_class": "long",
+      "sha256": "d0dd47d847e1ceaa5a766c55c52d0c052b5befa6d4a58c0ff32e823bd8a56ec5",
+      "size_bytes": 81227,
+      "suite_owner": "accessibility"
+    },
+    {
+      "path": "requirement-report.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "21a6e75d783803e7a73a51adb25ed6a3fa1f4914c3a684381c38d8f29d8b445d",
+      "size_bytes": 5131,
+      "suite_owner": "accessibility"
+    },
+    {
+      "path": "run-context.json",
+      "redaction_status": "sanitized",
+      "retention_class": "medium",
+      "sha256": "170213c8ca16163cbe73e7c2a8ed2088568eb3d18718d4aa82ea852a624b9a99",
+      "size_bytes": 2723,
+      "suite_owner": "accessibility"
+    },
+    {
+      "path": "screen-reader-checklist.md",
+      "redaction_status": "sanitized",
+      "retention_class": "long",
+      "sha256": "17729f6b01bb4910aa0a7b9360e16a4d52d5f3ea5346064b5d7c083baf9b2767",
+      "size_bytes": 1101,
+      "suite_owner": "accessibility"
+    }
+  ]
+}

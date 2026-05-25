@@ -166,7 +166,7 @@ export function ActionItems() {
     return null; // Don't show section if no action items
   }
 
-  const overdueCount = data.items.filter(item => item.days_overdue >= 0).length;
+  const overdueCount = data.items.filter((item: ActionItem) => item.days_overdue >= 0).length;
 
   return (
     <div className="rounded-lg border border-amber-500/30 bg-amber-500/10 overflow-hidden">
@@ -192,7 +192,7 @@ export function ActionItems() {
 
       {/* Items list */}
       <div className="divide-y divide-amber-500/20 bg-background">
-        {data.items.map((item) => (
+        {data.items.map((item: ActionItem) => (
           <ActionItemRow key={item.id} item={item} />
         ))}
       </div>

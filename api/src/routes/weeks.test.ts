@@ -35,7 +35,7 @@ describe('Sprints API', () => {
     testUserId = userResult.rows[0].id
 
     // Create workspace membership
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
@@ -43,7 +43,7 @@ describe('Sprints API', () => {
 
     // Create session
     const sessionId = crypto.randomBytes(32).toString('hex')
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -81,11 +81,11 @@ describe('Sprints API', () => {
 
   afterAll(async () => {
     // Clean up in correct order (foreign key constraints)
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM users WHERE id = $1', [testUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM documents WHERE workspace_id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   describe('GET /api/weeks', () => {
@@ -101,7 +101,7 @@ describe('Sprints API', () => {
       )
       testSprintId = sprintResult.rows[0].id
       // Create program association via document_associations
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [testSprintId, testProgramId]
@@ -154,7 +154,7 @@ describe('Sprints API', () => {
       )
       testSprintId = sprintResult.rows[0].id
       // Create program association
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [testSprintId, testProgramId]
@@ -258,7 +258,7 @@ describe('Sprints API', () => {
       )
       testSprintId = sprintResult.rows[0].id
       // Create program association
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [testSprintId, testProgramId]
@@ -317,7 +317,7 @@ describe('Sprints API', () => {
       )
       const sprintId = sprintResult.rows[0].id
       // Create program association
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [sprintId, testProgramId]
@@ -351,7 +351,7 @@ describe('Sprints API', () => {
       )
       testSprintId = sprintResult.rows[0].id
       // Create program association
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [testSprintId, testProgramId]
@@ -386,7 +386,7 @@ describe('Sprints API', () => {
       )
       testSprintId = sprintResult.rows[0].id
       // Create program association for sprint
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [testSprintId, testProgramId]
@@ -401,7 +401,7 @@ describe('Sprints API', () => {
       )
       testIssueId = issueResult.rows[0].id
       // Create sprint association for issue
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'sprint')`,
         [testIssueId, testSprintId]
@@ -433,7 +433,7 @@ describe('Sprints API', () => {
       )
       testSprintId = sprintResult.rows[0].id
       // Create program association
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [testSprintId, testProgramId]
@@ -501,7 +501,7 @@ describe('Sprints API', () => {
       )
       const sprintId = sprintResult.rows[0].id
       // Create program association
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [sprintId, testProgramId]
@@ -517,7 +517,7 @@ describe('Sprints API', () => {
       const issueId = issueResult.rows[0].id
 
       // Link issue to sprint via document_associations (required for sprint snapshot)
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'sprint')`,
         [issueId, sprintId]
@@ -543,7 +543,7 @@ describe('Sprints API', () => {
       )
       const sprintId = sprintResult.rows[0].id
       // Create program association
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [sprintId, testProgramId]
@@ -585,7 +585,7 @@ describe('Sprints API', () => {
       )
       sourceSprintId = sourceResult.rows[0].id
       // Create program association for source sprint
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [sourceSprintId, testProgramId]
@@ -600,7 +600,7 @@ describe('Sprints API', () => {
       )
       targetSprintId = targetResult.rows[0].id
       // Create program association for target sprint
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [targetSprintId, testProgramId]
@@ -615,7 +615,7 @@ describe('Sprints API', () => {
       )
       issueId1 = issue1Result.rows[0].id
       // Create program association for issue 1
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [issueId1, testProgramId]
@@ -629,14 +629,14 @@ describe('Sprints API', () => {
       )
       issueId2 = issue2Result.rows[0].id
       // Create program association for issue 2
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [issueId2, testProgramId]
       )
 
       // Associate issues with source sprint
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'sprint'), ($3, $2, 'sprint')`,
         [issueId1, sourceSprintId, issueId2]
@@ -683,7 +683,7 @@ describe('Sprints API', () => {
         [testWorkspaceId, testUserId, JSON.stringify({ sprint_number: 102, status: 'completed' })]
       )
       // Create program association
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [completedResult.rows[0].id, testProgramId]
@@ -711,7 +711,7 @@ describe('Sprints API', () => {
         [testWorkspaceId, testUserId]
       )
       // Create program association
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [unrelatedResult.rows[0].id, testProgramId]
@@ -763,7 +763,7 @@ describe('Sprints API', () => {
       adminUserId = adminResult.rows[0].id
 
       // Create admin workspace membership
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO workspace_memberships (workspace_id, user_id, role)
          VALUES ($1, $2, 'admin')`,
         [testWorkspaceId, adminUserId]
@@ -771,7 +771,7 @@ describe('Sprints API', () => {
 
       // Create admin session
       const adminSessionId = crypto.randomBytes(32).toString('hex')
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
          VALUES ($1, $2, $3, now() + interval '1 hour')`,
         [adminSessionId, adminUserId, testWorkspaceId]
@@ -798,7 +798,7 @@ describe('Sprints API', () => {
       approvalSprintId = sprintResult.rows[0].id
 
       // Create program association for sprint
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')`,
         [approvalSprintId, testProgramId]
@@ -973,14 +973,14 @@ describe('Sprints API', () => {
       )
       const adminUserId2 = adminResult.rows[0].id
 
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO workspace_memberships (workspace_id, user_id, role)
          VALUES ($1, $2, 'admin')`,
         [testWorkspaceId, adminUserId2]
       )
 
       const adminSessionId = crypto.randomBytes(32).toString('hex')
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
          VALUES ($1, $2, $3, now() + interval '1 hour')`,
         [adminSessionId, adminUserId2, testWorkspaceId]

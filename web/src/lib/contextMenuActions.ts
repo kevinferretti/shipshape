@@ -116,7 +116,7 @@ const CONTEXT_ACTIONS: Record<DocumentType, ContextMenuItem[]> = {
       label: 'Change Status',
       bulkSafe: true,
       handlerKey: 'onChangeStatus',
-      items: ISSUE_STATE_OPTIONS.map(opt => ({
+      items: ISSUE_STATE_OPTIONS.map((opt: { value: IssueState; label: string; }) => ({
         type: 'action' as const,
         id: `status-${opt.value}`,
         label: opt.label,
@@ -179,7 +179,7 @@ const CONTEXT_ACTIONS: Record<DocumentType, ContextMenuItem[]> = {
       label: 'Change visibility',
       singleOnly: true,
       handlerKey: 'onChangeVisibility',
-      items: VISIBILITY_OPTIONS.map(opt => ({
+      items: VISIBILITY_OPTIONS.map((opt: { value: DocumentVisibility; label: string; }) => ({
         type: 'action' as const,
         id: `visibility-${opt.value}`,
         label: opt.label,
@@ -472,12 +472,12 @@ export function getContextMenuActions(
   }
 
   // Bulk select: filter to only bulk-safe actions
-  return actions.filter(action => {
+  return actions.filter((action: ContextMenuItem) => {
     if (action.type === 'separator') {
       return true; // Keep separators, we'll clean them up later
     }
     return action.bulkSafe === true;
-  }).filter((action, index, arr) => {
+  }).filter((action: ContextMenuItem, index: number, arr: ContextMenuItem[]) => {
     // Remove consecutive separators and leading/trailing separators
     if (action.type === 'separator') {
       const prev = arr[index - 1];

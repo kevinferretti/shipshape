@@ -62,7 +62,7 @@ describe('Auth API', () => {
     testUserId = userResult.rows[0].id
 
     // Create workspace membership
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
@@ -71,10 +71,10 @@ describe('Auth API', () => {
 
   afterAll(async () => {
     // Clean up in correct order (foreign key constraints)
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
-    await pool.query('DELETE FROM users WHERE id = $1', [testUserId])
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [testUserId])
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId])
   })
 
   describe('POST /api/auth/login', () => {
@@ -156,6 +156,46 @@ describe('Auth API', () => {
       expect(res.body.success).toBe(true)
     })
 
+    it('should ignore an archived last workspace and select an active workspace', async () => {
+      const archivedWorkspaceResult = await pool.query(
+        `INSERT INTO workspaces (name, archived_at)
+         VALUES ($1, now())
+         RETURNING id`,
+        [`Archived Auth Test ${testRunId}`]
+      )
+      const archivedWorkspaceId = archivedWorkspaceResult.rows[0].id
+
+      await pool.query<never>(
+        `INSERT INTO workspace_memberships (workspace_id, user_id, role)
+         VALUES ($1, $2, 'member')`,
+        [archivedWorkspaceId, testUserId]
+      )
+      await pool.query<never>(
+        `UPDATE users SET last_workspace_id = $1 WHERE id = $2`,
+        [archivedWorkspaceId, testUserId]
+      )
+
+      try {
+        // Risk mitigated: stale last_workspace_id must not strand users in an archived workspace after login.
+        const res = await loginWithCsrf(testEmail, testPassword)
+
+        expect(res.status).toBe(200)
+        expect(res.body.success).toBe(true)
+        expect(res.body.data.currentWorkspace.id).toBe(testWorkspaceId)
+        expect(res.body.data.workspaces.map((workspace: { id: string }) => workspace.id)).not.toContain(archivedWorkspaceId)
+
+        const userResult = await pool.query(
+          `SELECT last_workspace_id FROM users WHERE id = $1`,
+          [testUserId]
+        )
+        expect(userResult.rows[0].last_workspace_id).toBe(testWorkspaceId)
+      } finally {
+        await pool.query<never>('UPDATE users SET last_workspace_id = $1 WHERE id = $2', [testWorkspaceId, testUserId])
+        await pool.query<never>('DELETE FROM workspace_memberships WHERE workspace_id = $1 AND user_id = $2', [archivedWorkspaceId, testUserId])
+        await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [archivedWorkspaceId])
+      }
+    })
+
     it('should reject PIV-only user attempting password login', async () => {
       // Create PIV-only user (no password_hash)
       const pivEmail = `piv-user-${testRunId}@ship.local`
@@ -168,7 +208,7 @@ describe('Auth API', () => {
       const pivUserId = pivUserResult.rows[0].id
 
       // Add to workspace
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO workspace_memberships (workspace_id, user_id, role)
          VALUES ($1, $2, 'member')`,
         [testWorkspaceId, pivUserId]
@@ -180,8 +220,8 @@ describe('Auth API', () => {
       expect(res.body.error.message).toContain('PIV authentication only')
 
       // Cleanup
-      await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [pivUserId])
-      await pool.query('DELETE FROM users WHERE id = $1', [pivUserId])
+      await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [pivUserId])
+      await pool.query<never>('DELETE FROM users WHERE id = $1', [pivUserId])
     })
   })
 
@@ -279,7 +319,7 @@ describe('Auth API', () => {
       // Create a session that expired due to inactivity (last_activity > 15 minutes ago)
       // Auth middleware checks last_activity against 15-minute timeout, not expires_at
       const expiredSessionId = crypto.randomBytes(32).toString('hex')
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO sessions (id, user_id, workspace_id, expires_at, last_activity)
          VALUES ($1, $2, $3, now() + interval '1 hour', now() - interval '20 minutes')`,
         [expiredSessionId, testUserId, testWorkspaceId]
@@ -292,7 +332,7 @@ describe('Auth API', () => {
       expect(res.status).toBe(401)
 
       // Session should be auto-deleted by middleware, but cleanup anyway
-      await pool.query('DELETE FROM sessions WHERE id = $1', [expiredSessionId])
+      await pool.query<never>('DELETE FROM sessions WHERE id = $1', [expiredSessionId])
     })
   })
 

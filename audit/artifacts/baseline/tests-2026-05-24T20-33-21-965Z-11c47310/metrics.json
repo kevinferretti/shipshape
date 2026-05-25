@@ -1,0 +1,2820 @@
+{
+  "command_failures": [
+    {
+      "kind": "api-test",
+      "run": 1,
+      "status": 1
+    },
+    {
+      "kind": "web-test",
+      "run": 1,
+      "status": 1
+    },
+    {
+      "kind": "e2e-test",
+      "run": 1,
+      "status": 1
+    },
+    {
+      "kind": "api-coverage",
+      "run": 1,
+      "status": 1
+    },
+    {
+      "kind": "web-coverage",
+      "run": 1,
+      "status": 1
+    }
+  ],
+  "coverage_scope": {
+    "api": "full api Vitest suite",
+    "e2e": "full Playwright suite, chromium project, retries disabled",
+    "web": "full web Vitest suite"
+  },
+  "critical_flow_coverage": [
+    {
+      "covered": true,
+      "executable_test_definitions": 82,
+      "id": "authentication",
+      "label": "Authentication and session handling",
+      "mapped_tests": [
+        {
+          "exists": true,
+          "file": "e2e/auth.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Login, logout, and authenticated route access regressions",
+          "static_test_definitions": 7,
+          "suite": "e2e"
+        },
+        {
+          "exists": true,
+          "file": "e2e/session-timeout.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Expired session and timeout handling regressions",
+          "static_test_definitions": 58,
+          "suite": "e2e"
+        },
+        {
+          "exists": true,
+          "file": "e2e/authorization.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Cross-user and cross-workspace authorization regressions",
+          "static_test_definitions": 17,
+          "suite": "e2e"
+        }
+      ],
+      "missing_files": []
+    },
+    {
+      "covered": true,
+      "executable_test_definitions": 32,
+      "id": "document_crud",
+      "label": "Document create, read, update, and delete",
+      "mapped_tests": [
+        {
+          "exists": true,
+          "file": "e2e/documents.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Core document load and editing regressions",
+          "static_test_definitions": 4,
+          "suite": "e2e"
+        },
+        {
+          "exists": true,
+          "file": "e2e/document-workflows.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Document workflow and navigation regressions",
+          "static_test_definitions": 4,
+          "suite": "e2e"
+        },
+        {
+          "exists": true,
+          "file": "e2e/document-isolation.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Document isolation and visibility regressions",
+          "static_test_definitions": 3,
+          "suite": "e2e"
+        },
+        {
+          "exists": true,
+          "file": "api/src/routes/documents-visibility.test.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Document visibility and search authorization regressions",
+          "static_test_definitions": 21,
+          "suite": "api"
+        }
+      ],
+      "missing_files": []
+    },
+    {
+      "covered": true,
+      "executable_test_definitions": 39,
+      "id": "realtime_sync",
+      "label": "Real-time collaboration and synchronization",
+      "mapped_tests": [
+        {
+          "exists": true,
+          "file": "e2e/real-integration.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "End-to-end integration regressions across live app services",
+          "static_test_definitions": 9,
+          "suite": "e2e"
+        },
+        {
+          "exists": true,
+          "file": "e2e/race-conditions.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Concurrent editing and timing regressions",
+          "static_test_definitions": 10,
+          "suite": "e2e"
+        },
+        {
+          "exists": true,
+          "file": "e2e/autosave-race-conditions.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Autosave and collaboration race regressions",
+          "static_test_definitions": 8,
+          "suite": "e2e"
+        },
+        {
+          "exists": true,
+          "file": "e2e/data-integrity.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Data loss and synchronization integrity regressions",
+          "static_test_definitions": 12,
+          "suite": "e2e"
+        }
+      ],
+      "missing_files": []
+    },
+    {
+      "covered": true,
+      "executable_test_definitions": 38,
+      "id": "sprint_management",
+      "label": "Sprint and team planning workflows",
+      "mapped_tests": [
+        {
+          "exists": true,
+          "file": "e2e/weeks.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Week and sprint navigation regressions",
+          "static_test_definitions": 3,
+          "suite": "e2e"
+        },
+        {
+          "exists": true,
+          "file": "e2e/project-weeks.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Project week planning regressions",
+          "static_test_definitions": 5,
+          "suite": "e2e"
+        },
+        {
+          "exists": true,
+          "file": "e2e/team-mode.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Team allocation and planning regressions",
+          "static_test_definitions": 20,
+          "suite": "e2e"
+        },
+        {
+          "exists": true,
+          "file": "api/src/routes/sprint-reviews.test.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Sprint review pre-fill and issue summary regressions",
+          "static_test_definitions": 10,
+          "suite": "api"
+        }
+      ],
+      "missing_files": []
+    },
+    {
+      "covered": true,
+      "executable_test_definitions": 23,
+      "id": "issue_lifecycle",
+      "label": "Issue lifecycle",
+      "mapped_tests": [
+        {
+          "exists": true,
+          "file": "e2e/issues.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Issue listing, creation, and update regressions",
+          "static_test_definitions": 13,
+          "suite": "e2e"
+        },
+        {
+          "exists": true,
+          "file": "e2e/issue-display-id.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Issue identifier display regressions",
+          "static_test_definitions": 7,
+          "suite": "e2e"
+        },
+        {
+          "exists": true,
+          "file": "e2e/issues-bulk-operations.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Bulk issue operation regressions",
+          "static_test_definitions": 3,
+          "suite": "e2e"
+        }
+      ],
+      "missing_files": []
+    },
+    {
+      "covered": true,
+      "executable_test_definitions": 17,
+      "id": "file_upload",
+      "label": "File upload and attachments",
+      "mapped_tests": [
+        {
+          "exists": true,
+          "file": "e2e/file-attachments.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "Attachment UI and persistence regressions",
+          "static_test_definitions": 14,
+          "suite": "e2e"
+        },
+        {
+          "exists": true,
+          "file": "e2e/file-upload-api.spec.ts",
+          "observed_failed": 0,
+          "observed_passed": 0,
+          "observed_skipped": 0,
+          "observed_tests": 0,
+          "risk": "File upload API regressions",
+          "static_test_definitions": 3,
+          "suite": "e2e"
+        }
+      ],
+      "missing_files": []
+    }
+  ],
+  "deliverable_values": {
+    "branch_coverage_percent_per_package": {
+      "api": null,
+      "shared": null,
+      "web": null
+    },
+    "critical_flows_with_zero_coverage": [],
+    "fail_count": 12,
+    "flaky_count": 0,
+    "line_coverage_percent_per_package": {
+      "api": null,
+      "shared": null,
+      "web": null
+    },
+    "pass_count": 255,
+    "suite_runtime_seconds": 18.5,
+    "total_tests": 267
+  },
+  "flaky_tests": [],
+  "missing_fields": [
+    "e2e-test test counts were not parsed from structured runner output.",
+    "API coverage percentages were not parsed from full-suite coverage output.",
+    "Web coverage percentages were not parsed from full-suite coverage output."
+  ],
+  "parsed_runs": [
+    {
+      "fail_count": 0,
+      "framework": "vitest",
+      "json_output_file": "audit/artifacts/baseline/tests-2026-05-24T20-33-21-965Z-11c47310/api-test-run-1.json",
+      "kind": "api-test",
+      "ok": false,
+      "pass_count": 150,
+      "run": 1,
+      "runtime_seconds": 12.69,
+      "skipped_count": 0,
+      "status": 1,
+      "total_tests": 150
+    },
+    {
+      "fail_count": 12,
+      "framework": "vitest",
+      "json_output_file": "audit/artifacts/baseline/tests-2026-05-24T20-33-21-965Z-11c47310/web-test-run-1.json",
+      "kind": "web-test",
+      "ok": false,
+      "pass_count": 105,
+      "run": 1,
+      "runtime_seconds": 4.42,
+      "skipped_count": 0,
+      "status": 1,
+      "total_tests": 117
+    },
+    {
+      "fail_count": null,
+      "framework": "playwright",
+      "json_output_file": "audit/artifacts/baseline/tests-2026-05-24T20-33-21-965Z-11c47310/e2e-test-run-1.json",
+      "kind": "e2e-test",
+      "ok": false,
+      "pass_count": null,
+      "run": 1,
+      "runtime_seconds": 1.39,
+      "skipped_count": null,
+      "status": 1,
+      "total_tests": null
+    }
+  ],
+  "status": "incomplete",
+  "test_command_matrix": {
+    "api_coverage": {
+      "command": "pnpm --filter @ship/api test:coverage",
+      "framework": "vitest",
+      "scope": "full suite only"
+    },
+    "api_test": {
+      "command": "pnpm --filter @ship/api exec vitest run --reporter=json --outputFile=<runDir>/api-test-run-N.json",
+      "env": [
+        "DATABASE_URL",
+        "NODE_ENV"
+      ],
+      "framework": "vitest",
+      "repeated_runs": 1
+    },
+    "e2e_test": {
+      "command": "pnpm exec playwright test --config audit/playwright.audit.config.ts",
+      "env": [
+        "AUDIT_PLAYWRIGHT_JSON_OUTPUT",
+        "AUDIT_PLAYWRIGHT_HTML_OUTPUT",
+        "AUDIT_PLAYWRIGHT_WORKERS"
+      ],
+      "framework": "playwright",
+      "repeated_runs": 1,
+      "retries": 0,
+      "workers": 2
+    },
+    "web_coverage": {
+      "command": "pnpm --filter @ship/web exec vitest run --coverage",
+      "framework": "vitest",
+      "scope": "full suite only"
+    },
+    "web_test": {
+      "command": "pnpm --filter @ship/web exec vitest run --reporter=json --outputFile=<runDir>/web-test-run-N.json",
+      "env": [],
+      "framework": "vitest",
+      "repeated_runs": 1
+    }
+  },
+  "test_status_matrix": [
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:checkDocumentCompleteness other document types returns complete for document types without requirements",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "checkDocumentCompleteness other document types returns complete for document types without requirements"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:checkDocumentCompleteness other document types returns complete for program documents",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "checkDocumentCompleteness other document types returns complete for program documents"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:checkDocumentCompleteness other document types returns complete for wiki documents",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "checkDocumentCompleteness other document types returns complete for wiki documents"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:checkDocumentCompleteness project documents handles null properties object",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "checkDocumentCompleteness project documents handles null properties object"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:checkDocumentCompleteness project documents returns complete when plan and success_criteria are present",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "checkDocumentCompleteness project documents returns complete when plan and success_criteria are present"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:checkDocumentCompleteness project documents returns incomplete when both are missing",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "checkDocumentCompleteness project documents returns incomplete when both are missing"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:checkDocumentCompleteness project documents returns incomplete when plan is missing",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "checkDocumentCompleteness project documents returns incomplete when plan is missing"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:checkDocumentCompleteness project documents returns incomplete when success_criteria is missing",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "checkDocumentCompleteness project documents returns incomplete when success_criteria is missing"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:checkDocumentCompleteness project documents treats empty strings as missing",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "checkDocumentCompleteness project documents treats empty strings as missing"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:checkDocumentCompleteness sprint documents returns complete when plan present and has linked issues",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "checkDocumentCompleteness sprint documents returns complete when plan present and has linked issues"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:checkDocumentCompleteness sprint documents returns complete when sprint has linked issues (plan check removed — plans are now weekly_plan documents)",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "checkDocumentCompleteness sprint documents returns complete when sprint has linked issues (plan check removed — plans are now weekly_plan documents)"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:checkDocumentCompleteness sprint documents returns incomplete when no linked issues",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "checkDocumentCompleteness sprint documents returns incomplete when no linked issues"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractGoalsFromContent extracts goals from H2 section",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractGoalsFromContent extracts goals from H2 section"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractGoalsFromContent is case-insensitive",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractGoalsFromContent is case-insensitive"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractGoalsFromContent returns null when not found",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractGoalsFromContent returns null when not found"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent edge cases handles nested text nodes correctly",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent edge cases handles nested text nodes correctly"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent edge cases ignores H3 and other heading levels",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent edge cases ignores H3 and other heading levels"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent edge cases returns null for invalid content types",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent edge cases returns null for invalid content types"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent edge cases returns null when content is not a doc type",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent edge cases returns null when content is not a doc type"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent edge cases returns null when Hypothesis section is empty",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent edge cases returns null when Hypothesis section is empty"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent edge cases returns null when no Hypothesis heading found",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent edge cases returns null when no Hypothesis heading found"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent hypothesisBlock extraction extracts content from hypothesisBlock node",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent hypothesisBlock extraction extracts content from hypothesisBlock node"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent hypothesisBlock extraction handles hypothesisBlock with multiple text nodes",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent hypothesisBlock extraction handles hypothesisBlock with multiple text nodes"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent hypothesisBlock extraction prefers hypothesisBlock over H2 heading format",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent hypothesisBlock extraction prefers hypothesisBlock over H2 heading format"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent hypothesisBlock extraction returns null for empty hypothesisBlock",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent hypothesisBlock extraction returns null for empty hypothesisBlock"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent hypothesisBlock extraction skips empty hypothesisBlock and falls back to H2 heading",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent hypothesisBlock extraction skips empty hypothesisBlock and falls back to H2 heading"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent successful extraction extracts content to end of document if no next H2",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent successful extraction extracts content to end of document if no next H2"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent successful extraction extracts content until next H2 heading",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent successful extraction extracts content until next H2 heading"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent successful extraction extracts hypothesis content from H2 section",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent successful extraction extracts hypothesis content from H2 section"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractHypothesisFromContent successful extraction is case-insensitive for heading text",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractHypothesisFromContent successful extraction is case-insensitive for heading text"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractSuccessCriteriaFromContent extracts success criteria from H2 section",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractSuccessCriteriaFromContent extracts success criteria from H2 section"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractSuccessCriteriaFromContent is case-insensitive",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractSuccessCriteriaFromContent is case-insensitive"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractSuccessCriteriaFromContent returns null when not found",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractSuccessCriteriaFromContent returns null when not found"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractVisionFromContent extracts vision from H2 section",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractVisionFromContent extracts vision from H2 section"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractVisionFromContent is case-insensitive",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractVisionFromContent is case-insensitive"
+    },
+    {
+      "file": "api/src/__tests__/extractHypothesis.test.ts",
+      "id": "api-test:api/src/__tests__/extractHypothesis.test.ts:extractVisionFromContent returns null when not found",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractVisionFromContent returns null when not found"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks case variations handles \"issue #\" with various casings",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks case variations handles \"issue #\" with various casings"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks edge cases does not transform text that already has marks",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks edge cases does not transform text that already has marks"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks edge cases handles empty document content",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks edge cases handles empty document content"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks edge cases keeps issue reference as plain text when issue does not exist",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks edge cases keeps issue reference as plain text when issue does not exist"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks edge cases returns unchanged content for invalid input",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks edge cases returns unchanged content for invalid input"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks edge cases returns unchanged content when no issue patterns found",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks edge cases returns unchanged content when no issue patterns found"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks edge cases returns unchanged content when not a doc type",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks edge cases returns unchanged content when not a doc type"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks edge cases transforms existing issues but not non-existent ones",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks edge cases transforms existing issues but not non-existent ones"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks nested content structures recursively transforms all nested issue references",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks nested content structures recursively transforms all nested issue references"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks nested content structures transforms issue links in blockquotes",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks nested content structures transforms issue links in blockquotes"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks nested content structures transforms issue links in nested paragraphs",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks nested content structures transforms issue links in nested paragraphs"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks pattern matching and transformation deduplicates ticket numbers in query",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks pattern matching and transformation deduplicates ticket numbers in query"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks pattern matching and transformation queries database for all unique ticket numbers",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks pattern matching and transformation queries database for all unique ticket numbers"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks pattern matching and transformation transforms \"ISS-123\" pattern to clickable link",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks pattern matching and transformation transforms \"ISS-123\" pattern to clickable link"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks pattern matching and transformation transforms \"issue #123\" pattern to clickable link",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks pattern matching and transformation transforms \"issue #123\" pattern to clickable link"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks pattern matching and transformation transforms #123 pattern to clickable link",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks pattern matching and transformation transforms #123 pattern to clickable link"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks pattern matching and transformation transforms multiple issue references in same text",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks pattern matching and transformation transforms multiple issue references in same text"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks performance considerations does not query database when no patterns detected",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks performance considerations does not query database when no patterns detected"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks performance considerations makes single batch query for multiple issues",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks performance considerations makes single batch query for multiple issues"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks workspace isolation does not transform issues from other workspaces",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks workspace isolation does not transform issues from other workspaces"
+    },
+    {
+      "file": "api/src/__tests__/transformIssueLinks.test.ts",
+      "id": "api-test:api/src/__tests__/transformIssueLinks.test.ts:transformIssueLinks workspace isolation only looks up issues in the specified workspace",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "transformIssueLinks workspace isolation only looks up issues in the specified workspace"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Content invalidation and reload should correctly reload content after yjs_state is cleared",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Content invalidation and reload should correctly reload content after yjs_state is cleared"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Content invalidation and reload should handle concurrent content updates gracefully",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Content invalidation and reload should handle concurrent content updates gracefully"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Content Update Scenarios should handle Yjs state being persisted and reloaded",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Content Update Scenarios should handle Yjs state being persisted and reloaded"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Content Update Scenarios should preserve content after PATCH /content update",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Content Update Scenarios should preserve content after PATCH /content update"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Document Creation Scenarios should handle code blocks",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Document Creation Scenarios should handle code blocks"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Document Creation Scenarios should handle rich content with formatted text",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Document Creation Scenarios should handle rich content with formatted text"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Document Creation Scenarios should preserve content when document is created via API with TipTap JSON",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Document Creation Scenarios should preserve content when document is created via API with TipTap JSON"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Document Creation Scenarios should use default content for issues created without explicit content",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Document Creation Scenarios should use default content for issues created without explicit content"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Document Type Content Preservation should preserve content for issue document type",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Document Type Content Preservation should preserve content for issue document type"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Document Type Content Preservation should preserve content for program document type",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Document Type Content Preservation should preserve content for program document type"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Document Type Content Preservation should preserve content for project document type",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Document Type Content Preservation should preserve content for project document type"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Document Type Content Preservation should preserve content for sprint document type",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Document Type Content Preservation should preserve content for sprint document type"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Document Type Content Preservation should preserve content for wiki document type",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Document Type Content Preservation should preserve content for wiki document type"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Edge Cases and Error Handling should handle content stored as JSON string",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Edge Cases and Error Handling should handle content stored as JSON string"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Edge Cases and Error Handling should handle empty content array gracefully",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Edge Cases and Error Handling should handle empty content array gracefully"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Edge Cases and Error Handling should handle malformed content structure",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Edge Cases and Error Handling should handle malformed content structure"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation Edge Cases and Error Handling should handle NULL content gracefully",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation Edge Cases and Error Handling should handle NULL content gracefully"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/api-content-preservation.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/api-content-preservation.test.ts:API Content Preservation loadContentFromYjsState utility should convert Yjs state buffer to TipTap JSON",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "API Content Preservation loadContentFromYjsState utility should convert Yjs state buffer to TipTap JSON"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Awareness Protocol should have unique client IDs for different docs",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Awareness Protocol should have unique client IDs for different docs"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Awareness Protocol should track client IDs correctly",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Awareness Protocol should track client IDs correctly"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Document Access Control should allow creator to access private document",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Document Access Control should allow creator to access private document"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Document Access Control should allow workspace member to access workspace document",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Document Access Control should allow workspace member to access workspace document"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Document Access Control should block non-creator from accessing private document",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Document Access Control should block non-creator from accessing private document"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Document Conversion Handling should support issue to project conversion",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Document Conversion Handling should support issue to project conversion"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Document Conversion Handling should support project to issue conversion",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Document Conversion Handling should support project to issue conversion"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Document ID Parsing should extract UUID from doc:uuid format",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Document ID Parsing should extract UUID from doc:uuid format"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Document ID Parsing should handle plain UUID format",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Document ID Parsing should handle plain UUID format"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Document Persistence should fallback to JSON content when no Yjs state exists",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Document Persistence should fallback to JSON content when no Yjs state exists"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Document Persistence should load persisted Yjs state correctly",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Document Persistence should load persisted Yjs state correctly"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Document Persistence should persist document state to database",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Document Persistence should persist document state to database"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Error Handling should handle invalid document ID gracefully",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Error Handling should handle invalid document ID gracefully"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Error Handling should handle malformed UUID gracefully",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Error Handling should handle malformed UUID gracefully"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Error Handling should handle null yjs_state during document load",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Error Handling should handle null yjs_state during document load"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Rate Limiting should have reasonable connection rate limit (30 per minute)",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Rate Limiting should have reasonable connection rate limit (30 per minute)"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Rate Limiting should have reasonable message rate limit (50 per second)",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Rate Limiting should have reasonable message rate limit (50 per second)"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Rate Limiting should use sliding window for rate limiting",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Rate Limiting should use sliding window for rate limiting"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Session Validation should reject expired sessions",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Session Validation should reject expired sessions"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Session Validation should reject sessions past absolute timeout",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Session Validation should reject sessions past absolute timeout"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Session Validation should validate session for WebSocket connection",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Session Validation should validate session for WebSocket connection"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Sync Protocol should apply sync updates between docs",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Sync Protocol should apply sync updates between docs"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Sync Protocol should generate sync messages",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Sync Protocol should generate sync messages"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Visibility Change Handling should allow visibility to be changed from private to workspace",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Visibility Change Handling should allow visibility to be changed from private to workspace"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Visibility Change Handling should allow visibility to be changed from workspace to private",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Visibility Change Handling should allow visibility to be changed from workspace to private"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Yjs Document State should create and persist Yjs state to database",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Yjs Document State should create and persist Yjs state to database"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Yjs Document State should merge concurrent Yjs updates correctly",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Yjs Document State should merge concurrent Yjs updates correctly"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Yjs JSON Conversion should convert TipTap JSON to Yjs and back",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Yjs JSON Conversion should convert TipTap JSON to Yjs and back"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Yjs JSON Conversion should handle empty document conversion",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Yjs JSON Conversion should handle empty document conversion"
+    },
+    {
+      "file": "api/src/collaboration/__tests__/collaboration.test.ts",
+      "id": "api-test:api/src/collaboration/__tests__/collaboration.test.ts:Collaboration Server Yjs JSON Conversion should handle nested list structures",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Collaboration Server Yjs JSON Conversion should handle nested list structures"
+    },
+    {
+      "file": "api/src/routes/circular-reference.test.ts",
+      "id": "api-test:api/src/routes/circular-reference.test.ts:Circular Reference Protection Circular chain prevention (trigger) should allow valid parent chain A -> B -> C",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Circular Reference Protection Circular chain prevention (trigger) should allow valid parent chain A -> B -> C"
+    },
+    {
+      "file": "api/src/routes/circular-reference.test.ts",
+      "id": "api-test:api/src/routes/circular-reference.test.ts:Circular Reference Protection Circular chain prevention (trigger) should reject circular reference A -> B -> C -> A",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Circular Reference Protection Circular chain prevention (trigger) should reject circular reference A -> B -> C -> A"
+    },
+    {
+      "file": "api/src/routes/circular-reference.test.ts",
+      "id": "api-test:api/src/routes/circular-reference.test.ts:Circular Reference Protection Circular chain prevention (trigger) should reject two-node cycle A -> B -> A",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Circular Reference Protection Circular chain prevention (trigger) should reject two-node cycle A -> B -> A"
+    },
+    {
+      "file": "api/src/routes/circular-reference.test.ts",
+      "id": "api-test:api/src/routes/circular-reference.test.ts:Circular Reference Protection Deep nesting allowed should allow nesting up to 100 levels",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Circular Reference Protection Deep nesting allowed should allow nesting up to 100 levels"
+    },
+    {
+      "file": "api/src/routes/circular-reference.test.ts",
+      "id": "api-test:api/src/routes/circular-reference.test.ts:Circular Reference Protection Self-reference prevention should reject setting parent_id to own id",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Circular Reference Protection Self-reference prevention should reject setting parent_id to own id"
+    },
+    {
+      "file": "api/src/services/accountability.test.ts",
+      "id": "api-test:api/src/services/accountability.test.ts:Accountability Service checkMissingAccountability returns empty array when workspace not found",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Accountability Service checkMissingAccountability returns empty array when workspace not found"
+    },
+    {
+      "file": "api/src/services/accountability.test.ts",
+      "id": "api-test:api/src/services/accountability.test.ts:Accountability Service checkMissingAccountability returns only weekly_plan/weekly_retro/changes_requested types (standups, sprint, project checks disabled)",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Accountability Service checkMissingAccountability returns only weekly_plan/weekly_retro/changes_requested types (standups, sprint, project checks disabled)"
+    },
+    {
+      "file": "api/src/services/accountability.test.ts",
+      "id": "api-test:api/src/services/accountability.test.ts:Accountability Service date calculations handles workspace start date as Date object",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Accountability Service date calculations handles workspace start date as Date object"
+    },
+    {
+      "file": "api/src/services/accountability.test.ts",
+      "id": "api-test:api/src/services/accountability.test.ts:Accountability Service date calculations handles workspace start date as string",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Accountability Service date calculations handles workspace start date as string"
+    },
+    {
+      "file": "api/src/services/accountability.test.ts",
+      "id": "api-test:api/src/services/accountability.test.ts:Accountability Service next-sprint lookahead checks both current AND next sprint for accountability",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Accountability Service next-sprint lookahead checks both current AND next sprint for accountability"
+    },
+    {
+      "file": "api/src/services/accountability.test.ts",
+      "id": "api-test:api/src/services/accountability.test.ts:Accountability Service next-sprint lookahead does not duplicate items when plan is due for both current and next sprint",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Accountability Service next-sprint lookahead does not duplicate items when plan is due for both current and next sprint"
+    },
+    {
+      "file": "api/src/services/accountability.test.ts",
+      "id": "api-test:api/src/services/accountability.test.ts:Accountability Service per-person weekly plan due window (Saturday through Monday EOD) does NOT show next sprint plan on Friday (too early)",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Accountability Service per-person weekly plan due window (Saturday through Monday EOD) does NOT show next sprint plan on Friday (too early)"
+    },
+    {
+      "file": "api/src/services/accountability.test.ts",
+      "id": "api-test:api/src/services/accountability.test.ts:Accountability Service per-person weekly plan due window (Saturday through Monday EOD) shows current sprint plan as due on Monday (the week has started)",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Accountability Service per-person weekly plan due window (Saturday through Monday EOD) shows current sprint plan as due on Monday (the week has started)"
+    },
+    {
+      "file": "api/src/services/accountability.test.ts",
+      "id": "api-test:api/src/services/accountability.test.ts:Accountability Service per-person weekly plan due window (Saturday through Monday EOD) shows next sprint plan as due on Saturday before the week starts",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Accountability Service per-person weekly plan due window (Saturday through Monday EOD) shows next sprint plan as due on Saturday before the week starts"
+    },
+    {
+      "file": "api/src/services/accountability.test.ts",
+      "id": "api-test:api/src/services/accountability.test.ts:Accountability Service per-person weekly plan due window (Saturday through Monday EOD) shows plan as overdue on Tuesday (after Monday EOD)",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Accountability Service per-person weekly plan due window (Saturday through Monday EOD) shows plan as overdue on Tuesday (after Monday EOD)"
+    },
+    {
+      "file": "api/src/services/accountability.test.ts",
+      "id": "api-test:api/src/services/accountability.test.ts:Accountability Service per-person weekly retro due window (Thursday through Friday EOD) does NOT show retro on Wednesday (too early)",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Accountability Service per-person weekly retro due window (Thursday through Friday EOD) does NOT show retro on Wednesday (too early)"
+    },
+    {
+      "file": "api/src/services/accountability.test.ts",
+      "id": "api-test:api/src/services/accountability.test.ts:Accountability Service per-person weekly retro due window (Thursday through Friday EOD) shows retro as due on Thursday",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Accountability Service per-person weekly retro due window (Thursday through Friday EOD) shows retro as due on Thursday"
+    },
+    {
+      "file": "api/src/services/accountability.test.ts",
+      "id": "api-test:api/src/services/accountability.test.ts:Accountability Service per-person weekly retro due window (Thursday through Friday EOD) shows retro as overdue on Saturday",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Accountability Service per-person weekly retro due window (Thursday through Friday EOD) shows retro as overdue on Saturday"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days addBusinessDays adds 1 business day correctly",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days addBusinessDays adds 1 business day correctly"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days addBusinessDays correctly skips holiday weeks",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days addBusinessDays correctly skips holiday weeks"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days addBusinessDays handles multiple business days across weekends",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days addBusinessDays handles multiple business days across weekends"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days addBusinessDays handles negative days (subtracting)",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days addBusinessDays handles negative days (subtracting)"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days addBusinessDays handles negative days across weekends",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days addBusinessDays handles negative days across weekends"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days addBusinessDays returns same date when adding 0 days",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days addBusinessDays returns same date when adding 0 days"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days addBusinessDays skips weekends when adding days",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days addBusinessDays skips weekends when adding days"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days businessDaysBetween calculates correctly across holidays",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days businessDaysBetween calculates correctly across holidays"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days businessDaysBetween counts 1 business day correctly",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days businessDaysBetween counts 1 business day correctly"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days businessDaysBetween counts full week correctly",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days businessDaysBetween counts full week correctly"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days businessDaysBetween excludes weekends from count",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days businessDaysBetween excludes weekends from count"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days businessDaysBetween handles negative ranges (end before start)",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days businessDaysBetween handles negative ranges (end before start)"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days businessDaysBetween returns 0 for same date",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days businessDaysBetween returns 0 for same date"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days getFederalHolidays returns 2025 holidays",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days getFederalHolidays returns 2025 holidays"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days getFederalHolidays returns 2026 holidays",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days getFederalHolidays returns 2026 holidays"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days getFederalHolidays returns empty array for unsupported years",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days getFederalHolidays returns empty array for unsupported years"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days getNextBusinessDay returns Monday for Friday",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days getNextBusinessDay returns Monday for Friday"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days getNextBusinessDay returns Monday for Saturday",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days getNextBusinessDay returns Monday for Saturday"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days getNextBusinessDay returns Monday for Sunday",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days getNextBusinessDay returns Monday for Sunday"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days getNextBusinessDay skips federal holidays",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days getNextBusinessDay skips federal holidays"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days getNextBusinessDay skips weekends and holidays combined",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days getNextBusinessDay skips weekends and holidays combined"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days isBusinessDay returns false for federal holidays",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days isBusinessDay returns false for federal holidays"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days isBusinessDay returns false for observed holidays (July 4 2026 observed on Friday)",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days isBusinessDay returns false for observed holidays (July 4 2026 observed on Friday)"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days isBusinessDay returns false for Saturday",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days isBusinessDay returns false for Saturday"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days isBusinessDay returns false for Sunday",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days isBusinessDay returns false for Sunday"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days isBusinessDay returns true for a regular weekday",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days isBusinessDay returns true for a regular weekday"
+    },
+    {
+      "file": "api/src/utils/__tests__/business-days.test.ts",
+      "id": "api-test:api/src/utils/__tests__/business-days.test.ts:business-days isBusinessDay returns true for the day after a holiday",
+      "kind": "api-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "business-days isBusinessDay returns true for the day after a holiday"
+    },
+    {
+      "file": "web/src/components/editor/DetailsExtension.test.ts",
+      "id": "web-test:web/src/components/editor/DetailsExtension.test.ts:DetailsExtension should allow inserting details via command",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "failed"
+      },
+      "title": "DetailsExtension should allow inserting details via command"
+    },
+    {
+      "file": "web/src/components/editor/DetailsExtension.test.ts",
+      "id": "web-test:web/src/components/editor/DetailsExtension.test.ts:DetailsExtension should be configured as a block node with content",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "failed"
+      },
+      "title": "DetailsExtension should be configured as a block node with content"
+    },
+    {
+      "file": "web/src/components/editor/DetailsExtension.test.ts",
+      "id": "web-test:web/src/components/editor/DetailsExtension.test.ts:DetailsExtension should create a valid TipTap extension",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "DetailsExtension should create a valid TipTap extension"
+    },
+    {
+      "file": "web/src/components/editor/DetailsExtension.test.ts",
+      "id": "web-test:web/src/components/editor/DetailsExtension.test.ts:DetailsExtension should have addAttributes function defined",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "DetailsExtension should have addAttributes function defined"
+    },
+    {
+      "file": "web/src/components/editor/DetailsExtension.test.ts",
+      "id": "web-test:web/src/components/editor/DetailsExtension.test.ts:DetailsExtension should have addCommands function defined",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "DetailsExtension should have addCommands function defined"
+    },
+    {
+      "file": "web/src/components/editor/DetailsExtension.test.ts",
+      "id": "web-test:web/src/components/editor/DetailsExtension.test.ts:DetailsExtension should have addKeyboardShortcuts function defined",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "DetailsExtension should have addKeyboardShortcuts function defined"
+    },
+    {
+      "file": "web/src/components/editor/DetailsExtension.test.ts",
+      "id": "web-test:web/src/components/editor/DetailsExtension.test.ts:DetailsExtension should have addOptions function defined",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "DetailsExtension should have addOptions function defined"
+    },
+    {
+      "file": "web/src/components/editor/DetailsExtension.test.ts",
+      "id": "web-test:web/src/components/editor/DetailsExtension.test.ts:DetailsExtension should have parseHTML function defined",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "DetailsExtension should have parseHTML function defined"
+    },
+    {
+      "file": "web/src/components/editor/DetailsExtension.test.ts",
+      "id": "web-test:web/src/components/editor/DetailsExtension.test.ts:DetailsExtension should have renderHTML function defined",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "DetailsExtension should have renderHTML function defined"
+    },
+    {
+      "file": "web/src/components/editor/DetailsExtension.test.ts",
+      "id": "web-test:web/src/components/editor/DetailsExtension.test.ts:DetailsExtension should work in editor context",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "failed"
+      },
+      "title": "DetailsExtension should work in editor context"
+    },
+    {
+      "file": "web/src/components/editor/DragHandle.test.ts",
+      "id": "web-test:web/src/components/editor/DragHandle.test.ts:DragHandleExtension should be a valid TipTap extension",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "DragHandleExtension should be a valid TipTap extension"
+    },
+    {
+      "file": "web/src/components/editor/DragHandle.test.ts",
+      "id": "web-test:web/src/components/editor/DragHandle.test.ts:DragHandleExtension should create ProseMirror plugins when configured",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "DragHandleExtension should create ProseMirror plugins when configured"
+    },
+    {
+      "file": "web/src/components/editor/DragHandle.test.ts",
+      "id": "web-test:web/src/components/editor/DragHandle.test.ts:DragHandleExtension should have the correct name",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "DragHandleExtension should have the correct name"
+    },
+    {
+      "file": "web/src/components/editor/FileAttachment.test.ts",
+      "id": "web-test:web/src/components/editor/FileAttachment.test.ts:FileAttachmentExtension should allow inserting file attachment via command",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "FileAttachmentExtension should allow inserting file attachment via command"
+    },
+    {
+      "file": "web/src/components/editor/FileAttachment.test.ts",
+      "id": "web-test:web/src/components/editor/FileAttachment.test.ts:FileAttachmentExtension should be configured as a block-level atom node",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "FileAttachmentExtension should be configured as a block-level atom node"
+    },
+    {
+      "file": "web/src/components/editor/FileAttachment.test.ts",
+      "id": "web-test:web/src/components/editor/FileAttachment.test.ts:FileAttachmentExtension should create a valid TipTap extension",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "FileAttachmentExtension should create a valid TipTap extension"
+    },
+    {
+      "file": "web/src/components/editor/FileAttachment.test.ts",
+      "id": "web-test:web/src/components/editor/FileAttachment.test.ts:FileAttachmentExtension should have a ReactNodeViewRenderer for custom rendering",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "FileAttachmentExtension should have a ReactNodeViewRenderer for custom rendering"
+    },
+    {
+      "file": "web/src/components/editor/FileAttachment.test.ts",
+      "id": "web-test:web/src/components/editor/FileAttachment.test.ts:FileAttachmentExtension should have addAttributes function defined",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "FileAttachmentExtension should have addAttributes function defined"
+    },
+    {
+      "file": "web/src/components/editor/FileAttachment.test.ts",
+      "id": "web-test:web/src/components/editor/FileAttachment.test.ts:FileAttachmentExtension should have addCommands function defined",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "FileAttachmentExtension should have addCommands function defined"
+    },
+    {
+      "file": "web/src/components/editor/FileAttachment.test.ts",
+      "id": "web-test:web/src/components/editor/FileAttachment.test.ts:FileAttachmentExtension should have parseHTML function defined",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "FileAttachmentExtension should have parseHTML function defined"
+    },
+    {
+      "file": "web/src/components/editor/FileAttachment.test.ts",
+      "id": "web-test:web/src/components/editor/FileAttachment.test.ts:FileAttachmentExtension should have renderHTML function defined",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "FileAttachmentExtension should have renderHTML function defined"
+    },
+    {
+      "file": "web/src/components/editor/FileAttachment.test.ts",
+      "id": "web-test:web/src/components/editor/FileAttachment.test.ts:FileAttachmentExtension should work in editor context",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "FileAttachmentExtension should work in editor context"
+    },
+    {
+      "file": "web/src/components/editor/ImageUpload.test.ts",
+      "id": "web-test:web/src/components/editor/ImageUpload.test.ts:ImageUploadExtension should accept callback options",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "ImageUploadExtension should accept callback options"
+    },
+    {
+      "file": "web/src/components/editor/ImageUpload.test.ts",
+      "id": "web-test:web/src/components/editor/ImageUpload.test.ts:ImageUploadExtension should create a valid TipTap extension",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "ImageUploadExtension should create a valid TipTap extension"
+    },
+    {
+      "file": "web/src/components/editor/ImageUpload.test.ts",
+      "id": "web-test:web/src/components/editor/ImageUpload.test.ts:ImageUploadExtension should have default undefined options",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "ImageUploadExtension should have default undefined options"
+    },
+    {
+      "file": "web/src/components/editor/ImageUpload.test.ts",
+      "id": "web-test:web/src/components/editor/ImageUpload.test.ts:ImageUploadExtension should register ProseMirror plugins",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "ImageUploadExtension should register ProseMirror plugins"
+    },
+    {
+      "file": "web/src/components/editor/MentionExtension.test.ts",
+      "id": "web-test:web/src/components/editor/MentionExtension.test.ts:MentionExtension should accept onNavigate callback option",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "MentionExtension should accept onNavigate callback option"
+    },
+    {
+      "file": "web/src/components/editor/MentionExtension.test.ts",
+      "id": "web-test:web/src/components/editor/MentionExtension.test.ts:MentionExtension should configure with @ as trigger character",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "MentionExtension should configure with @ as trigger character"
+    },
+    {
+      "file": "web/src/components/editor/MentionExtension.test.ts",
+      "id": "web-test:web/src/components/editor/MentionExtension.test.ts:MentionExtension should create a valid TipTap extension",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "MentionExtension should create a valid TipTap extension"
+    },
+    {
+      "file": "web/src/components/editor/MentionExtension.test.ts",
+      "id": "web-test:web/src/components/editor/MentionExtension.test.ts:MentionExtension should have custom attributes for mentionType and documentType",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "MentionExtension should have custom attributes for mentionType and documentType"
+    },
+    {
+      "file": "web/src/components/editor/TableOfContents.test.ts",
+      "id": "web-test:web/src/components/editor/TableOfContents.test.ts:TableOfContentsExtension should be configured as a block node",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "TableOfContentsExtension should be configured as a block node"
+    },
+    {
+      "file": "web/src/components/editor/TableOfContents.test.ts",
+      "id": "web-test:web/src/components/editor/TableOfContents.test.ts:TableOfContentsExtension should create a valid TipTap extension",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "TableOfContentsExtension should create a valid TipTap extension"
+    },
+    {
+      "file": "web/src/components/editor/TableOfContents.test.ts",
+      "id": "web-test:web/src/components/editor/TableOfContents.test.ts:TableOfContentsExtension should extract headings from document",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "TableOfContentsExtension should extract headings from document"
+    },
+    {
+      "file": "web/src/components/editor/TableOfContents.test.ts",
+      "id": "web-test:web/src/components/editor/TableOfContents.test.ts:TableOfContentsExtension should handle empty document with no headings",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "TableOfContentsExtension should handle empty document with no headings"
+    },
+    {
+      "file": "web/src/components/editor/TableOfContents.test.ts",
+      "id": "web-test:web/src/components/editor/TableOfContents.test.ts:TableOfContentsExtension should have addNodeView function defined",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "TableOfContentsExtension should have addNodeView function defined"
+    },
+    {
+      "file": "web/src/components/editor/TableOfContents.test.ts",
+      "id": "web-test:web/src/components/editor/TableOfContents.test.ts:TableOfContentsExtension should have parseHTML function defined",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "TableOfContentsExtension should have parseHTML function defined"
+    },
+    {
+      "file": "web/src/components/editor/TableOfContents.test.ts",
+      "id": "web-test:web/src/components/editor/TableOfContents.test.ts:TableOfContentsExtension should have renderHTML function defined",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "TableOfContentsExtension should have renderHTML function defined"
+    },
+    {
+      "file": "web/src/components/editor/TableOfContents.test.ts",
+      "id": "web-test:web/src/components/editor/TableOfContents.test.ts:TableOfContentsExtension should preserve heading levels correctly",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "TableOfContentsExtension should preserve heading levels correctly"
+    },
+    {
+      "file": "web/src/components/editor/TableOfContents.test.ts",
+      "id": "web-test:web/src/components/editor/TableOfContents.test.ts:TableOfContentsExtension should update when headings change",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "TableOfContentsExtension should update when headings change"
+    },
+    {
+      "file": "web/src/components/editor/TableOfContents.test.ts",
+      "id": "web-test:web/src/components/editor/TableOfContents.test.ts:TableOfContentsExtension should work in editor context",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "TableOfContentsExtension should work in editor context"
+    },
+    {
+      "file": "web/src/components/icons/uswds/Icon.test.tsx",
+      "id": "web-test:web/src/components/icons/uswds/Icon.test.tsx:Icon component behavior exports Icon component from index",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Icon component behavior exports Icon component from index"
+    },
+    {
+      "file": "web/src/components/icons/uswds/Icon.test.tsx",
+      "id": "web-test:web/src/components/icons/uswds/Icon.test.tsx:Icon component behavior Icon component renders without crashing for invalid icon",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Icon component behavior Icon component renders without crashing for invalid icon"
+    },
+    {
+      "file": "web/src/components/icons/uswds/Icon.test.tsx",
+      "id": "web-test:web/src/components/icons/uswds/Icon.test.tsx:Icon types module all ICON_NAMES pass validation",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Icon types module all ICON_NAMES pass validation"
+    },
+    {
+      "file": "web/src/components/icons/uswds/Icon.test.tsx",
+      "id": "web-test:web/src/components/icons/uswds/Icon.test.tsx:Icon types module exports IconName type with at least 100 icons",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Icon types module exports IconName type with at least 100 icons"
+    },
+    {
+      "file": "web/src/components/icons/uswds/Icon.test.tsx",
+      "id": "web-test:web/src/components/icons/uswds/Icon.test.tsx:Icon types module includes common USWDS icons",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Icon types module includes common USWDS icons"
+    },
+    {
+      "file": "web/src/components/icons/uswds/Icon.test.tsx",
+      "id": "web-test:web/src/components/icons/uswds/Icon.test.tsx:Icon types module isValidIconName returns false for invalid icons",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Icon types module isValidIconName returns false for invalid icons"
+    },
+    {
+      "file": "web/src/components/icons/uswds/Icon.test.tsx",
+      "id": "web-test:web/src/components/icons/uswds/Icon.test.tsx:Icon types module isValidIconName returns true for valid icons",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Icon types module isValidIconName returns true for valid icons"
+    },
+    {
+      "file": "web/src/components/icons/uswds/Icon.test.tsx",
+      "id": "web-test:web/src/components/icons/uswds/Icon.test.tsx:IconProps interface className is optional",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "IconProps interface className is optional"
+    },
+    {
+      "file": "web/src/components/icons/uswds/Icon.test.tsx",
+      "id": "web-test:web/src/components/icons/uswds/Icon.test.tsx:IconProps interface requires name prop",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "IconProps interface requires name prop"
+    },
+    {
+      "file": "web/src/components/icons/uswds/Icon.test.tsx",
+      "id": "web-test:web/src/components/icons/uswds/Icon.test.tsx:IconProps interface title is optional",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "IconProps interface title is optional"
+    },
+    {
+      "file": "web/src/components/PlanQualityBanner.test.tsx",
+      "id": "web-test:web/src/components/PlanQualityBanner.test.tsx:RetroQualityBanner reloads persisted analysis when documentId changes",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "RetroQualityBanner reloads persisted analysis when documentId changes"
+    },
+    {
+      "file": "web/src/components/ui/ScrollFade.test.tsx",
+      "id": "web-test:web/src/components/ui/ScrollFade.test.tsx:ScrollFade applies custom className to wrapper",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "ScrollFade applies custom className to wrapper"
+    },
+    {
+      "file": "web/src/components/ui/ScrollFade.test.tsx",
+      "id": "web-test:web/src/components/ui/ScrollFade.test.tsx:ScrollFade gradient does not block pointer events",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "ScrollFade gradient does not block pointer events"
+    },
+    {
+      "file": "web/src/components/ui/ScrollFade.test.tsx",
+      "id": "web-test:web/src/components/ui/ScrollFade.test.tsx:ScrollFade renders children correctly",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "ScrollFade renders children correctly"
+    },
+    {
+      "file": "web/src/components/ui/ScrollFade.test.tsx",
+      "id": "web-test:web/src/components/ui/ScrollFade.test.tsx:ScrollFade renders gradient overlay element",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "ScrollFade renders gradient overlay element"
+    },
+    {
+      "file": "web/src/components/ui/ScrollFade.test.tsx",
+      "id": "web-test:web/src/components/ui/ScrollFade.test.tsx:ScrollFade respects custom fadeHeight",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "ScrollFade respects custom fadeHeight"
+    },
+    {
+      "file": "web/src/contexts/SelectionPersistenceContext.test.tsx",
+      "id": "web-test:web/src/contexts/SelectionPersistenceContext.test.tsx:SelectionPersistenceContext persistence across re-renders should persist state when hook re-renders",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "SelectionPersistenceContext persistence across re-renders should persist state when hook re-renders"
+    },
+    {
+      "file": "web/src/contexts/SelectionPersistenceContext.test.tsx",
+      "id": "web-test:web/src/contexts/SelectionPersistenceContext.test.tsx:SelectionPersistenceContext useSelectionPersistence should clear all selections",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "SelectionPersistenceContext useSelectionPersistence should clear all selections"
+    },
+    {
+      "file": "web/src/contexts/SelectionPersistenceContext.test.tsx",
+      "id": "web-test:web/src/contexts/SelectionPersistenceContext.test.tsx:SelectionPersistenceContext useSelectionPersistence should clear selection for a specific key",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "SelectionPersistenceContext useSelectionPersistence should clear selection for a specific key"
+    },
+    {
+      "file": "web/src/contexts/SelectionPersistenceContext.test.tsx",
+      "id": "web-test:web/src/contexts/SelectionPersistenceContext.test.tsx:SelectionPersistenceContext useSelectionPersistence should maintain separate selections for different keys",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "SelectionPersistenceContext useSelectionPersistence should maintain separate selections for different keys"
+    },
+    {
+      "file": "web/src/contexts/SelectionPersistenceContext.test.tsx",
+      "id": "web-test:web/src/contexts/SelectionPersistenceContext.test.tsx:SelectionPersistenceContext useSelectionPersistence should return default state for unknown key",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "SelectionPersistenceContext useSelectionPersistence should return default state for unknown key"
+    },
+    {
+      "file": "web/src/contexts/SelectionPersistenceContext.test.tsx",
+      "id": "web-test:web/src/contexts/SelectionPersistenceContext.test.tsx:SelectionPersistenceContext useSelectionPersistence should store and retrieve selection state",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "SelectionPersistenceContext useSelectionPersistence should store and retrieve selection state"
+    },
+    {
+      "file": "web/src/contexts/SelectionPersistenceContext.test.tsx",
+      "id": "web-test:web/src/contexts/SelectionPersistenceContext.test.tsx:SelectionPersistenceContext useSelectionPersistence should throw when used outside provider",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "SelectionPersistenceContext useSelectionPersistence should throw when used outside provider"
+    },
+    {
+      "file": "web/src/contexts/SelectionPersistenceContext.test.tsx",
+      "id": "web-test:web/src/contexts/SelectionPersistenceContext.test.tsx:SelectionPersistenceContext useSelectionPersistenceOptional should return context when used inside provider",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "SelectionPersistenceContext useSelectionPersistenceOptional should return context when used inside provider"
+    },
+    {
+      "file": "web/src/contexts/SelectionPersistenceContext.test.tsx",
+      "id": "web-test:web/src/contexts/SelectionPersistenceContext.test.tsx:SelectionPersistenceContext useSelectionPersistenceOptional should return null when used outside provider",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "SelectionPersistenceContext useSelectionPersistenceOptional should return null when used outside provider"
+    },
+    {
+      "file": "web/src/hooks/useSelection.test.ts",
+      "id": "web-test:web/src/hooks/useSelection.test.ts:useSelection basic selection should clear selection",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "useSelection basic selection should clear selection"
+    },
+    {
+      "file": "web/src/hooks/useSelection.test.ts",
+      "id": "web-test:web/src/hooks/useSelection.test.ts:useSelection basic selection should select all items",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "useSelection basic selection should select all items"
+    },
+    {
+      "file": "web/src/hooks/useSelection.test.ts",
+      "id": "web-test:web/src/hooks/useSelection.test.ts:useSelection basic selection should start with no selection by default",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "useSelection basic selection should start with no selection by default"
+    },
+    {
+      "file": "web/src/hooks/useSelection.test.ts",
+      "id": "web-test:web/src/hooks/useSelection.test.ts:useSelection basic selection should toggle selection of a single item",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "useSelection basic selection should toggle selection of a single item"
+    },
+    {
+      "file": "web/src/hooks/useSelection.test.ts",
+      "id": "web-test:web/src/hooks/useSelection.test.ts:useSelection extend selection should extend selection with shift+arrow",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "useSelection extend selection should extend selection with shift+arrow"
+    },
+    {
+      "file": "web/src/hooks/useSelection.test.ts",
+      "id": "web-test:web/src/hooks/useSelection.test.ts:useSelection focus management should move focus with moveFocus",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "useSelection focus management should move focus with moveFocus"
+    },
+    {
+      "file": "web/src/hooks/useSelection.test.ts",
+      "id": "web-test:web/src/hooks/useSelection.test.ts:useSelection focus management should navigate to home and end",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "useSelection focus management should navigate to home and end"
+    },
+    {
+      "file": "web/src/hooks/useSelection.test.ts",
+      "id": "web-test:web/src/hooks/useSelection.test.ts:useSelection focus management should track focused item",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "useSelection focus management should track focused item"
+    },
+    {
+      "file": "web/src/hooks/useSelection.test.ts",
+      "id": "web-test:web/src/hooks/useSelection.test.ts:useSelection initialSelectedIds should allow modifying restored selection",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "useSelection initialSelectedIds should allow modifying restored selection"
+    },
+    {
+      "file": "web/src/hooks/useSelection.test.ts",
+      "id": "web-test:web/src/hooks/useSelection.test.ts:useSelection initialSelectedIds should restore selection from initialSelectedIds",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "useSelection initialSelectedIds should restore selection from initialSelectedIds"
+    },
+    {
+      "file": "web/src/hooks/useSelection.test.ts",
+      "id": "web-test:web/src/hooks/useSelection.test.ts:useSelection range selection should select a range of items",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "useSelection range selection should select a range of items"
+    },
+    {
+      "file": "web/src/lib/accountability.test.ts",
+      "id": "web-test:web/src/lib/accountability.test.ts:accountability helpers contains shared labels for all accountability item variants",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "accountability helpers contains shared labels for all accountability item variants"
+    },
+    {
+      "file": "web/src/lib/accountability.test.ts",
+      "id": "web-test:web/src/lib/accountability.test.ts:accountability helpers creates plan documents using the weekly plans endpoint",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "accountability helpers creates plan documents using the weekly plans endpoint"
+    },
+    {
+      "file": "web/src/lib/accountability.test.ts",
+      "id": "web-test:web/src/lib/accountability.test.ts:accountability helpers creates retro documents using the weekly retros endpoint",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "accountability helpers creates retro documents using the weekly retros endpoint"
+    },
+    {
+      "file": "web/src/lib/accountability.test.ts",
+      "id": "web-test:web/src/lib/accountability.test.ts:accountability helpers detects whether an accountability type creates a weekly document",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "accountability helpers detects whether an accountability type creates a weekly document"
+    },
+    {
+      "file": "web/src/lib/accountability.test.ts",
+      "id": "web-test:web/src/lib/accountability.test.ts:accountability helpers formats due date labels for overdue, due today, and upcoming items",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "accountability helpers formats due date labels for overdue, due today, and upcoming items"
+    },
+    {
+      "file": "web/src/lib/accountability.test.ts",
+      "id": "web-test:web/src/lib/accountability.test.ts:accountability helpers maps weekly accountability types to weekly document kinds",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "accountability helpers maps weekly accountability types to weekly document kinds"
+    },
+    {
+      "file": "web/src/lib/accountability.test.ts",
+      "id": "web-test:web/src/lib/accountability.test.ts:accountability helpers returns null when weekly document creation fails",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "accountability helpers returns null when weekly document creation fails"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:documentTabConfigs structure each tab has required properties",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "documentTabConfigs structure each tab has required properties"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:documentTabConfigs structure has configs for expected document types",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "documentTabConfigs structure has configs for expected document types"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:documentTabConfigs structure tab IDs are unique within each document type",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "documentTabConfigs structure tab IDs are unique within each document type"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:documentTypeHasTabs returns false for issue documents",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "documentTypeHasTabs returns false for issue documents"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:documentTypeHasTabs returns false for sprint documents",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "failed"
+      },
+      "title": "documentTypeHasTabs returns false for sprint documents"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:documentTypeHasTabs returns false for unknown document types",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "documentTypeHasTabs returns false for unknown document types"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:documentTypeHasTabs returns false for wiki documents",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "documentTypeHasTabs returns false for wiki documents"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:documentTypeHasTabs returns true for program documents",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "documentTypeHasTabs returns true for program documents"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:documentTypeHasTabs returns true for project documents",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "documentTypeHasTabs returns true for project documents"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:getTabsForDocumentType returns empty array for issue documents (no tabs)",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "getTabsForDocumentType returns empty array for issue documents (no tabs)"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:getTabsForDocumentType returns empty array for sprint documents (no tabs)",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "failed"
+      },
+      "title": "getTabsForDocumentType returns empty array for sprint documents (no tabs)"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:getTabsForDocumentType returns empty array for unknown document types",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "getTabsForDocumentType returns empty array for unknown document types"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:getTabsForDocumentType returns empty array for wiki documents (no tabs)",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "getTabsForDocumentType returns empty array for wiki documents (no tabs)"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:getTabsForDocumentType returns tabs for program documents",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "failed"
+      },
+      "title": "getTabsForDocumentType returns tabs for program documents"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:getTabsForDocumentType returns tabs for project documents",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "failed"
+      },
+      "title": "getTabsForDocumentType returns tabs for project documents"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:resolveTabLabels resolves dynamic labels with counts",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "failed"
+      },
+      "title": "resolveTabLabels resolves dynamic labels with counts"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:resolveTabLabels resolves dynamic labels with zero counts",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "resolveTabLabels resolves dynamic labels with zero counts"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:resolveTabLabels resolves dynamic labels without counts",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "failed"
+      },
+      "title": "resolveTabLabels resolves dynamic labels without counts"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:resolveTabLabels resolves static labels correctly",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "resolveTabLabels resolves static labels correctly"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:tab ID validation for URL deep linking returns first tab as default for URL without tab",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "failed"
+      },
+      "title": "tab ID validation for URL deep linking returns first tab as default for URL without tab"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:tab ID validation for URL deep linking validates program tab IDs correctly",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "failed"
+      },
+      "title": "tab ID validation for URL deep linking validates program tab IDs correctly"
+    },
+    {
+      "file": "web/src/lib/document-tabs.test.ts",
+      "id": "web-test:web/src/lib/document-tabs.test.ts:tab ID validation for URL deep linking validates project tab IDs correctly",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "failed"
+      },
+      "title": "tab ID validation for URL deep linking validates project tab IDs correctly"
+    },
+    {
+      "file": "web/src/pages/Dashboard.test.tsx",
+      "id": "web-test:web/src/pages/Dashboard.test.tsx:DashboardPage renders dashboard header",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "DashboardPage renders dashboard header"
+    },
+    {
+      "file": "web/src/pages/Dashboard.test.tsx",
+      "id": "web-test:web/src/pages/Dashboard.test.tsx:DashboardPage renders section headers",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "DashboardPage renders section headers"
+    },
+    {
+      "file": "web/src/pages/Dashboard.test.tsx",
+      "id": "web-test:web/src/pages/Dashboard.test.tsx:DashboardPage renders stat cards",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "DashboardPage renders stat cards"
+    },
+    {
+      "file": "web/src/pages/Dashboard.test.tsx",
+      "id": "web-test:web/src/pages/Dashboard.test.tsx:DashboardPage shows empty states when no data",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "DashboardPage shows empty states when no data"
+    },
+    {
+      "file": "web/src/pages/Dashboard.test.tsx",
+      "id": "web-test:web/src/pages/Dashboard.test.tsx:extractTextFromContent helper handles null/undefined content gracefully",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "extractTextFromContent helper handles null/undefined content gracefully"
+    },
+    {
+      "file": "web/src/pages/Dashboard.test.tsx",
+      "id": "web-test:web/src/pages/Dashboard.test.tsx:Standup interface conformance handles null author_name gracefully",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Standup interface conformance handles null author_name gracefully"
+    },
+    {
+      "file": "web/src/pages/Dashboard.test.tsx",
+      "id": "web-test:web/src/pages/Dashboard.test.tsx:Standup interface conformance Standup interface has flat author fields",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Standup interface conformance Standup interface has flat author fields"
+    },
+    {
+      "file": "web/src/styles/drag-handle.test.ts",
+      "id": "web-test:web/src/styles/drag-handle.test.ts:Drag Handle CSS should define .editor-drag-handle class",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Drag Handle CSS should define .editor-drag-handle class"
+    },
+    {
+      "file": "web/src/styles/drag-handle.test.ts",
+      "id": "web-test:web/src/styles/drag-handle.test.ts:Drag Handle CSS should define .tiptap-wrapper positioning",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Drag Handle CSS should define .tiptap-wrapper positioning"
+    },
+    {
+      "file": "web/src/styles/drag-handle.test.ts",
+      "id": "web-test:web/src/styles/drag-handle.test.ts:Drag Handle CSS should define dragging state styling",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Drag Handle CSS should define dragging state styling"
+    },
+    {
+      "file": "web/src/styles/drag-handle.test.ts",
+      "id": "web-test:web/src/styles/drag-handle.test.ts:Drag Handle CSS should define ProseMirror selected node styling",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Drag Handle CSS should define ProseMirror selected node styling"
+    },
+    {
+      "file": "web/src/styles/drag-handle.test.ts",
+      "id": "web-test:web/src/styles/drag-handle.test.ts:Drag Handle CSS should have left padding on ProseMirror for drag handle space",
+      "kind": "web-test",
+      "status_by_run": {
+        "1": "passed"
+      },
+      "title": "Drag Handle CSS should have left padding on ProseMirror for drag handle space"
+    }
+  ]
+}

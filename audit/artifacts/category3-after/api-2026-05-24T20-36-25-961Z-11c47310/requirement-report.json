@@ -1,0 +1,41 @@
+{
+  "categories": [
+    {
+      "category": "api_response_time",
+      "missing_fields": [],
+      "status": "complete",
+      "values": {
+        "p50_ms": {
+          "GET /api/dashboard/my-week": 89.4,
+          "GET /api/documents?type=wiki": 212.7,
+          "GET /api/documents/:id": 39.4,
+          "GET /api/issues": 105.6,
+          "GET /api/search/mentions?q=Audit": 47.8
+        },
+        "p95_ms": {
+          "GET /api/dashboard/my-week": 98.9,
+          "GET /api/documents?type=wiki": 275.8,
+          "GET /api/documents/:id": 52,
+          "GET /api/issues": 199.4,
+          "GET /api/search/mentions?q=Audit": 55.2
+        },
+        "p99_ms": {
+          "GET /api/dashboard/my-week": 99.9,
+          "GET /api/documents?type=wiki": 277.1,
+          "GET /api/documents/:id": 52.2,
+          "GET /api/issues": 203.8,
+          "GET /api/search/mentions?q=Audit": 56.1
+        },
+        "selected_5_endpoints": [
+          "GET /api/dashboard/my-week",
+          "GET /api/documents?type=wiki",
+          "GET /api/documents/:id",
+          "GET /api/issues",
+          "GET /api/search/mentions?q=Audit"
+        ]
+      }
+    }
+  ],
+  "status": "complete",
+  "suite": "api"
+}

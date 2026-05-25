@@ -1,4 +1,11 @@
-import { test, expect } from './fixtures/isolated-env'
+import { test, expect, type Page } from './fixtures/isolated-env'
+
+async function getCsrfToken(page: Page, apiUrl: string): Promise<string> {
+  const response = await page.request.get(`${apiUrl}/api/csrf-token`)
+  expect(response.ok()).toBe(true)
+  const data = await response.json()
+  return data.token
+}
 
 test.describe('Documents', () => {
   test.beforeEach(async ({ page }) => {
@@ -80,5 +87,53 @@ test.describe('Documents', () => {
 
     // The new document should now appear in sidebar - use longer timeout for context update
     await expect(page.getByText(uniqueTitle).first()).toBeVisible({ timeout: 10000 })
+  })
+
+  test('invalid content update preserves existing document content', async ({ page, apiServer }) => {
+    const csrfToken = await getCsrfToken(page, apiServer.url)
+    const preservedText = `Preserve existing content ${Date.now()}`
+    const originalContent = {
+      type: 'doc',
+      content: [{ type: 'paragraph', content: [{ type: 'text', text: preservedText }] }],
+    }
+
+    const createResponse = await page.request.post(`${apiServer.url}/api/documents`, {
+      headers: { 'x-csrf-token': csrfToken },
+      data: {
+        title: `Malformed Content Guard ${Date.now()}`,
+        document_type: 'wiki',
+        content: originalContent,
+      },
+    })
+    expect(createResponse.status()).toBe(201)
+    const doc = await createResponse.json()
+
+    try {
+      await page.goto(`/documents/${doc.id}`)
+      await expect(page.locator('.ProseMirror')).toContainText(preservedText, { timeout: 10000 })
+
+      // Risk mitigated: malformed editor/API payloads must not corrupt or erase the last valid document body.
+      const invalidUpdate = await page.request.patch(`${apiServer.url}/api/documents/${doc.id}/content`, {
+        headers: { 'x-csrf-token': csrfToken },
+        data: { content: { type: 'doc', content: 'not-an-array' } },
+      })
+      expect(invalidUpdate.status()).toBe(400)
+
+      const contentResponse = await page.request.get(`${apiServer.url}/api/documents/${doc.id}/content`)
+      expect(contentResponse.status()).toBe(200)
+      const contentData = await contentResponse.json()
+      const serializedContent = JSON.stringify(contentData.content)
+
+      expect(serializedContent).toContain(preservedText)
+      expect(serializedContent).not.toContain('not-an-array')
+
+      await page.reload()
+      await expect(page.locator('.ProseMirror')).toContainText(preservedText, { timeout: 10000 })
+      await expect(page.locator('.ProseMirror')).not.toContainText('not-an-array')
+    } finally {
+      await page.request.delete(`${apiServer.url}/api/documents/${doc.id}`, {
+        headers: { 'x-csrf-token': csrfToken },
+      })
+    }
   })
 })

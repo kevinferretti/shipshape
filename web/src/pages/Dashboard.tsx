@@ -67,13 +67,13 @@ export function DashboardPage() {
         const allStandups: Standup[] = [];
 
         const responses = await Promise.all(
-          activeWeeks.map(async (sprint) => {
+          activeWeeks.map(async (sprint: ActiveWeek) => {
             const res = await fetch(`${API_URL}/api/weeks/${sprint.id}/standups`, {
               credentials: 'include',
             });
             if (res.ok) {
               const standups: Standup[] = await res.json();
-              return standups.map(s => ({
+              return standups.map((s: Standup) => ({
                 ...s,
                 sprint_id: sprint.id,
                 sprint_title: sprint.name,
@@ -85,7 +85,7 @@ export function DashboardPage() {
         );
 
         responses.forEach(standups => allStandups.push(...standups));
-        allStandups.sort((a, b) =>
+        allStandups.sort((a: Standup, b: Standup) =>
           new Date(b.created_at).getTime() - new Date(a.created_at).getTime()
         );
 
@@ -103,14 +103,14 @@ export function DashboardPage() {
   }, [activeWeeks, weeksLoading]);
 
   const projectSummary = {
-    active: projects.filter(p => !p.archived_at).length,
-    archived: projects.filter(p => p.archived_at).length,
+    active: projects.filter((p: Project) => !p.archived_at).length,
+    archived: projects.filter((p: Project) => p.archived_at).length,
     total: projects.length,
   };
 
   const topProjects = [...projects]
-    .filter(p => !p.archived_at)
-    .sort((a, b) => (b.ice_score || 0) - (a.ice_score || 0))
+    .filter((p: Project) => !p.archived_at)
+    .sort((a: Project, b: Project) => (b.ice_score || 0) - (a.ice_score || 0))
     .slice(0, 5);
 
   const loading = weeksLoading || projectsLoading;
@@ -219,7 +219,7 @@ export function DashboardPage() {
                     <p className="text-sm text-muted">No active weeks</p>
                   ) : (
                     <div className="space-y-3">
-                      {activeWeeks.map((sprint) => (
+                      {activeWeeks.map((sprint: ActiveWeek) => (
                         <WeekCard key={sprint.id} sprint={sprint} />
                       ))}
                     </div>
@@ -235,7 +235,7 @@ export function DashboardPage() {
                     <p className="text-sm text-muted">No active projects</p>
                   ) : (
                     <div className="space-y-3">
-                      {topProjects.map((project) => (
+                      {topProjects.map((project: Project) => (
                         <ProjectCard key={project.id} project={project} />
                       ))}
                     </div>
@@ -254,7 +254,7 @@ export function DashboardPage() {
                   <p className="text-sm text-muted">No recent standups</p>
                 ) : (
                   <div className="space-y-3">
-                    {recentStandups.map((standup) => (
+                    {recentStandups.map((standup: Standup) => (
                       <StandupCard key={standup.id} standup={standup} />
                     ))}
                   </div>

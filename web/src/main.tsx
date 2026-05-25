@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { Suspense } from 'react';
 import ReactDOM from 'react-dom/client';
 import { BrowserRouter, Routes, Route, Navigate, useParams } from 'react-router-dom';
 import { QueryClientProvider } from '@tanstack/react-query';
@@ -16,34 +16,35 @@ import { ProjectsProvider } from '@/contexts/ProjectsContext';
 import { ArchivedPersonsProvider } from '@/contexts/ArchivedPersonsContext';
 import { CurrentDocumentProvider } from '@/contexts/CurrentDocumentContext';
 import { UploadProvider } from '@/contexts/UploadContext';
-import { LoginPage } from '@/pages/Login';
-import { AppLayout } from '@/pages/App';
-import { DocumentsPage } from '@/pages/Documents';
-import { IssuesPage } from '@/pages/Issues';
-import { ProgramsPage } from '@/pages/Programs';
-import { TeamModePage } from '@/pages/TeamMode';
-import { TeamDirectoryPage } from '@/pages/TeamDirectory';
-import { PersonEditorPage } from '@/pages/PersonEditor';
-import { FeedbackEditorPage } from '@/pages/FeedbackEditor';
-import { PublicFeedbackPage } from '@/pages/PublicFeedback';
-import { ProjectsPage } from '@/pages/Projects';
-import { DashboardPage } from '@/pages/Dashboard';
-import { MyWeekPage } from '@/pages/MyWeekPage';
-import { AdminDashboardPage } from '@/pages/AdminDashboard';
-import { AdminWorkspaceDetailPage } from '@/pages/AdminWorkspaceDetail';
-import { WorkspaceSettingsPage } from '@/pages/WorkspaceSettings';
-import { ConvertedDocumentsPage } from '@/pages/ConvertedDocuments';
-import { UnifiedDocumentPage } from '@/pages/UnifiedDocumentPage';
-import { StatusOverviewPage } from '@/pages/StatusOverviewPage';
-import { ReviewsPage } from '@/pages/ReviewsPage';
-import { OrgChartPage } from '@/pages/OrgChartPage';
 import { ReviewQueueProvider } from '@/contexts/ReviewQueueContext';
 
-import { InviteAcceptPage } from '@/pages/InviteAccept';
-import { SetupPage } from '@/pages/Setup';
 import { ToastProvider } from '@/components/ui/Toast';
 import { MutationErrorToast } from '@/components/MutationErrorToast';
 import './index.css';
+
+const LoginPage = React.lazy(() => import('@/pages/Login').then((module) => ({ default: module.LoginPage })));
+const AppLayout = React.lazy(() => import('@/pages/App').then((module) => ({ default: module.AppLayout })));
+const DocumentsPage = React.lazy(() => import('@/pages/Documents').then((module) => ({ default: module.DocumentsPage })));
+const IssuesPage = React.lazy(() => import('@/pages/Issues').then((module) => ({ default: module.IssuesPage })));
+const ProgramsPage = React.lazy(() => import('@/pages/Programs').then((module) => ({ default: module.ProgramsPage })));
+const TeamModePage = React.lazy(() => import('@/pages/TeamMode').then((module) => ({ default: module.TeamModePage })));
+const TeamDirectoryPage = React.lazy(() => import('@/pages/TeamDirectory').then((module) => ({ default: module.TeamDirectoryPage })));
+const PersonEditorPage = React.lazy(() => import('@/pages/PersonEditor').then((module) => ({ default: module.PersonEditorPage })));
+const FeedbackEditorPage = React.lazy(() => import('@/pages/FeedbackEditor').then((module) => ({ default: module.FeedbackEditorPage })));
+const PublicFeedbackPage = React.lazy(() => import('@/pages/PublicFeedback').then((module) => ({ default: module.PublicFeedbackPage })));
+const ProjectsPage = React.lazy(() => import('@/pages/Projects').then((module) => ({ default: module.ProjectsPage })));
+const DashboardPage = React.lazy(() => import('@/pages/Dashboard').then((module) => ({ default: module.DashboardPage })));
+const MyWeekPage = React.lazy(() => import('@/pages/MyWeekPage').then((module) => ({ default: module.MyWeekPage })));
+const AdminDashboardPage = React.lazy(() => import('@/pages/AdminDashboard').then((module) => ({ default: module.AdminDashboardPage })));
+const AdminWorkspaceDetailPage = React.lazy(() => import('@/pages/AdminWorkspaceDetail').then((module) => ({ default: module.AdminWorkspaceDetailPage })));
+const WorkspaceSettingsPage = React.lazy(() => import('@/pages/WorkspaceSettings').then((module) => ({ default: module.WorkspaceSettingsPage })));
+const ConvertedDocumentsPage = React.lazy(() => import('@/pages/ConvertedDocuments').then((module) => ({ default: module.ConvertedDocumentsPage })));
+const UnifiedDocumentPage = React.lazy(() => import('@/pages/UnifiedDocumentPage').then((module) => ({ default: module.UnifiedDocumentPage })));
+const StatusOverviewPage = React.lazy(() => import('@/pages/StatusOverviewPage').then((module) => ({ default: module.StatusOverviewPage })));
+const ReviewsPage = React.lazy(() => import('@/pages/ReviewsPage').then((module) => ({ default: module.ReviewsPage })));
+const OrgChartPage = React.lazy(() => import('@/pages/OrgChartPage').then((module) => ({ default: module.OrgChartPage })));
+const InviteAcceptPage = React.lazy(() => import('@/pages/InviteAccept').then((module) => ({ default: module.InviteAcceptPage })));
+const SetupPage = React.lazy(() => import('@/pages/Setup').then((module) => ({ default: module.SetupPage })));
 
 /**
  * Redirect component for type-specific routes to canonical /documents/:id
@@ -86,6 +87,22 @@ function PlaceholderPage({ title, subtitle }: { title: string; subtitle: string 
       <h1 className="text-xl font-medium text-foreground">{title}</h1>
       <p className="mt-1 text-sm text-muted">{subtitle}</p>
     </div>
+  );
+}
+
+function RouteLoadingFallback() {
+  return (
+    <div className="flex h-full min-h-[12rem] items-center justify-center bg-background">
+      <div className="text-muted">Loading...</div>
+    </div>
+  );
+}
+
+function lazyRoute(element: React.ReactNode) {
+  return (
+    <Suspense fallback={<RouteLoadingFallback />}>
+      {element}
+    </Suspense>
   );
 }
 
@@ -135,7 +152,7 @@ function App() {
       {/* Truly public routes - no AuthProvider wrapper */}
       <Route
         path="/feedback/:programId"
-        element={<PublicFeedbackPage />}
+        element={lazyRoute(<PublicFeedbackPage />)}
       />
       {/* Routes that need AuthProvider (even if some are public) */}
       <Route
@@ -159,25 +176,25 @@ function AppRoutes() {
     <Routes>
       <Route
         path="/setup"
-        element={<SetupPage />}
+        element={lazyRoute(<SetupPage />)}
       />
       <Route
         path="/login"
         element={
           <PublicRoute>
-            <LoginPage />
+            {lazyRoute(<LoginPage />)}
           </PublicRoute>
         }
       />
       <Route
         path="/invite/:token"
-        element={<InviteAcceptPage />}
+        element={lazyRoute(<InviteAcceptPage />)}
       />
       <Route
         path="/admin"
         element={
           <SuperAdminRoute>
-            <AdminDashboardPage />
+            {lazyRoute(<AdminDashboardPage />)}
           </SuperAdminRoute>
         }
       />
@@ -185,7 +202,7 @@ function AppRoutes() {
         path="/admin/workspaces/:id"
         element={
           <SuperAdminRoute>
-            <AdminWorkspaceDetailPage />
+            {lazyRoute(<AdminWorkspaceDetailPage />)}
           </SuperAdminRoute>
         }
       />
@@ -200,7 +217,7 @@ function AppRoutes() {
                     <ProjectsProvider>
                       <IssuesProvider>
                         <UploadProvider>
-                          <AppLayout />
+                          {lazyRoute(<AppLayout />)}
                         </UploadProvider>
                       </IssuesProvider>
                     </ProjectsProvider>
@@ -212,16 +229,16 @@ function AppRoutes() {
         }
       >
         <Route index element={<Navigate to="/my-week" replace />} />
-        <Route path="dashboard" element={<DashboardPage />} />
-        <Route path="my-week" element={<MyWeekPage />} />
-        <Route path="docs" element={<DocumentsPage />} />
+        <Route path="dashboard" element={lazyRoute(<DashboardPage />)} />
+        <Route path="my-week" element={lazyRoute(<MyWeekPage />)} />
+        <Route path="docs" element={lazyRoute(<DocumentsPage />)} />
         <Route path="docs/:id" element={<DocumentRedirect />} />
-        <Route path="documents/:id/*" element={<UnifiedDocumentPage />} />
-        <Route path="issues" element={<IssuesPage />} />
+        <Route path="documents/:id/*" element={lazyRoute(<UnifiedDocumentPage />)} />
+        <Route path="issues" element={lazyRoute(<IssuesPage />)} />
         <Route path="issues/:id" element={<DocumentRedirect />} />
-        <Route path="projects" element={<ProjectsPage />} />
+        <Route path="projects" element={lazyRoute(<ProjectsPage />)} />
         <Route path="projects/:id" element={<DocumentRedirect />} />
-        <Route path="programs" element={<ProgramsPage />} />
+        <Route path="programs" element={lazyRoute(<ProgramsPage />)} />
         <Route path="programs/:programId/sprints/:id" element={<DocumentRedirect />} />
         <Route path="programs/:id/*" element={<ProgramTabRedirect />} />
         <Route path="sprints" element={<Navigate to="/team/allocation" replace />} />
@@ -233,16 +250,16 @@ function AppRoutes() {
         <Route path="sprints/:id/standups" element={<SprintTabRedirect tab="standups" />} />
         <Route path="sprints/:id/review" element={<SprintTabRedirect tab="review" />} />
         <Route path="team" element={<Navigate to="/team/allocation" replace />} />
-        <Route path="team/allocation" element={<TeamModePage />} />
-        <Route path="team/directory" element={<TeamDirectoryPage />} />
-        <Route path="team/status" element={<StatusOverviewPage />} />
-        <Route path="team/reviews" element={<ReviewsPage />} />
-        <Route path="team/org-chart" element={<OrgChartPage />} />
+        <Route path="team/allocation" element={lazyRoute(<TeamModePage />)} />
+        <Route path="team/directory" element={lazyRoute(<TeamDirectoryPage />)} />
+        <Route path="team/status" element={lazyRoute(<StatusOverviewPage />)} />
+        <Route path="team/reviews" element={lazyRoute(<ReviewsPage />)} />
+        <Route path="team/org-chart" element={lazyRoute(<OrgChartPage />)} />
         {/* Person profile stays in Teams context - no redirect to /documents */}
-        <Route path="team/:id" element={<PersonEditorPage />} />
-        <Route path="feedback/:id" element={<FeedbackEditorPage />} />
-        <Route path="settings" element={<WorkspaceSettingsPage />} />
-        <Route path="settings/conversions" element={<ConvertedDocumentsPage />} />
+        <Route path="team/:id" element={lazyRoute(<PersonEditorPage />)} />
+        <Route path="feedback/:id" element={lazyRoute(<FeedbackEditorPage />)} />
+        <Route path="settings" element={lazyRoute(<WorkspaceSettingsPage />)} />
+        <Route path="settings/conversions" element={lazyRoute(<ConvertedDocumentsPage />)} />
       </Route>
     </Routes>
   );

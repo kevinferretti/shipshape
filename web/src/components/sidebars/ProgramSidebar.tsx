@@ -58,7 +58,7 @@ export function ProgramSidebar({
       {/* Color Selector */}
       <PropertyRow label="Color">
         <div className="flex flex-wrap gap-1">
-          {PROGRAM_COLORS.map((color) => (
+          {PROGRAM_COLORS.map((color: string) => (
             <button
               key={color}
               className={cn(
@@ -87,7 +87,7 @@ export function ProgramSidebar({
         <PersonCombobox
           people={people}
           value={program.owner_id || null}
-          onChange={(ownerId) => onUpdate({ owner_id: ownerId } as Partial<Program>)}
+          onChange={(ownerId: string | null) => onUpdate({ owner_id: ownerId } as Partial<Program>)}
           placeholder="Select owner..."
         />
       </PropertyRow>
@@ -101,7 +101,7 @@ export function ProgramSidebar({
         <PersonCombobox
           people={people}
           value={program.accountable_id || null}
-          onChange={(accountableId) => onUpdate({ accountable_id: accountableId } as Partial<Program>)}
+          onChange={(accountableId: string | null) => onUpdate({ accountable_id: accountableId } as Partial<Program>)}
           placeholder="Select approver..."
         />
       </PropertyRow>
@@ -114,7 +114,7 @@ export function ProgramSidebar({
         <MultiPersonCombobox
           people={people}
           value={program.consulted_ids || []}
-          onChange={(consultedIds) => onUpdate({ consulted_ids: consultedIds } as Partial<Program>)}
+          onChange={(consultedIds: string[]) => onUpdate({ consulted_ids: consultedIds } as Partial<Program>)}
           placeholder="Select people..."
         />
       </PropertyRow>
@@ -127,7 +127,7 @@ export function ProgramSidebar({
         <MultiPersonCombobox
           people={people}
           value={program.informed_ids || []}
-          onChange={(informedIds) => onUpdate({ informed_ids: informedIds } as Partial<Program>)}
+          onChange={(informedIds: string[]) => onUpdate({ informed_ids: informedIds } as Partial<Program>)}
           placeholder="Select people..."
         />
       </PropertyRow>

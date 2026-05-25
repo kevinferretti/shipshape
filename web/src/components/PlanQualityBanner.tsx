@@ -85,7 +85,7 @@ async function computeContentHash(content: unknown): Promise<string> {
   const data = new TextEncoder().encode(JSON.stringify(content));
   const hashBuffer = await crypto.subtle.digest('SHA-256', data);
   return Array.from(new Uint8Array(hashBuffer))
-    .map(b => b.toString(16).padStart(2, '0'))
+    .map((b: number) => b.toString(16).padStart(2, '0'))
     .join('');
 }
 
@@ -132,7 +132,7 @@ export function PlanQualityBanner({
     setAnalysis(null);
 
     quietGet('/api/ai/status')
-      .then(r => r.ok ? r.json() : null)
+      .then((r: Response) => r.ok ? r.json() : null)
       .then(data => {
         if (cancelled) return;
         setAiAvailable(data?.available ?? false);
@@ -144,7 +144,7 @@ export function PlanQualityBanner({
 
     // Load last analysis from document properties (including content hash)
     quietGet(`/api/documents/${documentId}`)
-      .then(r => r.ok ? r.json() : null)
+      .then((r: Response) => r.ok ? r.json() : null)
       .then(doc => {
         if (cancelled) return;
         if (doc?.properties?.ai_analysis) {
@@ -187,7 +187,7 @@ export function PlanQualityBanner({
     setLoading(true);
 
     quietPost('/api/ai/analyze-plan', { content })
-      .then(r => r.ok ? r.json() : null)
+      .then((r: Response) => r.ok ? r.json() : null)
       .then(data => {
         if (thisRequestId !== requestIdRef.current) return;
         if (data && !data.error) {
@@ -213,7 +213,7 @@ export function PlanQualityBanner({
     if (!aiAvailable || analysis) return;
     let cancelled = false;
     quietGet(`/api/documents/${documentId}`)
-      .then(r => r.ok ? r.json() : null)
+      .then((r: Response) => r.ok ? r.json() : null)
       .then(doc => {
         if (cancelled) return;
         if (doc?.content) runAnalysis(doc.content);
@@ -353,7 +353,7 @@ export function RetroQualityBanner({
     setPlanContent(externalPlanContentRef.current);
 
     quietGet('/api/ai/status')
-      .then(r => r.ok ? r.json() : null)
+      .then((r: Response) => r.ok ? r.json() : null)
       .then(data => {
         if (cancelled) return;
         setAiAvailable(data?.available ?? false);
@@ -365,7 +365,7 @@ export function RetroQualityBanner({
 
     // Load retro doc to get persisted analysis AND plan content
     quietGet(`/api/documents/${documentId}`)
-      .then(r => r.ok ? r.json() : null)
+      .then((r: Response) => r.ok ? r.json() : null)
       .then(async (doc) => {
         if (cancelled || !doc) return;
         // Restore persisted analysis (including content hash for cache check)
@@ -431,7 +431,7 @@ export function RetroQualityBanner({
     setLoading(true);
 
     quietPost('/api/ai/analyze-retro', { retro_content: retroContent, plan_content: plan })
-      .then(r => r.ok ? r.json() : null)
+      .then((r: Response) => r.ok ? r.json() : null)
       .then(data => {
         if (thisRequestId !== requestIdRef.current) return;
         if (data && !data.error) {
@@ -457,7 +457,7 @@ export function RetroQualityBanner({
     if (!aiAvailable || analysis || !planContent) return;
     let cancelled = false;
     quietGet(`/api/documents/${documentId}`)
-      .then(r => r.ok ? r.json() : null)
+      .then((r: Response) => r.ok ? r.json() : null)
       .then(doc => {
         if (cancelled) return;
         if (doc?.content) runAnalysis(doc.content, planContent);

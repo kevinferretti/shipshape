@@ -82,7 +82,7 @@ export function ProjectsPage() {
   // Compute unique programs from projects for the filter dropdown
   const programOptions = useMemo(() => {
     return programs.map(p => ({ value: p.id, label: p.name }))
-      .sort((a, b) => a.label.localeCompare(b.label));
+      .sort((a: { value: string; label: string; }, b: { value: string; label: string; }) => a.label.localeCompare(b.label));
   }, [programs]);
 
   // Get program name lookup
@@ -96,15 +96,15 @@ export function ProjectsPage() {
   const statusCounts = useMemo(() => {
     // Apply program filter first to get the relevant projects
     const programFiltered = programFilter
-      ? allProjects.filter(project => project.program_id === programFilter)
+      ? allProjects.filter((project: Project) => project.program_id === programFilter)
       : allProjects;
 
     return {
-      all: programFiltered.filter(p => p.inferred_status !== 'archived').length,
-      active: programFiltered.filter(p => p.inferred_status === 'active').length,
-      planned: programFiltered.filter(p => p.inferred_status === 'planned').length,
-      completed: programFiltered.filter(p => p.inferred_status === 'completed').length,
-      archived: programFiltered.filter(p => p.inferred_status === 'archived').length,
+      all: programFiltered.filter((p: Project) => p.inferred_status !== 'archived').length,
+      active: programFiltered.filter((p: Project) => p.inferred_status === 'active').length,
+      planned: programFiltered.filter((p: Project) => p.inferred_status === 'planned').length,
+      completed: programFiltered.filter((p: Project) => p.inferred_status === 'completed').length,
+      archived: programFiltered.filter((p: Project) => p.inferred_status === 'archived').length,
     };
   }, [allProjects, programFilter]);
 
@@ -114,26 +114,26 @@ export function ProjectsPage() {
 
     // Apply program filter
     if (programFilter) {
-      filtered = filtered.filter(project => project.program_id === programFilter);
+      filtered = filtered.filter((project: Project) => project.program_id === programFilter);
     }
 
     // Apply status filter based on inferred_status
     switch (statusFilter) {
       case 'active':
-        filtered = filtered.filter(project => project.inferred_status === 'active');
+        filtered = filtered.filter((project: Project) => project.inferred_status === 'active');
         break;
       case 'planned':
-        filtered = filtered.filter(project => project.inferred_status === 'planned');
+        filtered = filtered.filter((project: Project) => project.inferred_status === 'planned');
         break;
       case 'completed':
-        filtered = filtered.filter(project => project.inferred_status === 'completed');
+        filtered = filtered.filter((project: Project) => project.inferred_status === 'completed');
         break;
       case 'archived':
-        filtered = filtered.filter(project => project.inferred_status === 'archived');
+        filtered = filtered.filter((project: Project) => project.inferred_status === 'archived');
         break;
       default:
         // 'all' or empty = show all non-archived projects (active, planned, completed, backlog)
-        filtered = filtered.filter(project => project.inferred_status !== 'archived');
+        filtered = filtered.filter((project: Project) => project.inferred_status !== 'archived');
     }
 
     return filtered;
@@ -151,7 +151,7 @@ export function ProjectsPage() {
       return bVal - aVal; // Descending
     };
 
-    sorted.sort((a, b) => {
+    sorted.sort((a: Project, b: Project) => {
       switch (sortBy) {
         case 'ice_score':
           return sortNullable(a.ice_score, b.ice_score);
@@ -186,7 +186,7 @@ export function ProjectsPage() {
   }, [createProject, navigate, user, showToast]);
 
   const setFilter = (status: string) => {
-    setSearchParams((prev) => {
+    setSearchParams((prev: URLSearchParams) => {
       if (status) {
         prev.set('status', status);
       } else {
@@ -414,7 +414,7 @@ export function ProjectsPage() {
           renderRow={renderProjectRow}
           columns={columns}
           emptyState={emptyState}
-          onItemClick={(project) => navigate(`/documents/${project.id}`)}
+          onItemClick={(project: Project) => navigate(`/documents/${project.id}`)}
           onSelectionChange={handleSelectionChange}
           onContextMenu={handleContextMenu}
           ariaLabel="Projects list"
@@ -436,7 +436,7 @@ export function ProjectsPage() {
               <ContextMenuSeparator />
               <ContextMenuItem onClick={() => {
                 const selectedId = Array.from(contextMenu.selection.selectedIds)[0];
-                const project = projects.find(p => p.id === selectedId);
+                const project = projects.find((p: Project) => p.id === selectedId);
                 if (project) handleConvertToIssue(project);
               }}>
                 <ArrowDownLeftIcon className="h-4 w-4" />
@@ -522,7 +522,7 @@ function ProjectRowContent({ project, visibleColumns, programNameById }: Project
       {/* ICE Score */}
       {visibleColumns.has('score') && (
         <td className="px-4 py-3 text-sm text-center font-medium" role="gridcell">
-          <span className="inline-flex items-center justify-center rounded bg-accent/20 px-2 py-0.5 text-accent whitespace-nowrap">
+          <span className="inline-flex items-center justify-center rounded bg-accent px-2 py-0.5 text-white whitespace-nowrap">
             {project.ice_score}
           </span>
         </td>

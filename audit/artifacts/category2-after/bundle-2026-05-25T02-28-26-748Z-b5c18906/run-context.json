@@ -1,0 +1,39 @@
+{
+  "build_commands": [
+    {
+      "command": "pnpm --filter @ship/shared build",
+      "ok": true,
+      "status": 0
+    },
+    {
+      "command": "pnpm --filter @ship/web exec tsc",
+      "ok": true,
+      "status": 0
+    },
+    {
+      "command": "pnpm --filter @ship/web exec vite build",
+      "ok": true,
+      "status": 0
+    }
+  ],
+  "environment": {
+    "api_base_url": "http://localhost:3000",
+    "arch": "x64",
+    "ci": false,
+    "database_url_present": false,
+    "hardware": {
+      "cpu_count": 16,
+      "cpu_model_hash": "6dc91a7037cfb0e2a946a2067b1f5c355e5ec4299bd843a61a0164b18e4490e0",
+      "hostname_hash": "3acc9133e767eab884811f2561e5acbf9e82c0e7ba9cf1e8d276be06ae348896",
+      "total_memory_mb": 32213
+    },
+    "node_env": null,
+    "node_version": "v24.15.0",
+    "platform": "win32",
+    "web_base_url": "http://localhost:5173"
+  },
+  "feature_flags": {},
+  "lockfile_hash": "a1d27a3756c72fe1d3ed0912bf1846a78edf05aec762f92b1be95bd4fbbb3a3e",
+  "run_context_schema_version": 1,
+  "skip_build": false
+}

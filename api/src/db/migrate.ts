@@ -42,7 +42,7 @@ async function migrate() {
     console.log('✅ Schema applied');
 
     // Step 2: Create migrations tracking table
-    await pool.query(`
+    await pool.query<never>(`
       CREATE TABLE IF NOT EXISTS schema_migrations (
         version TEXT PRIMARY KEY,
         applied_at TIMESTAMPTZ DEFAULT now()
@@ -80,14 +80,14 @@ async function migrate() {
       // Run migration in a transaction
       const client = await pool.connect();
       try {
-        await client.query('BEGIN');
+        await client.query<never>('BEGIN');
         await client.query(migrationSql);
-        await client.query('INSERT INTO schema_migrations (version) VALUES ($1)', [version]);
-        await client.query('COMMIT');
+        await client.query<never>('INSERT INTO schema_migrations (version) VALUES ($1)', [version]);
+        await client.query<never>('COMMIT');
         console.log(`  ✅ ${file} applied`);
         migrationsRun++;
       } catch (err) {
-        await client.query('ROLLBACK');
+        await client.query<never>('ROLLBACK');
         throw err;
       } finally {
         client.release();

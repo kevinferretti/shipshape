@@ -77,7 +77,7 @@ export function TeamDirectoryPage() {
     try {
       const result = await api.workspaces.removeMember(currentWorkspace.id, contextMenu.person.user_id);
       if (result.success) {
-        setPeople(prev => prev.filter(p => p.id !== contextMenu.person.id));
+        setPeople((prev: Person[]) => prev.filter((p: Person) => p.id !== contextMenu.person.id));
         showToast(`${contextMenu.person.name} removed from workspace`, 'success');
       } else {
         showToast('Failed to remove member', 'error');
@@ -143,7 +143,7 @@ export function TeamDirectoryPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {people.map((person) => (
+              {people.map((person: Person) => (
                 <tr
                   key={person.id}
                   onClick={() => navigate(`/team/${person.id}`)}

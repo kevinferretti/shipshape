@@ -146,10 +146,10 @@ export const FileAttachmentExtension = Node.create({
       new Plugin({
         key: new PluginKey('fileAttachmentDrop'),
         props: {
-          handleDrop(view, event) {
+          handleDrop(view, event: DragEvent) {
             const files = Array.from(event.dataTransfer?.files || []);
             // Filter to non-image files only (images are handled by ImageUploadExtension)
-            const nonImageFiles = files.filter((file) => !isImageFile(file.type));
+            const nonImageFiles = files.filter((file: File) => !isImageFile(file.type));
 
             if (nonImageFiles.length === 0) {
               return false; // Let other handlers deal with it
@@ -158,14 +158,14 @@ export const FileAttachmentExtension = Node.create({
             event.preventDefault();
 
             // Upload all dropped non-image files
-            nonImageFiles.forEach((file) => {
+            nonImageFiles.forEach((file: File) => {
               handleFileUpload(extensionThis.editor, file);
             });
 
             return true;
           },
 
-          handlePaste(view, event) {
+          handlePaste(view, event: ClipboardEvent) {
             const items = Array.from(event.clipboardData?.items || []);
             // Find non-image file items
             const fileItems = items.filter(

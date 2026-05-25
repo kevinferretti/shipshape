@@ -146,7 +146,7 @@ async function persistDocument(docName: string, doc: Y.Doc) {
 
         if (now - lastLogged >= CONTENT_HISTORY_MIN_INTERVAL_MS) {
           // Log content change to document_history
-          await pool.query(
+          await pool.query<never>(
             `INSERT INTO document_history (document_id, field, old_value, new_value, changed_by)
              VALUES ($1, 'content', $2, $3, $4)`,
             [docId, oldContentStr, newContentStr, createdBy]
@@ -169,7 +169,7 @@ async function persistDocument(docName: string, doc: Y.Doc) {
     // Persist yjs_state, content (JSON backup), and updated properties
     // The content column is kept in sync with yjs_state to serve as a fallback
     // and to support API reads that don't go through the collaboration server
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET yjs_state = $1, content = $2, properties = $3, updated_at = now() WHERE id = $4`,
       [Buffer.from(state), JSON.stringify(content), JSON.stringify(updatedProps), docId]
     );
@@ -370,18 +370,18 @@ async function validateWebSocketSession(request: IncomingMessage): Promise<{ use
 
     // Check absolute timeout (12 hours)
     if (sessionAgeMs > ABSOLUTE_SESSION_TIMEOUT_MS) {
-      await pool.query('DELETE FROM sessions WHERE id = $1', [sessionId]);
+      await pool.query<never>('DELETE FROM sessions WHERE id = $1', [sessionId]);
       return null;
     }
 
     // Check inactivity timeout (15 minutes)
     if (inactivityMs > SESSION_TIMEOUT_MS) {
-      await pool.query('DELETE FROM sessions WHERE id = $1', [sessionId]);
+      await pool.query<never>('DELETE FROM sessions WHERE id = $1', [sessionId]);
       return null;
     }
 
     // Update last activity
-    await pool.query(
+    await pool.query<never>(
       'UPDATE sessions SET last_activity = $1 WHERE id = $2',
       [now, sessionId]
     );

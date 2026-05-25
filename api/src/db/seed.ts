@@ -27,7 +27,7 @@ async function createAssociation(
   relationshipType: 'program' | 'project' | 'sprint',
   metadata?: Record<string, unknown>
 ): Promise<void> {
-  await pool.query(
+  await pool.query<never>(
     `INSERT INTO document_associations (document_id, related_id, relationship_type, metadata)
      VALUES ($1, $2, $3, $4)
      ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -110,7 +110,7 @@ async function seed() {
       );
 
       if (!existingUser.rows[0]) {
-        await pool.query(
+        await pool.query<never>(
           `INSERT INTO users (email, password_hash, name, last_workspace_id)
            VALUES ($1, $2, $3, $4)`,
           [member.email, passwordHash, member.name, workspaceId]
@@ -126,7 +126,7 @@ async function seed() {
     }
 
     // Set dev user as super-admin and set their last workspace
-    await pool.query(
+    await pool.query<never>(
       `UPDATE users SET is_super_admin = true, last_workspace_id = $1 WHERE email = 'dev@ship.local'`,
       [workspaceId]
     );
@@ -150,7 +150,7 @@ async function seed() {
       if (!existingMembership.rows[0]) {
         // Make dev user an admin, others are members
         const role = user.email === 'dev@ship.local' ? 'admin' : 'member';
-        await pool.query(
+        await pool.query<never>(
           `INSERT INTO workspace_memberships (workspace_id, user_id, role)
            VALUES ($1, $2, $3)`,
           [workspaceId, user.id, role]
@@ -167,7 +167,7 @@ async function seed() {
 
       if (!existingPersonDoc.rows[0]) {
         // Create Person document with properties.user_id
-        await pool.query(
+        await pool.query<never>(
           `INSERT INTO documents (workspace_id, document_type, title, properties, created_by)
            VALUES ($1, 'person', $2, $3, $4)`,
           [workspaceId, user.name, JSON.stringify({ user_id: user.id, email: user.email }), user.id]
@@ -215,7 +215,7 @@ async function seed() {
       const managerId = emailToUserId.get(managerEmail);
       const userId = emailToUserId.get(email);
       if (managerId && userId) {
-        await pool.query(
+        await pool.query<never>(
           `UPDATE documents SET properties = properties || jsonb_build_object('reports_to', $1::text)
            WHERE workspace_id = $2 AND document_type = 'person' AND properties->>'user_id' = $3`,
           [managerId, workspaceId, userId]
@@ -845,7 +845,7 @@ async function seed() {
       );
 
       if (!existingDoc.rows[0]) {
-        await pool.query(
+        await pool.query<never>(
           `INSERT INTO documents (workspace_id, document_type, title, parent_id)
            VALUES ($1, 'wiki', $2, $3)`,
           [workspaceId, doc.title, doc.parentId]
@@ -880,7 +880,7 @@ async function seed() {
           type: 'doc',
           content: [{ type: 'paragraph', content: [{ type: 'text', text: doc.content }] }]
         };
-        await pool.query(
+        await pool.query<never>(
           `INSERT INTO documents (workspace_id, document_type, title, content, position)
            VALUES ($1, 'wiki', $2, $3, $4)`,
           [workspaceId, doc.title, JSON.stringify(contentJson), i + 1]
@@ -1150,7 +1150,7 @@ async function seed() {
               [workspaceId, assignee.personDocId, sprintDef.projectId, sprintDef.number]
             );
             if (!existing.rows[0]) {
-              await pool.query(
+              await pool.query<never>(
                 `INSERT INTO documents (workspace_id, document_type, title, content, properties, visibility, created_by)
                  VALUES ($1, 'weekly_plan', $2, $3, $4, 'workspace', $5)`,
                 [
@@ -1180,7 +1180,7 @@ async function seed() {
               [workspaceId, assignee.personDocId, sprintDef.projectId, sprintDef.number]
             );
             if (!existing.rows[0]) {
-              await pool.query(
+              await pool.query<never>(
                 `INSERT INTO documents (workspace_id, document_type, title, content, properties, visibility, created_by)
                  VALUES ($1, 'weekly_retro', $2, $3, $4, 'workspace', $5)`,
                 [
@@ -1212,7 +1212,7 @@ async function seed() {
             [workspaceId, assignee.personDocId, sprintDef.projectId, sprintDef.number]
           );
           if (!existing.rows[0]) {
-            await pool.query(
+            await pool.query<never>(
               `INSERT INTO documents (workspace_id, document_type, title, content, properties, visibility, created_by)
                VALUES ($1, 'weekly_plan', $2, $3, $4, 'workspace', $5)`,
               [

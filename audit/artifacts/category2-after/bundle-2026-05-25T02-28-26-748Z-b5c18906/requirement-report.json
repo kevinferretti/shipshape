@@ -1,0 +1,70 @@
+{
+  "categories": [
+    {
+      "category": "bundle_size",
+      "missing_fields": [],
+      "status": "complete",
+      "values": {
+        "bundle_visualization_treemap": "bundle-treemap.html",
+        "chunk_count": 306,
+        "initial_page_load_bundle_gzip_kb": 101.8,
+        "initial_page_load_bundle_size_kb": 349.4,
+        "initial_page_load_js_gzip_kb": 89.5,
+        "initial_page_load_js_size_kb": 285.8,
+        "largest_chunk_name_and_size": {
+          "gzip_kb": 255.9,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "size_kb": 817.2
+        },
+        "top_3_largest_dependencies": [
+          {
+            "bundled_size_kb": 400.4,
+            "chunks": [
+              {
+                "bundled_size_kb": 400.4,
+                "name": "assets/emoji-picker-react.esm-D2tT7H8R.js",
+                "rendered_bytes": 409960
+              }
+            ],
+            "module_count": 1,
+            "name": "emoji-picker-react",
+            "rendered_bytes": 409960
+          },
+          {
+            "bundled_size_kb": 377.9,
+            "chunks": [
+              {
+                "bundled_size_kb": 377.9,
+                "name": "assets/PropertyRow-JcErzM4E.js",
+                "rendered_bytes": 386991
+              }
+            ],
+            "module_count": 39,
+            "name": "highlight.js",
+            "rendered_bytes": 386991
+          },
+          {
+            "bundled_size_kb": 264.9,
+            "chunks": [
+              {
+                "bundled_size_kb": 264.9,
+                "name": "assets/PropertyRow-JcErzM4E.js",
+                "rendered_bytes": 271278
+              }
+            ],
+            "module_count": 1,
+            "name": "yjs",
+            "rendered_bytes": 271278
+          }
+        ],
+        "total_production_bundle_size_kb": 2291.5,
+        "unused_dependencies_identified": [
+          "@tanstack/query-sync-storage-persister",
+          "@uswds/uswds"
+        ]
+      }
+    }
+  ],
+  "status": "complete",
+  "suite": "bundle"
+}

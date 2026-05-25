@@ -4,9 +4,19 @@ interface UseAutoSaveOptions {
   onSave: (value: string) => Promise<void>;
   throttleMs?: number; // Default 500ms
   maxRetries?: number; // Default 3
+  onStatusChange?: (status: AutoSaveStatus) => void;
+  onError?: (error: unknown) => void;
 }
 
-export function useAutoSave({ onSave, throttleMs = 500, maxRetries = 3 }: UseAutoSaveOptions) {
+export type AutoSaveStatus = 'idle' | 'saving' | 'saved' | 'error';
+
+export function useAutoSave({
+  onSave,
+  throttleMs = 500,
+  maxRetries = 3,
+  onStatusChange,
+  onError,
+}: UseAutoSaveOptions) {
   const lastSaveTimeRef = useRef(0);
   const pendingValueRef = useRef<string | null>(null);
   const timeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -25,6 +35,7 @@ export function useAutoSave({ onSave, throttleMs = 500, maxRetries = 3 }: UseAut
     if (sequence < saveSequenceRef.current) return;
 
     isSavingRef.current = true;
+    onStatusChange?.('saving');
     try {
       await onSave(value);
       lastSaveTimeRef.current = Date.now();
@@ -35,7 +46,9 @@ export function useAutoSave({ onSave, throttleMs = 500, maxRetries = 3 }: UseAut
         pendingValueRef.current = null;
         saveSequenceRef.current++;
         await save(pending, saveSequenceRef.current);
+        return;
       }
+      onStatusChange?.('saved');
     } catch (err) {
       // Silent retry
       if (retryCount < maxRetries) {
@@ -43,11 +56,13 @@ export function useAutoSave({ onSave, throttleMs = 500, maxRetries = 3 }: UseAut
         await save(value, sequence, retryCount + 1);
       } else {
         console.error('Auto-save failed after retries:', err);
+        onStatusChange?.('error');
+        onError?.(err);
       }
     } finally {
       isSavingRef.current = false;
     }
-  }, [onSave, maxRetries]);
+  }, [onSave, maxRetries, onStatusChange, onError]);
 
   const throttledSave = useCallback((value: string) => {
     const now = Date.now();
@@ -66,9 +81,10 @@ export function useAutoSave({ onSave, throttleMs = 500, maxRetries = 3 }: UseAut
     if (timeSinceLastSave >= throttleMs) {
       saveSequenceRef.current++;
       save(value, saveSequenceRef.current);
+      return;
     }
 
-    // Always schedule a trailing save
+    // Otherwise schedule a trailing save for the end of the throttle window
     timeoutRef.current = setTimeout(() => {
       saveSequenceRef.current++;
       save(value, saveSequenceRef.current);

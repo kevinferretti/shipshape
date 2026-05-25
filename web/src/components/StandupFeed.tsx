@@ -250,7 +250,7 @@ export function StandupFeed({ sprintId }: StandupFeedProps) {
                   </span>
                 </div>
                 <div className="space-y-3">
-                  {dateStandups.map((standup) => (
+                  {dateStandups.map((standup: Standup) => (
                     <StandupCard
                       key={standup.id}
                       standup={standup}

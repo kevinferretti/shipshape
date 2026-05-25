@@ -36,7 +36,7 @@ describe('Search API', () => {
     testUserId = userResult.rows[0].id;
 
     // Create workspace membership
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
@@ -44,7 +44,7 @@ describe('Search API', () => {
 
     // Create session (sessions.id is TEXT not UUID, generated from crypto.randomBytes)
     const sessionId = crypto.randomBytes(32).toString('hex');
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -72,11 +72,11 @@ describe('Search API', () => {
 
   afterAll(async () => {
     // Clean up test data in correct order (foreign keys)
-    await pool.query('DELETE FROM documents WHERE id IN ($1, $2)', [testPersonDocId, testWikiDocId]);
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [testUserId]);
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId]);
-    await pool.query('DELETE FROM users WHERE id = $1', [testUserId]);
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId]);
+    await pool.query<never>('DELETE FROM documents WHERE id IN ($1, $2)', [testPersonDocId, testWikiDocId]);
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [testUserId]);
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId]);
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [testUserId]);
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId]);
     // Don't close pool - it's shared across test files
   });
 
@@ -169,7 +169,7 @@ describe('Search Learnings API', () => {
     testUserId = userResult.rows[0].id;
 
     // Create workspace membership
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'member')`,
       [testWorkspaceId, testUserId]
@@ -177,7 +177,7 @@ describe('Search Learnings API', () => {
 
     // Create session
     const sessionId = crypto.randomBytes(32).toString('hex');
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at)
        VALUES ($1, $2, $3, now() + interval '1 hour')`,
       [sessionId, testUserId, testWorkspaceId]
@@ -204,11 +204,11 @@ describe('Search Learnings API', () => {
   });
 
   afterAll(async () => {
-    await pool.query('DELETE FROM documents WHERE id IN ($1, $2)', [learningDocId, regularWikiId]);
-    await pool.query('DELETE FROM sessions WHERE user_id = $1', [testUserId]);
-    await pool.query('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId]);
-    await pool.query('DELETE FROM users WHERE id = $1', [testUserId]);
-    await pool.query('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId]);
+    await pool.query<never>('DELETE FROM documents WHERE id IN ($1, $2)', [learningDocId, regularWikiId]);
+    await pool.query<never>('DELETE FROM sessions WHERE user_id = $1', [testUserId]);
+    await pool.query<never>('DELETE FROM workspace_memberships WHERE user_id = $1', [testUserId]);
+    await pool.query<never>('DELETE FROM users WHERE id = $1', [testUserId]);
+    await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [testWorkspaceId]);
   });
 
   it('GET /api/search/learnings returns 401 without auth', async () => {

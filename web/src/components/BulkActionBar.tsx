@@ -181,7 +181,7 @@ export function BulkActionBar({
         />
         {statusOpen && (
           <DropdownMenu>
-            {STATUS_OPTIONS.map((option) => (
+            {STATUS_OPTIONS.map((option: { value: string; label: string; }) => (
               <DropdownItem
                 key={option.value}
                 onClick={() => handleStatusSelect(option.value)}
@@ -211,7 +211,7 @@ export function BulkActionBar({
             {sprints.length > 0 && (
               <div className="my-1 h-px bg-border" />
             )}
-            {sprints.map((sprint) => (
+            {sprints.map((sprint: Sprint) => (
               <DropdownItem
                 key={sprint.id}
                 onClick={() => handleSprintSelect(sprint.id)}
@@ -247,7 +247,7 @@ export function BulkActionBar({
               {teamMembers.length > 0 && (
                 <div className="my-1 h-px bg-border" />
               )}
-              {teamMembers.map((member) => (
+              {teamMembers.map((member: TeamMember) => (
                 <DropdownItem
                   key={member.id}
                   onClick={() => handleAssigneeSelect(member.id)}
@@ -284,7 +284,7 @@ export function BulkActionBar({
               {projects.length > 0 && (
                 <div className="my-1 h-px bg-border" />
               )}
-              {projects.map((project) => (
+              {projects.map((project: Project) => (
                 <DropdownItem
                   key={project.id}
                   onClick={() => handleProjectSelect(project.id)}

@@ -58,11 +58,11 @@ export function MultiAssociationChips({
 
   // Get IDs of current associations of this type
   const currentIds = new Set(
-    associations.filter(a => a.type === type).map(a => a.id)
+    associations.filter((a: BelongsTo) => a.type === type).map((a: BelongsTo) => a.id)
   );
 
   // Filter options: not already associated, matches search
-  const availableOptions = options.filter(opt =>
+  const availableOptions = options.filter((opt: AssociationOption) =>
     !currentIds.has(opt.id) &&
     opt.name.toLowerCase().includes(search.toLowerCase())
   );
@@ -89,9 +89,9 @@ export function MultiAssociationChips({
 
   // Get display info for current associations
   const currentAssociations = associations
-    .filter(a => a.type === type)
-    .map(a => {
-      const option = options.find(o => o.id === a.id);
+    .filter((a: BelongsTo) => a.type === type)
+    .map((a: BelongsTo) => {
+      const option = options.find((o: AssociationOption) => o.id === a.id);
       return {
         id: a.id,
         name: option?.name || a.title || 'Unknown',
@@ -104,7 +104,7 @@ export function MultiAssociationChips({
     <div ref={containerRef} className="relative">
       {/* Current associations as chips */}
       <div className="flex flex-wrap gap-1 mb-1">
-        {currentAssociations.map(assoc => (
+        {currentAssociations.map((assoc: { id: string; name: string; color: string | undefined; href: string | undefined; }) => (
           <span
             key={assoc.id}
             className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium"
@@ -188,7 +188,7 @@ export function MultiAssociationChips({
                       : 'No matching options'}
                   </div>
                 ) : (
-                  availableOptions.map(opt => (
+                  availableOptions.map((opt: AssociationOption) => (
                     <button
                       key={opt.id}
                       type="button"

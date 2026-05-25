@@ -160,7 +160,7 @@ export function StatusOverviewHeatmap({ showArchived = false }: StatusOverviewHe
         setData(json);
 
         // Auto-expand all programs by default
-        setExpandedPrograms(new Set(json.programs.map(p => p.id)));
+        setExpandedPrograms(new Set(json.programs.map((p: Program) => p.id)));
       } catch (err) {
         setError('Failed to load accountability data');
       } finally {
@@ -174,7 +174,7 @@ export function StatusOverviewHeatmap({ showArchived = false }: StatusOverviewHe
   // Scroll to current week on initial load
   useEffect(() => {
     if (data && scrollContainerRef.current && !hasScrolledToCurrentRef.current) {
-      const currentWeekIndex = data.weeks.findIndex(w => w.isCurrent);
+      const currentWeekIndex = data.weeks.findIndex((w: Week) => w.isCurrent);
       if (currentWeekIndex >= 0) {
         requestAnimationFrame(() => {
           if (scrollContainerRef.current) {
@@ -222,7 +222,7 @@ export function StatusOverviewHeatmap({ showArchived = false }: StatusOverviewHe
   }
 
   function toggleProgram(programId: string) {
-    setExpandedPrograms(prev => {
+    setExpandedPrograms((prev: Set<string>) => {
       const next = new Set(prev);
       if (next.has(programId)) {
         next.delete(programId);
@@ -343,7 +343,7 @@ export function StatusOverviewHeatmap({ showArchived = false }: StatusOverviewHe
             </div>
 
             {/* Hierarchy rows */}
-            {rowStructure.map((row, index) => {
+            {rowStructure.map((row: { type: "program" | "person"; id: string; name: string; color?: string; depth: number; personData?: Person; }, index: number) => {
               if (row.type === 'program') {
                 return (
                   <button
@@ -368,7 +368,7 @@ export function StatusOverviewHeatmap({ showArchived = false }: StatusOverviewHe
                     </span>
                     <span className="truncate text-xs font-medium">{row.name}</span>
                     <span className="ml-auto text-[10px] text-muted">
-                      {data.programs.find(p => p.id === row.id)?.people.length || 0}
+                      {data.programs.find((p: Program) => p.id === row.id)?.people.length || 0}
                     </span>
                   </button>
                 );
@@ -391,7 +391,7 @@ export function StatusOverviewHeatmap({ showArchived = false }: StatusOverviewHe
 
           {/* Week columns */}
           <div className="flex">
-            {data.weeks.map((week) => (
+            {data.weeks.map((week: Week) => (
               <div key={week.number} className="flex flex-col">
                 {/* Week header */}
                 <div
@@ -400,7 +400,7 @@ export function StatusOverviewHeatmap({ showArchived = false }: StatusOverviewHe
                     week.isCurrent && 'ring-1 ring-inset ring-accent/30'
                   )}
                 >
-                  <span className={cn('text-xs font-medium', week.isCurrent ? 'text-accent' : 'text-foreground')}>
+                  <span className="text-xs font-medium text-foreground">
                     {week.name}
                   </span>
                   <span className="text-[10px] text-muted">
@@ -409,7 +409,7 @@ export function StatusOverviewHeatmap({ showArchived = false }: StatusOverviewHe
                 </div>
 
                 {/* Cells for each row */}
-                {rowStructure.map((row, index) => {
+                {rowStructure.map((row: { type: "program" | "person"; id: string; name: string; color?: string; depth: number; personData?: Person; }, index: number) => {
                   if (row.type === 'program') {
                     // Empty cell for program header row
                     return (

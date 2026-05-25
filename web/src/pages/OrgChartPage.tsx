@@ -81,7 +81,7 @@ function buildTree(people: PersonData[]): OrgTreeNode[] {
   }
 
   function sortChildren(nodes: OrgTreeNode[]) {
-    nodes.sort((a, b) => a.name.localeCompare(b.name));
+    nodes.sort((a: OrgTreeNode, b: OrgTreeNode) => a.name.localeCompare(b.name));
     for (const n of nodes) sortChildren(n.children);
   }
   sortChildren(roots);
@@ -103,7 +103,7 @@ function flattenTree(nodes: OrgTreeNode[], expandedIds: Set<string>, depth = 0):
 }
 
 function getInitials(name: string): string {
-  return name.split(' ').map(p => p[0]).join('').toUpperCase().slice(0, 2);
+  return name.split(' ').map((p: string) => p[0]).join('').toUpperCase().slice(0, 2);
 }
 
 function collectAncestorIds(people: PersonData[], matchIds: Set<string>): Set<string> {
@@ -276,11 +276,11 @@ export function OrgChartPage() {
     if (searchMatches.size === 0) return [];
     const ancestorIds = collectAncestorIds(people, searchMatches);
     const visibleIds = new Set([...searchMatches, ...ancestorIds]);
-    return rows.filter(row => visibleIds.has(row.node.personId));
+    return rows.filter((row: FlatRow) => visibleIds.has(row.node.personId));
   }, [tree, expandedIds, searchMatches, people]);
 
   const toggleExpand = useCallback((personId: string) => {
-    setExpandedIds(prev => {
+    setExpandedIds((prev: Set<string>) => {
       const next = new Set(prev);
       if (next.has(personId)) next.delete(personId);
       else next.add(personId);
@@ -296,11 +296,11 @@ export function OrgChartPage() {
     switch (e.key) {
       case 'ArrowDown':
         e.preventDefault();
-        setFocusedIndex(i => Math.min(i + 1, rows.length - 1));
+        setFocusedIndex((i: number) => Math.min(i + 1, rows.length - 1));
         break;
       case 'ArrowUp':
         e.preventDefault();
-        setFocusedIndex(i => Math.max(i - 1, 0));
+        setFocusedIndex((i: number) => Math.max(i - 1, 0));
         break;
       case 'ArrowRight': {
         e.preventDefault();
@@ -362,7 +362,7 @@ export function OrgChartPage() {
     const targetPersonId = isNoSupervisor ? null : overId.replace('drop-', '');
 
     // Find the dragged person
-    const draggedPerson = people.find(p => p.id === draggedPersonId);
+    const draggedPerson = people.find((p: PersonData) => p.id === draggedPersonId);
     if (!draggedPerson) return;
 
     // Find target person (for the new reports_to user_id)
@@ -383,7 +383,7 @@ export function OrgChartPage() {
 
     // Optimistically update local state
     const previousReportsTo = currentReportsTo;
-    setPeople(prev => prev.map(p =>
+    setPeople((prev: PersonData[]) => prev.map((p: PersonData) =>
       p.id === draggedPersonId ? { ...p, reportsTo: newReportsTo } : p,
     ));
 
@@ -395,7 +395,7 @@ export function OrgChartPage() {
       if (!res.ok) throw new Error('Failed to update');
 
       const undoFn = async () => {
-        setPeople(prev => prev.map(p =>
+        setPeople((prev: PersonData[]) => prev.map((p: PersonData) =>
           p.id === draggedPersonId ? { ...p, reportsTo: previousReportsTo } : p,
         ));
         try {
@@ -414,7 +414,7 @@ export function OrgChartPage() {
       showToast(message, undoFn);
     } catch {
       // Revert optimistic update
-      setPeople(prev => prev.map(p =>
+      setPeople((prev: PersonData[]) => prev.map((p: PersonData) =>
         p.id === draggedPersonId ? { ...p, reportsTo: previousReportsTo } : p,
       ));
       showToast('Failed to update reporting relationship', null);
@@ -462,7 +462,7 @@ export function OrgChartPage() {
           onKeyDown={handleKeyDown}
           className="space-y-px"
         >
-          {flatRows.map((row, index) => {
+          {flatRows.map((row: FlatRow, index: number) => {
             const { node, depth, isExpanded, hasChildren } = row;
             const isFocused = index === focusedIndex;
             const isMatch = searchMatches?.has(node.personId);

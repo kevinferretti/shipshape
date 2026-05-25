@@ -22,7 +22,7 @@ interface PersonComboboxProps {
 function getInitials(name: string): string {
   return name
     .split(' ')
-    .map(part => part[0])
+    .map((part: string) => part[0])
     .join('')
     .toUpperCase()
     .slice(0, 2);
@@ -40,7 +40,7 @@ export function PersonCombobox({
   const [search, setSearch] = useState('');
 
   // Only search for a match if value is truthy - prevents matching pending users (who have null user_id)
-  const selectedPerson = value ? people.find((p) => p.user_id === value) : null;
+  const selectedPerson = value ? people.find((p: Person) => p.user_id === value) : null;
 
   return (
     <Popover.Root open={open} onOpenChange={disabled ? undefined : setOpen}>
@@ -78,8 +78,8 @@ export function PersonCombobox({
         >
           <Command
             className="flex flex-col"
-            filter={(value, search) => {
-              const person = people.find((p) => p.user_id === value);
+            filter={(value: string, search: string) => {
+              const person = people.find((p: Person) => p.user_id === value);
               if (!person) return 0;
               const name = person.name.toLowerCase();
               const email = person.email.toLowerCase();
@@ -124,7 +124,7 @@ export function PersonCombobox({
                 </Command.Item>
               )}
 
-              {people.map((person) => (
+              {people.map((person: Person) => (
                 <Command.Item
                   key={person.user_id}
                   value={person.user_id}

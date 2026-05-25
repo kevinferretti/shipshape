@@ -89,7 +89,7 @@ export function useListFilters({
   // Set filter (updates URL if param provided)
   const setFilter = useCallback((value: string) => {
     if (!filterUrlParam) return;
-    setSearchParams((prev) => {
+    setSearchParams((prev: URLSearchParams) => {
       if (value) {
         prev.set(filterUrlParam, value);
       } else {

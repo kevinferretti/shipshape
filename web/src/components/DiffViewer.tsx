@@ -24,7 +24,7 @@ export function DiffViewer({ oldContent, newContent, className = '' }: DiffViewe
 
   return (
     <div className={`font-mono text-sm whitespace-pre-wrap ${className}`}>
-      {diffs.map((part, index) => {
+      {diffs.map((part, index: number) => {
         const [operation, text] = part;
 
         if (operation === -1) {

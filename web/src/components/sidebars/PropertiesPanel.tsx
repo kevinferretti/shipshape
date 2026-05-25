@@ -480,7 +480,7 @@ export function PropertiesPanel({
     // Try to get people from various panel props
     const props = panelProps as { people?: Array<{ id?: string; user_id?: string; name: string }> };
     if (props.people) {
-      props.people.forEach(p => {
+      props.people.forEach((p: { id?: string; user_id?: string; name: string; }) => {
         if (p.user_id) names[p.user_id] = p.name;
         if (p.id) names[p.id] = p.name;
       });

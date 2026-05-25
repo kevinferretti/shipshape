@@ -1,0 +1,156 @@
+{
+  "categories": [
+    {
+      "category": "accessibility_compliance",
+      "missing_fields": [],
+      "status": "complete",
+      "values": {
+        "accessibility_sample": {
+          "document_counts_by_type": {
+            "issue": 104,
+            "person": 20,
+            "program": 5,
+            "project": 15,
+            "sprint": 35,
+            "standup": 6,
+            "weekly_plan": 34,
+            "weekly_retro": 25,
+            "weekly_review": 15,
+            "wiki": 500
+          },
+          "resolved_routes": [
+            {
+              "route": "/my-week",
+              "route_template": "/my-week"
+            },
+            {
+              "route": "/docs",
+              "route_template": "/docs"
+            },
+            {
+              "route": "/documents/8eebfcfb-041f-410b-814b-2c50934dc0aa",
+              "route_template": "/documents/{wikiDocId}"
+            },
+            {
+              "route": "/issues",
+              "route_template": "/issues"
+            },
+            {
+              "route": "/projects",
+              "route_template": "/projects"
+            },
+            {
+              "route": "/team/allocation",
+              "route_template": "/team/allocation"
+            },
+            {
+              "route": "/team/status",
+              "route_template": "/team/status"
+            },
+            {
+              "route": "/settings",
+              "route_template": "/settings"
+            }
+          ],
+          "route_templates": [
+            "/my-week",
+            "/docs",
+            "/documents/{wikiDocId}",
+            "/issues",
+            "/projects",
+            "/team/allocation",
+            "/team/status",
+            "/settings"
+          ],
+          "sample_hash": "b72c983ee757689a8c9c2e66c1a97fa1c18288b708c6e609c55300f61e0ce5c8"
+        },
+        "axe_violations_by_impact": {},
+        "color_contrast_failure_count": 0,
+        "conformance_claim_status": "not_claimed_automated_metrics_only",
+        "keyboard_navigation_completeness": "Partial",
+        "keyboard_reachability_by_route": {
+          "/docs": {
+            "completeness": "Broken",
+            "potential_keyboard_trap": true,
+            "reachability_ratio": 0.073,
+            "reachable_focus_targets": 149,
+            "unreachable_focus_targets": 1401,
+            "visible_focusable_elements": 2047
+          },
+          "/documents/8eebfcfb-041f-410b-814b-2c50934dc0aa": {
+            "completeness": "Partial",
+            "potential_keyboard_trap": false,
+            "reachability_ratio": 0.783,
+            "reachable_focus_targets": 47,
+            "unreachable_focus_targets": 13,
+            "visible_focusable_elements": 60
+          },
+          "/issues": {
+            "completeness": "Partial",
+            "potential_keyboard_trap": true,
+            "reachability_ratio": 0.588,
+            "reachable_focus_targets": 200,
+            "unreachable_focus_targets": 140,
+            "visible_focusable_elements": 340
+          },
+          "/my-week": {
+            "completeness": "Full",
+            "potential_keyboard_trap": false,
+            "reachability_ratio": 1,
+            "reachable_focus_targets": 26,
+            "unreachable_focus_targets": 0,
+            "visible_focusable_elements": 26
+          },
+          "/projects": {
+            "completeness": "Partial",
+            "potential_keyboard_trap": false,
+            "reachability_ratio": 0.847,
+            "reachable_focus_targets": 83,
+            "unreachable_focus_targets": 15,
+            "visible_focusable_elements": 98
+          },
+          "/settings": {
+            "completeness": "Full",
+            "potential_keyboard_trap": false,
+            "reachability_ratio": 1,
+            "reachable_focus_targets": 56,
+            "unreachable_focus_targets": 0,
+            "visible_focusable_elements": 56
+          },
+          "/team/allocation": {
+            "completeness": "Full",
+            "potential_keyboard_trap": false,
+            "reachability_ratio": 1,
+            "reachable_focus_targets": 64,
+            "unreachable_focus_targets": 1,
+            "visible_focusable_elements": 64
+          },
+          "/team/status": {
+            "completeness": "Full",
+            "potential_keyboard_trap": false,
+            "reachability_ratio": 1,
+            "reachable_focus_targets": 144,
+            "unreachable_focus_targets": 0,
+            "visible_focusable_elements": 144
+          }
+        },
+        "lighthouse_accessibility_score_per_page": {
+          "/docs": 98,
+          "/documents/8eebfcfb-041f-410b-814b-2c50934dc0aa": 98,
+          "/issues": 98,
+          "/my-week": 98,
+          "/projects": 98,
+          "/settings": 98,
+          "/team/allocation": 98,
+          "/team/status": 98
+        },
+        "missing_aria_labels_or_roles_with_locations": [],
+        "screen_reader_manual_test_status": "manual_evidence_not_provided",
+        "total_critical_and_serious_rule_count": 0,
+        "total_critical_and_serious_violations": 0
+      }
+    }
+  ],
+  "status": "complete",
+  "suite": "accessibility"
+}

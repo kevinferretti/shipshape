@@ -96,21 +96,21 @@ router.post('/initialize', async (req: Request, res: Response): Promise<void> =>
     const user = userResult.rows[0];
 
     // Add user to workspace as admin
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'admin')`,
       [workspaceId, user.id]
     );
 
     // Create person document for this user (links via properties.user_id)
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO documents (workspace_id, document_type, title, properties, created_by)
        VALUES ($1, 'person', $2, $3, $4)`,
       [workspaceId, name, JSON.stringify({ user_id: user.id, email: email.toLowerCase() }), user.id]
     );
 
     // Create welcome document (full tutorial)
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO documents (workspace_id, document_type, title, content, created_by)
        VALUES ($1, 'wiki', $2, $3, $4)`,
       [workspaceId, WELCOME_DOCUMENT_TITLE, JSON.stringify(WELCOME_DOCUMENT_CONTENT), user.id]

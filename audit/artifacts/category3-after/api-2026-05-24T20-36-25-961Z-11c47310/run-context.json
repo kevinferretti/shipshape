@@ -1,0 +1,150 @@
+{
+  "api_base_url": "http://localhost:3000",
+  "authenticated_user": {
+    "email_hash": "2767a17f4ba97da43ccddde98a65bdf3b2ff5778fd410b0ac8cfd4b2e64907fb",
+    "is_super_admin": true,
+    "user_id_hash": "51869feade8e18b1dab8a8a79802aa890d17e62be4ee711106d30dd55de358c3",
+    "workspace_id_hash": "29bbdd68ec31cc20da659f82d9b64737012ede5ed1af04006c2854d989aca58c",
+    "workspace_role": "admin"
+  },
+  "benchmark_settings": {
+    "base_url": "http://localhost:3000",
+    "concurrency_levels": [
+      10,
+      25,
+      50
+    ],
+    "percentiles": [
+      50,
+      95,
+      99
+    ],
+    "pipelining": 1,
+    "repeated_iterations": 3,
+    "requests_per_endpoint_per_concurrency": 50,
+    "timeout_seconds": 30,
+    "tool": "autocannon",
+    "warmup_requests": 5
+  },
+  "benchmark_tool": "autocannon",
+  "database_target": {
+    "database_hash": "e3e7443c8361494002e99ebc061721ff08a180303b25f9321770cae0df61c20c",
+    "fingerprint": "ef8e06fe6dca2879ea5e12bc3bb8fbcd5225a30bee6b61d4d7d0e8c5eff1380e",
+    "host_hash": "49960de5880e8c687434170f6476605b8fe4aeb9a28632c7995cf3ba831d9763",
+    "port": "5433",
+    "protocol": "postgres",
+    "source": "env:DATABASE_URL",
+    "username_hash": "e5d5b971139eefeb36d6edb9938fa246740c90da2003626487eb2d5d9646aec6"
+  },
+  "environment": {
+    "api_base_url": "http://localhost:3000",
+    "arch": "x64",
+    "ci": false,
+    "database_url_present": true,
+    "hardware": {
+      "cpu_count": 16,
+      "cpu_model_hash": "6dc91a7037cfb0e2a946a2067b1f5c355e5ec4299bd843a61a0164b18e4490e0",
+      "hostname_hash": "3acc9133e767eab884811f2561e5acbf9e82c0e7ba9cf1e8d276be06ae348896",
+      "total_memory_mb": 32213
+    },
+    "node_env": null,
+    "node_version": "v24.15.0",
+    "platform": "win32",
+    "web_base_url": "http://localhost:5173"
+  },
+  "error_policy": {
+    "mismatches_mark_incomplete": true,
+    "non_2xx_marks_incomplete": true,
+    "transport_errors_mark_incomplete": true
+  },
+  "feature_flags": {
+    "AUDIT_API_BASE_URL": "<present>"
+  },
+  "migration_hash": "7ade6d01bc94293bbe88a8cbfb9164a4ff14dbbc1dfa82d98ea34c750a4418e4",
+  "run_context_schema_version": 1,
+  "seed_dataset": {
+    "audit_seed_rows": 501,
+    "audit_seed_rows_checksum": "2bc98c4b0e194235f0619cc03fbb992ead7dda268722ab756cfac2f5e017558d",
+    "benchmark_surface_checksum": "962674d10dd112adb89ebcea4d810c9d6496ee3b7704e6d0682557dbd3495baa",
+    "benchmark_surface_rows": 679,
+    "checksum": "a51c60003d16ba2f1dfc6ff06c24d01e5e415778f274cafd0b4a2599091a926a",
+    "counts": {
+      "documents": 759,
+      "issues": 104,
+      "sprints": 35,
+      "users": 20
+    },
+    "database_target": {
+      "database_hash": "e3e7443c8361494002e99ebc061721ff08a180303b25f9321770cae0df61c20c",
+      "fingerprint": "ef8e06fe6dca2879ea5e12bc3bb8fbcd5225a30bee6b61d4d7d0e8c5eff1380e",
+      "host_hash": "49960de5880e8c687434170f6476605b8fe4aeb9a28632c7995cf3ba831d9763",
+      "port": "5433",
+      "protocol": "postgres",
+      "source": "env:DATABASE_URL",
+      "username_hash": "e5d5b971139eefeb36d6edb9938fa246740c90da2003626487eb2d5d9646aec6"
+    },
+    "id": "audit-seed-a51c60003d16",
+    "minimums_met": true,
+    "samples": [
+      {
+        "document_type": "sprint",
+        "sample_id": "00053ef4-73f8-4ee8-8e61-4cf4afb2cb64"
+      },
+      {
+        "document_type": "issue",
+        "sample_id": "0185cc37-ad42-4367-903e-a624062ddd3a"
+      },
+      {
+        "document_type": "wiki",
+        "sample_id": "0125fa02-83cc-4fd0-a21f-b80f132b3001"
+      }
+    ],
+    "users_surface_checksum": "97f9d55030e1b436dd5d3aea4b3f42983c594f633ed4fb31b5dabb466cf1107e",
+    "workspace_id_hash": "29bbdd68ec31cc20da659f82d9b64737012ede5ed1af04006c2854d989aca58c"
+  },
+  "selected_endpoint_paths": [
+    {
+      "label": "GET /api/dashboard/my-week",
+      "method": "GET",
+      "path": "/api/dashboard/my-week",
+      "resource": null
+    },
+    {
+      "label": "GET /api/documents?type=wiki",
+      "method": "GET",
+      "path": "/api/documents?type=wiki",
+      "resource": null
+    },
+    {
+      "label": "GET /api/documents/:id",
+      "method": "GET",
+      "path": "/api/documents/01ef09dd-d069-463d-8f0c-3788bbe08a56",
+      "resource": {
+        "audit_seed": true,
+        "document_id_hash": "5adf252439614a6831893864cce24e2db31717d1a4d39015375b2227f03f5887",
+        "document_type": "wiki",
+        "title": "Audit wiki 0008",
+        "updated_at": "2026-05-23T01:50:32.147Z"
+      }
+    },
+    {
+      "label": "GET /api/issues",
+      "method": "GET",
+      "path": "/api/issues",
+      "resource": null
+    },
+    {
+      "label": "GET /api/search/mentions?q=Audit",
+      "method": "GET",
+      "path": "/api/search/mentions?q=Audit",
+      "resource": null
+    }
+  ],
+  "selected_endpoints": [
+    "GET /api/dashboard/my-week",
+    "GET /api/documents?type=wiki",
+    "GET /api/documents/:id",
+    "GET /api/issues",
+    "GET /api/search/mentions?q=Audit"
+  ]
+}

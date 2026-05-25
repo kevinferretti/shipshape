@@ -79,7 +79,7 @@ router.get('/:token', async (req: Request, res: Response): Promise<void> => {
 
       if (alreadyMember) {
         // Mark invite as used since user is already a member
-        await pool.query(
+        await pool.query<never>(
           'UPDATE workspace_invites SET used_at = NOW() WHERE id = $1',
           [invite.id]
         );
@@ -179,7 +179,7 @@ router.post('/:token/accept', async (req: Request, res: Response): Promise<void>
 
       if (existingMemberResult.rows[0]) {
         // User is already a member - mark invite as used to clean it up
-        await pool.query(
+        await pool.query<never>(
           'UPDATE workspace_invites SET used_at = NOW() WHERE id = $1',
           [invite.id]
         );
@@ -226,7 +226,7 @@ router.post('/:token/accept', async (req: Request, res: Response): Promise<void>
     const sessionId = uuidv4();
     const expiresAt = new Date(Date.now() + SESSION_TIMEOUT_MS);
 
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO sessions (id, user_id, workspace_id, expires_at, last_activity)
        VALUES ($1, $2, $3, $4, $5)`,
       [sessionId, user.id, invite.workspace_id, expiresAt, new Date()]

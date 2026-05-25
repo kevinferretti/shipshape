@@ -71,7 +71,7 @@ export function WorkspaceSettingsPage() {
     });
     if (res.success && res.data) {
       const { invite } = res.data;
-      setInvites(prev => [...prev, invite]);
+      setInvites((prev: WorkspaceInvite[]) => [...prev, invite]);
       setInviteEmail('');
       setInviteSubjectDn('');
       setShowPivField(false);
@@ -83,7 +83,7 @@ export function WorkspaceSettingsPage() {
     if (!currentWorkspace) return;
     const res = await api.workspaces.revokeInvite(currentWorkspace.id, inviteId);
     if (res.success) {
-      setInvites(prev => prev.filter(i => i.id !== inviteId));
+      setInvites((prev: WorkspaceInvite[]) => prev.filter((i: WorkspaceInvite) => i.id !== inviteId));
     }
   }
 
@@ -91,7 +91,7 @@ export function WorkspaceSettingsPage() {
     if (!currentWorkspace) return;
 
     // Check if this is the last admin
-    const admins = members.filter(m => m.role === 'admin');
+    const admins = members.filter((m: WorkspaceMember) => m.role === 'admin');
     if (admins.length === 1 && admins[0].userId === userId && newRole === 'member') {
       alert('Cannot demote the last admin. Promote another member first.');
       return;
@@ -99,7 +99,7 @@ export function WorkspaceSettingsPage() {
 
     const res = await api.workspaces.updateMember(currentWorkspace.id, userId, { role: newRole });
     if (res.success) {
-      setMembers(prev => prev.map(m => m.userId === userId ? { ...m, role: newRole } : m));
+      setMembers((prev: WorkspaceMember[]) => prev.map((m: WorkspaceMember) => m.userId === userId ? { ...m, role: newRole } : m));
     }
   }
 
@@ -107,8 +107,8 @@ export function WorkspaceSettingsPage() {
     if (!currentWorkspace) return;
 
     // Check if this is the last admin
-    const admins = members.filter(m => m.role === 'admin');
-    const member = members.find(m => m.userId === userId);
+    const admins = members.filter((m: WorkspaceMember) => m.role === 'admin');
+    const member = members.find((m: WorkspaceMember) => m.userId === userId);
     if (member?.role === 'admin' && admins.length === 1) {
       alert('Cannot archive the last admin. Promote another member first.');
       return;
@@ -118,7 +118,7 @@ export function WorkspaceSettingsPage() {
 
     const res = await api.workspaces.removeMember(currentWorkspace.id, userId);
     if (res.success) {
-      setMembers(prev => prev.filter(m => m.userId !== userId));
+      setMembers((prev: WorkspaceMember[]) => prev.filter((m: WorkspaceMember) => m.userId !== userId));
       // Invalidate archived persons cache so mentions update
       queryClient.invalidateQueries({ queryKey: archivedPersonsKey });
     }
@@ -227,8 +227,8 @@ export function WorkspaceSettingsPage() {
             {activeTab === 'tokens' && (
               <ApiTokensTab
                 tokens={apiTokens}
-                onTokenCreated={(token) => setApiTokens(prev => [token, ...prev])}
-                onTokenRevoked={(tokenId) => setApiTokens(prev => prev.filter(t => t.id !== tokenId))}
+                onTokenCreated={(token: ApiToken) => setApiTokens((prev: ApiToken[]) => [token, ...prev])}
+                onTokenRevoked={(tokenId: string) => setApiTokens((prev: ApiToken[]) => prev.filter((t: ApiToken) => t.id !== tokenId))}
               />
             )}
             {activeTab === 'audit' && (
@@ -274,8 +274,8 @@ function MembersTab({
   onArchiveMember: (userId: string) => void;
   onRestoreMember: (userId: string) => void;
 }) {
-  const activeMembers = members.filter(m => !m.isArchived);
-  const adminCount = activeMembers.filter(m => m.role === 'admin').length;
+  const activeMembers = members.filter((m: WorkspaceMember) => !m.isArchived);
+  const adminCount = activeMembers.filter((m: WorkspaceMember) => m.role === 'admin').length;
 
   return (
     <div className="space-y-4">
@@ -304,7 +304,7 @@ function MembersTab({
             </tr>
           </thead>
           <tbody className="divide-y divide-border">
-            {members.map((member) => {
+            {members.map((member: WorkspaceMember) => {
               const isArchived = member.isArchived;
               const isLastAdmin = member.role === 'admin' && adminCount === 1;
               const isSelf = member.userId === currentUserId;
@@ -477,7 +477,7 @@ function InvitesTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {invites.map((invite) => (
+              {invites.map((invite: WorkspaceInvite) => (
                 <tr key={invite.id}>
                   <td className="px-4 py-3 text-sm text-foreground">{invite.email}</td>
                   <td className="px-4 py-3 text-sm text-muted">
@@ -673,7 +673,7 @@ function ApiTokensTab({
               </tr>
             </thead>
             <tbody className="divide-y divide-border">
-              {tokens.map((token) => (
+              {tokens.map((token: ApiToken) => (
                 <tr key={token.id} className={token.is_active ? '' : 'opacity-50'}>
                   <td className="px-4 py-3 text-sm text-foreground font-medium">{token.name}</td>
                   <td className="px-4 py-3 text-sm text-muted font-mono">{token.token_prefix}...</td>
@@ -729,7 +729,7 @@ function AuditTab({ auditLogs }: { auditLogs: AuditLog[] }) {
           </tr>
         </thead>
         <tbody className="divide-y divide-border">
-          {auditLogs.map((log) => (
+          {auditLogs.map((log: AuditLog) => (
             <tr key={log.id}>
               <td className="px-4 py-3 text-sm text-muted whitespace-nowrap">
                 {new Date(log.createdAt).toLocaleString()}

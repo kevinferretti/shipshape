@@ -5,6 +5,7 @@
 *.tfvars
 *.tfvars.secret
 .terraform.lock.hcl
+!lite/.terraform.lock.hcl
 
 # Crash logs
 crash.log

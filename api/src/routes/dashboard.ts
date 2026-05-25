@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { pool } from '../db/client.js';
 import { getVisibilityContext, VISIBILITY_FILTER_SQL } from '../middleware/visibility.js';
-import { authMiddleware } from '../middleware/auth.js';
+import { authMiddleware, assertAuthContext } from '../middleware/auth.js';
 import { computeICEScore } from '@ship/shared';
 import { extractText } from '../utils/document-content.js';
 
@@ -41,8 +41,9 @@ interface WorkItem {
  */
 router.get('/my-work', authMiddleware, async (req: Request, res: Response) => {
   try {
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    assertAuthContext(req);
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     // Get visibility context for filtering
     const { isAdmin } = await getVisibilityContext(userId, workspaceId);
@@ -272,6 +273,16 @@ interface PlanItem {
   checked: boolean;
 }
 
+interface WeeklyDashboardDocumentRow {
+  id: string;
+  title: string;
+  document_type: 'weekly_plan' | 'weekly_retro' | 'standup';
+  content: unknown;
+  properties: Record<string, unknown>;
+  created_at: string;
+  updated_at: string;
+}
+
 /**
  * Extract plan items (taskItems and listItems) from TipTap JSON content.
  * Returns text and checked state for each item.
@@ -317,8 +328,9 @@ function extractPlanItems(content: unknown): PlanItem[] {
  */
 router.get('/my-focus', authMiddleware, async (req: Request, res: Response) => {
   try {
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    assertAuthContext(req);
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     // 1. Look up the user's person document
     const personResult = await pool.query(
@@ -497,8 +509,9 @@ router.get('/my-focus', authMiddleware, async (req: Request, res: Response) => {
  */
 router.get('/my-week', authMiddleware, async (req: Request, res: Response) => {
   try {
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    assertAuthContext(req);
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     // 1. Look up the user's person document
     const personResult = await pool.query(
@@ -563,80 +576,7 @@ router.get('/my-week', authMiddleware, async (req: Request, res: Response) => {
     const weekEnd = new Date(weekStart);
     weekEnd.setUTCDate(weekEnd.getUTCDate() + sprintDuration - 1);
 
-    // 3. Fetch plan for target week (by person_id + week_number only)
-    const planResult = await pool.query(
-      `SELECT id, title, content, properties, created_at, updated_at
-       FROM documents
-       WHERE workspace_id = $1
-         AND document_type = 'weekly_plan'
-         AND (properties->>'person_id') = $2
-         AND (properties->>'week_number')::int = $3
-         AND archived_at IS NULL
-         AND deleted_at IS NULL
-       LIMIT 1`,
-      [workspaceId, personId, targetWeekNumber]
-    );
-
-    const plan = planResult.rows.length > 0
-      ? {
-          id: planResult.rows[0].id,
-          title: planResult.rows[0].title,
-          submitted_at: planResult.rows[0].properties?.submitted_at || null,
-          items: extractPlanItems(planResult.rows[0].content),
-        }
-      : null;
-
-    // 4. Fetch retro for target week
-    const retroResult = await pool.query(
-      `SELECT id, title, content, properties, created_at, updated_at
-       FROM documents
-       WHERE workspace_id = $1
-         AND document_type = 'weekly_retro'
-         AND (properties->>'person_id') = $2
-         AND (properties->>'week_number')::int = $3
-         AND archived_at IS NULL
-         AND deleted_at IS NULL
-       LIMIT 1`,
-      [workspaceId, personId, targetWeekNumber]
-    );
-
-    const retro = retroResult.rows.length > 0
-      ? {
-          id: retroResult.rows[0].id,
-          title: retroResult.rows[0].title,
-          submitted_at: retroResult.rows[0].properties?.submitted_at || null,
-          items: extractPlanItems(retroResult.rows[0].content),
-        }
-      : null;
-
-    // 5. Fetch previous week retro (for "incomplete retro" nudge)
-    let previousRetro = null;
-    if (previousWeekNumber > 0) {
-      const prevRetroResult = await pool.query(
-        `SELECT id, title, properties
-         FROM documents
-         WHERE workspace_id = $1
-           AND document_type = 'weekly_retro'
-           AND (properties->>'person_id') = $2
-           AND (properties->>'week_number')::int = $3
-           AND archived_at IS NULL
-           AND deleted_at IS NULL
-         LIMIT 1`,
-        [workspaceId, personId, previousWeekNumber]
-      );
-
-      previousRetro = prevRetroResult.rows.length > 0
-        ? {
-            id: prevRetroResult.rows[0].id,
-            title: prevRetroResult.rows[0].title,
-            submitted_at: prevRetroResult.rows[0].properties?.submitted_at || null,
-            week_number: previousWeekNumber,
-          }
-        : { id: null, title: null, submitted_at: null, week_number: previousWeekNumber };
-    }
-
-    // 6. Fetch standups for the 7 days of the target week
-    // Compute the 7 dates
+    // 3. Fetch all per-week dashboard documents in one pass.
     const standupDates: string[] = [];
     for (let i = 0; i < 7; i++) {
       const d = new Date(weekStart);
@@ -645,23 +585,88 @@ router.get('/my-week', authMiddleware, async (req: Request, res: Response) => {
       standupDates.push(dateStr);
     }
 
-    const standupsResult = await pool.query(
-      `SELECT id, title, properties, created_at, updated_at
+    const retroWeekNumbers = previousWeekNumber > 0
+      ? [targetWeekNumber, previousWeekNumber]
+      : [targetWeekNumber];
+    const weeklyDocumentsResult = await pool.query<WeeklyDashboardDocumentRow>(
+      `SELECT id, title, document_type, content, properties, created_at, updated_at
        FROM documents
        WHERE workspace_id = $1
-         AND document_type = 'standup'
-         AND (properties->>'author_id') = $2
-         AND (properties->>'date') = ANY($3)
          AND deleted_at IS NULL
-       ORDER BY (properties->>'date') ASC`,
-      [workspaceId, userId, standupDates]
+         AND (
+           (
+             document_type = 'weekly_plan'
+             AND archived_at IS NULL
+             AND (properties->>'person_id') = $2
+             AND (properties->>'week_number')::int = $3
+           )
+           OR (
+             document_type = 'weekly_retro'
+             AND archived_at IS NULL
+             AND (properties->>'person_id') = $2
+             AND (properties->>'week_number')::int = ANY($4::int[])
+           )
+           OR (
+             document_type = 'standup'
+             AND (properties->>'author_id') = $5
+             AND (properties->>'date') = ANY($6::text[])
+           )
+         )
+       ORDER BY document_type, (properties->>'date') ASC`,
+      [workspaceId, personId, targetWeekNumber, retroWeekNumbers, userId, standupDates]
     );
+
+    const planRow = weeklyDocumentsResult.rows.find((row) =>
+      row.document_type === 'weekly_plan' &&
+      Number(row.properties?.week_number) === targetWeekNumber
+    );
+
+    const plan = planRow
+      ? {
+          id: planRow.id,
+          title: planRow.title,
+          submitted_at: planRow.properties?.submitted_at || null,
+          items: extractPlanItems(planRow.content),
+        }
+      : null;
+
+    const retroRow = weeklyDocumentsResult.rows.find((row) =>
+      row.document_type === 'weekly_retro' &&
+      Number(row.properties?.week_number) === targetWeekNumber
+    );
+
+    const retro = retroRow
+      ? {
+          id: retroRow.id,
+          title: retroRow.title,
+          submitted_at: retroRow.properties?.submitted_at || null,
+          items: extractPlanItems(retroRow.content),
+        }
+      : null;
+
+    // 4. Fetch previous week retro (for "incomplete retro" nudge)
+    let previousRetro = null;
+    if (previousWeekNumber > 0) {
+      const previousRetroRow = weeklyDocumentsResult.rows.find((row) =>
+        row.document_type === 'weekly_retro' &&
+        Number(row.properties?.week_number) === previousWeekNumber
+      );
+
+      previousRetro = previousRetroRow
+        ? {
+            id: previousRetroRow.id,
+            title: previousRetroRow.title,
+            submitted_at: previousRetroRow.properties?.submitted_at || null,
+            week_number: previousWeekNumber,
+          }
+        : { id: null, title: null, submitted_at: null, week_number: previousWeekNumber };
+    }
 
     // Build standup map by date
     const standupMap = new Map<string, { id: string; title: string; date: string; created_at: string }>();
-    for (const row of standupsResult.rows) {
+    for (const row of weeklyDocumentsResult.rows.filter((item) => item.document_type === 'standup')) {
       const date = row.properties?.date;
-      if (date) {
+      if (typeof date === 'string') {
         standupMap.set(date, {
           id: row.id,
           title: row.title,
@@ -680,7 +685,7 @@ router.get('/my-week', authMiddleware, async (req: Request, res: Response) => {
         : { date, day: dayOfWeek, standup: null };
     });
 
-    // 7. Fetch project allocations for the target week
+    // 5. Fetch project allocations for the target week
     const allocationsResult = await pool.query(
       `SELECT DISTINCT
          proj.id as project_id,

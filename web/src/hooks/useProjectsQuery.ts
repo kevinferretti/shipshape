@@ -161,7 +161,7 @@ export function useCreateProject() {
 
   return useMutation({
     mutationFn: (data: CreateProjectData) => createProjectApi(data),
-    onMutate: async (newProject) => {
+    onMutate: async (newProject: CreateProjectData) => {
       await queryClient.cancelQueries({ queryKey: projectKeys.lists() });
       const previousProjects = queryClient.getQueryData<Project[]>(projectKeys.lists());
 
@@ -193,21 +193,21 @@ export function useCreateProject() {
 
       queryClient.setQueryData<Project[]>(
         projectKeys.lists(),
-        (old) => [optimisticProject, ...(old || [])]
+        (old: Project[] | undefined) => [optimisticProject, ...(old || [])]
       );
 
       return { previousProjects, optimisticId: optimisticProject.id };
     },
-    onError: (_err, _newProject, context) => {
+    onError: (_err: Error, _newProject: CreateProjectData, context: { previousProjects: Project[] | undefined; optimisticId: string; } | undefined) => {
       if (context?.previousProjects) {
         queryClient.setQueryData(projectKeys.lists(), context.previousProjects);
       }
     },
-    onSuccess: (data, _variables, context) => {
+    onSuccess: (data: Project, _variables: CreateProjectData, context: { previousProjects: Project[] | undefined; optimisticId: string; }) => {
       if (context?.optimisticId) {
         queryClient.setQueryData<Project[]>(
           projectKeys.lists(),
-          (old) => old?.map(p => p.id === context.optimisticId ? data : p) || [data]
+          (old: Project[] | undefined) => old?.map((p: Project) => p.id === context.optimisticId ? data : p) || [data]
         );
       }
     },
@@ -230,7 +230,7 @@ export function useUpdateProject() {
 
       queryClient.setQueryData<Project[]>(
         projectKeys.lists(),
-        (old) => old?.map(p => {
+        (old: Project[] | undefined) => old?.map((p: Project) => {
           if (p.id === id) {
             const updated = { ...p, ...updates };
             // Recompute ICE score if any ICE property changed
@@ -248,15 +248,15 @@ export function useUpdateProject() {
 
       return { previousProjects };
     },
-    onError: (_err, _variables, context) => {
+    onError: (_err: Error, _variables: { id: string; updates: Partial<Project>; }, context: { previousProjects: Project[] | undefined; } | undefined) => {
       if (context?.previousProjects) {
         queryClient.setQueryData(projectKeys.lists(), context.previousProjects);
       }
     },
-    onSuccess: (data, { id }) => {
+    onSuccess: (data: Project, { id }) => {
       queryClient.setQueryData<Project[]>(
         projectKeys.lists(),
-        (old) => old?.map(p => p.id === id ? data : p) || []
+        (old: Project[] | undefined) => old?.map((p: Project) => p.id === id ? data : p) || []
       );
     },
     onSettled: () => {
@@ -271,18 +271,18 @@ export function useDeleteProject() {
 
   return useMutation({
     mutationFn: (id: string) => deleteProjectApi(id),
-    onMutate: async (id) => {
+    onMutate: async (id: string) => {
       await queryClient.cancelQueries({ queryKey: projectKeys.lists() });
       const previousProjects = queryClient.getQueryData<Project[]>(projectKeys.lists());
 
       queryClient.setQueryData<Project[]>(
         projectKeys.lists(),
-        (old) => old?.filter(p => p.id !== id) || []
+        (old: Project[] | undefined) => old?.filter((p: Project) => p.id !== id) || []
       );
 
       return { previousProjects };
     },
-    onError: (_err, _id, context) => {
+    onError: (_err: Error, _id: string, context: { previousProjects: Project[] | undefined; } | undefined) => {
       if (context?.previousProjects) {
         queryClient.setQueryData(projectKeys.lists(), context.previousProjects);
       }

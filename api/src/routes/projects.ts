@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import { pool } from '../db/client.js';
 import { z } from 'zod';
 import { getVisibilityContext, VISIBILITY_FILTER_SQL } from '../middleware/visibility.js';
-import { authMiddleware } from '../middleware/auth.js';
+import { authMiddleware, assertAuthContext } from '../middleware/auth.js';
 import { DEFAULT_PROJECT_PROPERTIES, computeICEScore } from '@ship/shared';
 import { checkDocumentCompleteness } from '../utils/extractHypothesis.js';
 import { logDocumentChange, getLatestDocumentFieldHistory } from '../utils/document-crud.js';
@@ -312,11 +312,12 @@ const VALID_SORT_FIELDS = ['ice_score', 'impact', 'confidence', 'ease', 'title',
 // List projects (documents with document_type = 'project')
 router.get('/', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const includeArchived = req.query.archived === 'true';
     const sortField = (req.query.sort as string) || 'ice_score';
     const sortDir = (req.query.dir as string) === 'asc' ? 'ASC' : 'DESC';
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     // Validate sort field to prevent SQL injection
     if (!VALID_SORT_FIELDS.includes(sortField)) {
@@ -419,9 +420,10 @@ router.get('/', authMiddleware, async (req: Request, res: Response) => {
 // Get single project
 router.get('/:id', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     // Get visibility context for filtering
     const { isAdmin } = await getVisibilityContext(userId, workspaceId);
@@ -560,7 +562,7 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
 
     // Create program association in junction table (mirrors PATCH behavior)
     if (program_id) {
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')
          ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -600,9 +602,10 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
 // Update project
 router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     const parsed = updateProjectSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -775,13 +778,13 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
     // Handle program_id update via document_associations
     if (data.program_id !== undefined) {
       // First delete any existing program association
-      await pool.query(
+      await pool.query<never>(
         `DELETE FROM document_associations WHERE document_id = $1 AND relationship_type = 'program'`,
         [id]
       );
       // If program_id is not null, create new association
       if (data.program_id) {
-        await pool.query(
+        await pool.query<never>(
           `INSERT INTO document_associations (document_id, related_id, relationship_type)
            VALUES ($1, $2, 'program')
            ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -854,9 +857,10 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
 // Delete project
 router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     // Get visibility context for filtering
     const { isAdmin } = await getVisibilityContext(userId, workspaceId);
@@ -875,13 +879,13 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
     }
 
     // Remove project associations from child documents via junction table
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM document_associations WHERE related_id = $1 AND relationship_type = 'project'`,
       [id]
     );
 
     // Now delete it
-    await pool.query(
+    await pool.query<never>(
       `DELETE FROM documents WHERE id = $1 AND workspace_id = $2 AND document_type = 'project'`,
       [id, workspaceId]
     );
@@ -896,9 +900,10 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
 // GET /api/projects/:id/retro - Returns pre-filled draft or existing retro
 router.get('/:id/retro', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     // Get visibility context for filtering
     const { isAdmin } = await getVisibilityContext(userId, workspaceId);
@@ -995,9 +1000,10 @@ router.get('/:id/retro', authMiddleware, async (req: Request, res: Response) => 
 // POST /api/projects/:id/retro - Creates finalized project retro
 router.post('/:id/retro', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     const parsed = projectRetroSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1129,9 +1135,10 @@ function extractSprintFromRow(row: any) {
 // GET /api/projects/:id/issues - List issues for a project
 router.get('/:id/issues', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     // Get visibility context for filtering
     const { isAdmin } = await getVisibilityContext(userId, workspaceId);
@@ -1204,9 +1211,10 @@ router.get('/:id/issues', authMiddleware, async (req: Request, res: Response) =>
 // Note: "weeks" is the user-facing terminology, "sprints" is internal
 router.get('/:id/weeks', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     // Get visibility context for filtering
     const { isAdmin } = await getVisibilityContext(userId, workspaceId);
@@ -1263,9 +1271,10 @@ router.get('/:id/weeks', authMiddleware, async (req: Request, res: Response) => 
 // GET /api/projects/:id/sprints - List sprints for a project (deprecated, use /weeks)
 router.get('/:id/sprints', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     // Get visibility context for filtering
     const { isAdmin } = await getVisibilityContext(userId, workspaceId);
@@ -1322,9 +1331,10 @@ router.get('/:id/sprints', authMiddleware, async (req: Request, res: Response) =
 // POST /api/projects/:id/sprints - Create a sprint associated with a project
 router.post('/:id/sprints', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     const parsed = createProjectSprintSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1448,7 +1458,7 @@ router.post('/:id/sprints', authMiddleware, async (req: Request, res: Response) 
     const sprint = result.rows[0];
 
     // Create association in junction table for project
-    await pool.query(
+    await pool.query<never>(
       `INSERT INTO document_associations (document_id, related_id, relationship_type, metadata)
        VALUES ($1, $2, 'project', $3)
        ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -1457,7 +1467,7 @@ router.post('/:id/sprints', authMiddleware, async (req: Request, res: Response) 
 
     // Create association in junction table for program (if project has one)
     if (project.program_id) {
-      await pool.query(
+      await pool.query<never>(
         `INSERT INTO document_associations (document_id, related_id, relationship_type)
          VALUES ($1, $2, 'program')
          ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
@@ -1493,9 +1503,10 @@ router.post('/:id/sprints', authMiddleware, async (req: Request, res: Response) 
 // PATCH /api/projects/:id/retro - Updates existing project retro
 router.patch('/:id/retro', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     const parsed = projectRetroSchema.safeParse(req.body);
     if (!parsed.success) {
@@ -1607,9 +1618,10 @@ router.patch('/:id/retro', authMiddleware, async (req: Request, res: Response) =
 // POST /api/projects/:id/approve-plan - Approve project plan
 router.post('/:id/approve-plan', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     // Get visibility context for admin check
     const { isAdmin } = await getVisibilityContext(userId, workspaceId);
@@ -1652,7 +1664,7 @@ router.post('/:id/approve-plan', authMiddleware, async (req: Request, res: Respo
       },
     };
 
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = $1, updated_at = now()
        WHERE id = $2 AND document_type = 'project'`,
       [JSON.stringify(newProps), id]
@@ -1671,9 +1683,10 @@ router.post('/:id/approve-plan', authMiddleware, async (req: Request, res: Respo
 // POST /api/projects/:id/approve-retro - Approve project retro
 router.post('/:id/approve-retro', authMiddleware, async (req: Request, res: Response) => {
   try {
+    assertAuthContext(req);
     const { id } = req.params;
-    const userId = req.userId!;
-    const workspaceId = req.workspaceId!;
+    const userId = req.userId;
+    const workspaceId = req.workspaceId;
 
     // Get visibility context for admin check
     const { isAdmin } = await getVisibilityContext(userId, workspaceId);
@@ -1716,7 +1729,7 @@ router.post('/:id/approve-retro', authMiddleware, async (req: Request, res: Resp
       },
     };
 
-    await pool.query(
+    await pool.query<never>(
       `UPDATE documents SET properties = $1, updated_at = now()
        WHERE id = $2 AND document_type = 'project'`,
       [JSON.stringify(newProps), id]

@@ -151,7 +151,7 @@ export function useCreateSprint() {
 
   return useMutation({
     mutationFn: (data: CreateSprintData) => createSprintApi(data),
-    onMutate: async (newSprint) => {
+    onMutate: async (newSprint: CreateSprintData) => {
       const programId = newSprint.program_id;
       await queryClient.cancelQueries({ queryKey: sprintKeys.list(programId) });
       const previousData = queryClient.getQueryData<SprintsResponse>(sprintKeys.list(programId));
@@ -170,9 +170,9 @@ export function useCreateSprint() {
 
       queryClient.setQueryData<SprintsResponse>(
         sprintKeys.list(programId),
-        (old) => old ? {
+        (old: SprintsResponse | undefined) => old ? {
           ...old,
-          weeks: [...old.weeks, optimisticSprint].sort((a, b) => a.sprint_number - b.sprint_number),
+          weeks: [...old.weeks, optimisticSprint].sort((a: Sprint, b: Sprint) => a.sprint_number - b.sprint_number),
         } : {
           workspace_sprint_start_date: new Date().toISOString(),
           weeks: [optimisticSprint],
@@ -181,23 +181,23 @@ export function useCreateSprint() {
 
       return { previousData, optimisticId: optimisticSprint.id, programId };
     },
-    onError: (_err, newSprint, context) => {
+    onError: (_err: Error, newSprint: CreateSprintData, context: { previousData: SprintsResponse | undefined; optimisticId: string; programId: string; } | undefined) => {
       if (context?.previousData) {
         queryClient.setQueryData(sprintKeys.list(newSprint.program_id), context.previousData);
       }
     },
-    onSuccess: (data, _variables, context) => {
+    onSuccess: (data: Sprint, _variables: CreateSprintData, context: { previousData: SprintsResponse | undefined; optimisticId: string; programId: string; }) => {
       if (context?.optimisticId && context?.programId) {
         queryClient.setQueryData<SprintsResponse>(
           sprintKeys.list(context.programId),
-          (old) => old ? {
+          (old: SprintsResponse | undefined) => old ? {
             ...old,
-            weeks: old.weeks.map(s => s.id === context.optimisticId ? data : s),
+            weeks: old.weeks.map((s: Sprint) => s.id === context.optimisticId ? data : s),
           } : { workspace_sprint_start_date: new Date().toISOString(), weeks: [data] }
         );
       }
     },
-    onSettled: (_data, _error, variables) => {
+    onSettled: (_data: Sprint | undefined, _error: Error | null, variables: CreateSprintData) => {
       queryClient.invalidateQueries({ queryKey: sprintKeys.list(variables.program_id) });
     },
   });
@@ -220,7 +220,7 @@ export function useUpdateSprint() {
       let previousData: SprintsResponse | undefined;
 
       for (const [queryKey, data] of allProgramCaches) {
-        if (data?.weeks.some(s => s.id === id)) {
+        if (data?.weeks.some((s: Sprint) => s.id === id)) {
           programId = queryKey[2] as string;
           previousData = data;
           break;
@@ -235,31 +235,31 @@ export function useUpdateSprint() {
 
       queryClient.setQueryData<SprintsResponse>(
         sprintKeys.list(programId),
-        (old) => old ? {
+        (old: SprintsResponse | undefined) => old ? {
           ...old,
-          weeks: old.weeks.map(s => s.id === id ? { ...s, ...updates } : s),
+          weeks: old.weeks.map((s: Sprint) => s.id === id ? { ...s, ...updates } : s),
         } : old
       );
 
       return { previousData, programId };
     },
-    onError: (_err, _variables, context) => {
+    onError: (_err: Error, _variables: { id: string; updates: Partial<Sprint> & { owner_id?: string; }; }, context) => {
       if (context?.previousData && context?.programId) {
         queryClient.setQueryData(sprintKeys.list(context.programId), context.previousData);
       }
     },
-    onSuccess: (data, { id }, context) => {
+    onSuccess: (data: Sprint, { id }, context: { previousData: undefined; programId: undefined; } | { previousData: SprintsResponse; programId: string; }) => {
       if (context?.programId) {
         queryClient.setQueryData<SprintsResponse>(
           sprintKeys.list(context.programId),
-          (old) => old ? {
+          (old: SprintsResponse | undefined) => old ? {
             ...old,
-            weeks: old.weeks.map(s => s.id === id ? data : s),
+            weeks: old.weeks.map((s: Sprint) => s.id === id ? data : s),
           } : old
         );
       }
     },
-    onSettled: (_data, _error, _variables, context) => {
+    onSettled: (_data: Sprint | undefined, _error: Error | null, _variables: { id: string; updates: Partial<Sprint> & { owner_id?: string; }; }, context) => {
       if (context?.programId) {
         queryClient.invalidateQueries({ queryKey: sprintKeys.list(context.programId) });
       }
@@ -273,7 +273,7 @@ export function useDeleteSprint() {
 
   return useMutation({
     mutationFn: (id: string) => deleteSprintApi(id),
-    onMutate: async (id) => {
+    onMutate: async (id: string) => {
       // Find which program's cache this sprint is in
       const allProgramCaches = queryClient.getQueriesData<SprintsResponse>({
         queryKey: sprintKeys.lists(),
@@ -283,7 +283,7 @@ export function useDeleteSprint() {
       let previousData: SprintsResponse | undefined;
 
       for (const [queryKey, data] of allProgramCaches) {
-        if (data?.weeks.some(s => s.id === id)) {
+        if (data?.weeks.some((s: Sprint) => s.id === id)) {
           programId = queryKey[2] as string;
           previousData = data;
           break;
@@ -298,20 +298,20 @@ export function useDeleteSprint() {
 
       queryClient.setQueryData<SprintsResponse>(
         sprintKeys.list(programId),
-        (old) => old ? {
+        (old: SprintsResponse | undefined) => old ? {
           ...old,
-          weeks: old.weeks.filter(s => s.id !== id),
+          weeks: old.weeks.filter((s: Sprint) => s.id !== id),
         } : old
       );
 
       return { previousData, programId };
     },
-    onError: (_err, _id, context) => {
+    onError: (_err: Error, _id: string, context) => {
       if (context?.previousData && context?.programId) {
         queryClient.setQueryData(sprintKeys.list(context.programId), context.previousData);
       }
     },
-    onSettled: (_data, _error, _id, context) => {
+    onSettled: (_data: void | undefined, _error: Error | null, _id: string, context) => {
       if (context?.programId) {
         queryClient.invalidateQueries({ queryKey: sprintKeys.list(context.programId) });
       }

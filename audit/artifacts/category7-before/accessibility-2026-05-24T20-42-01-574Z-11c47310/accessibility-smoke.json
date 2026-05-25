@@ -1,0 +1,1102 @@
+[
+  {
+    "accessibility_tree": {
+      "available": true,
+      "landmark_or_heading_nodes": 34,
+      "named_nodes": 146,
+      "status": "Pass"
+    },
+    "keyboard": {
+      "completeness": "Full",
+      "potential_keyboard_trap": false,
+      "reachability_ratio": 1,
+      "reachable_focus_targets": 26,
+      "sample": [
+        {
+          "auditSentinel": false,
+          "name": "Skip to main content",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > a",
+          "tag": "a",
+          "text": "Skip to main content"
+        },
+        {
+          "auditSentinel": false,
+          "name": "2 overdue accountability items need attention. 2 View items",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "2 overdue accountability items need attention. 2 View items"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Ship Workspace",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "S"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dashboard",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Docs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Programs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(3)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Projects",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(4)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Teams (standup due)",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(5)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Settings",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dev User - Click to logout",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": "D"
+        }
+      ],
+      "tab_budget": 31,
+      "unreachable_focus_targets": 0,
+      "unreachable_sample": [],
+      "visible_focusable_elements": 26,
+      "wrapped_to_start": false
+    },
+    "route": "/my-week"
+  },
+  {
+    "accessibility_tree": {
+      "available": true,
+      "landmark_or_heading_nodes": 1537,
+      "named_nodes": 3104,
+      "status": "Pass"
+    },
+    "keyboard": {
+      "completeness": "Broken",
+      "potential_keyboard_trap": true,
+      "reachability_ratio": 0.073,
+      "reachable_focus_targets": 149,
+      "sample": [
+        {
+          "auditSentinel": false,
+          "name": "Skip to main content",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > a",
+          "tag": "a",
+          "text": "Skip to main content"
+        },
+        {
+          "auditSentinel": false,
+          "name": "2 overdue accountability items need attention. 2 View items",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "2 overdue accountability items need attention. 2 View items"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Ship Workspace",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "S"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dashboard",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Docs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Programs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(3)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Projects",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(4)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Teams (standup due)",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(5)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Settings",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dev User - Click to logout",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": "D"
+        }
+      ],
+      "tab_budget": 200,
+      "unreachable_focus_targets": 1400,
+      "unreachable_sample": [
+        {
+          "name": "Welcome to Ship",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Welcome to Ship"
+        },
+        {
+          "name": "Project Overview",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Project Overview"
+        },
+        {
+          "name": "Architecture Guide",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Architecture Guide"
+        },
+        {
+          "name": "API Reference",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "API Reference"
+        },
+        {
+          "name": "Development Setup",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Development Setup"
+        },
+        {
+          "name": "Audit wiki 0008",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Audit wiki 0008"
+        },
+        {
+          "name": "Audit wiki 0009",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Audit wiki 0009"
+        },
+        {
+          "name": "Audit wiki 0010",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Audit wiki 0010"
+        },
+        {
+          "name": "Audit wiki 0011",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Audit wiki 0011"
+        },
+        {
+          "name": "Audit wiki 0012",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Audit wiki 0012"
+        }
+      ],
+      "visible_focusable_elements": 2046,
+      "wrapped_to_start": false
+    },
+    "route": "/docs"
+  },
+  {
+    "accessibility_tree": {
+      "available": true,
+      "landmark_or_heading_nodes": 50,
+      "named_nodes": 152,
+      "status": "Pass"
+    },
+    "keyboard": {
+      "completeness": "Partial",
+      "potential_keyboard_trap": false,
+      "reachability_ratio": 0.797,
+      "reachable_focus_targets": 47,
+      "sample": [
+        {
+          "auditSentinel": false,
+          "name": "Skip to main content",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > a",
+          "tag": "a",
+          "text": "Skip to main content"
+        },
+        {
+          "auditSentinel": false,
+          "name": "2 overdue accountability items need attention. 2 View items",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "2 overdue accountability items need attention. 2 View items"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Ship Workspace",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "S"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dashboard",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Docs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Programs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(3)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Projects",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(4)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Teams (standup due)",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(5)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Settings",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dev User - Click to logout",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": "D"
+        }
+      ],
+      "tab_budget": 64,
+      "unreachable_focus_targets": 12,
+      "unreachable_sample": [
+        {
+          "name": "Welcome to Ship Advanced Topics Getting Started",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Welcome to Ship Advanced Topics Getting Started"
+        },
+        {
+          "name": "Advanced Topics",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Advanced Topics"
+        },
+        {
+          "name": "Getting Started",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Getting Started"
+        },
+        {
+          "name": "Project Overview",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Project Overview"
+        },
+        {
+          "name": "Architecture Guide",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Architecture Guide"
+        },
+        {
+          "name": "API Reference",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "API Reference"
+        },
+        {
+          "name": "Development Setup",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Development Setup"
+        },
+        {
+          "name": "Audit wiki 0008",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Audit wiki 0008"
+        },
+        {
+          "name": "Audit wiki 0009",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Audit wiki 0009"
+        },
+        {
+          "name": "Audit wiki 0010",
+          "role": "treeitem",
+          "selector": "[data-testid=\"doc-item\"]",
+          "tag": "li",
+          "text": "Audit wiki 0010"
+        }
+      ],
+      "visible_focusable_elements": 59,
+      "wrapped_to_start": true
+    },
+    "route": "/documents/8eebfcfb-041f-410b-814b-2c50934dc0aa"
+  },
+  {
+    "accessibility_tree": {
+      "available": true,
+      "landmark_or_heading_nodes": 335,
+      "named_nodes": 4664,
+      "status": "Pass"
+    },
+    "keyboard": {
+      "completeness": "Partial",
+      "potential_keyboard_trap": true,
+      "reachability_ratio": 0.588,
+      "reachable_focus_targets": 200,
+      "sample": [
+        {
+          "auditSentinel": false,
+          "name": "Skip to main content",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > a",
+          "tag": "a",
+          "text": "Skip to main content"
+        },
+        {
+          "auditSentinel": false,
+          "name": "2 overdue accountability items need attention. 2 View items",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "2 overdue accountability items need attention. 2 View items"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Ship Workspace",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "S"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dashboard",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Docs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Programs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(3)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Projects",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(4)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Teams (standup due)",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(5)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Settings",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dev User - Click to logout",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": "D"
+        }
+      ],
+      "tab_budget": 200,
+      "unreachable_focus_targets": 140,
+      "unreachable_sample": [
+        {
+          "name": "Define coding standards",
+          "role": null,
+          "selector": "div:nth-of-type(2) > div > ul > li:nth-of-type(95) > a",
+          "tag": "a",
+          "text": "Define coding standards"
+        },
+        {
+          "name": "Actions for Define coding standards",
+          "role": null,
+          "selector": "div:nth-of-type(2) > div > ul > li:nth-of-type(95) > button",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "name": "Add AI-powered suggestions",
+          "role": null,
+          "selector": "div:nth-of-type(2) > div > ul > li:nth-of-type(96) > a",
+          "tag": "a",
+          "text": "Add AI-powered suggestions"
+        },
+        {
+          "name": "Actions for Add AI-powered suggestions",
+          "role": null,
+          "selector": "div:nth-of-type(2) > div > ul > li:nth-of-type(96) > button",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "name": "Create mobile app",
+          "role": null,
+          "selector": "div:nth-of-type(2) > div > ul > li:nth-of-type(97) > a",
+          "tag": "a",
+          "text": "Create mobile app"
+        },
+        {
+          "name": "Actions for Create mobile app",
+          "role": null,
+          "selector": "div:nth-of-type(2) > div > ul > li:nth-of-type(97) > button",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "name": "Implement keyboard shortcuts",
+          "role": null,
+          "selector": "div:nth-of-type(2) > div > ul > li:nth-of-type(98) > a",
+          "tag": "a",
+          "text": "Implement keyboard shortcuts"
+        },
+        {
+          "name": "Actions for Implement keyboard shortcuts",
+          "role": null,
+          "selector": "div:nth-of-type(2) > div > ul > li:nth-of-type(98) > button",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "name": "Add dark mode support",
+          "role": null,
+          "selector": "div:nth-of-type(2) > div > ul > li:nth-of-type(99) > a",
+          "tag": "a",
+          "text": "Add dark mode support"
+        },
+        {
+          "name": "Actions for Add dark mode support",
+          "role": null,
+          "selector": "div:nth-of-type(2) > div > ul > li:nth-of-type(99) > button",
+          "tag": "button",
+          "text": ""
+        }
+      ],
+      "visible_focusable_elements": 340,
+      "wrapped_to_start": false
+    },
+    "route": "/issues"
+  },
+  {
+    "accessibility_tree": {
+      "available": true,
+      "landmark_or_heading_nodes": 81,
+      "named_nodes": 701,
+      "status": "Pass"
+    },
+    "keyboard": {
+      "completeness": "Partial",
+      "potential_keyboard_trap": false,
+      "reachability_ratio": 0.847,
+      "reachable_focus_targets": 83,
+      "sample": [
+        {
+          "auditSentinel": false,
+          "name": "Skip to main content",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > a",
+          "tag": "a",
+          "text": "Skip to main content"
+        },
+        {
+          "auditSentinel": false,
+          "name": "2 overdue accountability items need attention. 2 View items",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "2 overdue accountability items need attention. 2 View items"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Ship Workspace",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "S"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dashboard",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Docs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Programs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(3)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Projects",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(4)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Teams (standup due)",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(5)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Settings",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dev User - Click to logout",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": "D"
+        }
+      ],
+      "tab_budget": 103,
+      "unreachable_focus_targets": 15,
+      "unreachable_sample": [
+        {
+          "name": "Design System - Bug Fixes 80",
+          "role": "treeitem",
+          "selector": "[data-testid=\"project-item\"]",
+          "tag": "li",
+          "text": "Design System - Bug Fixes 80"
+        },
+        {
+          "name": "API Platform - Bug Fixes 80",
+          "role": "treeitem",
+          "selector": "[data-testid=\"project-item\"]",
+          "tag": "li",
+          "text": "API Platform - Bug Fixes 80"
+        },
+        {
+          "name": "Authentication - Bug Fixes 80",
+          "role": "treeitem",
+          "selector": "[data-testid=\"project-item\"]",
+          "tag": "li",
+          "text": "Authentication - Bug Fixes 80"
+        },
+        {
+          "name": "Ship Core - Bug Fixes 80",
+          "role": "treeitem",
+          "selector": "[data-testid=\"project-item\"]",
+          "tag": "li",
+          "text": "Ship Core - Bug Fixes 80"
+        },
+        {
+          "name": "Infrastructure - Bug Fixes 80",
+          "role": "treeitem",
+          "selector": "[data-testid=\"project-item\"]",
+          "tag": "li",
+          "text": "Infrastructure - Bug Fixes 80"
+        },
+        {
+          "name": "Authentication - Core Features 60",
+          "role": "treeitem",
+          "selector": "[data-testid=\"project-item\"]",
+          "tag": "li",
+          "text": "Authentication - Core Features 60"
+        },
+        {
+          "name": "Ship Core - Core Features 60",
+          "role": "treeitem",
+          "selector": "[data-testid=\"project-item\"]",
+          "tag": "li",
+          "text": "Ship Core - Core Features 60"
+        },
+        {
+          "name": "Infrastructure - Core Features 60",
+          "role": "treeitem",
+          "selector": "[data-testid=\"project-item\"]",
+          "tag": "li",
+          "text": "Infrastructure - Core Features 60"
+        },
+        {
+          "name": "API Platform - Core Features 60",
+          "role": "treeitem",
+          "selector": "[data-testid=\"project-item\"]",
+          "tag": "li",
+          "text": "API Platform - Core Features 60"
+        },
+        {
+          "name": "Design System - Core Features 60",
+          "role": "treeitem",
+          "selector": "[data-testid=\"project-item\"]",
+          "tag": "li",
+          "text": "Design System - Core Features 60"
+        }
+      ],
+      "visible_focusable_elements": 98,
+      "wrapped_to_start": true
+    },
+    "route": "/projects"
+  },
+  {
+    "accessibility_tree": {
+      "available": true,
+      "landmark_or_heading_nodes": 66,
+      "named_nodes": 258,
+      "status": "Pass"
+    },
+    "keyboard": {
+      "completeness": "Full",
+      "potential_keyboard_trap": false,
+      "reachability_ratio": 1,
+      "reachable_focus_targets": 64,
+      "sample": [
+        {
+          "auditSentinel": false,
+          "name": "Skip to main content",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > a",
+          "tag": "a",
+          "text": "Skip to main content"
+        },
+        {
+          "auditSentinel": false,
+          "name": "2 overdue accountability items need attention. 2 View items",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "2 overdue accountability items need attention. 2 View items"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Ship Workspace",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "S"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dashboard",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Docs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Programs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(3)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Projects",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(4)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Teams (standup due)",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(5)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Settings",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dev User - Click to logout",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": "D"
+        }
+      ],
+      "tab_budget": 69,
+      "unreachable_focus_targets": 0,
+      "unreachable_sample": [],
+      "visible_focusable_elements": 64,
+      "wrapped_to_start": false
+    },
+    "route": "/team/allocation"
+  },
+  {
+    "accessibility_tree": {
+      "available": true,
+      "landmark_or_heading_nodes": 147,
+      "named_nodes": 586,
+      "status": "Pass"
+    },
+    "keyboard": {
+      "completeness": "Full",
+      "potential_keyboard_trap": false,
+      "reachability_ratio": 1,
+      "reachable_focus_targets": 144,
+      "sample": [
+        {
+          "auditSentinel": false,
+          "name": "Skip to main content",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > a",
+          "tag": "a",
+          "text": "Skip to main content"
+        },
+        {
+          "auditSentinel": false,
+          "name": "2 overdue accountability items need attention. 2 View items",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "2 overdue accountability items need attention. 2 View items"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Ship Workspace",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "S"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dashboard",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Docs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Programs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(3)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Projects",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(4)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Teams (standup due)",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(5)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Settings",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dev User - Click to logout",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": "D"
+        }
+      ],
+      "tab_budget": 149,
+      "unreachable_focus_targets": 0,
+      "unreachable_sample": [],
+      "visible_focusable_elements": 144,
+      "wrapped_to_start": false
+    },
+    "route": "/team/status"
+  },
+  {
+    "accessibility_tree": {
+      "available": true,
+      "landmark_or_heading_nodes": 65,
+      "named_nodes": 390,
+      "status": "Pass"
+    },
+    "keyboard": {
+      "completeness": "Full",
+      "potential_keyboard_trap": false,
+      "reachability_ratio": 1,
+      "reachable_focus_targets": 56,
+      "sample": [
+        {
+          "auditSentinel": false,
+          "name": "Skip to main content",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > a",
+          "tag": "a",
+          "text": "Skip to main content"
+        },
+        {
+          "auditSentinel": false,
+          "name": "2 overdue accountability items need attention. 2 View items",
+          "role": null,
+          "selector": "div > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "2 overdue accountability items need attention. 2 View items"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Ship Workspace",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(1) > button",
+          "tag": "button",
+          "text": "S"
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dashboard",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Docs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Programs",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(3)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Projects",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(4)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Teams (standup due)",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(2) > button:nth-of-type(5)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Settings",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(1)",
+          "tag": "button",
+          "text": ""
+        },
+        {
+          "auditSentinel": false,
+          "name": "Dev User - Click to logout",
+          "role": null,
+          "selector": "div:nth-of-type(1) > div > nav > div:nth-of-type(3) > button:nth-of-type(2)",
+          "tag": "button",
+          "text": "D"
+        }
+      ],
+      "tab_budget": 61,
+      "unreachable_focus_targets": 0,
+      "unreachable_sample": [],
+      "visible_focusable_elements": 56,
+      "wrapped_to_start": false
+    },
+    "route": "/settings"
+  }
+]

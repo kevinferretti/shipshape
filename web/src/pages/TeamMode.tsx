@@ -17,6 +17,7 @@ interface User {
   reportsTo?: string | null; // user_id of supervisor
 }
 
+
 interface Sprint {
   number: number;
   name: string;
@@ -89,13 +90,13 @@ export function TeamModePage() {
   const visibleWeeks = useMemo(() => {
     if (!data) return [];
     if (showPastWeeks || currentSprintNumber === null) return data.weeks;
-    return data.weeks.filter(s => s.number >= currentSprintNumber);
+    return data.weeks.filter((s: Sprint) => s.number >= currentSprintNumber);
   }, [data, showPastWeeks, currentSprintNumber]);
 
   // Smart default: if user has direct reports, default to "my-team"
   const hasDirectReports = useMemo(() => {
     if (!data || !user?.id) return false;
-    return data.users.some(u => u.reportsTo === user.id);
+    return data.users.some((u: User) => u.reportsTo === user.id);
   }, [data, user?.id]);
 
   // Set smart default when data first loads (only if no stored value)
@@ -121,11 +122,11 @@ export function TeamModePage() {
     if (!data) return [];
     let users = data.users;
     if (filterMode === 'my-team' && user?.id) {
-      users = users.filter(u => u.reportsTo === user.id);
+      users = users.filter((u: User) => u.reportsTo === user.id);
     }
     if (nameFilter.trim()) {
       const query = nameFilter.trim().toLowerCase();
-      users = users.filter(u => u.name.toLowerCase().includes(query));
+      users = users.filter((u: User) => u.name.toLowerCase().includes(query));
     }
     return users;
   }, [data, filterMode, user?.id, nameFilter]);
@@ -160,7 +161,7 @@ export function TeamModePage() {
     }
 
     // Sort groups: alphabetically by name, with Unassigned last
-    const sortedGroups = Array.from(groups.values()).sort((a, b) => {
+    const sortedGroups = Array.from(groups.values()).sort((a: ProgramGroup, b: ProgramGroup) => {
       if (a.programId === null) return 1;
       if (b.programId === null) return -1;
       return a.programName.localeCompare(b.programName);
@@ -168,7 +169,7 @@ export function TeamModePage() {
 
     // Sort users within each group alphabetically
     for (const group of sortedGroups) {
-      group.users.sort((a, b) => a.name.localeCompare(b.name));
+      group.users.sort((a: User, b: User) => a.name.localeCompare(b.name));
     }
 
     return sortedGroups;
@@ -177,7 +178,7 @@ export function TeamModePage() {
   // Toggle program group collapse
   const toggleProgramCollapse = useCallback((programId: string | null) => {
     const key = programId || '__unassigned__';
-    setCollapsedPrograms(prev => {
+    setCollapsedPrograms((prev: Set<string>) => {
       const next = new Set(prev);
       if (next.has(key)) {
         next.delete(key);
@@ -218,7 +219,7 @@ export function TeamModePage() {
   useEffect(() => {
     if (!showPastWeeks) return; // No need to scroll when past weeks are hidden
     if (data && scrollContainerRef.current && !hasScrolledToCurrentRef.current) {
-      const currentSprintIndex = data.weeks.findIndex(s => s.isCurrent);
+      const currentSprintIndex = data.weeks.findIndex((s: Sprint) => s.isCurrent);
       if (currentSprintIndex >= 0) {
         requestAnimationFrame(() => {
           if (scrollContainerRef.current) {
@@ -282,12 +283,12 @@ export function TeamModePage() {
   }
 
   const handleAssign = async (personId: string, projectId: string, sprintNumber: number) => {
-    const project = projects.find(p => p.id === projectId);
+    const project = projects.find((p: Project) => p.id === projectId);
     if (!project) return;
 
     // Optimistic update - update UI immediately
     const previousAssignment = assignments[personId]?.[sprintNumber];
-    setAssignments(prev => ({
+    setAssignments((prev: Record<string, Record<number, Assignment>>) => ({
       ...prev,
       [personId]: {
         ...prev[personId],
@@ -310,7 +311,7 @@ export function TeamModePage() {
 
       if (!res.ok) {
         // Rollback optimistic update
-        setAssignments(prev => {
+        setAssignments((prev: Record<string, Record<number, Assignment>>) => {
           const newAssignments = { ...prev };
           if (previousAssignment) {
             newAssignments[personId] = { ...newAssignments[personId], [sprintNumber]: previousAssignment };
@@ -325,7 +326,7 @@ export function TeamModePage() {
       }
     } catch (err) {
       // Rollback optimistic update
-      setAssignments(prev => {
+      setAssignments((prev: Record<string, Record<number, Assignment>>) => {
         const newAssignments = { ...prev };
         if (previousAssignment) {
           newAssignments[personId] = { ...newAssignments[personId], [sprintNumber]: previousAssignment };
@@ -342,7 +343,7 @@ export function TeamModePage() {
   const handleUnassign = async (personId: string, sprintNumber: number, skipConfirmation = false) => {
     // Optimistic update - remove from UI immediately
     const previousAssignment = assignments[personId]?.[sprintNumber];
-    setAssignments(prev => {
+    setAssignments((prev: Record<string, Record<number, Assignment>>) => {
       const newAssignments = { ...prev };
       if (newAssignments[personId]) {
         const { [sprintNumber]: _, ...rest } = newAssignments[personId];
@@ -359,7 +360,7 @@ export function TeamModePage() {
       if (!res.ok) {
         // Rollback optimistic update
         if (previousAssignment) {
-          setAssignments(prev => ({
+          setAssignments((prev: Record<string, Record<number, Assignment>>) => ({
             ...prev,
             [personId]: {
               ...prev[personId],
@@ -378,7 +379,7 @@ export function TeamModePage() {
     } catch (err) {
       // Rollback optimistic update
       if (previousAssignment) {
-        setAssignments(prev => ({
+        setAssignments((prev: Record<string, Record<number, Assignment>>) => ({
           ...prev,
           [personId]: {
             ...prev[personId],
@@ -446,7 +447,7 @@ export function TeamModePage() {
       const prevScrollLeft = scrollContainer?.scrollLeft || 0;
       const prevScrollWidth = scrollContainer?.scrollWidth || 0;
 
-      setData(prev => {
+      setData((prev: TeamGridData | null) => {
         if (!prev) return newData;
         const mergedSprints = direction === 'left'
           ? [...newData.weeks, ...prev.weeks]
@@ -454,7 +455,7 @@ export function TeamModePage() {
         return { ...prev, weeks: mergedSprints };
       });
 
-      setSprintRange(prev => {
+      setSprintRange((prev: { min: number; max: number; } | null) => {
         if (!prev) return { min: fromSprint, max: toSprint };
         return {
           min: direction === 'left' ? fromSprint : prev.min,
@@ -593,7 +594,7 @@ export function TeamModePage() {
           </div>
           {viewAsSprintNumber !== null && (
             <div className="flex items-center gap-1.5 rounded-md border border-accent/30 bg-accent/10 px-2 py-0.5 text-xs text-accent">
-              <span>Viewing as {data.weeks.find(w => w.number === viewAsSprintNumber)?.name ?? `Week ${viewAsSprintNumber}`}</span>
+              <span>Viewing as {data.weeks.find((w: Sprint) => w.number === viewAsSprintNumber)?.name ?? `Week ${viewAsSprintNumber}`}</span>
               <button
                 onClick={() => setViewAsSprintNumber(null)}
                 className="ml-0.5 rounded p-0.5 hover:bg-accent/20"
@@ -608,7 +609,7 @@ export function TeamModePage() {
         </div>
         <div className="flex items-center gap-4">
           <button
-            onClick={() => setShowPastWeeks(prev => !prev)}
+            onClick={() => setShowPastWeeks((prev: boolean) => !prev)}
             className={cn(
               'flex items-center gap-1 rounded-md border border-border px-2 py-0.5 text-xs transition-colors',
               showPastWeeks
@@ -650,7 +651,7 @@ export function TeamModePage() {
               </div>
 
               {/* Program groups with users */}
-              {programGroups.map((group) => {
+              {programGroups.map((group: ProgramGroup) => {
                 const groupKey = group.programId || '__unassigned__';
                 const isCollapsed = collapsedPrograms.has(groupKey);
 
@@ -690,7 +691,7 @@ export function TeamModePage() {
                     </button>
 
                     {/* Users in this group */}
-                    {!isCollapsed && group.users.map((user, idx) => (
+                    {!isCollapsed && group.users.map((user: User, idx: number) => (
                       <div
                         key={user.id ?? `pending-${idx}`}
                         className={cn(
@@ -732,7 +733,7 @@ export function TeamModePage() {
                 </div>
               )}
 
-              {visibleWeeks.map((sprint) => {
+              {visibleWeeks.map((sprint: Sprint) => {
                 const isActiveViewAs = sprint.number === viewAsSprintNumber;
                 const isDefaultCurrent = sprint.isCurrent && viewAsSprintNumber === null;
                 const showViewAsButton = !isActiveViewAs && !isDefaultCurrent;
@@ -747,10 +748,7 @@ export function TeamModePage() {
                       isActiveViewAs && 'ring-2 ring-inset ring-accent/50 bg-accent/5'
                     )}
                   >
-                    <span className={cn(
-                      'text-xs font-medium',
-                      sprint.isCurrent ? 'text-accent' : 'text-foreground'
-                    )}>
+                    <span className="text-xs font-medium text-foreground">
                       {sprint.name}
                     </span>
                     <span className="text-[10px] text-muted">
@@ -768,7 +766,7 @@ export function TeamModePage() {
                   </div>
 
                   {/* Sprint cells grouped by program */}
-                  {programGroups.map((group) => {
+                  {programGroups.map((group: ProgramGroup) => {
                     const groupKey = group.programId || '__unassigned__';
                     const isCollapsed = collapsedPrograms.has(groupKey);
 
@@ -783,7 +781,7 @@ export function TeamModePage() {
                         />
 
                         {/* Cells for users in this group */}
-                        {!isCollapsed && group.users.map((user) => {
+                        {!isCollapsed && group.users.map((user: User) => {
                           const isPending = user.isPending || !user.id;
                           const assignment = assignments[user.personId]?.[sprint.number];
                           const previousWeekAssignment = assignments[user.personId]?.[sprint.number - 1];
@@ -799,7 +797,7 @@ export function TeamModePage() {
                               isCurrent={sprint.isCurrent}
                               loading={isLoading}
                               isPending={isPending}
-                              onChange={(projectId) => {
+                              onChange={(projectId: string | null) => {
                                 handleCellChange(
                                   user.personId,
                                   user.name,
@@ -809,7 +807,7 @@ export function TeamModePage() {
                                   assignment || null
                                 );
                               }}
-                              onNavigate={(projectId) => navigate(`/documents/${projectId}`)}
+                              onNavigate={(projectId: string) => navigate(`/documents/${projectId}`)}
                             />
                           );
                         })}
@@ -849,7 +847,7 @@ export function TeamModePage() {
                   {lastPersonDialog.issuesOrphaned.length} issues will be moved to backlog:
                 </p>
                 <ul className="mt-2 max-h-[150px] overflow-auto rounded border border-border p-2">
-                  {lastPersonDialog.issuesOrphaned.map((issue) => (
+                  {lastPersonDialog.issuesOrphaned.map((issue: { id: string; title: string; }) => (
                     <li key={issue.id} className="text-sm text-muted truncate">
                       {issue.title}
                     </li>
@@ -957,4 +955,3 @@ function ViewAsIcon({ className }: { className?: string }) {
     </svg>
   );
 }
-

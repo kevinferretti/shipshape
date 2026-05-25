@@ -1,0 +1,34 @@
+{
+  "/docs": {
+    "report": "lighthouse/docs.json",
+    "score": 98
+  },
+  "/documents/8eebfcfb-041f-410b-814b-2c50934dc0aa": {
+    "report": "lighthouse/documents-8eebfcfb-041f-410b-814b-2c50934dc0aa.json",
+    "score": 98
+  },
+  "/issues": {
+    "report": "lighthouse/issues.json",
+    "score": 98
+  },
+  "/my-week": {
+    "report": "lighthouse/my-week.json",
+    "score": 98
+  },
+  "/projects": {
+    "report": "lighthouse/projects.json",
+    "score": 98
+  },
+  "/settings": {
+    "report": "lighthouse/settings.json",
+    "score": 98
+  },
+  "/team/allocation": {
+    "report": "lighthouse/team-allocation.json",
+    "score": 98
+  },
+  "/team/status": {
+    "report": "lighthouse/team-status.json",
+    "score": 98
+  }
+}

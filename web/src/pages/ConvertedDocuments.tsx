@@ -133,7 +133,7 @@ export function ConvertedDocumentsPage() {
           </div>
         ) : (
           <div className="space-y-3">
-            {conversions.map((conversion) => (
+            {conversions.map((conversion: ConvertedDocument) => (
               <div
                 key={conversion.original_id}
                 className="rounded-lg border border-gray-800 bg-[#1a1a1a] p-4"
