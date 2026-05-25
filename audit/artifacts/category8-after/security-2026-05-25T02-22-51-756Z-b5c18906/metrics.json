@@ -1,0 +1,300 @@
+{
+  "checks": [
+    {
+      "attempts": 1,
+      "name": "api-availability",
+      "passed": true,
+      "reason": "initial",
+      "restarted_local_stack": false
+    },
+    {
+      "name": "unauthenticated-protected-routes",
+      "observations": [
+        {
+          "endpoint": "/api/documents",
+          "status": 401
+        },
+        {
+          "endpoint": "/api/auth/me",
+          "status": 401
+        }
+      ],
+      "passed": true
+    },
+    {
+      "details": {
+        "cors_allow_origin": "http://localhost:5173",
+        "csp_present": true
+      },
+      "name": "cors-csp",
+      "passed": true
+    },
+    {
+      "name": "bad-login-payload",
+      "passed": true,
+      "status": 401
+    },
+    {
+      "name": "session-token-expiry",
+      "observations": {
+        "absolute_expiry_present": true,
+        "cookie_flags": {
+          "http_only": true,
+          "max_age": true,
+          "same_site_strict": true,
+          "secure": false
+        },
+        "expiry_present": true,
+        "secure_cookie_expected_in_development": false,
+        "session_endpoint_status": 200,
+        "token_length": 64,
+        "token_shape": "64_hex_characters"
+      },
+      "passed": true
+    },
+    {
+      "missing_rate_limit_headers": [],
+      "name": "rate-limit-headers",
+      "observations": [
+        {
+          "endpoint": "/api/documents",
+          "rate_headers_present": true,
+          "status": 200
+        },
+        {
+          "endpoint": "/api/auth/me",
+          "rate_headers_present": true,
+          "status": 200
+        },
+        {
+          "endpoint": "/api/search/mentions?q=project",
+          "rate_headers_present": true,
+          "status": 200
+        }
+      ],
+      "passed": true
+    },
+    {
+      "name": "csrf-state-change",
+      "passed": true,
+      "status": 403
+    },
+    {
+      "name": "input-sanitization",
+      "observations": [
+        {
+          "name": "xss-search",
+          "status": 200
+        },
+        {
+          "name": "sql-search",
+          "status": 200
+        },
+        {
+          "name": "long-search",
+          "status": 200
+        },
+        {
+          "name": "malformed-document-id",
+          "status": 400
+        }
+      ],
+      "passed": true
+    },
+    {
+      "name": "stored-reflected-input-vectors",
+      "observations": [
+        {
+          "content_type": "application/json; charset=utf-8",
+          "name": "reflected-search-vector",
+          "status": 200
+        },
+        {
+          "content_type": "application/json; charset=utf-8",
+          "created_id_present": true,
+          "name": "stored-document-vector-create",
+          "status": 201
+        },
+        {
+          "content_type": "application/json; charset=utf-8",
+          "name": "stored-document-vector-fetch",
+          "status": 200
+        },
+        {
+          "name": "stored-document-vector-cleanup",
+          "status": 204
+        }
+      ],
+      "passed": true
+    },
+    {
+      "name": "verbose-error-leakage",
+      "passed": true,
+      "status": 400
+    },
+    {
+      "name": "unauthenticated-websocket",
+      "observed": {
+        "closed": true,
+        "errored": true,
+        "opened": false,
+        "timed_out": false
+      },
+      "passed": true
+    },
+    {
+      "name": "authenticated-websocket-validation",
+      "observations": [
+        {
+          "name": "events-authenticated-open",
+          "opened": true
+        },
+        {
+          "name": "events-malformed-and-unexpected-types",
+          "still_open": true
+        },
+        {
+          "close": {
+            "closed": true,
+            "code": 1009,
+            "reason": ""
+          },
+          "name": "events-oversized-message"
+        },
+        {
+          "found": true,
+          "name": "collaboration-document-fixture"
+        },
+        {
+          "name": "collaboration-authenticated-open",
+          "opened": true
+        },
+        {
+          "name": "collaboration-unexpected-binary-type",
+          "still_open": true
+        },
+        {
+          "name": "post-websocket-probe-health",
+          "status": 200
+        }
+      ],
+      "passed": true
+    },
+    {
+      "name": "member-role-privilege-escalation",
+      "observations": [
+        {
+          "name": "member-login",
+          "role": "member",
+          "status": 200,
+          "workspace_id_present": true
+        },
+        {
+          "name": "member-get-admin-users",
+          "status": 403
+        },
+        {
+          "name": "member-promote-self",
+          "status": 403
+        }
+      ],
+      "passed": true
+    }
+  ],
+  "deliverable_values": {
+    "auth_session_vulnerabilities": [],
+    "automated_manual_review_probe_values": {
+      "cors_csp_misconfiguration_status": {
+        "cors_allow_origin": "http://localhost:5173",
+        "csp_present": true
+      },
+      "endpoints_missing_rate_limiting": [],
+      "secrets_exposure_risk_details": [
+        {
+          "detail": "Pattern matched; value redacted by scanner.",
+          "file": "api/src/app.ts",
+          "type": "production-session-secret-fallback"
+        },
+        {
+          "detail": "Pattern matched; value redacted by scanner.",
+          "file": "api/src/mcp/server.ts",
+          "type": "hardcoded-jwt-or-api-token"
+        }
+      ],
+      "secrets_exposure_risk_status": "review_required",
+      "verbose_error_leakage_status": "no_failure_detected_by_probe"
+    },
+    "cors_csp_misconfiguration_status": {
+      "automated_probe": {
+        "cors_allow_origin": "http://localhost:5173",
+        "csp_present": true
+      },
+      "evidence": [
+        "api/src/app.ts createApp() applies helmet() before routes and cors({ origin: corsOrigin, credentials: true }).",
+        "audit/scripts/security-probe.mjs checkCorsAndCsp records CSP and CORS headers from /health.",
+        "terraform/web-delivery configuration was reviewed for static viewer delivery; API response security headers are application-owned."
+      ],
+      "misconfigured": false,
+      "source": "manual_review",
+      "status": "pass_with_notes",
+      "summary": "API CORS is restricted to the configured frontend origin, credentials are explicitly enabled, and Helmet installs a CSP with default-src self, object-src none, frame-src none, base-uri self, and form-action self. Inline script/style remain allowed for existing admin and TipTap behavior and should be revisited separately."
+    },
+    "endpoints_missing_rate_limiting": [],
+    "high_and_critical_dependency_cve_list": [],
+    "high_and_critical_dependency_cves": 0,
+    "input_sanitization_failures": [],
+    "live_app_reachable": true,
+    "manual_review_attestation": {
+      "missing_fields": [],
+      "reviewed_at": "2026-05-24T00:00:00-05:00",
+      "reviewed_by": "Codex audit reviewer",
+      "source_path": "audit/manual/security-review.json",
+      "status": "complete",
+      "target": {
+        "api_base_url": "http://localhost:3000",
+        "environment": "before-after audit harness",
+        "web_base_url": "http://localhost:5173"
+      }
+    },
+    "secrets_exposure_risk_details": [
+      {
+        "detail": "Pattern matched; value redacted by scanner.",
+        "file": "api/src/app.ts",
+        "source": "static_scan",
+        "type": "production-session-secret-fallback"
+      },
+      {
+        "detail": "Pattern matched; value redacted by scanner.",
+        "file": "api/src/mcp/server.ts",
+        "source": "static_scan",
+        "type": "hardcoded-jwt-or-api-token"
+      }
+    ],
+    "secrets_exposure_risk_status": {
+      "automated_static_scan_status": "review_required",
+      "evidence": [
+        "api/src/config/ssm.ts centralizes production secret loading into process.env for API runtime only.",
+        "web/src does not read SESSION_SECRET, DATABASE_URL, JWT/session secrets, or AWS secret values.",
+        "audit/scripts/security-probe.mjs scanSecretRisk searches api/src, web/src, shared/src, and terraform and records findings in secret-scan-summary.json."
+      ],
+      "exposure_risk": false,
+      "source": "manual_review",
+      "status": "pass_with_notes",
+      "summary": "Production secrets are loaded server-side through SSM/Secrets Manager paths and are not referenced from web/src or shared/src. The static secret scan output is retained in each security probe artifact for false-positive review."
+    },
+    "security_probe_runnable": true,
+    "verbose_error_leakage_status": {
+      "automated_probe": "no_failure_detected_by_probe",
+      "examples": [],
+      "leakage_detected": false,
+      "source": "manual_review",
+      "status": "pass_with_notes",
+      "summary": "Representative malformed inputs return sanitized 4xx/5xx JSON rather than stack traces, SQL text, filesystem paths, or raw exception objects. Server logs still retain internal errors for operators."
+    },
+    "vulnerable_dependency_feature_impact": [],
+    "websocket_validation_failures": []
+  },
+  "findings": [],
+  "missing_fields": [],
+  "status": "complete"
+}

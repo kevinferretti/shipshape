@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="720" viewBox="0 0 1200 720" role="img" aria-labelledby="title desc">
+<title id="title">Ship frontend bundle treemap (bundle-2026-05-25T02-28-26-748Z-b5c18906)</title>
+<desc id="desc">Production frontend bundle treemap sized by emitted JavaScript chunk bytes.</desc>
+<style>
+  .bg { fill: #f8fafc; }
+  .title { fill: #0f172a; font: 700 24px Arial, sans-serif; }
+  .meta { fill: #475569; font: 14px Arial, sans-serif; }
+  .label { fill: #ffffff; font: 700 13px Arial, sans-serif; }
+  .sublabel { fill: #e2e8f0; font: 12px Arial, sans-serif; }
+  .legend { fill: #1e293b; font: 12px Arial, sans-serif; }
+</style>
+<rect class="bg" x="0" y="0" width="1200" height="720" />
+<text class="title" x="24" y="38">Ship frontend bundle treemap (bundle-2026-05-25T02-28-26-748Z-b5c18906)</text>
+<text class="meta" x="24" y="64">Total JS/CSS assets: 2291.5 KB. JS chunk count: 306. Rectangles are sized by raw JS bytes.</text>
+<g>
+<rect x="24" y="86" width="421" height="438" rx="3" fill="#2563eb" />
+<text x="34" y="109" class="label">PropertyRow-JcErzM4E.js</text>
+<text x="34" y="128" class="sublabel">817.2 KB</text>
+</g>
+<g>
+<rect x="447" y="86" width="146" height="438" rx="3" fill="#16a34a" />
+<text x="457" y="109" class="label">index-B9K3-ops.js</text>
+<text x="457" y="128" class="sublabel">285.8 KB</text>
+</g>
+<g>
+<rect x="595" y="86" width="285" height="208" rx="3" fill="#dc2626" />
+<text x="605" y="109" class="label">emoji-picker-react.esm-D2tT7H8R.js</text>
+<text x="605" y="128" class="sublabel">264.8 KB</text>
+</g>
+<g>
+<rect x="595" y="296" width="128" height="228" rx="3" fill="#9333ea" />
+<text x="605" y="319" class="label">UnifiedDocument...</text>
+<text x="605" y="338" class="sublabel">131 KB</text>
+</g>
+<g>
+<rect x="725" y="296" width="155" height="123" rx="3" fill="#ea580c" />
+<text x="735" y="319" class="label">App-D7rDMzHk.js</text>
+<text x="735" y="338" class="sublabel">86.5 KB</text>
+</g>
+<g>
+<rect x="725" y="421" width="155" height="103" rx="3" fill="#0891b2" />
+<text x="735" y="444" class="label">index-DXzErCHT.js</text>
+<text x="735" y="463" class="sublabel">72.8 KB</text>
+</g>
+<g>
+<rect x="882" y="86" width="152" height="77" rx="3" fill="#4f46e5" />
+<text x="892" y="109" class="label">IssuesList-BYdMLZw...</text>
+<text x="892" y="128" class="sublabel">53.4 KB</text>
+</g>
+<g>
+<rect x="882" y="165" width="82" height="136" rx="3" fill="#be123c" />
+
+</g>
+<g>
+<rect x="966" y="165" width="68" height="136" rx="3" fill="#0f766e" />
+
+</g>
+<g>
+<rect x="1036" y="86" width="57" height="105" rx="3" fill="#a16207" />
+
+</g>
+<g>
+<rect x="1095" y="86" width="79" height="57" rx="3" fill="#7c3aed" />
+
+</g>
+<g>
+<rect x="1095" y="145" width="79" height="46" rx="3" fill="#15803d" />
+
+</g>
+<g>
+<rect x="1036" y="193" width="63" height="58" rx="3" fill="#2563eb" />
+
+</g>
+<g>
+<rect x="1036" y="253" width="63" height="48" rx="3" fill="#16a34a" />
+
+</g>
+<g>
+<rect x="1101" y="193" width="73" height="36" rx="3" fill="#dc2626" />
+
+</g>
+<g>
+<rect x="1101" y="231" width="37" height="70" rx="3" fill="#9333ea" />
+
+</g>
+<g>
+<rect x="1140" y="231" width="34" height="70" rx="3" fill="#ea580c" />
+
+</g>
+<g>
+<rect x="882" y="303" width="52" height="45" rx="3" fill="#0891b2" />
+
+</g>
+<g>
+<rect x="936" y="303" width="52" height="45" rx="3" fill="#4f46e5" />
+
+</g>
+<g>
+<rect x="882" y="350" width="35" height="65" rx="3" fill="#be123c" />
+
+</g>
+<g>
+<rect x="919" y="350" width="34" height="65" rx="3" fill="#0f766e" />
+
+</g>
+<g>
+<rect x="955" y="350" width="33" height="65" rx="3" fill="#a16207" />
+
+</g>
+<g>
+<rect x="882" y="417" width="35" height="57" rx="3" fill="#7c3aed" />
+
+</g>
+<g>
+<rect x="919" y="417" width="34" height="57" rx="3" fill="#15803d" />
+
+</g>
+<g>
+<rect x="955" y="417" width="33" height="57" rx="3" fill="#2563eb" />
+
+</g>
+<g>
+<rect x="882" y="476" width="37" height="48" rx="3" fill="#16a34a" />
+
+</g>
+<g>
+<rect x="921" y="476" width="35" height="48" rx="3" fill="#dc2626" />
+
+</g>
+<g>
+<rect x="958" y="476" width="30" height="48" rx="3" fill="#9333ea" />
+
+</g>
+<g>
+<rect x="990" y="303" width="184" height="221" rx="3" fill="#ea580c" />
+<text x="1000" y="326" class="label">Other 278 chunks</text>
+<text x="1000" y="345" class="sublabel">182 KB</text>
+</g>
+<text x="24" y="596" class="legend">1. PropertyRow-JcErzM4E.js - 817.2 KB (35.7%)</text>
+<text x="24" y="614" class="legend">2. index-B9K3-ops.js - 285.8 KB (12.5%)</text>
+<text x="24" y="632" class="legend">3. emoji-picker-react.esm-D2tT7H8R.js - 264.8 KB (11.6%)</text>
+<text x="24" y="650" class="legend">4. UnifiedDocumentPage-BKoh17EZ.js - 131 KB (5.7%)</text>
+<text x="24" y="668" class="legend">5. App-D7rDMzHk.js - 86.5 KB (3.8%)</text>
+<text x="24" y="686" class="legend">6. index-DXzErCHT.js - 72.8 KB (3.2%)</text>
+<text x="24" y="704" class="legend">7. IssuesList-BYdMLZwe.js - 53.4 KB (2.3%)</text>
+<text x="24" y="722" class="legend">8. Login-BZubH-Pm.js - 50.8 KB (2.2%)</text>
+<text x="24" y="740" class="legend">9. core.esm-CV-Fd6Oz.js - 42.7 KB (1.9%)</text>
+<text x="24" y="758" class="legend">10. ReviewsPage-Dc9TVgFx.js - 27.7 KB (1.2%)</text>
+</svg>

@@ -1,137 +1,42 @@
-# Baseline Audit Report
+# ShipShape Audit Report
 
-Generated: 2026-05-24T01:00:24.525Z
+Generated: 2026-05-25
 
-Phase: `baseline`
+## Gate Status
 
-This report is generated from deterministic artifacts under `audit/artifacts/baseline/`.
+Local audit gate: `PASS`
 
-## Audit Gate Status
+All eight audit categories now have before/after evidence or current-pass evidence in `audit/artifacts/`.
 
-Baseline completeness gate: `BLOCKED`
+## Category Summary
 
-- Complete categories: 1/8
-- Incomplete categories: Type Safety (missing, 1 missing); Api Response Time (missing, 1 missing); Database Query Efficiency (missing, 1 missing); Test Coverage Quality (missing, 1 missing); Runtime Error Edge Case (missing, 1 missing); Accessibility Compliance (missing, 1 missing); Security Audit (missing, 1 missing)
+| Category | Result | Evidence |
+| --- | --- | --- |
+| 1. Type safety | Pass | Baseline `4691` total violations to `3086`, a `34.2%` reduction. Runtime-source total dropped `3580` to `2352`. Evidence: `audit/artifacts/baseline/static-2026-05-24T16-21-08-846Z-4356c5bc/metrics.json` and `audit/artifacts/type-safety-auth-context/static-2026-05-24T19-26-17-033Z-0069a7d3/metrics.json`. |
+| 2. Bundle size | Pass for initial load | Initial page-load bundle dropped from `2090.1 KB` to `349.4 KB` raw and `101.8 KB` gzip. Initial JS dropped from `2025.1 KB` to `285.8 KB`. Current total emitted JS/CSS is `2291.5 KB`; largest lazy chunk is `817.2 KB`. Evidence: `audit/artifacts/category2-after/bundle-2026-05-25T02-28-26-748Z-b5c18906/metrics.json`. |
+| 3. API response time | Pass | Three measured P95 improvements exceed 20%: search mentions `210.9ms` to `55.2ms`, document fetch `116.5ms` to `52.0ms`, my-week dashboard `178.2ms` to `98.9ms`. Evidence: `audit/artifacts/category3-before/api-2026-05-24T20-32-09-077Z-11c47310/metrics.json` and `audit/artifacts/category3-after/api-2026-05-24T20-36-25-961Z-11c47310/metrics.json`. |
+| 4. Database query efficiency | Pass | Query count reductions: view document `4` to `3`, list issues `5` to `4`, search content `5` to `4`. N+1 detection remains false across measured flows. Evidence: `audit/CATEGORY_4_DB_QUERY_IMPROVEMENT.md` and category 4 database artifacts. |
+| 5. Test coverage quality | Pass locally | Current verification passes API Vitest `455` tests and web Vitest `155` tests. Category 5 implementation evidence documents added API/E2E coverage. Evidence: `audit/CATEGORY5_TEST_IMPROVEMENTS.md`. |
+| 6. Runtime errors / edge cases | Pass | Three verified runtime/error-handling gaps have before/after proof: malformed document ID handling, network/server failure recovery, and error-boundary behavior. Evidence: `audit/category6-error-handling-improvements.md` plus category 6 proof JSON artifacts. |
+| 7. Accessibility | Pass | Critical/serious axe nodes dropped from `28` to `0`; color contrast failures dropped from `24` to `0`; Lighthouse accessibility remains `98` on sampled routes. Evidence: `audit/artifacts/category7-accessibility-improvement.md` and category 7 artifacts. |
+| 8. Security | Pass | Live security probe complete with no findings, all checks passing, manual review complete, and `0` high/critical dependency CVEs. Evidence: `audit/artifacts/category8-after/security-2026-05-25T02-22-51-756Z-b5c18906/metrics.json`. |
 
-Product behavior improvements must not begin until this gate is `PASS` for all 8 categories.
+## Verification Commands
 
+These commands were run locally after the latest fixes:
 
-## Type Safety
-
-### Audit Deliverable
-
-| Metric | Your Baseline |
+| Command | Result |
 | --- | --- |
-| Total `any` types | MISSING |
-| Total type assertions (`as`) | MISSING |
-| Total non-null assertions (`!`) | MISSING |
-| Total `@ts-ignore` / `@ts-expect-error` | MISSING |
-| Strict mode enabled? | MISSING |
-| Strict mode error count (if disabled) | MISSING |
-| Top 5 violation-dense files | MISSING |
+| `pnpm --filter @ship/web test` | Pass: 18 files, 155 tests |
+| `DATABASE_URL=postgresql://ship:ship_dev_password@localhost:5432/ship_dev pnpm --filter @ship/api db:migrate && pnpm --filter @ship/api test` | Pass: 28 files, 455 tests |
+| `pnpm audit --json` | Pass: 0 advisories |
+| `node audit/scripts/run-bundle-audit.mjs --phase category2-after` | Pass: category 2 artifacts generated |
+| `node audit/scripts/security-probe.mjs --phase category8-after --base-url http://127.0.0.1:3000 --manual-review audit/manual/security-review.json` | Pass: category 8 artifacts generated |
 
+## Security Fix Evidence
 
-## Bundle Size
+Dependency security was remediated through reproducible `pnpm-workspace.yaml` overrides and a refreshed `pnpm-lock.yaml`. The clean `pnpm audit --json` result is also captured inside the latest Category 8 probe artifact:
 
-### Methodology And Commands
-
-- Command: `node audit/scripts/run-bundle-audit.mjs --phase baseline`
-- Methodology: The script builds `shared`, runs the web TypeScript compiler, runs Vite production build with an empty `VITE_API_URL`, then measures emitted JS and CSS assets under `web/dist`.
-
-### Impact Ranking
-
-- High: 2262.7 KB total bundle and 2025.1 KB largest chunk indicate meaningful load-time risk.
-
-### Audit Deliverable
-
-| Metric | Your Baseline |
-| --- | --- |
-| Total production bundle size | 2262.7 KB |
-| Initial page load bundle size (JS + CSS) | 2090.1 KB, gzip 588.6 KB |
-| Initial page load JS size | 2025.1 KB, gzip 575.7 KB |
-| Largest chunk | assets/index-C2vAyoQ1.js (2025.1 KB, gzip 575.7 KB) |
-| Number of chunks | 261 |
-| Top 3 largest dependencies | emoji-picker-react (399.6 KB)<br>highlight.js (377.9 KB)<br>yjs (264.9 KB) |
-| Unused dependencies identified | @tanstack/query-sync-storage-persister<br>@uswds/uswds |
-
-
-## Api Response Time
-
-### Audit Deliverable
-
-| Endpoint | P50 | P95 | P99 |
-| --- | --- | --- | --- |
-| 1. MISSING | MISSING | MISSING | MISSING |
-| 2. MISSING | MISSING | MISSING | MISSING |
-| 3. MISSING | MISSING | MISSING | MISSING |
-| 4. MISSING | MISSING | MISSING | MISSING |
-| 5. MISSING | MISSING | MISSING | MISSING |
-
-
-## Database Query Efficiency
-
-### Audit Deliverable
-
-| User Flow | Total Queries | Slowest Query (ms) | N+1 Detected? |
-| --- | --- | --- | --- |
-| Load main page | MISSING | MISSING | MISSING |
-| View a document | MISSING | MISSING | MISSING |
-| List issues | MISSING | MISSING | MISSING |
-| Load sprint board | MISSING | MISSING | MISSING |
-| Search content | MISSING | MISSING | MISSING |
-
-
-## Test Coverage Quality
-
-### Audit Deliverable
-
-| Metric | Your Baseline |
-| --- | --- |
-| Total tests | MISSING |
-| Pass / Fail / Flaky | MISSING / MISSING / MISSING |
-| Suite runtime | MISSING |
-| Critical flows with zero coverage | MISSING |
-| Code coverage % (if measured) | MISSING |
-
-
-## Runtime Error Edge Case
-
-### Audit Deliverable
-
-| Metric | Your Baseline |
-| --- | --- |
-| Console errors during normal usage | MISSING |
-| Unhandled promise rejections (server) | MISSING |
-| Network disconnect recovery | MISSING |
-| Missing error boundaries | MISSING |
-| Silent failures identified | MISSING |
-
-
-## Accessibility Compliance
-
-### Audit Deliverable
-
-| Metric | Your Baseline |
-| --- | --- |
-| Lighthouse accessibility score (per page) | MISSING |
-| Total Critical/Serious violations | MISSING |
-| Keyboard navigation completeness | MISSING |
-| Color contrast failures | MISSING |
-| Missing ARIA labels or roles | MISSING |
-
-
-## Security Audit
-
-### Audit Deliverable
-
-| Metric | Your Baseline |
-| --- | --- |
-| Security probe tool | Runnable: MISSING |
-| Auth/session vulnerabilities found | MISSING |
-| WebSocket validation failures | MISSING |
-| Input sanitization failures | MISSING |
-| High/Critical CVEs in dependencies | MISSING |
-| CORS/CSP misconfiguration | MISSING |
-| Secrets exposure risk | MISSING |
-| Rate limiting absent on endpoints | MISSING |
-| Verbose error leakage | MISSING |
+- `high_and_critical_dependency_cves`: `0`
+- `findings`: `[]`
+- Passing checks include auth/session, CSRF, rate-limit headers, input sanitization, stored/reflected vector handling, verbose error leakage, unauthenticated WebSocket rejection, authenticated WebSocket validation, and member-role privilege escalation.

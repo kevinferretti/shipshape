@@ -1,0 +1,4990 @@
+{
+  "asset_dir": "web/dist/assets",
+  "build_commands": [
+    {
+      "command": "pnpm --filter @ship/shared build",
+      "ok": true,
+      "status": 0
+    },
+    {
+      "command": "pnpm --filter @ship/web exec tsc",
+      "ok": true,
+      "status": 0
+    },
+    {
+      "command": "pnpm --filter @ship/web exec vite build",
+      "ok": true,
+      "status": 0
+    }
+  ],
+  "chunks": [
+    {
+      "gzip_bytes": 261999,
+      "gzip_kb": 255.9,
+      "name": "assets/PropertyRow-JcErzM4E.js",
+      "size_bytes": 836786,
+      "size_kb": 817.2
+    },
+    {
+      "gzip_bytes": 91693,
+      "gzip_kb": 89.5,
+      "name": "assets/index-B9K3-ops.js",
+      "size_bytes": 292645,
+      "size_kb": 285.8
+    },
+    {
+      "gzip_bytes": 64104,
+      "gzip_kb": 62.6,
+      "name": "assets/emoji-picker-react.esm-D2tT7H8R.js",
+      "size_bytes": 271111,
+      "size_kb": 264.8
+    },
+    {
+      "gzip_bytes": 35679,
+      "gzip_kb": 34.8,
+      "name": "assets/UnifiedDocumentPage-BKoh17EZ.js",
+      "size_bytes": 134113,
+      "size_kb": 131
+    },
+    {
+      "gzip_bytes": 19448,
+      "gzip_kb": 19,
+      "name": "assets/App-D7rDMzHk.js",
+      "size_bytes": 88527,
+      "size_kb": 86.5
+    },
+    {
+      "gzip_bytes": 25892,
+      "gzip_kb": 25.3,
+      "name": "assets/index-DXzErCHT.js",
+      "size_bytes": 74519,
+      "size_kb": 72.8
+    },
+    {
+      "gzip_bytes": 16074,
+      "gzip_kb": 15.7,
+      "name": "assets/IssuesList-BYdMLZwe.js",
+      "size_bytes": 54636,
+      "size_kb": 53.4
+    },
+    {
+      "gzip_bytes": 10594,
+      "gzip_kb": 10.3,
+      "name": "assets/Login-BZubH-Pm.js",
+      "size_bytes": 52004,
+      "size_kb": 50.8
+    },
+    {
+      "gzip_bytes": 14518,
+      "gzip_kb": 14.2,
+      "name": "assets/core.esm-CV-Fd6Oz.js",
+      "size_bytes": 43729,
+      "size_kb": 42.7
+    },
+    {
+      "gzip_bytes": 7216,
+      "gzip_kb": 7,
+      "name": "assets/ReviewsPage-Dc9TVgFx.js",
+      "size_bytes": 28393,
+      "size_kb": 27.7
+    },
+    {
+      "gzip_bytes": 6559,
+      "gzip_kb": 6.4,
+      "name": "assets/TeamMode-D15BeVMQ.js",
+      "size_bytes": 21794,
+      "size_kb": 21.3
+    },
+    {
+      "gzip_bytes": 4380,
+      "gzip_kb": 4.3,
+      "name": "assets/WorkspaceSettings-DckIgs3p.js",
+      "size_bytes": 17515,
+      "size_kb": 17.1
+    },
+    {
+      "gzip_bytes": 5850,
+      "gzip_kb": 5.7,
+      "name": "assets/ProgramWeeksTab-Drc4SW7n.js",
+      "size_bytes": 17442,
+      "size_kb": 17
+    },
+    {
+      "gzip_bytes": 4158,
+      "gzip_kb": 4.1,
+      "name": "assets/Dashboard-C1eiDTsQ.js",
+      "size_bytes": 14632,
+      "size_kb": 14.3
+    },
+    {
+      "gzip_bytes": 3773,
+      "gzip_kb": 3.7,
+      "name": "assets/WeekReviewTab-DbJj_V5i.js",
+      "size_bytes": 12870,
+      "size_kb": 12.6
+    },
+    {
+      "gzip_bytes": 4231,
+      "gzip_kb": 4.1,
+      "name": "assets/Projects-DDiksIrb.js",
+      "size_bytes": 12692,
+      "size_kb": 12.4
+    },
+    {
+      "gzip_bytes": 3086,
+      "gzip_kb": 3,
+      "name": "assets/AdminWorkspaceDetail-CW3KgPCy.js",
+      "size_bytes": 11762,
+      "size_kb": 11.5
+    },
+    {
+      "gzip_bytes": 4276,
+      "gzip_kb": 4.2,
+      "name": "assets/OrgChartPage-CCheBiQg.js",
+      "size_bytes": 11564,
+      "size_kb": 11.3
+    },
+    {
+      "gzip_bytes": 3916,
+      "gzip_kb": 3.8,
+      "name": "assets/DocumentListToolbar-BU2O9brv.js",
+      "size_bytes": 11405,
+      "size_kb": 11.1
+    },
+    {
+      "gzip_bytes": 3659,
+      "gzip_kb": 3.6,
+      "name": "assets/Documents-iA6uAsOC.js",
+      "size_bytes": 10953,
+      "size_kb": 10.7
+    },
+    {
+      "gzip_bytes": 2710,
+      "gzip_kb": 2.6,
+      "name": "assets/MyWeekPage-D5priUQS.js",
+      "size_bytes": 10693,
+      "size_kb": 10.4
+    },
+    {
+      "gzip_bytes": 2855,
+      "gzip_kb": 2.8,
+      "name": "assets/AdminDashboard-D4I-pfIA.js",
+      "size_bytes": 10613,
+      "size_kb": 10.4
+    },
+    {
+      "gzip_bytes": 2931,
+      "gzip_kb": 2.9,
+      "name": "assets/StandupFeed-Bg2PA8aR.js",
+      "size_bytes": 9737,
+      "size_kb": 9.5
+    },
+    {
+      "gzip_bytes": 3197,
+      "gzip_kb": 3.1,
+      "name": "assets/StatusOverviewPage-sLjYkoNh.js",
+      "size_bytes": 9587,
+      "size_kb": 9.4
+    },
+    {
+      "gzip_bytes": 2500,
+      "gzip_kb": 2.4,
+      "name": "assets/ProjectRetroTab-CpCl5K_K.js",
+      "size_bytes": 9266,
+      "size_kb": 9
+    },
+    {
+      "gzip_bytes": 1986,
+      "gzip_kb": 1.9,
+      "name": "assets/InviteAccept-CfqySfNF.js",
+      "size_bytes": 8836,
+      "size_kb": 8.6
+    },
+    {
+      "gzip_bytes": 3154,
+      "gzip_kb": 3.1,
+      "name": "assets/Tooltip-B6E3l2nG.js",
+      "size_bytes": 8406,
+      "size_kb": 8.2
+    },
+    {
+      "gzip_bytes": 2588,
+      "gzip_kb": 2.5,
+      "name": "assets/Programs-jSOQ6-HG.js",
+      "size_bytes": 7268,
+      "size_kb": 7.1
+    },
+    {
+      "gzip_bytes": 2351,
+      "gzip_kb": 2.3,
+      "name": "assets/ProjectWeeksTab-MmLmJ-gV.js",
+      "size_bytes": 6729,
+      "size_kb": 6.6
+    },
+    {
+      "gzip_bytes": 2110,
+      "gzip_kb": 2.1,
+      "name": "assets/TeamDirectory-CNP9EAX3.js",
+      "size_bytes": 5857,
+      "size_kb": 5.7
+    },
+    {
+      "gzip_bytes": 1618,
+      "gzip_kb": 1.6,
+      "name": "assets/ConvertedDocuments-D78Zaheu.js",
+      "size_bytes": 5774,
+      "size_kb": 5.6
+    },
+    {
+      "gzip_bytes": 2290,
+      "gzip_kb": 2.2,
+      "name": "assets/PersonEditor-BPmTnl1M.js",
+      "size_bytes": 5733,
+      "size_kb": 5.6
+    },
+    {
+      "gzip_bytes": 1683,
+      "gzip_kb": 1.6,
+      "name": "assets/index-BceanU-3.js",
+      "size_bytes": 4673,
+      "size_kb": 4.6
+    },
+    {
+      "gzip_bytes": 1514,
+      "gzip_kb": 1.5,
+      "name": "assets/Setup-QFO4oMNJ.js",
+      "size_bytes": 4506,
+      "size_kb": 4.4
+    },
+    {
+      "gzip_bytes": 1547,
+      "gzip_kb": 1.5,
+      "name": "assets/ProgramProjectsTab-CAJ4z0EI.js",
+      "size_bytes": 4403,
+      "size_kb": 4.3
+    },
+    {
+      "gzip_bytes": 1431,
+      "gzip_kb": 1.4,
+      "name": "assets/useWeeksQuery-D2mBnAlr.js",
+      "size_bytes": 4387,
+      "size_kb": 4.3
+    },
+    {
+      "gzip_bytes": 1672,
+      "gzip_kb": 1.6,
+      "name": "assets/ContextMenu-BVn1TPpe.js",
+      "size_bytes": 4052,
+      "size_kb": 4
+    },
+    {
+      "gzip_bytes": 1668,
+      "gzip_kb": 1.6,
+      "name": "assets/ProjectDetailsTab-C39tOhmb.js",
+      "size_bytes": 3979,
+      "size_kb": 3.9
+    },
+    {
+      "gzip_bytes": 1237,
+      "gzip_kb": 1.2,
+      "name": "assets/PublicFeedback-CowRLQHD.js",
+      "size_bytes": 3560,
+      "size_kb": 3.5
+    },
+    {
+      "gzip_bytes": 1738,
+      "gzip_kb": 1.7,
+      "name": "assets/WeekPlanningTab-CBQKTlO9.js",
+      "size_bytes": 3546,
+      "size_kb": 3.5
+    },
+    {
+      "gzip_bytes": 1304,
+      "gzip_kb": 1.3,
+      "name": "assets/Combobox-DHzXLzgr.js",
+      "size_bytes": 3090,
+      "size_kb": 3
+    },
+    {
+      "gzip_bytes": 1186,
+      "gzip_kb": 1.2,
+      "name": "assets/ConversionDialog-DU0Rl6vy.js",
+      "size_bytes": 2602,
+      "size_kb": 2.5
+    },
+    {
+      "gzip_bytes": 1071,
+      "gzip_kb": 1,
+      "name": "assets/FilterTabs-BEquEgLs.js",
+      "size_bytes": 2535,
+      "size_kb": 2.5
+    },
+    {
+      "gzip_bytes": 1123,
+      "gzip_kb": 1.1,
+      "name": "assets/WeekOverviewTab-BHJs2J4u.js",
+      "size_bytes": 2316,
+      "size_kb": 2.3
+    },
+    {
+      "gzip_bytes": 1015,
+      "gzip_kb": 1,
+      "name": "assets/ProgramOverviewTab-DfRM0DBf.js",
+      "size_bytes": 2112,
+      "size_kb": 2.1
+    },
+    {
+      "gzip_bytes": 989,
+      "gzip_kb": 1,
+      "name": "assets/WeekIssuesTab-BFyJiMSf.js",
+      "size_bytes": 1872,
+      "size_kb": 1.8
+    },
+    {
+      "gzip_bytes": 936,
+      "gzip_kb": 0.9,
+      "name": "assets/fingerprint-BtfsKmyA.js",
+      "size_bytes": 1800,
+      "size_kb": 1.8
+    },
+    {
+      "gzip_bytes": 787,
+      "gzip_kb": 0.8,
+      "name": "assets/instagram-etfGhp_-.js",
+      "size_bytes": 1670,
+      "size_kb": 1.6
+    },
+    {
+      "gzip_bytes": 647,
+      "gzip_kb": 0.6,
+      "name": "assets/coronavirus-D9NUsg-8.js",
+      "size_bytes": 1623,
+      "size_kb": 1.6
+    },
+    {
+      "gzip_bytes": 705,
+      "gzip_kb": 0.7,
+      "name": "assets/Issues-o89k1HTw.js",
+      "size_bytes": 1267,
+      "size_kb": 1.2
+    },
+    {
+      "gzip_bytes": 662,
+      "gzip_kb": 0.6,
+      "name": "assets/ErrorBoundary-vkehiyDs.js",
+      "size_bytes": 1258,
+      "size_kb": 1.2
+    },
+    {
+      "gzip_bytes": 644,
+      "gzip_kb": 0.6,
+      "name": "assets/ProgramIssuesTab-BhAJSx8S.js",
+      "size_bytes": 1119,
+      "size_kb": 1.1
+    },
+    {
+      "gzip_bytes": 596,
+      "gzip_kb": 0.6,
+      "name": "assets/accountability-Bt9RlrKi.js",
+      "size_bytes": 1113,
+      "size_kb": 1.1
+    },
+    {
+      "gzip_bytes": 395,
+      "gzip_kb": 0.4,
+      "name": "assets/date-utils-DtF-oSDF.js",
+      "size_bytes": 1025,
+      "size_kb": 1
+    },
+    {
+      "gzip_bytes": 560,
+      "gzip_kb": 0.5,
+      "name": "assets/ProjectIssuesTab-DEFtcA5H.js",
+      "size_bytes": 972,
+      "size_kb": 0.9
+    },
+    {
+      "gzip_bytes": 547,
+      "gzip_kb": 0.5,
+      "name": "assets/language-9wNup8Qc.js",
+      "size_bytes": 944,
+      "size_kb": 0.9
+    },
+    {
+      "gzip_bytes": 435,
+      "gzip_kb": 0.4,
+      "name": "assets/reduce_capacity-YhZFHHqd.js",
+      "size_bytes": 936,
+      "size_kb": 0.9
+    },
+    {
+      "gzip_bytes": 500,
+      "gzip_kb": 0.5,
+      "name": "assets/settings-BGEKP3FB.js",
+      "size_bytes": 886,
+      "size_kb": 0.9
+    },
+    {
+      "gzip_bytes": 452,
+      "gzip_kb": 0.4,
+      "name": "assets/soap-DtquROgU.js",
+      "size_bytes": 830,
+      "size_kb": 0.8
+    },
+    {
+      "gzip_bytes": 506,
+      "gzip_kb": 0.5,
+      "name": "assets/masks-DyA9SS1e.js",
+      "size_bytes": 820,
+      "size_kb": 0.8
+    },
+    {
+      "gzip_bytes": 410,
+      "gzip_kb": 0.4,
+      "name": "assets/flooding-KkIA6FZe.js",
+      "size_bytes": 814,
+      "size_kb": 0.8
+    },
+    {
+      "gzip_bytes": 419,
+      "gzip_kb": 0.4,
+      "name": "assets/do_not_touch-CFWxbzi1.js",
+      "size_bytes": 813,
+      "size_kb": 0.8
+    },
+    {
+      "gzip_bytes": 411,
+      "gzip_kb": 0.4,
+      "name": "assets/pets-D1tMggLS.js",
+      "size_bytes": 757,
+      "size_kb": 0.7
+    },
+    {
+      "gzip_bytes": 418,
+      "gzip_kb": 0.4,
+      "name": "assets/snow-1ZwyfOOT.js",
+      "size_bytes": 742,
+      "size_kb": 0.7
+    },
+    {
+      "gzip_bytes": 447,
+      "gzip_kb": 0.4,
+      "name": "assets/twitter-C2iPE4cf.js",
+      "size_bytes": 715,
+      "size_kb": 0.7
+    },
+    {
+      "gzip_bytes": 426,
+      "gzip_kb": 0.4,
+      "name": "assets/groups-BWYGginW.js",
+      "size_bytes": 701,
+      "size_kb": 0.7
+    },
+    {
+      "gzip_bytes": 447,
+      "gzip_kb": 0.4,
+      "name": "assets/hearing-BuQWNSYf.js",
+      "size_bytes": 693,
+      "size_kb": 0.7
+    },
+    {
+      "gzip_bytes": 444,
+      "gzip_kb": 0.4,
+      "name": "assets/visibility_off-Cyt11Rw1.js",
+      "size_bytes": 692,
+      "size_kb": 0.7
+    },
+    {
+      "gzip_bytes": 423,
+      "gzip_kb": 0.4,
+      "name": "assets/github-DeZs9hyo.js",
+      "size_bytes": 691,
+      "size_kb": 0.7
+    },
+    {
+      "gzip_bytes": 428,
+      "gzip_kb": 0.4,
+      "name": "assets/insights-C3i0Ou6c.js",
+      "size_bytes": 690,
+      "size_kb": 0.7
+    },
+    {
+      "gzip_bytes": 376,
+      "gzip_kb": 0.4,
+      "name": "assets/directions_bike-BtkW06u5.js",
+      "size_bytes": 684,
+      "size_kb": 0.7
+    },
+    {
+      "gzip_bytes": 409,
+      "gzip_kb": 0.4,
+      "name": "assets/linkedin-ntPl8JrC.js",
+      "size_bytes": 670,
+      "size_kb": 0.7
+    },
+    {
+      "gzip_bytes": 383,
+      "gzip_kb": 0.4,
+      "name": "assets/wash-DbQB3Q_f.js",
+      "size_bytes": 656,
+      "size_kb": 0.6
+    },
+    {
+      "gzip_bytes": 364,
+      "gzip_kb": 0.4,
+      "name": "assets/sentiment_satisfied_alt-Dzztkn1C.js",
+      "size_bytes": 653,
+      "size_kb": 0.6
+    },
+    {
+      "gzip_bytes": 390,
+      "gzip_kb": 0.4,
+      "name": "assets/support-CXYCCA8c.js",
+      "size_bytes": 644,
+      "size_kb": 0.6
+    },
+    {
+      "gzip_bytes": 407,
+      "gzip_kb": 0.4,
+      "name": "assets/support_agent-UmLU4Qtb.js",
+      "size_bytes": 641,
+      "size_kb": 0.6
+    },
+    {
+      "gzip_bytes": 423,
+      "gzip_kb": 0.4,
+      "name": "assets/construction_worker-DwAuCrUa.js",
+      "size_bytes": 616,
+      "size_kb": 0.6
+    },
+    {
+      "gzip_bytes": 415,
+      "gzip_kb": 0.4,
+      "name": "assets/bathtub-cOgXGA-e.js",
+      "size_bytes": 613,
+      "size_kb": 0.6
+    },
+    {
+      "gzip_bytes": 395,
+      "gzip_kb": 0.4,
+      "name": "assets/construction-Tx5upEzM.js",
+      "size_bytes": 606,
+      "size_kb": 0.6
+    },
+    {
+      "gzip_bytes": 412,
+      "gzip_kb": 0.4,
+      "name": "assets/clean_hands-DkjAOQFg.js",
+      "size_bytes": 600,
+      "size_kb": 0.6
+    },
+    {
+      "gzip_bytes": 399,
+      "gzip_kb": 0.4,
+      "name": "assets/local_fire_department-D7GsWWtV.js",
+      "size_bytes": 595,
+      "size_kb": 0.6
+    },
+    {
+      "gzip_bytes": 376,
+      "gzip_kb": 0.4,
+      "name": "assets/sentiment_dissatisfied-CzNugSL1.js",
+      "size_bytes": 591,
+      "size_kb": 0.6
+    },
+    {
+      "gzip_bytes": 384,
+      "gzip_kb": 0.4,
+      "name": "assets/connect_without_contact-Bxe2bRtw.js",
+      "size_bytes": 587,
+      "size_kb": 0.6
+    },
+    {
+      "gzip_bytes": 367,
+      "gzip_kb": 0.4,
+      "name": "assets/sentiment_satisfied-CQl30soN.js",
+      "size_bytes": 575,
+      "size_kb": 0.6
+    },
+    {
+      "gzip_bytes": 394,
+      "gzip_kb": 0.4,
+      "name": "assets/notifications_active-1lkOi2kr.js",
+      "size_bytes": 570,
+      "size_kb": 0.6
+    },
+    {
+      "gzip_bytes": 343,
+      "gzip_kb": 0.3,
+      "name": "assets/youtube-ru-rJru6.js",
+      "size_bytes": 567,
+      "size_kb": 0.6
+    },
+    {
+      "gzip_bytes": 396,
+      "gzip_kb": 0.4,
+      "name": "assets/bug_report-DKtkyzhx.js",
+      "size_bytes": 561,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 319,
+      "gzip_kb": 0.3,
+      "name": "assets/bedding-CQ0ubfGQ.js",
+      "size_bytes": 559,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 366,
+      "gzip_kb": 0.4,
+      "name": "assets/share-u2x19dgX.js",
+      "size_bytes": 558,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 361,
+      "gzip_kb": 0.4,
+      "name": "assets/electrical_services-CoUPuFmf.js",
+      "size_bytes": 556,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 379,
+      "gzip_kb": 0.4,
+      "name": "assets/attach_money-CnywMmeJ.js",
+      "size_bytes": 552,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 354,
+      "gzip_kb": 0.3,
+      "name": "assets/sentiment_very_dissatisfied-ibRI6yqO.js",
+      "size_bytes": 552,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 379,
+      "gzip_kb": 0.4,
+      "name": "assets/campaign-CzEOvZi7.js",
+      "size_bytes": 550,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 380,
+      "gzip_kb": 0.4,
+      "name": "assets/favorite_border-BXXvpW3Q.js",
+      "size_bytes": 548,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 301,
+      "gzip_kb": 0.3,
+      "name": "assets/fax-D9rDyvs2.js",
+      "size_bytes": 548,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 375,
+      "gzip_kb": 0.4,
+      "name": "assets/sanitizer-sSovF0uk.js",
+      "size_bytes": 548,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 302,
+      "gzip_kb": 0.3,
+      "name": "assets/flickr-DkqCfhql.js",
+      "size_bytes": 544,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 361,
+      "gzip_kb": 0.4,
+      "name": "assets/alternate_email-DervcBzy.js",
+      "size_bytes": 543,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 352,
+      "gzip_kb": 0.3,
+      "name": "assets/local_taxi-l8GnAi66.js",
+      "size_bytes": 541,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 363,
+      "gzip_kb": 0.4,
+      "name": "assets/local_gas_station-TvJVL8_R.js",
+      "size_bytes": 537,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 373,
+      "gzip_kb": 0.4,
+      "name": "assets/notifications_off-CvgLdy8n.js",
+      "size_bytes": 534,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 340,
+      "gzip_kb": 0.3,
+      "name": "assets/directions_car-CHkHmlS-.js",
+      "size_bytes": 532,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 362,
+      "gzip_kb": 0.4,
+      "name": "assets/lightbulb_outline-Dald6tKb.js",
+      "size_bytes": 532,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 342,
+      "gzip_kb": 0.3,
+      "name": "assets/directions_bus-DQmSOqH9.js",
+      "size_bytes": 530,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 377,
+      "gzip_kb": 0.4,
+      "name": "assets/volume_off-DHQ9OPpr.js",
+      "size_bytes": 530,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 311,
+      "gzip_kb": 0.3,
+      "name": "assets/SelectionPersistenceContext-TA_4KmkD.js",
+      "size_bytes": 525,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 327,
+      "gzip_kb": 0.3,
+      "name": "assets/social_distance-DUC1GrCC.js",
+      "size_bytes": 522,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 337,
+      "gzip_kb": 0.3,
+      "name": "assets/hurricane-DsFltNoU.js",
+      "size_bytes": 520,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 372,
+      "gzip_kb": 0.4,
+      "name": "assets/link_off-B0wmTgNg.js",
+      "size_bytes": 520,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 325,
+      "gzip_kb": 0.3,
+      "name": "assets/local_laundry_service-D6w8DLCb.js",
+      "size_bytes": 520,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 366,
+      "gzip_kb": 0.4,
+      "name": "assets/group_add-DL8GDaZb.js",
+      "size_bytes": 514,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 366,
+      "gzip_kb": 0.4,
+      "name": "assets/accessible_forward-Je1gJNue.js",
+      "size_bytes": 513,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 348,
+      "gzip_kb": 0.3,
+      "name": "assets/local_grocery_store-CipoeXkq.js",
+      "size_bytes": 510,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 294,
+      "gzip_kb": 0.3,
+      "name": "assets/safety_divider-BBU3VFwY.js",
+      "size_bytes": 504,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 359,
+      "gzip_kb": 0.4,
+      "name": "assets/public-TvUH_EUt.js",
+      "size_bytes": 501,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 333,
+      "gzip_kb": 0.3,
+      "name": "assets/lock_outline-Chci1LLY.js",
+      "size_bytes": 493,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 310,
+      "gzip_kb": 0.3,
+      "name": "assets/sentiment_neutral-B7YvwH7c.js",
+      "size_bytes": 491,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 307,
+      "gzip_kb": 0.3,
+      "name": "assets/closed_caption-fssCqw-Q.js",
+      "size_bytes": 482,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 342,
+      "gzip_kb": 0.3,
+      "name": "assets/update-RDnHZJuR.js",
+      "size_bytes": 481,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 311,
+      "gzip_kb": 0.3,
+      "name": "assets/people-CMN3L-9n.js",
+      "size_bytes": 479,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 318,
+      "gzip_kb": 0.3,
+      "name": "assets/useStandupStatusQuery-CvAvjOlH.js",
+      "size_bytes": 477,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 355,
+      "gzip_kb": 0.3,
+      "name": "assets/translate-CLxnPvDw.js",
+      "size_bytes": 475,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 347,
+      "gzip_kb": 0.3,
+      "name": "assets/useTeamMembersQuery-D99pDTkE.js",
+      "size_bytes": 475,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 305,
+      "gzip_kb": 0.3,
+      "name": "assets/my_location-BkIU5JlT.js",
+      "size_bytes": 473,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 341,
+      "gzip_kb": 0.3,
+      "name": "assets/help-CATuF5WR.js",
+      "size_bytes": 471,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 339,
+      "gzip_kb": 0.3,
+      "name": "assets/shopping_basket-DD85Untt.js",
+      "size_bytes": 467,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 312,
+      "gzip_kb": 0.3,
+      "name": "assets/identification-CgfAUedH.js",
+      "size_bytes": 465,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 323,
+      "gzip_kb": 0.3,
+      "name": "assets/zoom_in-7mQFI3JE.js",
+      "size_bytes": 461,
+      "size_kb": 0.5
+    },
+    {
+      "gzip_bytes": 342,
+      "gzip_kb": 0.3,
+      "name": "assets/thumb_up_alt-BnBfvMOD.js",
+      "size_bytes": 459,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 336,
+      "gzip_kb": 0.3,
+      "name": "assets/account_box-BFcr119D.js",
+      "size_bytes": 456,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 340,
+      "gzip_kb": 0.3,
+      "name": "assets/thumb_down_alt-BORxy1Fw.js",
+      "size_bytes": 454,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 327,
+      "gzip_kb": 0.3,
+      "name": "assets/file_present-Ggs1VKPC.js",
+      "size_bytes": 450,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 329,
+      "gzip_kb": 0.3,
+      "name": "assets/emoji_events-D3hGvA5t.js",
+      "size_bytes": 447,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 326,
+      "gzip_kb": 0.3,
+      "name": "assets/checkroom-CL4HHfjO.js",
+      "size_bytes": 446,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 317,
+      "gzip_kb": 0.3,
+      "name": "assets/help_outline-CaCk4TI2.js",
+      "size_bytes": 446,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 312,
+      "gzip_kb": 0.3,
+      "name": "assets/severe_weather-CBeSH_RS.js",
+      "size_bytes": 446,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 321,
+      "gzip_kb": 0.3,
+      "name": "assets/local_offer-BZcSL4Ht.js",
+      "size_bytes": 444,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 316,
+      "gzip_kb": 0.3,
+      "name": "assets/verified-C4G5Ss6-.js",
+      "size_bytes": 441,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 316,
+      "gzip_kb": 0.3,
+      "name": "assets/phone-D-io51PL.js",
+      "size_bytes": 439,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 309,
+      "gzip_kb": 0.3,
+      "name": "assets/do_not_disturb-vLXSZtxO.js",
+      "size_bytes": 432,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 319,
+      "gzip_kb": 0.3,
+      "name": "assets/autorenew-CG1A_0jQ.js",
+      "size_bytes": 431,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 293,
+      "gzip_kb": 0.3,
+      "name": "assets/highlight_off-BAKUInzK.js",
+      "size_bytes": 431,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 311,
+      "gzip_kb": 0.3,
+      "name": "assets/account_circle-DwnX5sfc.js",
+      "size_bytes": 430,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 313,
+      "gzip_kb": 0.3,
+      "name": "assets/alarm-BvatbfTs.js",
+      "size_bytes": 427,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 303,
+      "gzip_kb": 0.3,
+      "name": "assets/lock_open-B7RzYrDA.js",
+      "size_bytes": 427,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 293,
+      "gzip_kb": 0.3,
+      "name": "assets/rain-C2Q7bsFk.js",
+      "size_bytes": 426,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 277,
+      "gzip_kb": 0.3,
+      "name": "assets/WeekStandupsTab-IU0ktQrT.js",
+      "size_bytes": 425,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 318,
+      "gzip_kb": 0.3,
+      "name": "assets/facebook-CtylMcJl.js",
+      "size_bytes": 424,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 297,
+      "gzip_kb": 0.3,
+      "name": "assets/keyboard-Dzou9tsp.js",
+      "size_bytes": 423,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 305,
+      "gzip_kb": 0.3,
+      "name": "assets/lock-V82StuQB.js",
+      "size_bytes": 422,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 305,
+      "gzip_kb": 0.3,
+      "name": "assets/loop-Bx2dyNxj.js",
+      "size_bytes": 421,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 297,
+      "gzip_kb": 0.3,
+      "name": "assets/schedule-xeP0IKDS.js",
+      "size_bytes": 420,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 275,
+      "gzip_kb": 0.3,
+      "name": "assets/api-CkaBR5rN.js",
+      "size_bytes": 418,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 308,
+      "gzip_kb": 0.3,
+      "name": "assets/eco-C7AlxsrI.js",
+      "size_bytes": 416,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 300,
+      "gzip_kb": 0.3,
+      "name": "assets/link-DDS8tGt6.js",
+      "size_bytes": 415,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 295,
+      "gzip_kb": 0.3,
+      "name": "assets/visibility-CwGAeoBN.js",
+      "size_bytes": 414,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 313,
+      "gzip_kb": 0.3,
+      "name": "assets/directions_walk-suYCrhzt.js",
+      "size_bytes": 411,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 293,
+      "gzip_kb": 0.3,
+      "name": "assets/info_outline-BBYw2TTW.js",
+      "size_bytes": 410,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 305,
+      "gzip_kb": 0.3,
+      "name": "assets/zoom_out-u2bqw_Md.js",
+      "size_bytes": 410,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 299,
+      "gzip_kb": 0.3,
+      "name": "assets/attach_file-C1Hkk9Sw.js",
+      "size_bytes": 409,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 311,
+      "gzip_kb": 0.3,
+      "name": "assets/notifications_none-Djw2kU7E.js",
+      "size_bytes": 407,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 289,
+      "gzip_kb": 0.3,
+      "name": "assets/zoom_out_map-CCGc8Izx.js",
+      "size_bytes": 407,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 305,
+      "gzip_kb": 0.3,
+      "name": "assets/history-C1hKA-_d.js",
+      "size_bytes": 404,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 295,
+      "gzip_kb": 0.3,
+      "name": "assets/photo_camera-CJT5WuIf.js",
+      "size_bytes": 404,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 290,
+      "gzip_kb": 0.3,
+      "name": "assets/rss_feed-Cxnu_0DK.js",
+      "size_bytes": 403,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 298,
+      "gzip_kb": 0.3,
+      "name": "assets/contact_page-DZ_1pfVZ.js",
+      "size_bytes": 401,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 296,
+      "gzip_kb": 0.3,
+      "name": "assets/search-BgNDtPIW.js",
+      "size_bytes": 399,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 304,
+      "gzip_kb": 0.3,
+      "name": "assets/military_tech-DUC4mXwR.js",
+      "size_bytes": 397,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 286,
+      "gzip_kb": 0.3,
+      "name": "assets/directions-C6w94FjZ.js",
+      "size_bytes": 396,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 304,
+      "gzip_kb": 0.3,
+      "name": "assets/tornado-DlP2lMeO.js",
+      "size_bytes": 395,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 238,
+      "gzip_kb": 0.2,
+      "name": "assets/documentTree-IS5C7lHD.js",
+      "size_bytes": 394,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 305,
+      "gzip_kb": 0.3,
+      "name": "assets/x-Cn2NDpGX.js",
+      "size_bytes": 386,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 295,
+      "gzip_kb": 0.3,
+      "name": "assets/map-MGbcfOh9.js",
+      "size_bytes": 383,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 292,
+      "gzip_kb": 0.3,
+      "name": "assets/star_outline-DbflJB-P.js",
+      "size_bytes": 383,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 278,
+      "gzip_kb": 0.3,
+      "name": "assets/local_library-CPpPMzV3.js",
+      "size_bytes": 376,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 280,
+      "gzip_kb": 0.3,
+      "name": "assets/check_circle_outline-B-bIrPbM.js",
+      "size_bytes": 375,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 284,
+      "gzip_kb": 0.3,
+      "name": "assets/build-BVP5fA0I.js",
+      "size_bytes": 374,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 270,
+      "gzip_kb": 0.3,
+      "name": "assets/cancel-5wA2lE5f.js",
+      "size_bytes": 373,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 282,
+      "gzip_kb": 0.3,
+      "name": "assets/error_outline-Cv81_MsK.js",
+      "size_bytes": 373,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 284,
+      "gzip_kb": 0.3,
+      "name": "assets/timer-CfgjZU9q.js",
+      "size_bytes": 373,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 287,
+      "gzip_kb": 0.3,
+      "name": "assets/favorite-llTWIws9.js",
+      "size_bytes": 372,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 274,
+      "gzip_kb": 0.3,
+      "name": "assets/medical_services-CAx4o-26.js",
+      "size_bytes": 370,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 278,
+      "gzip_kb": 0.3,
+      "name": "assets/deck-BgLBHOWK.js",
+      "size_bytes": 368,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 286,
+      "gzip_kb": 0.3,
+      "name": "assets/device_thermostat-DKXhNZOi.js",
+      "size_bytes": 368,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 273,
+      "gzip_kb": 0.3,
+      "name": "assets/wifi-B7IftchR.js",
+      "size_bytes": 367,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 286,
+      "gzip_kb": 0.3,
+      "name": "assets/upload_file-CzJ6pR9p.js",
+      "size_bytes": 363,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 277,
+      "gzip_kb": 0.3,
+      "name": "assets/add_circle_outline-CdmBcgUv.js",
+      "size_bytes": 362,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 275,
+      "gzip_kb": 0.3,
+      "name": "assets/lightbulb-HqNs_6jq.js",
+      "size_bytes": 362,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 283,
+      "gzip_kb": 0.3,
+      "name": "assets/notifications-DizSbhl2.js",
+      "size_bytes": 361,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 282,
+      "gzip_kb": 0.3,
+      "name": "assets/push_pin-BkBOwLiq.js",
+      "size_bytes": 359,
+      "size_kb": 0.4
+    },
+    {
+      "gzip_bytes": 282,
+      "gzip_kb": 0.3,
+      "name": "assets/science-CnAfDT8d.js",
+      "size_bytes": 357,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 276,
+      "gzip_kb": 0.3,
+      "name": "assets/cloud-DHH8Xdx9.js",
+      "size_bytes": 356,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 265,
+      "gzip_kb": 0.3,
+      "name": "assets/work-DZW-i1j_.js",
+      "size_bytes": 356,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 283,
+      "gzip_kb": 0.3,
+      "name": "assets/accessibility_new-CurcI08M.js",
+      "size_bytes": 355,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 266,
+      "gzip_kb": 0.3,
+      "name": "assets/report-Dvj2kSiY.js",
+      "size_bytes": 353,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 278,
+      "gzip_kb": 0.3,
+      "name": "assets/local_police-s87rmlhL.js",
+      "size_bytes": 352,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 252,
+      "gzip_kb": 0.2,
+      "name": "assets/location_city-VY5MynnM.js",
+      "size_bytes": 352,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 226,
+      "gzip_kb": 0.2,
+      "name": "assets/more_horiz-MERVFGmL.js",
+      "size_bytes": 352,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 236,
+      "gzip_kb": 0.2,
+      "name": "assets/more_vert-Belj9_CX.js",
+      "size_bytes": 350,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 277,
+      "gzip_kb": 0.3,
+      "name": "assets/undo-CK4iIrVy.js",
+      "size_bytes": 349,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 275,
+      "gzip_kb": 0.3,
+      "name": "assets/filter_alt-B80-qIpm.js",
+      "size_bytes": 347,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 272,
+      "gzip_kb": 0.3,
+      "name": "assets/print-BX08ohpL.js",
+      "size_bytes": 347,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 275,
+      "gzip_kb": 0.3,
+      "name": "assets/star_half-USgOZpf6.js",
+      "size_bytes": 343,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 255,
+      "gzip_kb": 0.2,
+      "name": "assets/ArchiveIcon-B4Cfi46V.js",
+      "size_bytes": 342,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 275,
+      "gzip_kb": 0.3,
+      "name": "assets/spellcheck-Bo3yuLXQ.js",
+      "size_bytes": 342,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 276,
+      "gzip_kb": 0.3,
+      "name": "assets/restaurant-CK3eJNU8.js",
+      "size_bytes": 337,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 258,
+      "gzip_kb": 0.3,
+      "name": "assets/edit-Fvlj4TpR.js",
+      "size_bytes": 335,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 275,
+      "gzip_kb": 0.3,
+      "name": "assets/hourglass_empty-BuwVDCT9.js",
+      "size_bytes": 335,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 255,
+      "gzip_kb": 0.2,
+      "name": "assets/toggle_off-BNYtYcKT.js",
+      "size_bytes": 335,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 272,
+      "gzip_kb": 0.3,
+      "name": "assets/event-CSidaCkg.js",
+      "size_bytes": 334,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 254,
+      "gzip_kb": 0.2,
+      "name": "assets/toggle_on-CGqgTHZQ.js",
+      "size_bytes": 334,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 258,
+      "gzip_kb": 0.3,
+      "name": "assets/forum-D6lO3TVA.js",
+      "size_bytes": 330,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 252,
+      "gzip_kb": 0.2,
+      "name": "assets/radio_button_unchecked-BiGiJBoL.js",
+      "size_bytes": 330,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 269,
+      "gzip_kb": 0.3,
+      "name": "assets/backpack-xXBB6_5X.js",
+      "size_bytes": 329,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 257,
+      "gzip_kb": 0.3,
+      "name": "assets/content_copy-DE074Ytv.js",
+      "size_bytes": 329,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 265,
+      "gzip_kb": 0.3,
+      "name": "assets/label-Cu-TJ3JL.js",
+      "size_bytes": 329,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 266,
+      "gzip_kb": 0.3,
+      "name": "assets/launch-B8v8C4Sl.js",
+      "size_bytes": 329,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 265,
+      "gzip_kb": 0.3,
+      "name": "assets/camping-UaD__sz9.js",
+      "size_bytes": 326,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 259,
+      "gzip_kb": 0.3,
+      "name": "assets/credit_card-DT-y0sm9.js",
+      "size_bytes": 325,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 263,
+      "gzip_kb": 0.3,
+      "name": "assets/topic-LVhE8B3q.js",
+      "size_bytes": 325,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 251,
+      "gzip_kb": 0.2,
+      "name": "assets/grid_view-CEsa4vN2.js",
+      "size_bytes": 324,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 259,
+      "gzip_kb": 0.3,
+      "name": "assets/local_hospital-DA4cUNQO.js",
+      "size_bytes": 323,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 257,
+      "gzip_kb": 0.3,
+      "name": "assets/assessment-Bn4vu2g8.js",
+      "size_bytes": 321,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 256,
+      "gzip_kb": 0.3,
+      "name": "assets/clothes-De2eOm5D.js",
+      "size_bytes": 321,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 262,
+      "gzip_kb": 0.3,
+      "name": "assets/mail_outline-GYLEgqqY.js",
+      "size_bytes": 321,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 265,
+      "gzip_kb": 0.3,
+      "name": "assets/security-H-b0qAer.js",
+      "size_bytes": 321,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 257,
+      "gzip_kb": 0.3,
+      "name": "assets/sort_arrow-J2RrVhuU.js",
+      "size_bytes": 321,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 265,
+      "gzip_kb": 0.3,
+      "name": "assets/flight-DRIdpB5E.js",
+      "size_bytes": 320,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 253,
+      "gzip_kb": 0.2,
+      "name": "assets/location_on-Bi3RwV-i.js",
+      "size_bytes": 320,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 258,
+      "gzip_kb": 0.3,
+      "name": "assets/image-BrDKTLB_.js",
+      "size_bytes": 319,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 258,
+      "gzip_kb": 0.3,
+      "name": "assets/local_cafe-BtL5XyQy.js",
+      "size_bytes": 319,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 264,
+      "gzip_kb": 0.3,
+      "name": "assets/save_alt-ajwkJHXo.js",
+      "size_bytes": 319,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 254,
+      "gzip_kb": 0.2,
+      "name": "assets/check_circle-C30r8l4h.js",
+      "size_bytes": 318,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 256,
+      "gzip_kb": 0.3,
+      "name": "assets/comment-R1yX7xDN.js",
+      "size_bytes": 317,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 258,
+      "gzip_kb": 0.3,
+      "name": "assets/hotel-DYvpmhU7.js",
+      "size_bytes": 317,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 261,
+      "gzip_kb": 0.3,
+      "name": "assets/chat-C7U8jXIY.js",
+      "size_bytes": 316,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 261,
+      "gzip_kb": 0.3,
+      "name": "assets/logout-CV4yH8h3.js",
+      "size_bytes": 315,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 250,
+      "gzip_kb": 0.2,
+      "name": "assets/person-3xPENoEm.js",
+      "size_bytes": 315,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 257,
+      "gzip_kb": 0.3,
+      "name": "assets/calendar_today-C8Ct_xo4.js",
+      "size_bytes": 314,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 255,
+      "gzip_kb": 0.2,
+      "name": "assets/mail-dM-vU1Fu.js",
+      "size_bytes": 313,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 251,
+      "gzip_kb": 0.2,
+      "name": "assets/unfold_less-B2Nw8HoK.js",
+      "size_bytes": 313,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 259,
+      "gzip_kb": 0.3,
+      "name": "assets/verified_user-DshLlcB0.js",
+      "size_bytes": 312,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 256,
+      "gzip_kb": 0.3,
+      "name": "assets/folder_open-DwlSendA.js",
+      "size_bytes": 311,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 243,
+      "gzip_kb": 0.2,
+      "name": "assets/hospital-mdsqjRQ6.js",
+      "size_bytes": 311,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 247,
+      "gzip_kb": 0.2,
+      "name": "assets/chevron_right-Cy8mHPuF.js",
+      "size_bytes": 310,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 256,
+      "gzip_kb": 0.3,
+      "name": "assets/login-CtRr_QhD.js",
+      "size_bytes": 310,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 249,
+      "gzip_kb": 0.2,
+      "name": "assets/unfold_more-CzruFnst.js",
+      "size_bytes": 310,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 239,
+      "gzip_kb": 0.2,
+      "name": "assets/chevron_left-C9WzNUuX.js",
+      "size_bytes": 309,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 236,
+      "gzip_kb": 0.2,
+      "name": "assets/close-C1IJkZW3.js",
+      "size_bytes": 309,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 259,
+      "gzip_kb": 0.3,
+      "name": "assets/local_pharmacy-DGE3iw37.js",
+      "size_bytes": 307,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 252,
+      "gzip_kb": 0.2,
+      "name": "assets/announcement-DPqUmzTZ.js",
+      "size_bytes": 306,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 248,
+      "gzip_kb": 0.2,
+      "name": "assets/add_circle-Bml-iwtT.js",
+      "size_bytes": 305,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 243,
+      "gzip_kb": 0.2,
+      "name": "assets/error-BSGPvfit.js",
+      "size_bytes": 299,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 244,
+      "gzip_kb": 0.2,
+      "name": "assets/info-BKsACAJw.js",
+      "size_bytes": 299,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 237,
+      "gzip_kb": 0.2,
+      "name": "assets/navigate_far_next-CFqVVmV0.js",
+      "size_bytes": 297,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 248,
+      "gzip_kb": 0.2,
+      "name": "assets/star-Czj8WCSp.js",
+      "size_bytes": 296,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 244,
+      "gzip_kb": 0.2,
+      "name": "assets/check_box_outline_blank-BzlHF15T.js",
+      "size_bytes": 295,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 241,
+      "gzip_kb": 0.2,
+      "name": "assets/folder-DCJw0hBV.js",
+      "size_bytes": 294,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 245,
+      "gzip_kb": 0.2,
+      "name": "assets/local_parking-DuZtxyrK.js",
+      "size_bytes": 294,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 228,
+      "gzip_kb": 0.2,
+      "name": "assets/navigate_far_before-Cx0VEhVS.js",
+      "size_bytes": 290,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 236,
+      "gzip_kb": 0.2,
+      "name": "assets/remove_circle-SuXa_3f0.js",
+      "size_bytes": 287,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 173,
+      "gzip_kb": 0.2,
+      "name": "assets/statusColors-CQb8KAr2.js",
+      "size_bytes": 287,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 234,
+      "gzip_kb": 0.2,
+      "name": "assets/code-B-IJTIxB.js",
+      "size_bytes": 282,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 232,
+      "gzip_kb": 0.2,
+      "name": "assets/list-1wXYhx3d.js",
+      "size_bytes": 282,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 239,
+      "gzip_kb": 0.2,
+      "name": "assets/delete-B0FeSAPU.js",
+      "size_bytes": 280,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 236,
+      "gzip_kb": 0.2,
+      "name": "assets/trending_up-eU72akWI.js",
+      "size_bytes": 279,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 231,
+      "gzip_kb": 0.2,
+      "name": "assets/trending_down-DVwWV3lV.js",
+      "size_bytes": 278,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 237,
+      "gzip_kb": 0.2,
+      "name": "assets/account_balance-P2Di8VuG.js",
+      "size_bytes": 277,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 236,
+      "gzip_kb": 0.2,
+      "name": "assets/store-BrAewA4w.js",
+      "size_bytes": 276,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 233,
+      "gzip_kb": 0.2,
+      "name": "assets/school-DW48WTIU.js",
+      "size_bytes": 270,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 230,
+      "gzip_kb": 0.2,
+      "name": "assets/shield-oMWpCMue.js",
+      "size_bytes": 267,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 228,
+      "gzip_kb": 0.2,
+      "name": "assets/bookmark-Cc2ENSfj.js",
+      "size_bytes": 266,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 230,
+      "gzip_kb": 0.2,
+      "name": "assets/first_page-BYaBuF0a.js",
+      "size_bytes": 266,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 229,
+      "gzip_kb": 0.2,
+      "name": "assets/last_page-B1TJNRm2.js",
+      "size_bytes": 266,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 217,
+      "gzip_kb": 0.2,
+      "name": "assets/priority_high-nE7eXT_5.js",
+      "size_bytes": 266,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 227,
+      "gzip_kb": 0.2,
+      "name": "assets/arrow_back-BcfXPKRM.js",
+      "size_bytes": 265,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 228,
+      "gzip_kb": 0.2,
+      "name": "assets/arrow_downward-D5SzdepL.js",
+      "size_bytes": 265,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 229,
+      "gzip_kb": 0.2,
+      "name": "assets/arrow_forward-BB2K_t6K.js",
+      "size_bytes": 264,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 226,
+      "gzip_kb": 0.2,
+      "name": "assets/arrow_upward-CzaWOOy9.js",
+      "size_bytes": 263,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 221,
+      "gzip_kb": 0.2,
+      "name": "assets/check-4M1HzzKE.js",
+      "size_bytes": 257,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 225,
+      "gzip_kb": 0.2,
+      "name": "assets/park-Byqbi8ZE.js",
+      "size_bytes": 257,
+      "size_kb": 0.3
+    },
+    {
+      "gzip_bytes": 222,
+      "gzip_kb": 0.2,
+      "name": "assets/navigate_next-BZfIwZyg.js",
+      "size_bytes": 254,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 220,
+      "gzip_kb": 0.2,
+      "name": "assets/expand_less-Sfs_kmIq.js",
+      "size_bytes": 253,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 218,
+      "gzip_kb": 0.2,
+      "name": "assets/navigate_before-BjyiXgIN.js",
+      "size_bytes": 253,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 219,
+      "gzip_kb": 0.2,
+      "name": "assets/expand_more-D7lsKocj.js",
+      "size_bytes": 252,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 221,
+      "gzip_kb": 0.2,
+      "name": "assets/text_fields-nJNACVRc.js",
+      "size_bytes": 252,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 221,
+      "gzip_kb": 0.2,
+      "name": "assets/format_size-2bqwTmSq.js",
+      "size_bytes": 249,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 219,
+      "gzip_kb": 0.2,
+      "name": "assets/near_me-B5CTzUjQ.js",
+      "size_bytes": 249,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 215,
+      "gzip_kb": 0.2,
+      "name": "assets/warning-DTxRNZ8i.js",
+      "size_bytes": 249,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 220,
+      "gzip_kb": 0.2,
+      "name": "assets/filter_list-DIIz5_d6.js",
+      "size_bytes": 248,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 216,
+      "gzip_kb": 0.2,
+      "name": "assets/format_quote-MYu9pCVR.js",
+      "size_bytes": 248,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 215,
+      "gzip_kb": 0.2,
+      "name": "assets/menu-D1nxDdTN.js",
+      "size_bytes": 247,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 216,
+      "gzip_kb": 0.2,
+      "name": "assets/file_upload-Di4WcdAw.js",
+      "size_bytes": 245,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 211,
+      "gzip_kb": 0.2,
+      "name": "assets/send-BfX3GJNB.js",
+      "size_bytes": 245,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 216,
+      "gzip_kb": 0.2,
+      "name": "assets/flag-CdcxgOri.js",
+      "size_bytes": 244,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 218,
+      "gzip_kb": 0.2,
+      "name": "assets/file_download-CvFK8HQ-.js",
+      "size_bytes": 243,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 214,
+      "gzip_kb": 0.2,
+      "name": "assets/home-CSL51892.js",
+      "size_bytes": 243,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 214,
+      "gzip_kb": 0.2,
+      "name": "assets/add-CrPfj9GT.js",
+      "size_bytes": 241,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 211,
+      "gzip_kb": 0.2,
+      "name": "assets/fast_forward-Cpmzjz50.js",
+      "size_bytes": 239,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 210,
+      "gzip_kb": 0.2,
+      "name": "assets/fast_rewind-OCB4IEim.js",
+      "size_bytes": 238,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 209,
+      "gzip_kb": 0.2,
+      "name": "assets/drag_handle-CYHhAtgs.js",
+      "size_bytes": 235,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 200,
+      "gzip_kb": 0.2,
+      "name": "assets/remove-DVnDq7QZ.js",
+      "size_bytes": 223,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 195,
+      "gzip_kb": 0.2,
+      "name": "assets/arrow_drop_down-D8ZFI_0Z.js",
+      "size_bytes": 222,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 197,
+      "gzip_kb": 0.2,
+      "name": "assets/arrow_drop_up-BYl2lC12.js",
+      "size_bytes": 222,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 197,
+      "gzip_kb": 0.2,
+      "name": "assets/FeedbackEditor-CpU-hME5.js",
+      "size_bytes": 221,
+      "size_kb": 0.2
+    },
+    {
+      "gzip_bytes": 103,
+      "gzip_kb": 0.1,
+      "name": "assets/index-Cn39Ppbk.js",
+      "size_bytes": 93,
+      "size_kb": 0.1
+    }
+  ],
+  "deliverable_definitions": {
+    "chunk_count": "Count of emitted JS chunks only.",
+    "initial_page_load_bundle_gzip_kb": "Gzip KB for the initial page load JS chunks plus linked CSS stylesheets, summed per emitted file.",
+    "initial_page_load_bundle_size_kb": "Raw KB of JS chunks required by the Vite entry chunk and CSS stylesheets linked from web/dist/index.html before dynamic imports load.",
+    "initial_page_load_js_gzip_kb": "Gzip KB of JS chunks required by the Vite entry chunk before dynamic imports load, summed per emitted file.",
+    "initial_page_load_js_size_kb": "Raw KB of JS chunks required by the Vite entry chunk before dynamic imports load.",
+    "largest_chunk_name_and_size": "Largest emitted JS chunk by raw byte size, with gzip KB recorded as supporting evidence.",
+    "top_3_largest_dependencies": "Third-party package contributions by actual Rollup rendered module bytes in emitted JS chunks, not installed node_modules size.",
+    "total_production_bundle_size_kb": "Raw KB of production JS and CSS assets emitted under web/dist/assets, excluding source maps and non-code static assets.",
+    "unused_dependencies_identified": "Declared frontend runtime dependencies with no detected production import, reported as static-analysis candidates."
+  },
+  "deliverable_values": {
+    "bundle_visualization_treemap": "bundle-treemap.html",
+    "chunk_count": 306,
+    "initial_page_load_bundle_gzip_kb": 101.8,
+    "initial_page_load_bundle_size_kb": 349.4,
+    "initial_page_load_js_gzip_kb": 89.5,
+    "initial_page_load_js_size_kb": 285.8,
+    "largest_chunk_name_and_size": {
+      "gzip_kb": 255.9,
+      "name": "assets/PropertyRow-JcErzM4E.js",
+      "size_kb": 817.2
+    },
+    "top_3_largest_dependencies": [
+      {
+        "bundled_size_kb": 400.4,
+        "chunks": [
+          {
+            "bundled_size_kb": 400.4,
+            "name": "assets/emoji-picker-react.esm-D2tT7H8R.js",
+            "rendered_bytes": 409960
+          }
+        ],
+        "module_count": 1,
+        "name": "emoji-picker-react",
+        "rendered_bytes": 409960
+      },
+      {
+        "bundled_size_kb": 377.9,
+        "chunks": [
+          {
+            "bundled_size_kb": 377.9,
+            "name": "assets/PropertyRow-JcErzM4E.js",
+            "rendered_bytes": 386991
+          }
+        ],
+        "module_count": 39,
+        "name": "highlight.js",
+        "rendered_bytes": 386991
+      },
+      {
+        "bundled_size_kb": 264.9,
+        "chunks": [
+          {
+            "bundled_size_kb": 264.9,
+            "name": "assets/PropertyRow-JcErzM4E.js",
+            "rendered_bytes": 271278
+          }
+        ],
+        "module_count": 1,
+        "name": "yjs",
+        "rendered_bytes": 271278
+      }
+    ],
+    "total_production_bundle_size_kb": 2291.5,
+    "unused_dependencies_identified": [
+      "@tanstack/query-sync-storage-persister",
+      "@uswds/uswds"
+    ]
+  },
+  "dependency_contributions": [
+    {
+      "bundled_size_kb": 400.4,
+      "chunks": [
+        {
+          "bundled_size_kb": 400.4,
+          "name": "assets/emoji-picker-react.esm-D2tT7H8R.js",
+          "rendered_bytes": 409960
+        }
+      ],
+      "module_count": 1,
+      "name": "emoji-picker-react",
+      "rendered_bytes": 409960
+    },
+    {
+      "bundled_size_kb": 377.9,
+      "chunks": [
+        {
+          "bundled_size_kb": 377.9,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 386991
+        }
+      ],
+      "module_count": 39,
+      "name": "highlight.js",
+      "rendered_bytes": 386991
+    },
+    {
+      "bundled_size_kb": 264.9,
+      "chunks": [
+        {
+          "bundled_size_kb": 264.9,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 271278
+        }
+      ],
+      "module_count": 1,
+      "name": "yjs",
+      "rendered_bytes": 271278
+    },
+    {
+      "bundled_size_kb": 236.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 236.3,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 241983
+        }
+      ],
+      "module_count": 1,
+      "name": "prosemirror-view",
+      "rendered_bytes": 241983
+    },
+    {
+      "bundled_size_kb": 181.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 181.2,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 185512
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/core",
+      "rendered_bytes": 185512
+    },
+    {
+      "bundled_size_kb": 131.7,
+      "chunks": [
+        {
+          "bundled_size_kb": 131.6,
+          "name": "assets/index-B9K3-ops.js",
+          "rendered_bytes": 134788
+        },
+        {
+          "bundled_size_kb": 0.1,
+          "name": "assets/index-Cn39Ppbk.js",
+          "rendered_bytes": 112
+        }
+      ],
+      "module_count": 8,
+      "name": "react-dom",
+      "rendered_bytes": 134900
+    },
+    {
+      "bundled_size_kb": 121.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 121.2,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 124135
+        }
+      ],
+      "module_count": 1,
+      "name": "prosemirror-model",
+      "rendered_bytes": 124135
+    },
+    {
+      "bundled_size_kb": 111.7,
+      "chunks": [
+        {
+          "bundled_size_kb": 1.8,
+          "name": "assets/fingerprint-BtfsKmyA.js",
+          "rendered_bytes": 1835
+        },
+        {
+          "bundled_size_kb": 1.7,
+          "name": "assets/instagram-etfGhp_-.js",
+          "rendered_bytes": 1703
+        },
+        {
+          "bundled_size_kb": 1.6,
+          "name": "assets/coronavirus-D9NUsg-8.js",
+          "rendered_bytes": 1658
+        },
+        {
+          "bundled_size_kb": 1,
+          "name": "assets/language-9wNup8Qc.js",
+          "rendered_bytes": 976
+        },
+        {
+          "bundled_size_kb": 1,
+          "name": "assets/reduce_capacity-YhZFHHqd.js",
+          "rendered_bytes": 974
+        },
+        {
+          "bundled_size_kb": 0.9,
+          "name": "assets/pets-D1tMggLS.js",
+          "rendered_bytes": 929
+        },
+        {
+          "bundled_size_kb": 0.9,
+          "name": "assets/settings-BGEKP3FB.js",
+          "rendered_bytes": 918
+        },
+        {
+          "bundled_size_kb": 0.8,
+          "name": "assets/soap-DtquROgU.js",
+          "rendered_bytes": 858
+        },
+        {
+          "bundled_size_kb": 0.8,
+          "name": "assets/masks-DyA9SS1e.js",
+          "rendered_bytes": 849
+        },
+        {
+          "bundled_size_kb": 0.8,
+          "name": "assets/do_not_touch-CFWxbzi1.js",
+          "rendered_bytes": 847
+        },
+        {
+          "bundled_size_kb": 0.8,
+          "name": "assets/flooding-KkIA6FZe.js",
+          "rendered_bytes": 846
+        },
+        {
+          "bundled_size_kb": 0.8,
+          "name": "assets/sentiment_satisfied_alt-Dzztkn1C.js",
+          "rendered_bytes": 842
+        },
+        {
+          "bundled_size_kb": 0.8,
+          "name": "assets/support_agent-UmLU4Qtb.js",
+          "rendered_bytes": 781
+        },
+        {
+          "bundled_size_kb": 0.8,
+          "name": "assets/snow-1ZwyfOOT.js",
+          "rendered_bytes": 770
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/insights-C3i0Ou6c.js",
+          "rendered_bytes": 754
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/twitter-C2iPE4cf.js",
+          "rendered_bytes": 748
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/groups-BWYGginW.js",
+          "rendered_bytes": 731
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/visibility_off-Cyt11Rw1.js",
+          "rendered_bytes": 729
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/hearing-BuQWNSYf.js",
+          "rendered_bytes": 724
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/github-DeZs9hyo.js",
+          "rendered_bytes": 723
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/directions_bike-BtkW06u5.js",
+          "rendered_bytes": 722
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/sentiment_dissatisfied-CzNugSL1.js",
+          "rendered_bytes": 708
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/linkedin-ntPl8JrC.js",
+          "rendered_bytes": 702
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/construction_worker-DwAuCrUa.js",
+          "rendered_bytes": 694
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/sentiment_satisfied-CQl30soN.js",
+          "rendered_bytes": 689
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/wash-DbQB3Q_f.js",
+          "rendered_bytes": 684
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/bathtub-cOgXGA-e.js",
+          "rendered_bytes": 680
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/support-CXYCCA8c.js",
+          "rendered_bytes": 675
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/sentiment_very_dissatisfied-ibRI6yqO.js",
+          "rendered_bytes": 673
+        },
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/local_fire_department-D7GsWWtV.js",
+          "rendered_bytes": 670
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/construction-Tx5upEzM.js",
+          "rendered_bytes": 642
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/sentiment_neutral-B7YvwH7c.js",
+          "rendered_bytes": 635
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/clean_hands-DkjAOQFg.js",
+          "rendered_bytes": 634
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/connect_without_contact-Bxe2bRtw.js",
+          "rendered_bytes": 632
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/electrical_services-CoUPuFmf.js",
+          "rendered_bytes": 630
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/notifications_active-1lkOi2kr.js",
+          "rendered_bytes": 613
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/lightbulb_outline-Dald6tKb.js",
+          "rendered_bytes": 606
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/youtube-ru-rJru6.js",
+          "rendered_bytes": 598
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/bug_report-DKtkyzhx.js",
+          "rendered_bytes": 594
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/accessible_forward-Je1gJNue.js",
+          "rendered_bytes": 590
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/bedding-CQ0ubfGQ.js",
+          "rendered_bytes": 590
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/attach_money-CnywMmeJ.js",
+          "rendered_bytes": 587
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/share-u2x19dgX.js",
+          "rendered_bytes": 587
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/favorite_border-BXXvpW3Q.js",
+          "rendered_bytes": 586
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/campaign-CzEOvZi7.js",
+          "rendered_bytes": 582
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/alternate_email-DervcBzy.js",
+          "rendered_bytes": 581
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/sanitizer-sSovF0uk.js",
+          "rendered_bytes": 581
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/local_gas_station-TvJVL8_R.js",
+          "rendered_bytes": 576
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/fax-D9rDyvs2.js",
+          "rendered_bytes": 575
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/flickr-DkqCfhql.js",
+          "rendered_bytes": 574
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/local_taxi-l8GnAi66.js",
+          "rendered_bytes": 574
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/notifications_off-CvgLdy8n.js",
+          "rendered_bytes": 574
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/identification-CgfAUedH.js",
+          "rendered_bytes": 571
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/directions_car-CHkHmlS-.js",
+          "rendered_bytes": 569
+        },
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/directions_bus-DQmSOqH9.js",
+          "rendered_bytes": 567
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/local_laundry_service-D6w8DLCb.js",
+          "rendered_bytes": 563
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/volume_off-DHQ9OPpr.js",
+          "rendered_bytes": 563
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/lock_outline-Chci1LLY.js",
+          "rendered_bytes": 562
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/social_distance-DUC1GrCC.js",
+          "rendered_bytes": 560
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/hurricane-DsFltNoU.js",
+          "rendered_bytes": 553
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/link_off-B0wmTgNg.js",
+          "rendered_bytes": 551
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/local_grocery_store-CipoeXkq.js",
+          "rendered_bytes": 551
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/severe_weather-CBeSH_RS.js",
+          "rendered_bytes": 547
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/group_add-DL8GDaZb.js",
+          "rendered_bytes": 546
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/safety_divider-BBU3VFwY.js",
+          "rendered_bytes": 541
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/public-TvUH_EUt.js",
+          "rendered_bytes": 531
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/zoom_in-7mQFI3JE.js",
+          "rendered_bytes": 523
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/closed_caption-fssCqw-Q.js",
+          "rendered_bytes": 519
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/update-RDnHZJuR.js",
+          "rendered_bytes": 511
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/people-CMN3L-9n.js",
+          "rendered_bytes": 509
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/translate-CLxnPvDw.js",
+          "rendered_bytes": 508
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/my_location-BkIU5JlT.js",
+          "rendered_bytes": 507
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/shopping_basket-DD85Untt.js",
+          "rendered_bytes": 505
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/help-CATuF5WR.js",
+          "rendered_bytes": 499
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/thumb_up_alt-BnBfvMOD.js",
+          "rendered_bytes": 493
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/account_box-BFcr119D.js",
+          "rendered_bytes": 490
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/facebook-CtylMcJl.js",
+          "rendered_bytes": 490
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/thumb_down_alt-BORxy1Fw.js",
+          "rendered_bytes": 490
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/file_present-Ggs1VKPC.js",
+          "rendered_bytes": 485
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/schedule-xeP0IKDS.js",
+          "rendered_bytes": 484
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/emoji_events-D3hGvA5t.js",
+          "rendered_bytes": 482
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/help_outline-CaCk4TI2.js",
+          "rendered_bytes": 481
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/checkroom-CL4HHfjO.js",
+          "rendered_bytes": 479
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/info_outline-BBYw2TTW.js",
+          "rendered_bytes": 479
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/local_offer-BZcSL4Ht.js",
+          "rendered_bytes": 478
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/eco-C7AlxsrI.js",
+          "rendered_bytes": 477
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/photo_camera-CJT5WuIf.js",
+          "rendered_bytes": 475
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/verified-C4G5Ss6-.js",
+          "rendered_bytes": 473
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/rss_feed-Cxnu_0DK.js",
+          "rendered_bytes": 470
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/do_not_disturb-vLXSZtxO.js",
+          "rendered_bytes": 468
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/phone-D-io51PL.js",
+          "rendered_bytes": 468
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/account_circle-DwnX5sfc.js",
+          "rendered_bytes": 467
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/highlight_off-BAKUInzK.js",
+          "rendered_bytes": 467
+        },
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/autorenew-CG1A_0jQ.js",
+          "rendered_bytes": 464
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/lock_open-B7RzYrDA.js",
+          "rendered_bytes": 459
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/alarm-BvatbfTs.js",
+          "rendered_bytes": 456
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/keyboard-Dzou9tsp.js",
+          "rendered_bytes": 455
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/rain-C2Q7bsFk.js",
+          "rendered_bytes": 454
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/lock-V82StuQB.js",
+          "rendered_bytes": 450
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/directions_walk-suYCrhzt.js",
+          "rendered_bytes": 449
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/loop-Bx2dyNxj.js",
+          "rendered_bytes": 449
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/notifications_none-Djw2kU7E.js",
+          "rendered_bytes": 448
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/visibility-CwGAeoBN.js",
+          "rendered_bytes": 448
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/api-CkaBR5rN.js",
+          "rendered_bytes": 445
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/attach_file-C1Hkk9Sw.js",
+          "rendered_bytes": 443
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/link-DDS8tGt6.js",
+          "rendered_bytes": 443
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/zoom_out_map-CCGc8Izx.js",
+          "rendered_bytes": 441
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/zoom_out-u2bqw_Md.js",
+          "rendered_bytes": 441
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/contact_page-DZ_1pfVZ.js",
+          "rendered_bytes": 436
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/history-C1hKA-_d.js",
+          "rendered_bytes": 435
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/military_tech-DUC4mXwR.js",
+          "rendered_bytes": 433
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/directions-C6w94FjZ.js",
+          "rendered_bytes": 430
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/search-BgNDtPIW.js",
+          "rendered_bytes": 429
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/deck-BgLBHOWK.js",
+          "rendered_bytes": 428
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/tornado-DlP2lMeO.js",
+          "rendered_bytes": 426
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/star_outline-DbflJB-P.js",
+          "rendered_bytes": 418
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/check_circle_outline-B-bIrPbM.js",
+          "rendered_bytes": 417
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/local_library-CPpPMzV3.js",
+          "rendered_bytes": 412
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/x-Cn2NDpGX.js",
+          "rendered_bytes": 411
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/map-MGbcfOh9.js",
+          "rendered_bytes": 410
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/error_outline-Cv81_MsK.js",
+          "rendered_bytes": 409
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/medical_services-CAx4o-26.js",
+          "rendered_bytes": 409
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/device_thermostat-DKXhNZOi.js",
+          "rendered_bytes": 408
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/favorite-llTWIws9.js",
+          "rendered_bytes": 404
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/build-BVP5fA0I.js",
+          "rendered_bytes": 403
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/cancel-5wA2lE5f.js",
+          "rendered_bytes": 403
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/add_circle_outline-CdmBcgUv.js",
+          "rendered_bytes": 402
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/timer-CfgjZU9q.js",
+          "rendered_bytes": 402
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/notifications-DizSbhl2.js",
+          "rendered_bytes": 398
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/upload_file-CzJ6pR9p.js",
+          "rendered_bytes": 397
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/accessibility_new-CurcI08M.js",
+          "rendered_bytes": 395
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/lightbulb-HqNs_6jq.js",
+          "rendered_bytes": 395
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/wifi-B7IftchR.js",
+          "rendered_bytes": 395
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/push_pin-BkBOwLiq.js",
+          "rendered_bytes": 392
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/location_city-VY5MynnM.js",
+          "rendered_bytes": 388
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/science-CnAfDT8d.js",
+          "rendered_bytes": 388
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/local_police-s87rmlhL.js",
+          "rendered_bytes": 387
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/cloud-DHH8Xdx9.js",
+          "rendered_bytes": 385
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/more_horiz-MERVFGmL.js",
+          "rendered_bytes": 385
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/work-DZW-i1j_.js",
+          "rendered_bytes": 384
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/report-Dvj2kSiY.js",
+          "rendered_bytes": 383
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/more_vert-Belj9_CX.js",
+          "rendered_bytes": 382
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/chevron_right-Cy8mHPuF.js",
+          "rendered_bytes": 380
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/filter_alt-B80-qIpm.js",
+          "rendered_bytes": 380
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/chevron_left-C9WzNUuX.js",
+          "rendered_bytes": 378
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/undo-CK4iIrVy.js",
+          "rendered_bytes": 377
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/print-BX08ohpL.js",
+          "rendered_bytes": 376
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/spellcheck-Bo3yuLXQ.js",
+          "rendered_bytes": 376
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/star_half-USgOZpf6.js",
+          "rendered_bytes": 375
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/radio_button_unchecked-BiGiJBoL.js",
+          "rendered_bytes": 374
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/hourglass_empty-BuwVDCT9.js",
+          "rendered_bytes": 373
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/restaurant-CK3eJNU8.js",
+          "rendered_bytes": 371
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/toggle_off-BNYtYcKT.js",
+          "rendered_bytes": 368
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/toggle_on-CGqgTHZQ.js",
+          "rendered_bytes": 366
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/content_copy-DE074Ytv.js",
+          "rendered_bytes": 364
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/edit-Fvlj4TpR.js",
+          "rendered_bytes": 363
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/event-CSidaCkg.js",
+          "rendered_bytes": 363
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/backpack-xXBB6_5X.js",
+          "rendered_bytes": 361
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/local_hospital-DA4cUNQO.js",
+          "rendered_bytes": 360
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/camping-UaD__sz9.js",
+          "rendered_bytes": 359
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/credit_card-DT-y0sm9.js",
+          "rendered_bytes": 359
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/forum-D6lO3TVA.js",
+          "rendered_bytes": 359
+        },
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/launch-B8v8C4Sl.js",
+          "rendered_bytes": 359
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/grid_view-CEsa4vN2.js",
+          "rendered_bytes": 358
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/label-Cu-TJ3JL.js",
+          "rendered_bytes": 358
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/mail_outline-GYLEgqqY.js",
+          "rendered_bytes": 356
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/assessment-Bn4vu2g8.js",
+          "rendered_bytes": 355
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/location_on-Bi3RwV-i.js",
+          "rendered_bytes": 354
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/sort_arrow-J2RrVhuU.js",
+          "rendered_bytes": 354
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/topic-LVhE8B3q.js",
+          "rendered_bytes": 354
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/check_circle-C30r8l4h.js",
+          "rendered_bytes": 353
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/security-H-b0qAer.js",
+          "rendered_bytes": 353
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/clothes-De2eOm5D.js",
+          "rendered_bytes": 352
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/local_cafe-BtL5XyQy.js",
+          "rendered_bytes": 352
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/calendar_today-C8Ct_xo4.js",
+          "rendered_bytes": 351
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/flight-DRIdpB5E.js",
+          "rendered_bytes": 350
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/save_alt-ajwkJHXo.js",
+          "rendered_bytes": 350
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/comment-R1yX7xDN.js",
+          "rendered_bytes": 348
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/image-BrDKTLB_.js",
+          "rendered_bytes": 348
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/verified_user-DshLlcB0.js",
+          "rendered_bytes": 348
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/unfold_less-B2Nw8HoK.js",
+          "rendered_bytes": 347
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/hotel-DYvpmhU7.js",
+          "rendered_bytes": 346
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/folder_open-DwlSendA.js",
+          "rendered_bytes": 345
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/logout-CV4yH8h3.js",
+          "rendered_bytes": 345
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/person-3xPENoEm.js",
+          "rendered_bytes": 345
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/chat-C7U8jXIY.js",
+          "rendered_bytes": 344
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/local_pharmacy-DGE3iw37.js",
+          "rendered_bytes": 344
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/unfold_more-CzruFnst.js",
+          "rendered_bytes": 344
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/hospital-mdsqjRQ6.js",
+          "rendered_bytes": 343
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/announcement-DPqUmzTZ.js",
+          "rendered_bytes": 342
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/mail-dM-vU1Fu.js",
+          "rendered_bytes": 341
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/check_box_outline_blank-BzlHF15T.js",
+          "rendered_bytes": 339
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/login-CtRr_QhD.js",
+          "rendered_bytes": 339
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/add_circle-Bml-iwtT.js",
+          "rendered_bytes": 338
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/close-C1IJkZW3.js",
+          "rendered_bytes": 338
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/priority_high-nE7eXT_5.js",
+          "rendered_bytes": 338
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/navigate_far_next-CFqVVmV0.js",
+          "rendered_bytes": 336
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/navigate_far_before-Cx0VEhVS.js",
+          "rendered_bytes": 331
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/local_parking-DuZtxyrK.js",
+          "rendered_bytes": 330
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/error-BSGPvfit.js",
+          "rendered_bytes": 328
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/info-BKsACAJw.js",
+          "rendered_bytes": 327
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/folder-DCJw0hBV.js",
+          "rendered_bytes": 324
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/star-Czj8WCSp.js",
+          "rendered_bytes": 324
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/remove_circle-SuXa_3f0.js",
+          "rendered_bytes": 323
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/account_balance-P2Di8VuG.js",
+          "rendered_bytes": 315
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/trending_down-DVwWV3lV.js",
+          "rendered_bytes": 314
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/trending_up-eU72akWI.js",
+          "rendered_bytes": 313
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/code-B-IJTIxB.js",
+          "rendered_bytes": 310
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/delete-B0FeSAPU.js",
+          "rendered_bytes": 310
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/list-1wXYhx3d.js",
+          "rendered_bytes": 310
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/store-BrAewA4w.js",
+          "rendered_bytes": 305
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/arrow_downward-D5SzdepL.js",
+          "rendered_bytes": 302
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/arrow_forward-BB2K_t6K.js",
+          "rendered_bytes": 300
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/school-DW48WTIU.js",
+          "rendered_bytes": 300
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/first_page-BYaBuF0a.js",
+          "rendered_bytes": 299
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/arrow_back-BcfXPKRM.js",
+          "rendered_bytes": 298
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/arrow_upward-CzaWOOy9.js",
+          "rendered_bytes": 298
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/bookmark-Cc2ENSfj.js",
+          "rendered_bytes": 298
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/last_page-B1TJNRm2.js",
+          "rendered_bytes": 298
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/shield-oMWpCMue.js",
+          "rendered_bytes": 297
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/navigate_before-BjyiXgIN.js",
+          "rendered_bytes": 291
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/navigate_next-BZfIwZyg.js",
+          "rendered_bytes": 290
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/expand_less-Sfs_kmIq.js",
+          "rendered_bytes": 287
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/check-4M1HzzKE.js",
+          "rendered_bytes": 286
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/expand_more-D7lsKocj.js",
+          "rendered_bytes": 286
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/text_fields-nJNACVRc.js",
+          "rendered_bytes": 286
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/park-Byqbi8ZE.js",
+          "rendered_bytes": 285
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/format_quote-MYu9pCVR.js",
+          "rendered_bytes": 283
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/format_size-2bqwTmSq.js",
+          "rendered_bytes": 283
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/filter_list-DIIz5_d6.js",
+          "rendered_bytes": 282
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/warning-DTxRNZ8i.js",
+          "rendered_bytes": 280
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/file_download-CvFK8HQ-.js",
+          "rendered_bytes": 279
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/file_upload-Di4WcdAw.js",
+          "rendered_bytes": 279
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/near_me-B5CTzUjQ.js",
+          "rendered_bytes": 279
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/menu-D1nxDdTN.js",
+          "rendered_bytes": 275
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/fast_forward-Cpmzjz50.js",
+          "rendered_bytes": 274
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/send-BfX3GJNB.js",
+          "rendered_bytes": 273
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/fast_rewind-OCB4IEim.js",
+          "rendered_bytes": 272
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/flag-CdcxgOri.js",
+          "rendered_bytes": 272
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/home-CSL51892.js",
+          "rendered_bytes": 271
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/drag_handle-CYHhAtgs.js",
+          "rendered_bytes": 269
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/add-CrPfj9GT.js",
+          "rendered_bytes": 268
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/arrow_drop_down-D8ZFI_0Z.js",
+          "rendered_bytes": 259
+        },
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/arrow_drop_up-BYl2lC12.js",
+          "rendered_bytes": 257
+        },
+        {
+          "bundled_size_kb": 0.2,
+          "name": "assets/remove-DVnDq7QZ.js",
+          "rendered_bytes": 253
+        }
+      ],
+      "module_count": 245,
+      "name": "@uswds/uswds",
+      "rendered_bytes": 114331
+    },
+    {
+      "bundled_size_kb": 106.5,
+      "chunks": [
+        {
+          "bundled_size_kb": 106.5,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 109079
+        }
+      ],
+      "module_count": 37,
+      "name": "lib0",
+      "rendered_bytes": 109079
+    },
+    {
+      "bundled_size_kb": 101,
+      "chunks": [
+        {
+          "bundled_size_kb": 101,
+          "name": "assets/core.esm-CV-Fd6Oz.js",
+          "rendered_bytes": 103444
+        }
+      ],
+      "module_count": 1,
+      "name": "@dnd-kit/core",
+      "rendered_bytes": 103444
+    },
+    {
+      "bundled_size_kb": 80.6,
+      "chunks": [
+        {
+          "bundled_size_kb": 80.6,
+          "name": "assets/UnifiedDocumentPage-BKoh17EZ.js",
+          "rendered_bytes": 82523
+        }
+      ],
+      "module_count": 3,
+      "name": "diff-match-patch",
+      "rendered_bytes": 82523
+    },
+    {
+      "bundled_size_kb": 80,
+      "chunks": [
+        {
+          "bundled_size_kb": 80,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 81940
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-code-block-lowlight",
+      "rendered_bytes": 81940
+    },
+    {
+      "bundled_size_kb": 79.9,
+      "chunks": [
+        {
+          "bundled_size_kb": 79.9,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 81857
+        }
+      ],
+      "module_count": 1,
+      "name": "prosemirror-transform",
+      "rendered_bytes": 81857
+    },
+    {
+      "bundled_size_kb": 79.5,
+      "chunks": [
+        {
+          "bundled_size_kb": 79.5,
+          "name": "assets/index-B9K3-ops.js",
+          "rendered_bytes": 81444
+        }
+      ],
+      "module_count": 1,
+      "name": "react-router",
+      "rendered_bytes": 81444
+    },
+    {
+      "bundled_size_kb": 77.4,
+      "chunks": [
+        {
+          "bundled_size_kb": 77.4,
+          "name": "assets/index-B9K3-ops.js",
+          "rendered_bytes": 79225
+        }
+      ],
+      "module_count": 18,
+      "name": "@tanstack/query-core",
+      "rendered_bytes": 79225
+    },
+    {
+      "bundled_size_kb": 70.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 70.3,
+          "name": "assets/index-B9K3-ops.js",
+          "rendered_bytes": 71991
+        }
+      ],
+      "module_count": 1,
+      "name": "tailwind-merge",
+      "rendered_bytes": 71991
+    },
+    {
+      "bundled_size_kb": 70.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 70.1,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 71811
+        }
+      ],
+      "module_count": 1,
+      "name": "prosemirror-tables",
+      "rendered_bytes": 71811
+    },
+    {
+      "bundled_size_kb": 58.7,
+      "chunks": [
+        {
+          "bundled_size_kb": 58.7,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 60150
+        }
+      ],
+      "module_count": 6,
+      "name": "y-prosemirror",
+      "rendered_bytes": 60150
+    },
+    {
+      "bundled_size_kb": 58.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 58.3,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 59716
+        }
+      ],
+      "module_count": 1,
+      "name": "linkifyjs",
+      "rendered_bytes": 59716
+    },
+    {
+      "bundled_size_kb": 57.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 57.3,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 58704
+        }
+      ],
+      "module_count": 54,
+      "name": "@popperjs/core",
+      "rendered_bytes": 58704
+    },
+    {
+      "bundled_size_kb": 35.8,
+      "chunks": [
+        {
+          "bundled_size_kb": 35.8,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 36692
+        }
+      ],
+      "module_count": 1,
+      "name": "tippy.js",
+      "rendered_bytes": 36692
+    },
+    {
+      "bundled_size_kb": 35.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 35.2,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 36048
+        }
+      ],
+      "module_count": 1,
+      "name": "prosemirror-state",
+      "rendered_bytes": 36048
+    },
+    {
+      "bundled_size_kb": 32.6,
+      "chunks": [
+        {
+          "bundled_size_kb": 32.6,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 33407
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/react",
+      "rendered_bytes": 33407
+    },
+    {
+      "bundled_size_kb": 26.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 26.3,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 26977
+        }
+      ],
+      "module_count": 1,
+      "name": "@floating-ui/core",
+      "rendered_bytes": 26977
+    },
+    {
+      "bundled_size_kb": 25,
+      "chunks": [
+        {
+          "bundled_size_kb": 25,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 25638
+        }
+      ],
+      "module_count": 1,
+      "name": "@floating-ui/dom",
+      "rendered_bytes": 25638
+    },
+    {
+      "bundled_size_kb": 24.6,
+      "chunks": [
+        {
+          "bundled_size_kb": 24.6,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 25224
+        }
+      ],
+      "module_count": 1,
+      "name": "prosemirror-commands",
+      "rendered_bytes": 25224
+    },
+    {
+      "bundled_size_kb": 18.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 18.3,
+          "name": "assets/Tooltip-B6E3l2nG.js",
+          "rendered_bytes": 18705
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-tooltip",
+      "rendered_bytes": 18705
+    },
+    {
+      "bundled_size_kb": 16.7,
+      "chunks": [
+        {
+          "bundled_size_kb": 16.7,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 17132
+        }
+      ],
+      "module_count": 1,
+      "name": "prosemirror-history",
+      "rendered_bytes": 17132
+    },
+    {
+      "bundled_size_kb": 16.5,
+      "chunks": [
+        {
+          "bundled_size_kb": 16.5,
+          "name": "assets/IssuesList-BYdMLZwe.js",
+          "rendered_bytes": 16899
+        }
+      ],
+      "module_count": 1,
+      "name": "@dnd-kit/sortable",
+      "rendered_bytes": 16899
+    },
+    {
+      "bundled_size_kb": 16.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 16.1,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 16464
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-link",
+      "rendered_bytes": 16464
+    },
+    {
+      "bundled_size_kb": 14.8,
+      "chunks": [
+        {
+          "bundled_size_kb": 14.8,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 15115
+        }
+      ],
+      "module_count": 7,
+      "name": "react-remove-scroll",
+      "rendered_bytes": 15115
+    },
+    {
+      "bundled_size_kb": 14.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 14.2,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 14537
+        }
+      ],
+      "module_count": 1,
+      "name": "y-websocket",
+      "rendered_bytes": 14537
+    },
+    {
+      "bundled_size_kb": 13.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 13.2,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 13478
+        }
+      ],
+      "module_count": 3,
+      "name": "y-protocols",
+      "rendered_bytes": 13478
+    },
+    {
+      "bundled_size_kb": 12.4,
+      "chunks": [
+        {
+          "bundled_size_kb": 12.4,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 12742
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-table",
+      "rendered_bytes": 12742
+    },
+    {
+      "bundled_size_kb": 12.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 12.3,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 12595
+        }
+      ],
+      "module_count": 2,
+      "name": "cmdk",
+      "rendered_bytes": 12595
+    },
+    {
+      "bundled_size_kb": 12,
+      "chunks": [
+        {
+          "bundled_size_kb": 12,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 12338
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-dialog",
+      "rendered_bytes": 12338
+    },
+    {
+      "bundled_size_kb": 11.9,
+      "chunks": [
+        {
+          "bundled_size_kb": 11.9,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 12221
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/suggestion",
+      "rendered_bytes": 12221
+    },
+    {
+      "bundled_size_kb": 11.9,
+      "chunks": [
+        {
+          "bundled_size_kb": 11.9,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 12181
+        }
+      ],
+      "module_count": 2,
+      "name": "lowlight",
+      "rendered_bytes": 12181
+    },
+    {
+      "bundled_size_kb": 10.7,
+      "chunks": [
+        {
+          "bundled_size_kb": 10.7,
+          "name": "assets/index-BceanU-3.js",
+          "rendered_bytes": 10930
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-popover",
+      "rendered_bytes": 10930
+    },
+    {
+      "bundled_size_kb": 10.6,
+      "chunks": [
+        {
+          "bundled_size_kb": 10.6,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 10804
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-popper",
+      "rendered_bytes": 10804
+    },
+    {
+      "bundled_size_kb": 9.7,
+      "chunks": [
+        {
+          "bundled_size_kb": 9.7,
+          "name": "assets/emoji-picker-react.esm-D2tT7H8R.js",
+          "rendered_bytes": 9900
+        }
+      ],
+      "module_count": 1,
+      "name": "flairup",
+      "rendered_bytes": 9900
+    },
+    {
+      "bundled_size_kb": 9.4,
+      "chunks": [
+        {
+          "bundled_size_kb": 9.4,
+          "name": "assets/index-B9K3-ops.js",
+          "rendered_bytes": 9594
+        }
+      ],
+      "module_count": 10,
+      "name": "react",
+      "rendered_bytes": 9594
+    },
+    {
+      "bundled_size_kb": 9.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 9.3,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 9547
+        }
+      ],
+      "module_count": 2,
+      "name": "@floating-ui/utils",
+      "rendered_bytes": 9547
+    },
+    {
+      "bundled_size_kb": 9.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 9.3,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 9486
+        }
+      ],
+      "module_count": 1,
+      "name": "@floating-ui/react-dom",
+      "rendered_bytes": 9486
+    },
+    {
+      "bundled_size_kb": 9.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 9.2,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 9385
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-mention",
+      "rendered_bytes": 9385
+    },
+    {
+      "bundled_size_kb": 8.8,
+      "chunks": [
+        {
+          "bundled_size_kb": 8.8,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 8983
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-bubble-menu",
+      "rendered_bytes": 8983
+    },
+    {
+      "bundled_size_kb": 8.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 8.3,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 8465
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-dismissable-layer",
+      "rendered_bytes": 8465
+    },
+    {
+      "bundled_size_kb": 8.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 8.2,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 8358
+        }
+      ],
+      "module_count": 1,
+      "name": "prosemirror-gapcursor",
+      "rendered_bytes": 8358
+    },
+    {
+      "bundled_size_kb": 8.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 8.2,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 8349
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-code-block",
+      "rendered_bytes": 8349
+    },
+    {
+      "bundled_size_kb": 7.9,
+      "chunks": [
+        {
+          "bundled_size_kb": 7.9,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 8056
+        }
+      ],
+      "module_count": 2,
+      "name": "@radix-ui/react-slot",
+      "rendered_bytes": 8056
+    },
+    {
+      "bundled_size_kb": 7.6,
+      "chunks": [
+        {
+          "bundled_size_kb": 7.6,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 7749
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-focus-scope",
+      "rendered_bytes": 7749
+    },
+    {
+      "bundled_size_kb": 7.5,
+      "chunks": [
+        {
+          "bundled_size_kb": 7.5,
+          "name": "assets/core.esm-CV-Fd6Oz.js",
+          "rendered_bytes": 7669
+        }
+      ],
+      "module_count": 1,
+      "name": "@dnd-kit/utilities",
+      "rendered_bytes": 7669
+    },
+    {
+      "bundled_size_kb": 7.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 7.1,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 7265
+        }
+      ],
+      "module_count": 1,
+      "name": "rope-sequence",
+      "rendered_bytes": 7265
+    },
+    {
+      "bundled_size_kb": 6.9,
+      "chunks": [
+        {
+          "bundled_size_kb": 6.9,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 7083
+        }
+      ],
+      "module_count": 1,
+      "name": "prosemirror-schema-list",
+      "rendered_bytes": 7083
+    },
+    {
+      "bundled_size_kb": 6.5,
+      "chunks": [
+        {
+          "bundled_size_kb": 6.5,
+          "name": "assets/index-B9K3-ops.js",
+          "rendered_bytes": 6636
+        }
+      ],
+      "module_count": 8,
+      "name": "@tanstack/react-query",
+      "rendered_bytes": 6636
+    },
+    {
+      "bundled_size_kb": 6,
+      "chunks": [
+        {
+          "bundled_size_kb": 6,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 6118
+        }
+      ],
+      "module_count": 1,
+      "name": "prosemirror-dropcursor",
+      "rendered_bytes": 6118
+    },
+    {
+      "bundled_size_kb": 6,
+      "chunks": [
+        {
+          "bundled_size_kb": 6,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 6117
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-task-item",
+      "rendered_bytes": 6117
+    },
+    {
+      "bundled_size_kb": 5.9,
+      "chunks": [
+        {
+          "bundled_size_kb": 5.9,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 6080
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-collaboration",
+      "rendered_bytes": 6080
+    },
+    {
+      "bundled_size_kb": 5.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 5.2,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 5359
+        }
+      ],
+      "module_count": 1,
+      "name": "aria-hidden",
+      "rendered_bytes": 5359
+    },
+    {
+      "bundled_size_kb": 5.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 5.1,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 5230
+        }
+      ],
+      "module_count": 1,
+      "name": "y-indexeddb",
+      "rendered_bytes": 5230
+    },
+    {
+      "bundled_size_kb": 4.8,
+      "chunks": [
+        {
+          "bundled_size_kb": 4.8,
+          "name": "assets/index-B9K3-ops.js",
+          "rendered_bytes": 4910
+        }
+      ],
+      "module_count": 4,
+      "name": "scheduler",
+      "rendered_bytes": 4910
+    },
+    {
+      "bundled_size_kb": 4.7,
+      "chunks": [
+        {
+          "bundled_size_kb": 4.7,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 4784
+        }
+      ],
+      "module_count": 1,
+      "name": "prosemirror-keymap",
+      "rendered_bytes": 4784
+    },
+    {
+      "bundled_size_kb": 4.5,
+      "chunks": [
+        {
+          "bundled_size_kb": 4.5,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 4645
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-presence",
+      "rendered_bytes": 4645
+    },
+    {
+      "bundled_size_kb": 4.4,
+      "chunks": [
+        {
+          "bundled_size_kb": 4.4,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 4479
+        }
+      ],
+      "module_count": 3,
+      "name": "react-remove-scroll-bar",
+      "rendered_bytes": 4479
+    },
+    {
+      "bundled_size_kb": 4.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 4.3,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 4382
+        }
+      ],
+      "module_count": 1,
+      "name": "orderedmap",
+      "rendered_bytes": 4382
+    },
+    {
+      "bundled_size_kb": 3.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 3.3,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 3384
+        }
+      ],
+      "module_count": 3,
+      "name": "use-callback-ref",
+      "rendered_bytes": 3384
+    },
+    {
+      "bundled_size_kb": 3.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 3.3,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 3366
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-horizontal-rule",
+      "rendered_bytes": 3366
+    },
+    {
+      "bundled_size_kb": 3.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 3.2,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 3269
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-context",
+      "rendered_bytes": 3269
+    },
+    {
+      "bundled_size_kb": 3.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 3.2,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 3262
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-collaboration-cursor",
+      "rendered_bytes": 3262
+    },
+    {
+      "bundled_size_kb": 3.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 3.1,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 3202
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-ordered-list",
+      "rendered_bytes": 3202
+    },
+    {
+      "bundled_size_kb": 2.8,
+      "chunks": [
+        {
+          "bundled_size_kb": 2.8,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 2904
+        }
+      ],
+      "module_count": 2,
+      "name": "use-sidecar",
+      "rendered_bytes": 2904
+    },
+    {
+      "bundled_size_kb": 2.7,
+      "chunks": [
+        {
+          "bundled_size_kb": 2.7,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 2747
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-placeholder",
+      "rendered_bytes": 2747
+    },
+    {
+      "bundled_size_kb": 2.6,
+      "chunks": [
+        {
+          "bundled_size_kb": 2.6,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 2629
+        }
+      ],
+      "module_count": 1,
+      "name": "w3c-keyname",
+      "rendered_bytes": 2629
+    },
+    {
+      "bundled_size_kb": 2.6,
+      "chunks": [
+        {
+          "bundled_size_kb": 2.6,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 2617
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/starter-kit",
+      "rendered_bytes": 2617
+    },
+    {
+      "bundled_size_kb": 2.6,
+      "chunks": [
+        {
+          "bundled_size_kb": 2.6,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 2615
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-bold",
+      "rendered_bytes": 2615
+    },
+    {
+      "bundled_size_kb": 2.5,
+      "chunks": [
+        {
+          "bundled_size_kb": 2.5,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 2521
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-italic",
+      "rendered_bytes": 2521
+    },
+    {
+      "bundled_size_kb": 2.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 2.3,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 2335
+        }
+      ],
+      "module_count": 3,
+      "name": "react-style-singleton",
+      "rendered_bytes": 2335
+    },
+    {
+      "bundled_size_kb": 2.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 2.2,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 2229
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-hard-break",
+      "rendered_bytes": 2229
+    },
+    {
+      "bundled_size_kb": 2.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 2.2,
+          "name": "assets/index-B9K3-ops.js",
+          "rendered_bytes": 2209
+        }
+      ],
+      "module_count": 1,
+      "name": "idb-keyval",
+      "rendered_bytes": 2209
+    },
+    {
+      "bundled_size_kb": 2.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 2.2,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 2207
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-bullet-list",
+      "rendered_bytes": 2207
+    },
+    {
+      "bundled_size_kb": 2.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 2.1,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 2196
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-heading",
+      "rendered_bytes": 2196
+    },
+    {
+      "bundled_size_kb": 2.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 2.1,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 2189
+        }
+      ],
+      "module_count": 1,
+      "name": "tslib",
+      "rendered_bytes": 2189
+    },
+    {
+      "bundled_size_kb": 2.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 2.1,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 2146
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-use-controllable-state",
+      "rendered_bytes": 2146
+    },
+    {
+      "bundled_size_kb": 1.9,
+      "chunks": [
+        {
+          "bundled_size_kb": 1.9,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 1934
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-code",
+      "rendered_bytes": 1934
+    },
+    {
+      "bundled_size_kb": 1.9,
+      "chunks": [
+        {
+          "bundled_size_kb": 1.9,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 1918
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-strike",
+      "rendered_bytes": 1918
+    },
+    {
+      "bundled_size_kb": 1.6,
+      "chunks": [
+        {
+          "bundled_size_kb": 1.6,
+          "name": "assets/index-B9K3-ops.js",
+          "rendered_bytes": 1649
+        }
+      ],
+      "module_count": 1,
+      "name": "@tanstack/query-persist-client-core",
+      "rendered_bytes": 1649
+    },
+    {
+      "bundled_size_kb": 1.6,
+      "chunks": [
+        {
+          "bundled_size_kb": 1.6,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 1610
+        }
+      ],
+      "module_count": 2,
+      "name": "@radix-ui/react-primitive",
+      "rendered_bytes": 1610
+    },
+    {
+      "bundled_size_kb": 1.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 1.3,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 1360
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-blockquote",
+      "rendered_bytes": 1360
+    },
+    {
+      "bundled_size_kb": 1.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 1.3,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 1336
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-history",
+      "rendered_bytes": 1336
+    },
+    {
+      "bundled_size_kb": 1.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 1.1,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 1144
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-use-size",
+      "rendered_bytes": 1144
+    },
+    {
+      "bundled_size_kb": 1.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 1.1,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 1128
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-table-header",
+      "rendered_bytes": 1128
+    },
+    {
+      "bundled_size_kb": 1.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 1.1,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 1113
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-table-cell",
+      "rendered_bytes": 1113
+    },
+    {
+      "bundled_size_kb": 1.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 1.1,
+          "name": "assets/core.esm-CV-Fd6Oz.js",
+          "rendered_bytes": 1097
+        }
+      ],
+      "module_count": 1,
+      "name": "@dnd-kit/accessibility",
+      "rendered_bytes": 1097
+    },
+    {
+      "bundled_size_kb": 1,
+      "chunks": [
+        {
+          "bundled_size_kb": 1,
+          "name": "assets/index-B9K3-ops.js",
+          "rendered_bytes": 1074
+        }
+      ],
+      "module_count": 1,
+      "name": "@tanstack/react-query-persist-client",
+      "rendered_bytes": 1074
+    },
+    {
+      "bundled_size_kb": 1,
+      "chunks": [
+        {
+          "bundled_size_kb": 1,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 1053
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-task-list",
+      "rendered_bytes": 1053
+    },
+    {
+      "bundled_size_kb": 0.9,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.9,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 922
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-list-item",
+      "rendered_bytes": 922
+    },
+    {
+      "bundled_size_kb": 0.9,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.9,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 904
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-compose-refs",
+      "rendered_bytes": 904
+    },
+    {
+      "bundled_size_kb": 0.8,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.8,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 850
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-focus-guards",
+      "rendered_bytes": 850
+    },
+    {
+      "bundled_size_kb": 0.8,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.8,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 834
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-paragraph",
+      "rendered_bytes": 834
+    },
+    {
+      "bundled_size_kb": 0.8,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.8,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 786
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-gapcursor",
+      "rendered_bytes": 786
+    },
+    {
+      "bundled_size_kb": 0.7,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.7,
+          "name": "assets/Tooltip-B6E3l2nG.js",
+          "rendered_bytes": 722
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-visually-hidden",
+      "rendered_bytes": 722
+    },
+    {
+      "bundled_size_kb": 0.6,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 590
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-use-escape-keydown",
+      "rendered_bytes": 590
+    },
+    {
+      "bundled_size_kb": 0.6,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.6,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 566
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-arrow",
+      "rendered_bytes": 566
+    },
+    {
+      "bundled_size_kb": 0.5,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 542
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-portal",
+      "rendered_bytes": 542
+    },
+    {
+      "bundled_size_kb": 0.5,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 529
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-table-row",
+      "rendered_bytes": 529
+    },
+    {
+      "bundled_size_kb": 0.5,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.5,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 527
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-dropcursor",
+      "rendered_bytes": 527
+    },
+    {
+      "bundled_size_kb": 0.4,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 375
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-id",
+      "rendered_bytes": 375
+    },
+    {
+      "bundled_size_kb": 0.4,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.4,
+          "name": "assets/index-B9K3-ops.js",
+          "rendered_bytes": 362
+        }
+      ],
+      "module_count": 1,
+      "name": "clsx",
+      "rendered_bytes": 362
+    },
+    {
+      "bundled_size_kb": 0.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 332
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/primitive",
+      "rendered_bytes": 332
+    },
+    {
+      "bundled_size_kb": 0.3,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.3,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 313
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-use-callback-ref",
+      "rendered_bytes": 313
+    },
+    {
+      "bundled_size_kb": 0.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.2,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 227
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-document",
+      "rendered_bytes": 227
+    },
+    {
+      "bundled_size_kb": 0.2,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.2,
+          "name": "assets/PropertyRow-JcErzM4E.js",
+          "rendered_bytes": 176
+        }
+      ],
+      "module_count": 1,
+      "name": "@tiptap/extension-text",
+      "rendered_bytes": 176
+    },
+    {
+      "bundled_size_kb": 0.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.1,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 149
+        }
+      ],
+      "module_count": 1,
+      "name": "@radix-ui/react-use-layout-effect",
+      "rendered_bytes": 149
+    },
+    {
+      "bundled_size_kb": 0.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.1,
+          "name": "assets/index-DXzErCHT.js",
+          "rendered_bytes": 145
+        }
+      ],
+      "module_count": 1,
+      "name": "get-nonce",
+      "rendered_bytes": 145
+    },
+    {
+      "bundled_size_kb": 0.1,
+      "chunks": [
+        {
+          "bundled_size_kb": 0.1,
+          "name": "assets/index-B9K3-ops.js",
+          "rendered_bytes": 57
+        }
+      ],
+      "module_count": 1,
+      "name": "@tanstack/react-query-devtools",
+      "rendered_bytes": 57
+    }
+  ],
+  "initial_page_load": {
+    "css_assets": [
+      {
+        "gzip_bytes": 12569,
+        "gzip_kb": 12.3,
+        "name": "assets/index-DcOOYjNJ.css",
+        "size_bytes": 65188,
+        "size_kb": 63.7
+      }
+    ],
+    "css_bytes": 65188,
+    "css_gzip_bytes": 12569,
+    "entry_chunk": "assets/index-B9K3-ops.js",
+    "js_bytes": 292645,
+    "js_chunks": [
+      {
+        "gzip_bytes": 91693,
+        "gzip_kb": 89.5,
+        "name": "assets/index-B9K3-ops.js",
+        "size_bytes": 292645,
+        "size_kb": 285.8
+      }
+    ],
+    "js_gzip_bytes": 91693,
+    "total_bytes": 357833,
+    "total_gzip_bytes": 104262
+  },
+  "missing_fields": [],
+  "status": "complete",
+  "total_asset_bytes": 2346454,
+  "treemap_artifacts": {
+    "html": "bundle-treemap.html",
+    "svg": "bundle-treemap.svg"
+  }
+}
