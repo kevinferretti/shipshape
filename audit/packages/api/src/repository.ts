@@ -313,9 +313,7 @@ function comparableFieldsForSuite(suite: string): string[] {
       accessibility: [
         'web_base_url',
         'api_base_url',
-        'selected_routes',
         'selected_route_templates',
-        'resolved_route_parameters',
         'accessibility_sample_hash',
         'accessibility_run_settings',
       ],
