@@ -381,6 +381,7 @@ smoke:lite:
 audit:manual:
   stage: audit
   image: node:20-bookworm
+  timeout: 4h
   tags:
     - shipshape-audit
   rules:
