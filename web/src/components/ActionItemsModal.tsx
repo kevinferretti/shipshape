@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import * as Dialog from '@radix-ui/react-dialog';
+import { useQueryClient } from '@tanstack/react-query';
 import { useNavigate } from 'react-router-dom';
 import { cn } from '@/lib/cn';
-import { useActionItemsQuery, ActionItem } from '@/hooks/useActionItemsQuery';
+import { apiPost } from '@/lib/api';
+import { useActionItemsQuery, actionItemsKeys, ActionItem } from '@/hooks/useActionItemsQuery';
 import {
   ACCOUNTABILITY_TYPE_LABELS,
   createOrGetWeeklyDocumentId,
@@ -69,7 +71,19 @@ const ACCOUNTABILITY_TYPE_ICONS: Record<string, React.ReactNode> = {
   ),
 };
 
-function ActionItemRow({ item, onItemClick, isLoading }: { item: ActionItem; onItemClick: (item: ActionItem) => void; isLoading?: boolean }) {
+function ActionItemRow({
+  item,
+  onItemClick,
+  onFleetGraphAction,
+  isLoading,
+  fleetGraphAction,
+}: {
+  item: ActionItem;
+  onItemClick: (item: ActionItem) => void;
+  onFleetGraphAction: (item: ActionItem, action: 'snooze' | 'resolve') => void;
+  isLoading?: boolean;
+  fleetGraphAction?: 'snooze' | 'resolve' | null;
+}) {
   const typeLabel = item.accountability_type
     ? ACCOUNTABILITY_TYPE_LABELS[item.accountability_type] || item.accountability_type
     : 'Action Item';
@@ -78,49 +92,80 @@ function ActionItemRow({ item, onItemClick, isLoading }: { item: ActionItem; onI
     : null;
   const { text: dueText, isOverdue } = formatActionItemDueDate(item.due_date, item.days_overdue);
 
+  const isFleetGraph = item.accountability_type === 'fleetgraph_finding' && item.fleetgraph_finding_id;
+
   return (
-    <button
-      onClick={() => onItemClick(item)}
-      disabled={isLoading}
-      className="w-full flex items-center gap-4 px-4 py-3 hover:bg-border/50 transition-colors text-left disabled:opacity-50"
-    >
-      {/* Type icon */}
-      <span className={cn(
-        'flex items-center justify-center h-10 w-10 rounded-full flex-shrink-0',
-        isOverdue ? 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400' : 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
-      )}>
-        {icon}
-      </span>
+    <div>
+      <button
+        onClick={() => onItemClick(item)}
+        disabled={isLoading}
+        className="w-full flex items-center gap-4 px-4 py-3 hover:bg-border/50 transition-colors text-left disabled:opacity-50"
+      >
+        {/* Type icon */}
+        <span className={cn(
+          'flex items-center justify-center h-10 w-10 rounded-full flex-shrink-0',
+          isOverdue ? 'bg-red-100 text-red-600 dark:bg-red-900/30 dark:text-red-400' : 'bg-amber-100 text-amber-600 dark:bg-amber-900/30 dark:text-amber-400'
+        )}>
+          {icon}
+        </span>
 
-      {/* Item info */}
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2 mb-0.5">
-          <span className="text-xs font-semibold text-muted uppercase tracking-wide">{typeLabel}</span>
+        {/* Item info */}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2 mb-0.5">
+            <span className="text-xs font-semibold text-muted uppercase tracking-wide">{typeLabel}</span>
+          </div>
+          <p className="text-sm font-medium text-foreground">{item.title}</p>
+          {item.fleetgraph_summary && (
+            <p className="text-xs text-muted mt-0.5 max-h-8 overflow-hidden">{item.fleetgraph_summary}</p>
+          )}
+          {item.target_title && (
+            <p className="text-xs text-muted mt-0.5 truncate">{item.target_title}</p>
+          )}
         </div>
-        <p className="text-sm font-medium text-foreground">{item.title}</p>
-        {item.fleetgraph_summary && (
-          <p className="text-xs text-muted mt-0.5 max-h-8 overflow-hidden">{item.fleetgraph_summary}</p>
-        )}
-        {item.target_title && (
-          <p className="text-xs text-muted mt-0.5 truncate">{item.target_title}</p>
-        )}
-      </div>
 
-      {/* Due date badge */}
-      <span className={cn(
-        'px-2 py-1 text-xs font-medium rounded whitespace-nowrap',
-        isOverdue
-          ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
-          : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
-      )}>
-        {dueText}
-      </span>
+        {/* Due date badge */}
+        <span className={cn(
+          'px-2 py-1 text-xs font-medium rounded whitespace-nowrap',
+          isOverdue
+            ? 'bg-red-100 text-red-700 dark:bg-red-900/30 dark:text-red-300'
+            : 'bg-gray-100 text-gray-700 dark:bg-gray-800 dark:text-gray-300'
+        )}>
+          {dueText}
+        </span>
 
-      {/* Arrow indicator */}
-      <svg className="w-4 h-4 text-muted flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
-      </svg>
-    </button>
+        {/* Arrow indicator */}
+        <svg className="w-4 h-4 text-muted flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5l7 7-7 7" />
+        </svg>
+      </button>
+      {isFleetGraph && (
+        <div className="px-4 pb-3 pl-[4.5rem]">
+          {item.fleetgraph_recommendation && (
+            <p className="mb-2 max-h-10 overflow-hidden text-xs text-muted">{item.fleetgraph_recommendation}</p>
+          )}
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={() => onFleetGraphAction(item, 'snooze')}
+              disabled={fleetGraphAction != null}
+              className="whitespace-nowrap rounded border border-border px-2 py-1 text-xs text-muted hover:bg-border hover:text-foreground disabled:opacity-50"
+              aria-label={`Snooze ${item.title} for 24 hours`}
+            >
+              {fleetGraphAction === 'snooze' ? 'Snoozing...' : 'Snooze 24h'}
+            </button>
+            <button
+              type="button"
+              onClick={() => onFleetGraphAction(item, 'resolve')}
+              disabled={fleetGraphAction != null}
+              className="whitespace-nowrap rounded bg-accent px-2 py-1 text-xs font-medium text-white hover:bg-accent/90 disabled:opacity-50"
+              aria-label={`Resolve ${item.title}`}
+            >
+              {fleetGraphAction === 'resolve' ? 'Resolving...' : 'Resolve'}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -131,8 +176,30 @@ interface ActionItemsModalProps {
 
 export function ActionItemsModal({ open, onClose }: ActionItemsModalProps) {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { data, isLoading } = useActionItemsQuery();
   const [navigatingItemId, setNavigatingItemId] = useState<string | null>(null);
+  const [fleetGraphActionKey, setFleetGraphActionKey] = useState<string | null>(null);
+  const [fleetGraphActionError, setFleetGraphActionError] = useState<string | null>(null);
+
+  const handleFleetGraphAction = async (item: ActionItem, action: 'snooze' | 'resolve') => {
+    if (!item.fleetgraph_finding_id) return;
+    const actionKey = `${item.fleetgraph_finding_id}:${action}`;
+    setFleetGraphActionKey(actionKey);
+    setFleetGraphActionError(null);
+    try {
+      const response = await apiPost(`/api/fleetgraph/findings/${item.fleetgraph_finding_id}/${action}`);
+      if (!response.ok) {
+        throw new Error(`FleetGraph ${action} failed`);
+      }
+      await queryClient.invalidateQueries({ queryKey: actionItemsKeys.all });
+    } catch (error) {
+      console.error(`FleetGraph ${action} failed:`, error);
+      setFleetGraphActionError(`Could not ${action} the FleetGraph finding. Try again.`);
+    } finally {
+      setFleetGraphActionKey(null);
+    }
+  };
 
   const handleItemClick = async (item: ActionItem) => {
     const weeklyDocKind = getWeeklyDocumentKindForAccountabilityType(item.accountability_type);
@@ -213,6 +280,11 @@ export function ActionItemsModal({ open, onClose }: ActionItemsModalProps) {
 
           {/* Content */}
           <div className="flex-1 overflow-auto">
+            {fleetGraphActionError && (
+              <div className="border-b border-red-200 bg-red-50 px-6 py-3 text-sm text-red-700 dark:border-red-900/50 dark:bg-red-950/30 dark:text-red-300">
+                {fleetGraphActionError}
+              </div>
+            )}
             {isLoading ? (
               <div className="flex items-center justify-center py-12">
                 <div className="flex items-center gap-2 text-muted">
@@ -238,7 +310,13 @@ export function ActionItemsModal({ open, onClose }: ActionItemsModalProps) {
                     key={item.id}
                     item={item}
                     onItemClick={handleItemClick}
+                    onFleetGraphAction={handleFleetGraphAction}
                     isLoading={navigatingItemId === item.id}
+                    fleetGraphAction={
+                      item.fleetgraph_finding_id && fleetGraphActionKey?.startsWith(`${item.fleetgraph_finding_id}:`)
+                        ? fleetGraphActionKey.endsWith(':snooze') ? 'snooze' : 'resolve'
+                        : null
+                    }
                   />
                 ))}
               </div>

@@ -40,7 +40,11 @@ interface DocumentContext {
   }>;
 }
 
-interface StaleIssueCandidate {
+type ProactiveCandidateType = 'stale_issue' | 'unowned_high_priority_issue';
+
+interface IssueRiskCandidate {
+  candidate_key: string;
+  candidate_type: ProactiveCandidateType;
   id: string;
   title: string;
   ticket_number: number | null;
@@ -51,6 +55,9 @@ interface StaleIssueCandidate {
   project_id: string | null;
   project_title: string | null;
   accountable_id: string | null;
+  accountable_name: string | null;
+  created_by: string | null;
+  created_by_name: string | null;
   updated_at: string;
   hours_since_update: number;
   content_text: string;
@@ -110,7 +117,7 @@ const FleetGraphState = Annotation.Root({
   userMessage: Annotation<string | null>(),
   workspace: Annotation<WorkspaceSnapshot | null>(),
   context: Annotation<DocumentContext | null>(),
-  candidates: Annotation<StaleIssueCandidate[]>(),
+  candidates: Annotation<IssueRiskCandidate[]>(),
   findings: Annotation<FleetGraphFindingDraft[]>(),
   chatAnswer: Annotation<ChatAnswer | null>(),
   branch: Annotation<string | null>(),
@@ -236,7 +243,7 @@ function routeAfterContext(state: FleetGraphStateType): 'answerOnDemand' | 'fetc
 
 async function fetchProactiveCandidates(state: FleetGraphStateType) {
   const staleHours = Number.parseInt(process.env.FLEETGRAPH_STALE_ISSUE_HOURS || '48', 10);
-  const result = await pool.query(
+  const staleIssues = await pool.query(
     `WITH issue_projects AS (
        SELECT da.document_id, da.related_id AS project_id
        FROM document_associations da
@@ -253,6 +260,9 @@ async function fetchProactiveCandidates(state: FleetGraphStateType) {
        p.id AS project_id,
        p.title AS project_title,
        p.properties->>'accountable_id' AS accountable_id,
+       accountable.name AS accountable_name,
+       i.created_by,
+       creator.name AS created_by_name,
        i.updated_at,
        EXTRACT(EPOCH FROM (now() - i.updated_at)) / 3600 AS hours_since_update,
        i.content
@@ -260,27 +270,99 @@ async function fetchProactiveCandidates(state: FleetGraphStateType) {
      LEFT JOIN users assignee ON assignee.id::text = i.properties->>'assignee_id'
      LEFT JOIN issue_projects ip ON ip.document_id = i.id
      LEFT JOIN documents p ON p.id = ip.project_id AND p.document_type = 'project'
+     LEFT JOIN users accountable ON accountable.id::text = p.properties->>'accountable_id'
+     LEFT JOIN users creator ON creator.id = i.created_by
      WHERE i.workspace_id = $1
        AND i.document_type = 'issue'
        AND i.archived_at IS NULL
        AND i.deleted_at IS NULL
        AND COALESCE(i.properties->>'state', '') = 'in_progress'
+       AND NOT (
+         COALESCE(i.properties->>'priority', '') IN ('high', 'critical')
+         AND NULLIF(i.properties->>'assignee_id', '') IS NULL
+       )
        AND i.updated_at < now() - ($2::text || ' hours')::interval
        AND NOT EXISTS (
          SELECT 1
          FROM fleetgraph_findings f
          WHERE f.workspace_id = i.workspace_id
            AND f.dedupe_key = 'stale-issue:' || i.id::text
-           AND f.status = 'open'
-           AND f.snoozed_until IS NOT NULL
-           AND f.snoozed_until > now()
+           AND (
+             (
+               f.status = 'open'
+               AND f.snoozed_until IS NOT NULL
+               AND f.snoozed_until > now()
+             )
+             OR (
+               f.status IN ('resolved', 'dismissed')
+               AND COALESCE(f.resolved_at, f.updated_at) >= i.updated_at
+             )
+           )
        )
      ORDER BY i.updated_at ASC
      LIMIT 10`,
     [state.workspaceId, staleHours]
   );
 
-  const candidates: StaleIssueCandidate[] = result.rows.map((row) => ({
+  const unownedHighPriorityIssues = await pool.query(
+    `WITH issue_projects AS (
+       SELECT da.document_id, da.related_id AS project_id
+       FROM document_associations da
+       WHERE da.relationship_type = 'project'
+     )
+     SELECT
+       i.id,
+       i.title,
+       i.ticket_number,
+       COALESCE(i.properties->>'state', 'backlog') AS state,
+       i.properties->>'priority' AS priority,
+       NULLIF(i.properties->>'assignee_id', '') AS assignee_id,
+       p.id AS project_id,
+       p.title AS project_title,
+       p.properties->>'accountable_id' AS accountable_id,
+       accountable.name AS accountable_name,
+       i.created_by,
+       creator.name AS created_by_name,
+       i.updated_at,
+       EXTRACT(EPOCH FROM (now() - i.updated_at)) / 3600 AS hours_since_update,
+       i.content
+     FROM documents i
+     LEFT JOIN issue_projects ip ON ip.document_id = i.id
+     LEFT JOIN documents p ON p.id = ip.project_id AND p.document_type = 'project'
+     LEFT JOIN users accountable ON accountable.id::text = p.properties->>'accountable_id'
+     LEFT JOIN users creator ON creator.id = i.created_by
+     WHERE i.workspace_id = $1
+       AND i.document_type = 'issue'
+       AND i.archived_at IS NULL
+       AND i.deleted_at IS NULL
+       AND COALESCE(i.properties->>'state', '') NOT IN ('done', 'cancelled')
+       AND COALESCE(i.properties->>'priority', '') IN ('high', 'critical')
+       AND NULLIF(i.properties->>'assignee_id', '') IS NULL
+       AND NOT EXISTS (
+         SELECT 1
+         FROM fleetgraph_findings f
+         WHERE f.workspace_id = i.workspace_id
+           AND f.dedupe_key = 'unowned-high-priority-issue:' || i.id::text
+           AND (
+             (
+               f.status = 'open'
+               AND f.snoozed_until IS NOT NULL
+               AND f.snoozed_until > now()
+             )
+             OR (
+               f.status IN ('resolved', 'dismissed')
+               AND COALESCE(f.resolved_at, f.updated_at) >= i.updated_at
+             )
+           )
+       )
+     ORDER BY i.updated_at ASC
+     LIMIT 10`,
+    [state.workspaceId]
+  );
+
+  const staleCandidates: IssueRiskCandidate[] = staleIssues.rows.map((row) => ({
+    candidate_key: `stale-issue:${row.id}`,
+    candidate_type: 'stale_issue',
     id: String(row.id),
     title: row.title || 'Untitled issue',
     ticket_number: row.ticket_number ?? null,
@@ -291,10 +373,40 @@ async function fetchProactiveCandidates(state: FleetGraphStateType) {
     project_id: row.project_id ?? null,
     project_title: row.project_title ?? null,
     accountable_id: row.accountable_id ?? null,
+    accountable_name: row.accountable_name ?? null,
+    created_by: row.created_by ?? null,
+    created_by_name: row.created_by_name ?? null,
     updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
     hours_since_update: Math.round(Number(row.hours_since_update || 0)),
     content_text: extractText(row.content).slice(0, 2000),
   }));
+
+  const unownedCandidates: IssueRiskCandidate[] = unownedHighPriorityIssues.rows.map((row) => ({
+    candidate_key: `unowned-high-priority-issue:${row.id}`,
+    candidate_type: 'unowned_high_priority_issue',
+    id: String(row.id),
+    title: row.title || 'Untitled issue',
+    ticket_number: row.ticket_number ?? null,
+    state: row.state,
+    priority: row.priority ?? null,
+    assignee_id: row.assignee_id ?? null,
+    assignee_name: null,
+    project_id: row.project_id ?? null,
+    project_title: row.project_title ?? null,
+    accountable_id: row.accountable_id ?? null,
+    accountable_name: row.accountable_name ?? null,
+    created_by: row.created_by ?? null,
+    created_by_name: row.created_by_name ?? null,
+    updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
+    hours_since_update: Math.round(Number(row.hours_since_update || 0)),
+    content_text: extractText(row.content).slice(0, 2000),
+  }));
+
+  const unownedIssueIds = new Set(unownedCandidates.map((candidate) => candidate.id));
+  const candidates = [
+    ...staleCandidates.filter((candidate) => !unownedIssueIds.has(candidate.id)),
+    ...unownedCandidates,
+  ];
 
   return {
     candidates,
@@ -310,19 +422,37 @@ async function reasonProactive(state: FleetGraphStateType) {
   const model = createModel();
   const prompt = {
     workspace: state.workspace,
-    detection: 'stale_in_progress_issue',
-    stale_issue_candidates: state.candidates.map((candidate) => ({
-      id: candidate.id,
-      title: candidate.title,
-      ticket_number: candidate.ticket_number,
-      state: candidate.state,
-      priority: candidate.priority,
-      assignee_name: candidate.assignee_name,
-      project_title: candidate.project_title,
-      updated_at: candidate.updated_at,
-      hours_since_update: candidate.hours_since_update,
-      issue_text_excerpt: candidate.content_text,
-    })),
+    detection: 'project_risk_signals',
+    stale_issue_candidates: state.candidates
+      .filter((candidate) => candidate.candidate_type === 'stale_issue')
+      .map((candidate) => ({
+        candidate_id: candidate.candidate_key,
+        title: candidate.title,
+        ticket_number: candidate.ticket_number,
+        state: candidate.state,
+        priority: candidate.priority,
+        assignee_name: candidate.assignee_name,
+        project_title: candidate.project_title,
+        accountable_name: candidate.accountable_name,
+        updated_at: candidate.updated_at,
+        hours_since_update: candidate.hours_since_update,
+        issue_text_excerpt: candidate.content_text,
+      })),
+    unowned_high_priority_candidates: state.candidates
+      .filter((candidate) => candidate.candidate_type === 'unowned_high_priority_issue')
+      .map((candidate) => ({
+        candidate_id: candidate.candidate_key,
+        title: candidate.title,
+        ticket_number: candidate.ticket_number,
+        state: candidate.state,
+        priority: candidate.priority,
+        project_title: candidate.project_title,
+        accountable_name: candidate.accountable_name,
+        created_by_name: candidate.created_by_name,
+        updated_at: candidate.updated_at,
+        hours_since_update: candidate.hours_since_update,
+        issue_text_excerpt: candidate.content_text,
+      })),
   };
 
   const response = await model.invoke([
@@ -330,17 +460,18 @@ async function reasonProactive(state: FleetGraphStateType) {
       role: 'system',
       content: [
         'You are FleetGraph, a project intelligence agent inside Ship.',
-        'Your job is to decide which stale in-progress issues are worth notifying a team member about.',
+        'Your job is to decide which project risk signals are worth notifying a team member about.',
         'Return only JSON. Do not update Ship data. A human must approve any state-changing action.',
         'Use severity high only when the issue appears blocking, overdue, or project-critical.',
+        'High-priority active issues without an assignee should usually surface unless the context clearly says ownership is intentionally deferred.',
       ].join(' '),
     },
     {
       role: 'user',
-      content: `Analyze these real Ship issues and produce findings.\n\n${JSON.stringify(prompt, null, 2)}\n\nReturn JSON in this shape:\n{"findings":[{"candidate_id":"uuid","severity":"low|medium|high|critical","title":"short title","summary":"what is wrong","rationale":"why this should surface now","recommendation":"specific next human decision"}]}`,
+      content: `Analyze these real Ship issues and produce findings.\n\n${JSON.stringify(prompt, null, 2)}\n\nReturn JSON in this shape:\n{"findings":[{"candidate_id":"candidate_id from input","severity":"low|medium|high|critical","title":"short title","summary":"what is wrong","rationale":"why this should surface now","recommendation":"specific next human decision"}]}`,
     },
   ], {
-    tags: ['fleetgraph', 'proactive', 'stale_issue'],
+    tags: ['fleetgraph', 'proactive', 'project_risk'],
     metadata: {
       workspace_id: state.workspaceId,
       run_id: state.runId,
@@ -353,24 +484,42 @@ async function reasonProactive(state: FleetGraphStateType) {
   );
 
   const candidateById = new Map(state.candidates.map((candidate) => [candidate.id, candidate]));
+  const candidateByKey = new Map(state.candidates.map((candidate) => [candidate.candidate_key, candidate]));
   const findings: FleetGraphFindingDraft[] = [];
   for (const item of parsed.findings || []) {
     const candidateId = typeof item.candidate_id === 'string' ? item.candidate_id : '';
-    const candidate = candidateById.get(candidateId);
+    const candidate = candidateByKey.get(candidateId) || candidateById.get(candidateId);
     if (!candidate) continue;
 
-    const targetUserId = candidate.assignee_id || candidate.accountable_id || null;
+    const targetUserId = candidate.assignee_id || candidate.accountable_id || candidate.created_by || null;
+    const findingType = candidate.candidate_type === 'stale_issue'
+      ? 'stale_issue'
+      : 'unowned_high_priority_issue';
+    const defaultTitle = candidate.candidate_type === 'stale_issue'
+      ? `Stale issue: ${candidate.title}`
+      : `Unowned high-priority issue: ${candidate.title}`;
+    const defaultSummary = candidate.candidate_type === 'stale_issue'
+      ? `${candidate.title} has not changed recently.`
+      : `${candidate.title} is high priority and has no assignee.`;
+    const defaultRationale = candidate.candidate_type === 'stale_issue'
+      ? 'The issue is in progress and has no recent update.'
+      : 'High-priority active work should have a clear owner before it drifts.';
+    const defaultRecommendation = candidate.candidate_type === 'stale_issue'
+      ? 'Decide whether to unblock, reassign, or update the issue.'
+      : 'Assign an owner, defer the issue, or explicitly accept the ownership gap.';
+
     findings.push({
-      finding_type: 'stale_issue',
+      finding_type: findingType,
       severity: normalizeSeverity(item.severity),
-      title: stringOrDefault(item.title, `Stale issue: ${candidate.title}`).slice(0, 200),
-      summary: stringOrDefault(item.summary, `${candidate.title} has not changed recently.`),
-      rationale: stringOrDefault(item.rationale, 'The issue is in progress and has no recent update.'),
-      recommendation: stringOrDefault(item.recommendation, 'Decide whether to unblock, reassign, or update the issue.'),
+      title: stringOrDefault(item.title, defaultTitle).slice(0, 200),
+      summary: stringOrDefault(item.summary, defaultSummary),
+      rationale: stringOrDefault(item.rationale, defaultRationale),
+      recommendation: stringOrDefault(item.recommendation, defaultRecommendation),
       target_document_id: candidate.id,
       target_user_id: targetUserId,
-      dedupe_key: `stale-issue:${candidate.id}`,
+      dedupe_key: candidate.candidate_key,
       evidence: {
+        candidate_type: candidate.candidate_type,
         issue_id: candidate.id,
         ticket_number: candidate.ticket_number,
         state: candidate.state,
@@ -378,6 +527,8 @@ async function reasonProactive(state: FleetGraphStateType) {
         assignee_name: candidate.assignee_name,
         project_id: candidate.project_id,
         project_title: candidate.project_title,
+        accountable_name: candidate.accountable_name,
+        created_by_name: candidate.created_by_name,
         updated_at: candidate.updated_at,
         hours_since_update: candidate.hours_since_update,
       },

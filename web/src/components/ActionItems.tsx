@@ -46,6 +46,11 @@ const ACCOUNTABILITY_TYPE_ICONS: Record<string, React.ReactNode> = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
     </svg>
   ),
+  fleetgraph_finding: (
+    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 4a7 7 0 016.93 6.01M11 4V2m0 2a7 7 0 00-6.93 6.01M4.07 10.01H2m2.07 0A7 7 0 0011 18m0 0v2m0-2a7 7 0 006.93-7.99m0 0H20M8.5 9.5l2.5 2.5 4.5-5" />
+    </svg>
+  ),
 };
 
 function ActionItemRow({ item }: { item: ActionItem }) {
