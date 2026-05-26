@@ -18,6 +18,90 @@ config({ path: join(dirname(fileURLToPath(import.meta.url)), '../../.env.local')
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
+const legacyBaselineVersion = '037_week_dashboard_model';
+
+async function hasLegacySchemaBaseline(pool: Pool): Promise<boolean> {
+  const requiredTables = [
+    'audit_logs',
+    'sessions',
+    'oauth_state',
+    'documents',
+    'document_associations',
+    'document_history',
+    'document_snapshots',
+    'api_tokens',
+    'sprint_iterations',
+    'issue_iterations',
+    'files',
+    'document_links',
+    'comments',
+  ];
+
+  const tableResult = await pool.query<{ table_name: string }>(
+    `
+      SELECT table_name
+      FROM information_schema.tables
+      WHERE table_schema = 'public'
+        AND table_type = 'BASE TABLE'
+        AND table_name = ANY($1)
+    `,
+    [requiredTables]
+  );
+  const existingTables = new Set(tableResult.rows.map(row => row.table_name));
+  if (requiredTables.some(table => !existingTables.has(table))) {
+    return false;
+  }
+
+  const requiredColumns = [
+    ['documents', 'visibility'],
+    ['documents', 'archived_at'],
+    ['documents', 'deleted_at'],
+    ['documents', 'converted_to_id'],
+    ['documents', 'converted_from_id'],
+    ['document_history', 'automated_by'],
+    ['comments', 'parent_id'],
+  ];
+
+  const columnResult = await pool.query<{ table_name: string; column_name: string }>(
+    `
+      SELECT table_name, column_name
+      FROM information_schema.columns
+      WHERE table_schema = 'public'
+        AND table_name = ANY($1)
+    `,
+    [[...new Set(requiredColumns.map(([table]) => table))]]
+  );
+  const existingColumns = new Set(
+    columnResult.rows.map(row => `${row.table_name}.${row.column_name}`)
+  );
+
+  return requiredColumns.every(([table, column]) => existingColumns.has(`${table}.${column}`));
+}
+
+async function adoptLegacyMigrationHistory(
+  pool: Pool,
+  migrationFiles: string[],
+  appliedMigrations: Set<string>
+): Promise<number> {
+  if (appliedMigrations.size > 0 || !(await hasLegacySchemaBaseline(pool))) {
+    return 0;
+  }
+
+  const baselineVersions = migrationFiles
+    .map(file => file.replace('.sql', ''))
+    .filter(version => version <= legacyBaselineVersion);
+
+  for (const version of baselineVersions) {
+    await pool.query<never>(
+      'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+      [version]
+    );
+    appliedMigrations.add(version);
+  }
+
+  return baselineVersions.length;
+}
+
 async function migrate() {
   await loadProductionSecrets();
 
@@ -89,6 +173,16 @@ async function migrate() {
     // Step 4: Get list of already-applied migrations
     const appliedResult = await pool.query('SELECT version FROM schema_migrations ORDER BY version');
     const appliedMigrations = new Set(appliedResult.rows.map(r => r.version));
+    const adoptedMigrations = await adoptLegacyMigrationHistory(
+      pool,
+      migrationFiles,
+      appliedMigrations
+    );
+    if (adoptedMigrations > 0) {
+      console.log(
+        `Adopted existing schema baseline; recorded ${adoptedMigrations} legacy migration version(s)`
+      );
+    }
 
     // Step 5: Run pending migrations
     let migrationsRun = 0;
