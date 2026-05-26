@@ -105,6 +105,12 @@ export function AppLayout() {
 
   useRealtimeEvent('accountability:updated', handleAccountabilityUpdate);
 
+  const handleFleetGraphUpdate = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: actionItemsKeys.all });
+  }, [queryClient]);
+
+  useRealtimeEvent('fleetgraph:updated', handleFleetGraphUpdate);
+
   // Cleanup celebration timeout on unmount
   useEffect(() => {
     return () => {

@@ -14,6 +14,7 @@ import { issueKeys } from '@/hooks/useIssuesQuery';
 import { projectKeys, useProjectWeeksQuery } from '@/hooks/useProjectsQuery';
 import { TabBar } from '@/components/ui/TabBar';
 import { useCurrentDocument } from '@/contexts/CurrentDocumentContext';
+import { FleetGraphChat } from '@/components/FleetGraphChat';
 import {
   getTabsForDocument,
   documentTypeHasTabs,
@@ -491,54 +492,68 @@ export function UnifiedDocumentPage() {
     const TabComponent = currentTabConfig?.component;
 
     return (
-      <div className="flex h-full flex-col">
-        {/* Tab bar */}
-        <div className="border-b border-border px-4">
-          <TabBar
-            tabs={tabs}
-            activeTab={activeTab || tabs[0]?.id}
-            onTabChange={(tab: string) => {
-              // Navigate to new URL - first tab gets clean URL, others get tab suffix
-              if (tab === tabConfig[0]?.id) {
-                navigate(`/documents/${id}`);
-              } else {
-                navigate(`/documents/${id}/${tab}`);
-              }
-            }}
-          />
-        </div>
+      <>
+        <div className="flex h-full flex-col">
+          {/* Tab bar */}
+          <div className="border-b border-border px-4">
+            <TabBar
+              tabs={tabs}
+              activeTab={activeTab || tabs[0]?.id}
+              onTabChange={(tab: string) => {
+                // Navigate to new URL - first tab gets clean URL, others get tab suffix
+                if (tab === tabConfig[0]?.id) {
+                  navigate(`/documents/${id}`);
+                } else {
+                  navigate(`/documents/${id}/${tab}`);
+                }
+              }}
+            />
+          </div>
 
-        {/* Content area with lazy-loaded tab component */}
-        <div className="flex-1 overflow-hidden">
-          <Suspense
-            fallback={
-              <div className="flex h-full items-center justify-center">
-                <div className="text-muted">Loading...</div>
-              </div>
-            }
-          >
-            {TabComponent && (
-              <TabComponent documentId={id!} document={document} nestedPath={nestedPath} />
-            )}
-          </Suspense>
+          {/* Content area with lazy-loaded tab component */}
+          <div className="flex-1 overflow-hidden">
+            <Suspense
+              fallback={
+                <div className="flex h-full items-center justify-center">
+                  <div className="text-muted">Loading...</div>
+                </div>
+              }
+            >
+              {TabComponent && (
+                <TabComponent documentId={id!} document={document} nestedPath={nestedPath} />
+              )}
+            </Suspense>
+          </div>
         </div>
-      </div>
+        <FleetGraphChat
+          documentId={id!}
+          documentTitle={document.title}
+          documentType={document.document_type}
+        />
+      </>
     );
   }
 
   // Non-tabbed documents render directly in editor
   return (
-    <UnifiedEditor
-      document={unifiedDocument}
-      sidebarData={sidebarData}
-      onUpdate={handleUpdate}
-      onTypeChange={handleTypeChange}
-      onDocumentConverted={handleDocumentConverted}
-      onBack={hideBackButton ? undefined : handleBack}
-      backLabel={hideBackButton ? undefined : backLabel}
-      onDelete={handleDelete}
-      showTypeSelector={true}
-      titleSuffix={standupAuthorName}
-    />
+    <>
+      <UnifiedEditor
+        document={unifiedDocument}
+        sidebarData={sidebarData}
+        onUpdate={handleUpdate}
+        onTypeChange={handleTypeChange}
+        onDocumentConverted={handleDocumentConverted}
+        onBack={hideBackButton ? undefined : handleBack}
+        backLabel={hideBackButton ? undefined : backLabel}
+        onDelete={handleDelete}
+        showTypeSelector={true}
+        titleSuffix={standupAuthorName}
+      />
+      <FleetGraphChat
+        documentId={id!}
+        documentTitle={document.title}
+        documentType={document.document_type}
+      />
+    </>
   );
 }
