@@ -83,13 +83,13 @@ async function adoptLegacyMigrationHistory(
   migrationFiles: string[],
   appliedMigrations: Set<string>
 ): Promise<number> {
-  if (appliedMigrations.size > 0 || !(await hasLegacySchemaBaseline(pool))) {
+  if (!(await hasLegacySchemaBaseline(pool))) {
     return 0;
   }
 
   const baselineVersions = migrationFiles
     .map(file => file.replace('.sql', ''))
-    .filter(version => version <= legacyBaselineVersion);
+    .filter(version => version <= legacyBaselineVersion && !appliedMigrations.has(version));
 
   for (const version of baselineVersions) {
     await pool.query<never>(
