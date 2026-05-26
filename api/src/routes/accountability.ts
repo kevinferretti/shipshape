@@ -8,8 +8,28 @@
 import { Router, Request, Response } from 'express';
 import { authMiddleware, assertAuthContext } from '../middleware/auth.js';
 import { checkMissingAccountability } from '../services/accountability.js';
+import { getOpenFleetGraphFindingsForUser } from '../services/fleetgraph.js';
 
 const router = Router();
+
+interface ActionItemResponse {
+  id: string;
+  title: string;
+  state: string;
+  priority: string;
+  ticket_number: number;
+  display_id: string;
+  is_system_generated: boolean;
+  accountability_type: string;
+  accountability_target_id: string | null;
+  target_title: string;
+  due_date: string | null;
+  days_overdue: number;
+  person_id: string | null;
+  project_id: string | null;
+  week_number: number | null;
+  [key: string]: unknown;
+}
 
 /**
  * GET /api/accountability/action-items
@@ -34,12 +54,13 @@ router.get('/action-items', authMiddleware, async (req: Request, res: Response) 
 
     // Get all missing accountability items via inference
     const missingItems = await checkMissingAccountability(userId, workspaceId);
+    const fleetGraphFindings = await getOpenFleetGraphFindingsForUser(workspaceId, userId);
 
     // Calculate days overdue for each item
     const today = new Date();
     today.setUTCHours(0, 0, 0, 0);
 
-    const items = missingItems.map((item) => {
+    const items: ActionItemResponse[] = missingItems.map((item) => {
       let daysOverdue = -999; // Default for items with no due date
 
       if (item.dueDate) {
@@ -74,6 +95,43 @@ router.get('/action-items', authMiddleware, async (req: Request, res: Response) 
         week_number: item.weekNumber || null,
       };
     });
+
+    const fleetGraphItems = fleetGraphFindings.map((finding) => {
+      const createdAt = finding.created_at instanceof Date
+        ? finding.created_at
+        : new Date(finding.created_at);
+      const createdDate = new Date(Date.UTC(
+        createdAt.getUTCFullYear(),
+        createdAt.getUTCMonth(),
+        createdAt.getUTCDate()
+      ));
+      const diffTime = today.getTime() - createdDate.getTime();
+      const daysOverdue = Math.floor(diffTime / (1000 * 60 * 60 * 24));
+
+      return {
+        id: `fleetgraph-${finding.id}`,
+        title: finding.title,
+        state: 'todo',
+        priority: finding.severity === 'critical' || finding.severity === 'high' ? 'high' : 'medium',
+        ticket_number: 0,
+        display_id: '',
+        is_system_generated: true,
+        accountability_type: 'fleetgraph_finding',
+        accountability_target_id: finding.target_document_id,
+        target_title: finding.target_title || 'FleetGraph finding',
+        due_date: createdDate.toISOString().split('T')[0] || null,
+        days_overdue: daysOverdue,
+        person_id: null,
+        project_id: null,
+        week_number: null,
+        fleetgraph_finding_id: finding.id,
+        fleetgraph_summary: finding.summary,
+        fleetgraph_recommendation: finding.recommendation,
+        fleetgraph_severity: finding.severity,
+      };
+    });
+
+    items.push(...fleetGraphItems);
 
     // Sort by urgency: overdue first (highest days_overdue), then by due date
     items.sort((a, b) => {

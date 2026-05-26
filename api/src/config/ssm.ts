@@ -6,8 +6,9 @@
  * Secrets Storage:
  * ─────────────────
  * SSM Parameter Store (/ship/{env}/):
- *   - DATABASE_URL, SESSION_SECRET, CORS_ORIGIN
+ *   - DATABASE_URL, SESSION_SECRET, CORS_ORIGIN, CDN_DOMAIN, APP_BASE_URL
  *   - S3_UPLOADS_BUCKET
+ *   - OPENAI_API_KEY and FleetGraph/LangSmith configuration
  *   - Application config that changes per environment
  *   - CAIA OAuth credentials (CAIA_ISSUER_URL, CAIA_CLIENT_ID, etc.)
  */
@@ -48,6 +49,26 @@ async function getOptionalSSMSecret(name: string): Promise<string | undefined> {
   }
 }
 
+const requiredProductionConfigNames = [
+  'DATABASE_URL',
+  'SESSION_SECRET',
+  'CORS_ORIGIN',
+  'CDN_DOMAIN',
+  'APP_BASE_URL',
+] as const;
+
+const optionalProductionConfigNames = [
+  'S3_UPLOADS_BUCKET',
+  'OPENAI_API_KEY',
+  'FLEETGRAPH_OPENAI_MODEL',
+  'FLEETGRAPH_SCHEDULER_ENABLED',
+  'FLEETGRAPH_POLL_INTERVAL_MS',
+  'FLEETGRAPH_STALE_ISSUE_HOURS',
+  'LANGSMITH_TRACING',
+  'LANGSMITH_API_KEY',
+  'LANGSMITH_PROJECT',
+] as const;
+
 export async function loadProductionSecrets(): Promise<void> {
   if (process.env.NODE_ENV !== 'production') {
     return; // Use .env files for local dev
@@ -58,36 +79,33 @@ export async function loadProductionSecrets(): Promise<void> {
 
   console.log(`Loading secrets from SSM path: ${basePath}`);
 
-  const [
-    databaseUrl,
-    sessionSecret,
-    corsOrigin,
-    cdnDomain,
-    appBaseUrl,
-    uploadsBucket,
-  ] = await Promise.all([
-    getSSMSecret(`${basePath}/DATABASE_URL`),
-    getSSMSecret(`${basePath}/SESSION_SECRET`),
-    getSSMSecret(`${basePath}/CORS_ORIGIN`),
-    getSSMSecret(`${basePath}/CDN_DOMAIN`),
-    getSSMSecret(`${basePath}/APP_BASE_URL`),
-    getOptionalSSMSecret(`${basePath}/S3_UPLOADS_BUCKET`),
-  ]);
+  const requiredValues = await Promise.all(
+    requiredProductionConfigNames.map((name) => getSSMSecret(`${basePath}/${name}`))
+  );
+  requiredProductionConfigNames.forEach((name, index) => {
+    process.env[name] = requiredValues[index];
+  });
 
-  process.env.DATABASE_URL = databaseUrl;
-  process.env.SESSION_SECRET = sessionSecret;
-  process.env.CORS_ORIGIN = corsOrigin;
-  process.env.CDN_DOMAIN = cdnDomain;
-  process.env.APP_BASE_URL = appBaseUrl;
-  if (uploadsBucket) {
-    process.env.S3_UPLOADS_BUCKET = uploadsBucket;
+  const optionalEntries = await Promise.all(
+    optionalProductionConfigNames.map(async (name) => ({
+      name,
+      value: await getOptionalSSMSecret(`${basePath}/${name}`),
+    }))
+  );
+
+  const loadedOptionalNames: string[] = [];
+  for (const { name, value } of optionalEntries) {
+    if (value) {
+      process.env[name] = value;
+      loadedOptionalNames.push(name);
+    }
   }
 
   console.log('Secrets loaded from SSM Parameter Store');
-  console.log(`CORS_ORIGIN: ${corsOrigin}`);
-  console.log(`CDN_DOMAIN: ${cdnDomain}`);
-  console.log(`APP_BASE_URL: ${appBaseUrl}`);
-  if (uploadsBucket) {
-    console.log(`S3_UPLOADS_BUCKET: ${uploadsBucket}`);
+  console.log(`CORS_ORIGIN: ${process.env.CORS_ORIGIN}`);
+  console.log(`CDN_DOMAIN: ${process.env.CDN_DOMAIN}`);
+  console.log(`APP_BASE_URL: ${process.env.APP_BASE_URL}`);
+  if (loadedOptionalNames.length > 0) {
+    console.log(`Optional SSM config loaded: ${loadedOptionalNames.join(', ')}`);
   }
 }

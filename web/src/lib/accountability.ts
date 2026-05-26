@@ -13,6 +13,7 @@ export const ACCOUNTABILITY_TYPE_LABELS: Record<string, string> = {
   project_retro: 'Complete retro',
   changes_requested_plan: 'Revise plan',
   changes_requested_retro: 'Revise retro',
+  fleetgraph_finding: 'FleetGraph',
 };
 
 const PLAN_ACCOUNTABILITY_TYPES = new Set([

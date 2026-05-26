@@ -7,8 +7,8 @@ WORKDIR /app
 # Disable SSL strict mode for government VPN environments (MUST be before any npm commands)
 RUN npm config set strict-ssl false
 
-# Install pnpm
-RUN npm install -g pnpm@9.15.4 && pnpm config set strict-ssl false
+# Install the package manager version declared by the workspace.
+RUN npm install -g pnpm@10.27.0 && pnpm config set strict-ssl false
 
 # Copy package files for dependency installation
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./

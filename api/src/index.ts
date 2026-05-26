@@ -39,6 +39,12 @@ async function main() {
   server.listen(PORT, () => {
     console.log(`API server running on http://localhost:${PORT}`);
     console.log(`CORS origin: ${CORS_ORIGIN}`);
+
+    import('./services/fleetgraph-scheduler.js')
+      .then(({ startFleetGraphScheduler }) => startFleetGraphScheduler())
+      .catch((err) => {
+        console.error('Failed to start FleetGraph scheduler:', err);
+      });
   });
 }
 

@@ -62,6 +62,11 @@ const ACCOUNTABILITY_TYPE_ICONS: Record<string, React.ReactNode> = {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
     </svg>
   ),
+  fleetgraph_finding: (
+    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 4a7 7 0 016.93 6.01M11 4V2m0 2a7 7 0 00-6.93 6.01M4.07 10.01H2m2.07 0A7 7 0 0011 18m0 0v2m0-2a7 7 0 006.93-7.99m0 0H20M8.5 9.5l2.5 2.5 4.5-5" />
+    </svg>
+  ),
 };
 
 function ActionItemRow({ item, onItemClick, isLoading }: { item: ActionItem; onItemClick: (item: ActionItem) => void; isLoading?: boolean }) {
@@ -93,6 +98,9 @@ function ActionItemRow({ item, onItemClick, isLoading }: { item: ActionItem; onI
           <span className="text-xs font-semibold text-muted uppercase tracking-wide">{typeLabel}</span>
         </div>
         <p className="text-sm font-medium text-foreground">{item.title}</p>
+        {item.fleetgraph_summary && (
+          <p className="text-xs text-muted mt-0.5 max-h-8 overflow-hidden">{item.fleetgraph_summary}</p>
+        )}
         {item.target_title && (
           <p className="text-xs text-muted mt-0.5 truncate">{item.target_title}</p>
         )}

@@ -18,6 +18,10 @@ export interface ActionItem {
   person_id?: string | null;
   project_id?: string | null;
   week_number?: number | null;
+  fleetgraph_finding_id?: string;
+  fleetgraph_summary?: string;
+  fleetgraph_recommendation?: string;
+  fleetgraph_severity?: 'low' | 'medium' | 'high' | 'critical';
 }
 
 interface ActionItemsResponse {
