@@ -35,25 +35,7 @@ async function migrate() {
   try {
     console.log('Running database migrations...');
 
-    // Step 1: Run schema.sql for initial setup
-    const schemaPath = join(__dirname, 'schema.sql');
-    const schema = readFileSync(schemaPath, 'utf-8');
-    await pool.query(schema);
-    console.log('✅ Schema applied');
-
-    // Step 2: Create migrations tracking table
-    await pool.query<never>(`
-      CREATE TABLE IF NOT EXISTS schema_migrations (
-        version TEXT PRIMARY KEY,
-        applied_at TIMESTAMPTZ DEFAULT now()
-      )
-    `);
-
-    // Step 3: Get list of already-applied migrations
-    const appliedResult = await pool.query('SELECT version FROM schema_migrations ORDER BY version');
-    const appliedMigrations = new Set(appliedResult.rows.map(r => r.version));
-
-    // Step 4: Find and run pending migrations
+    // Step 1: Find numbered migrations
     const migrationsDir = join(__dirname, 'migrations');
     let migrationFiles: string[] = [];
 
@@ -65,6 +47,50 @@ async function migrate() {
       console.log('ℹ️  No migrations directory found');
     }
 
+    // Step 2: Create migrations tracking table
+    await pool.query<never>(`
+      CREATE TABLE IF NOT EXISTS schema_migrations (
+        version TEXT PRIMARY KEY,
+        applied_at TIMESTAMPTZ DEFAULT now()
+      )
+    `);
+
+    // Step 3: Apply schema.sql only for truly empty databases. Existing databases
+    // must advance through numbered migrations so failures are not hidden.
+    const tableCountResult = await pool.query<{ count: number }>(`
+      SELECT COUNT(*)::int AS count
+      FROM information_schema.tables
+      WHERE table_schema = 'public'
+        AND table_type = 'BASE TABLE'
+        AND table_name <> 'schema_migrations'
+    `);
+    const hasApplicationTables = (tableCountResult.rows[0]?.count ?? 0) > 0;
+
+    if (!hasApplicationTables) {
+      const schemaPath = join(__dirname, 'schema.sql');
+      const schema = readFileSync(schemaPath, 'utf-8');
+      await pool.query(schema);
+      console.log('✅ Schema snapshot applied');
+
+      for (const file of migrationFiles) {
+        const version = file.replace('.sql', '');
+        await pool.query<never>(
+          'INSERT INTO schema_migrations (version) VALUES ($1) ON CONFLICT (version) DO NOTHING',
+          [version]
+        );
+      }
+
+      console.log(`✅ Recorded ${migrationFiles.length} migration version(s) from schema snapshot`);
+      return;
+    }
+
+    console.log('Existing database schema detected; skipping schema snapshot');
+
+    // Step 4: Get list of already-applied migrations
+    const appliedResult = await pool.query('SELECT version FROM schema_migrations ORDER BY version');
+    const appliedMigrations = new Set(appliedResult.rows.map(r => r.version));
+
+    // Step 5: Run pending migrations
     let migrationsRun = 0;
     for (const file of migrationFiles) {
       const version = file.replace('.sql', '');
@@ -101,14 +127,8 @@ async function migrate() {
     }
 
   } catch (error) {
-    const errorMessage = error instanceof Error ? error.message : String(error);
-    // "already exists" errors from schema.sql are fine
-    if (errorMessage.includes('already exists')) {
-      console.log('Database schema already exists, continuing...');
-    } else {
-      console.error('Database migration failed:', error);
-      process.exit(1);
-    }
+    console.error('Database migration failed:', error);
+    process.exit(1);
   } finally {
     await pool.end();
   }
