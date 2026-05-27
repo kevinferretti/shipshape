@@ -1,435 +1,360 @@
-# ShipShape
+## **FleetGraph**
 
-Auditing and Improving a Production TypeScript Codebase
+_A Project Intelligence Agent for Ship_
 
-Target Repository: `US-Department-of-the-Treasury/ship`  
-https://github.com/US-Department-of-the-Treasury/ship
+## **Background**
 
-## Before You Start: Codebase Orientation (4 Hours)
+## **Ship shows you what’s happening. It doesn’t tell you what’s wrong.**
 
-Before you audit anything, complete the Appendix: Codebase Orientation Checklist at the end of this document. This structured process walks you through understanding the repository architecture, the tech stack decisions, the data model, and the development workflow. Your orientation notes become part of your final submission.
+Project teams drift. Issues go stale, sprints slip, standups don’t get logged, blockers sit unresolved for days. The people responsible are busy, context-switching, and rarely looking at a dashboard when something goes wrong. The solution isn’t a better dashboard. It’s an agent that watches the system for them - and does something about it.
 
-This week emphasizes reading code over writing code. You will spend more time understanding existing patterns than creating new ones. Orientation is the first step in that methodology.
+Your job is to build a project intelligence agent that reads the state of a project in Ship, reasons about what it finds, and makes the experience meaningfully better for the people using it. The agent should be **proactive** , meaning it should surface things nobody asked for. It should make decisions, not just fetch data. And it should know when to act and when to wait for a human.
 
-## Background
+Problem detection is one place to start. But don’t stop there. Challenge yourself to identify every way a graph agent could make Ship more useful - not just for catching what’s wrong, but for making the right next action obvious. The best implementations will find use cases we haven’t thought of yet. Your job is to discover what this tool can do for a project team - and build it.
 
-Every software engineer who joins a new company faces the same challenge on day one: a codebase they have never seen, built by people they have never met, using patterns they may not recognize. The ability to orient yourself in an unfamiliar system, assess its health, and improve it with confidence is the defining skill that separates junior engineers from senior ones.
+Your implementation must include a chat interface - but it must be embedded in context and scoped to what the user is looking at. A chat window on an issue should know about that issue. A chat window on a sprint should know about that sprint. It should feel like a power feature, not the primary interaction model. A standalone chatbot is not a graph agent.
 
-Ship is a project management tool built by the U.S. Department of the Treasury. It combines documentation, issue tracking, and sprint planning into a single application. The codebase is a TypeScript monorepo with a React frontend, Express backend, PostgreSQL database, and real-time collaboration powered by WebSockets and Yjs. It has 73+ Playwright E2E tests, Docker and Terraform deployment configs, and a unified document model where everything (issues, docs, projects, sprints) lives in a single table.
+The underlying goal is not to build a feature. It is to understand what problems a graph agent can solve that nothing else can - and prove it with working software running against real data.
 
-This project does not ask you to build a new feature from scratch. It asks you to do what production engineers actually do: inherit a system, understand it deeply, measure its health, diagnose its weaknesses, and make it better with proof.
+## **Project Overview**
 
-Gate: Project completion is required for Austin admission.
+One-week sprint with four deadlines:
 
-## Project Overview
+|**Checkpoint**|**Deadline**|
+|---|---|
+|Architecture Defense|4 hours after assignment|
+|MVP|Tuesday, 11:59 PM|
+|Early Submission|Thursday, 11:59 PM|
+|Final Submission|**Sunday, Noon**|
 
-Seven-day sprint with two phases:
 
-| Checkpoint | Deadline | Focus |
-| --- | --- | --- |
-| Orientation | 4 hours after receiving the project | Read the codebase, complete orientation checklist |
-| Audit Report | Tuesday, 11:59 PM (36 hours) | Baseline measurements for all 8 categories |
-| Implementation | Friday, 11:59 PM | Measurable improvements across all 8 categories |
-| Final Submission | Sunday, 11:59 PM | Polish, documentation, presentation |
 
-## Phase 1: The Audit (36 Hours)
+## **The Two Modes of FleetGraph**
 
-Hard gate. You must submit a written audit report with baseline measurements for all 8 categories below. This report is your diagnostic. It tells us you understand the system before you touch it.
+FleetGraph operates in two distinct modes. You must implement both.
 
-For each category, you must:
+## **Proactive - the agent pushes**
 
-1. Describe how you measured it (tools, commands, methodology)
-2. Provide concrete baseline numbers
-3. Identify the specific weaknesses or opportunities you found
-4. Rank the severity or impact of each finding
+The graph runs on its own schedule or in response to Ship events. It monitors project state, detects conditions worth surfacing, and delivers findings to the team without being asked. The agent decides when something is worth acting on and when to stay quiet.
 
-You do not fix anything during the audit. Diagnosis comes before treatment.
+## **On-Demand - the user pulls**
 
-### Category 1: Type Safety
+The graph runs when a user invokes it from within the Ship interface. The chat interface is context-aware: it knows what the user is looking at and uses that as the starting point for its reasoning. The user asks a question or requests an action; the graph does the work.
 
-What you are measuring: The strength of TypeScript's type system as used in this codebase. This includes explicit `any` types, type assertions (`as`), non-null assertions (`!`), `@ts-ignore` and `@ts-expect-error` directives, untyped function parameters, and implicit `any` from missing return types.
+**Both modes run through the same graph architecture.** The difference is the trigger, not the graph.
 
-#### How to Measure
+## **What the Agent Is Responsible For**
 
-- Run `grep` or a static analysis tool to count all type safety violations across the codebase.
-- Check the `tsconfig.json` for strict mode settings. If strict mode is off, run `tsc --strict --noEmit` and count the errors.
-- Break down violations by package (`web/`, `api/`, `shared/`) and by violation type.
-- Identify the 5 most violation-dense files and explain why they are problematic.
+**You must define this.** It is your first deliverable and lives in FLEETGRAPH.md.
 
-#### Audit Deliverable
+Before writing any code, answer:
 
-| Metric | Your Baseline |
-| --- | --- |
-| Total `any` types | ___ |
-| Total type assertions (`as`) | ___ |
-| Total non-null assertions (`!`) | ___ |
-| Total `@ts-ignore` / `@ts-expect-error` | ___ |
-| Strict mode enabled? | Yes / No |
-| Strict mode error count (if disabled) | ___ |
-| Top 5 violation-dense files | List with counts |
+- What does this agent monitor proactively?
 
-#### Improvement Target
+- What does it reason about when invoked on demand?
 
-Eliminate 25% of type safety violations. Every fix must preserve existing functionality (all tests still pass). Superficial fixes do not count. Replacing `any` with `unknown` without proper type narrowing is not an improvement. Each fix must include correct, meaningful types that reflect the actual data.
+- What can it do autonomously?
 
-### Category 2: Bundle Size
+- What must it always ask a human about before acting?
 
-What you are measuring: The size of the production frontend bundle. Large bundles slow down initial page load, hurt performance on slow networks, and waste bandwidth. You are looking for oversized dependencies, missing code splitting, unused imports, and opportunities to reduce what the browser has to download.
+- Who does it notify, and under what conditions?
 
-#### How to Measure
+- How does it know who is on a project and what their role is?
 
-- Build the production frontend and record the total output size.
-- Use a bundle visualization tool (e.g., `rollup-plugin-visualizer`, `vite-bundle-analyzer`, or `source-map-explorer`) to generate a treemap of the bundle.
-- Identify the largest chunks and the largest individual dependencies within them.
-- Check for unused dependencies: cross-reference `package.json` dependencies against actual imports in the source code.
-- Evaluate whether code splitting is in use and where lazy loading could reduce initial load.
+- How does the on-demand mode use context from the current view?
 
-#### Audit Deliverable
+This is a design problem. There is no prescribed answer. The quality of your agent’s responsibility definition is graded as a primary deliverable.
 
-| Metric | Your Baseline |
-| --- | --- |
-| Total production bundle size | ___ KB |
-| Largest chunk | ___ (name + size) |
-| Number of chunks | ___ |
-| Top 3 largest dependencies | List with sizes |
-| Unused dependencies identified | List |
+## **Trigger Model**
 
-#### Improvement Target
+The proactive mode must run without a user present. How it does that is your decision to make and defend:
 
-15% reduction in total production bundle size, or implement code splitting that reduces initial page load bundle by 20%. Provide before/after bundle analysis output. Removing functionality to shrink the bundle does not count.
+- Does it poll on a schedule? How frequently?
 
-### Category 3: API Response Time
+- Is it triggered by Ship events via webhook?
 
-What you are measuring: How fast the backend responds under realistic conditions. This is not about testing with an empty database. Seed the database with meaningful volume, then measure.
+- Is it a hybrid of both?
 
-#### How to Measure
+There is no correct answer. There is a defensible one. Document your decision and its tradeoffs in FLEETGRAPH.md.
 
-- Seed the database with realistic data: 500+ documents, 100+ issues, 20+ users, 10+ sprints. Use `pnpm db:seed` or write your own seed script.
-- Identify the 5 most important API endpoints by tracing the frontend's network requests during common user flows.
-- Benchmark each endpoint using a load testing tool (`autocannon`, `k6`, `hey`, or similar). Record P50, P95, and P99 response times.
-- Test under concurrent load: 10, 25, and 50 simultaneous connections.
-- Identify the slowest endpoints and hypothesize why they are slow.
+## **Observability**
 
-#### Audit Deliverable
+LangGraph traces automatically once these are set. If you are not using LangGraph, you are responsible for instrumenting your graph manually to produce equivalent traces.
 
-| Endpoint | P50 | P95 | P99 |
-| --- | --- | --- | --- |
-| 1. ___ | ___ms | ___ms | ___ms |
-| 2. ___ | ___ms | ___ms | ___ms |
-| 3. ___ | ___ms | ___ms | ___ms |
-| 4. ___ | ___ms | ___ms | ___ms |
-| 5. ___ | ___ms | ___ms | ___ms |
+You will submit shared observability trace links as part of every deliverable. Traces must demonstrate that the graph produces different execution paths under different conditions. A graph that looks identical across every run is a pipeline, not a graph.
 
-#### Improvement Target
+## **MVP Requirements (Due Tuesday, 11:59 PM)**
 
-20% reduction in P95 response time on at least 2 endpoints. You must provide before/after benchmarks run under identical conditions (same data volume, same concurrency, same hardware). Document the root cause of each bottleneck.
+All items required to pass:
 
-### Category 4: Database Query Efficiency
+- ☐ Graph running with at least one proactive detection wired end-to-end
 
-What you are measuring: How efficiently the application queries the database. The unified document model (everything in one table) creates specific query patterns worth examining. You are looking for N+1 queries, missing indexes, full table scans, and unnecessary data fetching.
+- ☐ LangSmith tracing enabled with at least two shared trace links submitted showing different execution paths
 
-#### How to Measure
+- ☐ FLEETGRAPH.md submitted with Agent Responsibility and Use Cases sections completed - at least 5 use cases defined
 
-- Enable PostgreSQL query logging (`log_statement = 'all'` in `postgresql.conf` or via Docker environment variables).
-- Execute 5 common user flows: load the main page, view a document, list issues, load a sprint board, search for content.
-- Count total queries executed per flow.
-- Run `EXPLAIN ANALYZE` on the slowest queries.
-- Check for missing indexes by examining `WHERE` clauses against existing indexes.
-- Identify N+1 patterns: places where a list view triggers one query per item instead of a batch query.
+- ☐ Graph outline complete - node types, edges, and branching conditions documented in FLEETGRAPH.md
 
-#### Audit Deliverable
+- ☐ At least one human-in-the-loop gate implemented
 
-| User Flow | Total Queries | Slowest Query (ms) | N+1 Detected? |
-| --- | --- | --- | --- |
-| Load main page | ___ | ___ms | Yes / No |
-| View a document | ___ | ___ms | Yes / No |
-| List issues | ___ | ___ms | Yes / No |
-| Load sprint board | ___ | ___ms | Yes / No |
-| Search content | ___ | ___ms | Yes / No |
+- ☐ Running against real Ship data - no mocked responses
 
-#### Improvement Target
+- ☐ Agent chat and notifications are accessible in the UI
 
-20% reduction in total query count on at least one user flow, or 50% improvement on the slowest query. Provide before/after `EXPLAIN ANALYZE` output. Document what was inefficient and why your change fixes it.
+- ☐ Deployed and publicly accessible
 
-### Category 5: Test Coverage and Quality
+- ☐ Trigger model decision documented and defended in FLEETGRAPH.md
 
-What you are measuring: What the existing test suite covers, what it misses, and how reliable it is. Ship has 73+ Playwright E2E tests. Your job is to understand what they test, find the gaps, and assess test reliability.
+## **Performance Requirements**
 
-#### How to Measure
+|**Metric**|**Goal**|
+|---|---|
+|Problem detection latency|< 5 minutes from event appearing in Ship to agent<br>surfacing it|
+|Cost per graph run|Documented and defended in FLEETGRAPH.md|
+|Estimated runs per day|Documented and defended in FLEETGRAPH.md|
 
-- Run the Category 5 audit harness: `pnpm audit:tests`. This is the full audited test set for this category: API Vitest, web Vitest, and Playwright E2E. Do not use root `pnpm test` as the full-suite metric because it currently runs API Vitest only.
-- Record pass/fail counts, skipped counts, flaky tests, and total runtime from structured test runner output, not hand-parsed console summaries.
-- Identify flaky tests by running each audited suite 3 times with Playwright retries disabled for the audit run. A retry-passed Playwright test must still be visible as a reliability problem, not hidden by the runner.
-- Map critical user flows (document CRUD, real-time sync, auth, sprint management, issue lifecycle, file upload) through the maintained `audit/test-flow-map.json` contract. Treat a flow as zero coverage only when none of its mapped test files exist with executable test definitions.
-- If code coverage tooling is not configured, configure it and report line/branch coverage per package. Coverage percentages must come from full API/web coverage runs; do not substitute passing-subset coverage when the full suite fails.
 
-#### Audit Deliverable
 
-| Metric | Your Baseline |
-| --- | --- |
-| Total tests | ___ |
-| Pass / Fail / Flaky | ___ / ___ / ___ |
-| Suite runtime | ___s |
-| Critical flows with zero coverage | List them |
-| Code coverage % (if measured) | web: ___% / api: ___% |
+Detection latency will be verified with a timed test run. An event will be introduced into Ship and the clock starts. The agent must surface it within the window.
 
-The audit artifacts must also preserve the command matrix, per-test pass/fail matrix across repeated runs, critical-flow map hash, test config hashes, Playwright worker count, retry policy, and whether E2E was included so before/after runs can be compared under the same measurement conditions.
+## **Test Cases**
 
-#### Improvement Target
+You define your own test cases. For each use case in your use case document, provide:
 
-Add meaningful tests for 3 previously untested critical paths, or fix 3 flaky tests with documented root cause analysis. "Meaningful" means the test catches a real regression, not just asserting that a page loads. Each test must include a comment explaining what risk it mitigates.
+- The Ship state that should trigger the agent
 
-### Category 6: Runtime Error and Edge Case Handling
+- What the agent should detect or produce
 
-What you are measuring: How the application behaves when things go wrong. This covers error boundaries, unhandled promise rejections, network failure recovery (especially during real-time collaboration), malformed input handling, and user-facing error states.
+- The LangSmith trace from a run against that state
 
-#### How to Measure
+You own the test cases. The grader verifies that your agent does what you said it would do, given the conditions you defined. Document all test cases and trace links in FLEETGRAPH.md.
 
-- Open browser DevTools and monitor the console during normal usage. Count errors and warnings.
-- Test network failure: disconnect while editing a document collaboratively, then reconnect. Does data survive? Does the UI recover?
-- Test malformed input: submit empty forms, extremely long text, special characters, HTML/script injection.
-- Test concurrent edge cases: two users editing the same document field simultaneously.
-- Throttle the network to 3G and use the app. Note every spinner that hangs, every silent failure, every missing loading state.
-- Check server logs for unhandled errors during all of the above.
+## **AI Cost Analysis**
 
-#### Audit Deliverable
+## **Development and Testing Costs**
 
-| Metric | Your Baseline |
-| --- | --- |
-| Console errors during normal usage | ___ |
-| Unhandled promise rejections (server) | ___ |
-| Network disconnect recovery | Pass / Partial / Fail |
-| Missing error boundaries | List locations |
-| Silent failures identified | List with reproduction steps |
+Track and report your actual spend:
 
-#### Improvement Target
+- Claude API costs (input and output token breakdown)
 
-Fix 3 error handling gaps. At least one must involve a real user-facing data loss or confusion scenario (not just a missing loading spinner). Each fix requires reproduction steps, before/after behavior, and a screenshot or recording.
+- Number of graph agent invocations during development
 
-### Category 7: Accessibility Compliance
+- Total development spend
 
-What you are measuring: Ship claims Section 508 compliance and WCAG 2.1 AA conformance. Your job is to verify those claims. This means automated accessibility scanning, keyboard navigation testing, screen reader testing, and color contrast verification across the application's major pages.
+## **Production Cost Projections**
 
-#### How to Measure
+Estimate monthly costs at scale:
 
-- Run Lighthouse accessibility audits on every major page of the application. Record the score for each.
-- Run an automated accessibility scanner (`axe-core`, `pa11y`, or the axe browser extension) and categorize violations by severity (Critical, Serious, Moderate, Minor).
-- Test full keyboard navigation: can you reach every interactive element using only Tab, Enter, Escape, and arrow keys?
-- Test with a screen reader (VoiceOver, NVDA, or similar). Can you understand the page structure and interact with all controls?
-- Check color contrast ratios on text, buttons, and interactive elements against the WCAG 2.1 AA 4.5:1 minimum.
+|**100 Users**|**1,000 Users**|**10,000 Users**|
+|---|---|---|
+|$___/month|$___/month|$___/month|
 
-#### Audit Deliverable
 
-| Metric | Your Baseline |
-| --- | --- |
-| Lighthouse accessibility score (per page) | List scores |
-| Total Critical/Serious violations | ___ |
-| Keyboard navigation completeness | Full / Partial / Broken |
-| Color contrast failures | ___ |
-| Missing ARIA labels or roles | List locations |
 
-#### Improvement Target
+Include assumptions: proactive runs per project per day, on-demand invocations per user per day, average tokens per invocation.
 
-Achieve a Lighthouse accessibility score improvement of 10+ points on the lowest-scoring page, or fix all Critical/Serious violations on the 3 most important pages. Provide before/after Lighthouse reports or axe scan output as evidence.
+## **Deliverables**
 
-### Category 8: Security Audit
+All final deliverables live in two files at the root of your repository:
 
-What you are measuring: The real attack surface of a production government web application. Ship has authentication, WebSocket connections, user-generated content, a PostgreSQL backend, and third-party dependencies. Your job is not to run a scanner and report the output. Your job is to build a tool that actively probes the running application, then interpret what it finds.
+|**File**|**Contents**|
+|---|---|
+|PRESEARCH.md|Completed pre-search checklist|
+|FLEETGRAPH.md|All sections below, filled in|
 
-#### The Security Probe Tool
 
-You must build a security probe tool as part of this category. The tool is a deliverable, not optional. It must be a runnable script or CLI that actively tests the live application across at least four attack surfaces:
 
-* Authentication and session handling: test for weak session tokens, missing token expiry, unauthenticated route access, and privilege escalation between user roles  
-* WebSocket message validation: send malformed, oversized, and unexpected message types to the WebSocket endpoint. Does the server crash, silently accept invalid state, or reject correctly?  
-* Input sanitization: test for XSS, SQL injection, and excessively long input across all user-facing fields. Include both stored and reflected vectors  
-* Dependency vulnerabilities: programmatically run npm audit and parse the output. Flag any high or critical CVEs and identify which application features depend on the vulnerable package
+FLEETGRAPH.md must contain the following completed sections at final submission:
 
-The tool must produce a structured report (JSON or markdown) with findings, severity ratings, and reproduction steps for each issue. It must be runnable by a grader against a fresh instance of the app with a single command.
+|**Section**|**Due**|
+|---|---|
+|Agent Responsibility|MVP|
+|Graph Diagram|MVP|
+|Use Cases|MVP|
+|Trigger Model|MVP|
+|Test Cases|Early Submission|
+|Architecture Decisions|Early Submission|
+|Cost Analysis|Final Submission|
 
-#### Manual Review Requirements
 
-In addition to the probe tool, conduct manual review of:
 
-* CORS and CSP configuration: are cross-origin requests properly restricted?  
-* Environment variable and secret handling: are secrets ever exposed to the client bundle or logged?  
-* Rate limiting: can a single client hammer the API or WebSocket endpoint without restriction?  
-* Error message verbosity: do error responses leak stack traces, SQL, or internal paths?
+## **Constraints**
 
-#### Audit Deliverable
+- LangGraph is recommended; any other framework requires manual LangSmith instrumentation
 
-| Metric | Your Baseline |
-| :---- | :---- |
-| Security probe tool | Runnable (Yes / No) |
-| Auth/session vulnerabilities found | List with severity |
-| WebSocket validation failures | List with severity |
-| Input sanitization failures | List with severity |
-| High/Critical CVEs in dependencies | Count \+ list |
-| CORS/CSP misconfiguration | Yes / No \+ details |
-| Secrets exposure risk | Yes / No \+ details |
-| Rate limiting absent on endpoints | List |
-| Verbose error leakage | Yes / No \+ examples |
+- LangSmith tracing required from day one
 
-#### Improvement Target
+- Chat interface must be embedded in context - no standalone chatbot pages
 
-Fix at least 2 verified vulnerabilities with before/after proof. Each fix must include: the vulnerability class, the reproduction steps used to confirm it, the fix applied, and evidence that the fix works (tool output before vs. after, or a test that catches the regression). Fixes must not break existing tests.
+## **`PRESEARCH`**
 
-## Phase 2: Implementation (4.5 Days)
+The goal is to make informed decisions about your agent’s responsibilities and architecture.
 
-Improve all 8 categories. Your audit report guides your priorities, but you must deliver measurable improvement in every category. The passing threshold for each category is defined by its Improvement Target above.
+## **Phase 1: Define Your Agent**
 
-### Implementation Rules
+## **1. Agent Responsibility Scoping**
 
-1. Before/After proof is mandatory. Every improvement must include a reproducible benchmark or measurement showing the before state and the after state, run under identical conditions.
-2. Tests must still pass. If any existing test breaks because of your change, you must either fix the test (with justification) or revert the change.
-3. Document your reasoning. For each improvement, write a short explanation of: what you changed, why the original code was suboptimal, why your approach is better, and what tradeoffs you made.
-4. No cosmetic changes. Renaming variables, reformatting code, or updating comments do not count as improvements unless they directly support a measurable change in one of the 8 categories.
-5. Commit discipline matters. Each improvement should be in its own branch or clearly separated commit(s) with descriptive messages. We will read your git history.
+- What events in Ship should the agent monitor proactively?
 
-## Learning Objectives
+- What constitutes a condition worth surfacing?
 
-This project is designed to build the skills that matter most in your first 90 days at a new job.
+- What is the agent allowed to do without human approval?
 
-| Skill | How This Project Develops It |
-| --- | --- |
-| TypeScript Fluency | You must read and understand thousands of lines of TypeScript before changing a single one. The type safety audit forces you to understand generics, discriminated unions, utility types, and strict mode. |
-| Software Architecture | You are analyzing a real monorepo with clear separation of concerns (`web/`, `api/`, `shared/`), a unified document model, and real-time collaboration infrastructure. You must understand how these pieces fit together. |
-| System Architecture | The full stack includes PostgreSQL, Express, React, WebSockets, Yjs, Docker, and Terraform. You will trace data flow from the browser through the API to the database and back. |
-| Codebase Navigation | Day-one skill at every job. You will develop a systematic process for orienting yourself in an unfamiliar codebase: finding entry points, tracing request flows, reading documentation. |
-| Performance Engineering | Profiling, load testing, query analysis, build optimization, bundle analysis. You will learn to measure before you optimize, and prove your improvements with data. |
-| Professional Engineering Practices | Commit discipline, before/after benchmarking, written technical reasoning, reproducible measurements. This is how senior engineers work. |
+- What must always require confirmation?
 
-## Discovery Requirement
+- How does the agent know who is on a project?
 
-Find 3 things in this codebase that you did not know before. These can be TypeScript features, architectural patterns, libraries, design decisions, or engineering practices that were new to you. For each discovery:
+- How does the agent know who to notify?
 
-1. Name the thing you discovered
-2. Where you found it in the codebase (file path and line range)
-3. What it does and why it matters
-4. How you would apply this knowledge in a future project
+- How does the on-demand mode use context from the current view?
 
-## Ship Tech Stack Reference
+## **2. Use Case Discovery (minimum 5)**
 
-You are working with this codebase, not choosing your own stack. Understand it deeply.
+- Think about the roles: Director, PM, Engineer
 
-| Layer | Technology | Key Files |
-| --- | --- | --- |
-| Frontend | React, Vite, TailwindCSS | `web/src/` |
-| Editor | TipTap + Yjs (real-time collaboration) | `web/src/` (editor components) |
-| Backend | Express, Node.js | `api/src/` |
-| Database | PostgreSQL | `api/src/db/` |
-| Real-time | WebSocket + Yjs | `api/src/collaboration/` |
-| Shared Types | TypeScript | `shared/` |
-| Testing | Playwright E2E | `e2e/` |
-| Infrastructure | Docker, Terraform | `Dockerfile`, `terraform/` |
-| Package Manager | pnpm workspaces | `pnpm-workspace.yaml` |
+- For each use case define: role, trigger, what the agent detects or produces, what the human decides
 
-## Key Architecture Decisions
+- Do not invent use cases - discover pain points first
 
-Everything is a document. Issues, wiki pages, projects, and sprints all share a single documents table with a `document_type` discriminator. Understand the tradeoffs of this approach.
+## **3. Trigger Model Decision**
 
-Server is truth. The app is offline-tolerant but server-authoritative. Real-time sync uses Yjs CRDTs for the editor and WebSocket messages for presence and cursor tracking.
+- When does the proactive agent run without a user present?
 
-Boring technology. The team deliberately chose well-understood tools. When you find something that could be "better" with a newer tool, ask yourself what the original team valued and why.
+- Poll vs. webhook vs. hybrid - what are the tradeoffs?
 
-## Submission Requirements
+- How stale is too stale for your use cases?
 
-Deadline: Sunday 10:59 PM CT
+- What does your choice cost at 100 projects? At 1,000?
 
-| Deliverable | Requirements |
-| --- | --- |
-| GitHub Repository | Forked repo with all improvements on clearly labeled branches. Setup guide in README. |
-| Audit Report | Written report with baseline measurements for all 8 categories. Include methodology, tools used, and raw data. |
-| Improvement Documentation | For each of the 8 categories: before measurement, explanation of root cause, description of fix, after measurement, proof of reproducibility. |
-| Discovery Write-up | 3 things you learned, with codebase references and reflection. |
-| Demo Video (3-5 min) | Walk through your audit findings and improvements. Show before/after measurements. Explain your reasoning. |
-| AI Cost Analysis | Dev spend + reflection on AI tool effectiveness for codebase comprehension. |
-| Deployed Application | Your improved fork running and publicly accessible. |
-| Social Post | Share on X or LinkedIn: what you learned auditing a government codebase, key findings, tag `@GauntletAI`. |
+## **Phase 2: Graph Architecture**
 
-## How This Is Graded
+## **4. Node Design**
 
-### Audit Report (Pass/Fail Gate)
+- What are your context, fetch, reasoning, action, and output nodes?
 
-Your audit report must include baseline measurements for all 8 categories. Incomplete audits are an automatic fail regardless of implementation quality. We are assessing your ability to diagnose a system, not just fix one.
+- Which fetch nodes run in parallel?
 
-### Implementation (Scored)
+- Where are your conditional edges and what triggers each branch?
 
-| Criteria | Weight | What We Look For |
-| --- | --- | --- |
-| Measurable improvement | 40% | Did you hit the target in all 8 categories? Are your before/after measurements reproducible? |
-| Technical depth | 25% | Do your fixes demonstrate genuine understanding of the root cause, or are they surface-level patches? |
-| TypeScript quality | 15% | Is your new code well-typed? Do you use TypeScript features appropriately (generics, narrowing, utility types)? |
-| Documentation quality | 10% | Is your reasoning clear, concise, and technically sound? Could another engineer follow your logic? |
-| Commit discipline | 10% | Clean git history, descriptive messages, logical separation of changes. |
+## **5. State Management**
 
-## Final Note
+- What state does the graph carry across a session?
 
-A thorough audit with targeted, well-documented improvements beats a scattered attempt to fix everything superficially. Depth over breadth. Proof over promises.
+- What state persists between proactive runs?
 
-Project completion is required for Austin admission.
+- How do you avoid redundant API calls?
 
-## Appendix: Codebase Orientation Checklist
+## **6. Human-in-the-Loop Design**
 
-Complete this before auditing. Save your notes as a reference document. The goal is to build a mental model of the entire system before measuring anything.
+- Which actions require confirmation?
 
-### Phase 1: First Contact
+- What does the confirmation experience look like in Ship?
 
-#### 1. Repository Overview
+- What happens if the human dismisses or snoozes?
 
-- Clone the repo and get it running locally. Document every step, including anything that was not in the README.
-- Read every file in the `docs/` folder. Summarize the key architectural decisions in your own words.
-- Read the `shared/` package. What types are defined? How are they used across the frontend and backend?
-- Create a diagram of how the `web/`, `api/`, and `shared/` packages relate to each other.
+## **7. Error and Failure Handling**
 
-#### 2. Data Model
+- What does the agent do when Ship API is down?
 
-- Find the database schema (migrations or seed files). Map out the tables and their relationships.
-- Understand the unified document model: how does one table serve docs, issues, projects, and sprints?
-- What is the `document_type` discriminator? How is it used in queries?
-- How does the application handle document relationships (linking, parent-child, project membership)?
+- How does it degrade gracefully?
 
-#### 3. Request Flow
+- What gets cached and for how long?
 
-- Pick one user action (e.g., creating an issue) and trace it from the React component through the API route to the database query and back.
-- Identify the middleware chain: what runs before every API request?
-- How does authentication work? What happens to an unauthenticated request?
+## **Phase 3: Stack and Deployment**
 
-### Phase 2: Deep Dive
+## **8. Deployment Model**
 
-#### 4. Real-time Collaboration
+- Where does the proactive agent run when no user is present?
 
-- How does the WebSocket connection get established?
-- How does Yjs sync document state between users?
-- What happens when two users edit the same document at the same time?
-- How does the server persist Yjs state?
+- How is it kept alive?
 
-#### 5. TypeScript Patterns
+- How does it authenticate with Ship without a user session?
 
-- What TypeScript version is the project using?
-- What are the `tsconfig.json` settings? Is strict mode on?
-- How are types shared between frontend and backend (the `shared/` package)?
-- Find examples of: generics, discriminated unions, utility types (`Partial`, `Pick`, `Omit`), and type guards in the codebase.
-- Are there any patterns you do not recognize? Research them.
+## **9. Performance**
 
-#### 6. Testing Infrastructure
+- How does your trigger model achieve the < 5 minute detection latency goal?
 
-- How are the Playwright tests structured? What fixtures are used?
-- How does the test database get set up and torn down?
-- Run the full test suite. How long does it take? Do all tests pass?
+- • What is your token budget per invocation?
 
-#### 7. Build and Deploy
+- Where are the cost cliffs in your architecture?
 
-- Read the `Dockerfile`. What does the build process produce?
-- Read the `docker-compose.yml`. What services does it start?
-- Skim the Terraform configs. What cloud infrastructure does the app expect?
-- How does the CI/CD pipeline work (if configured)?
+## **`FLEETGRAPH.md`**
 
-### Phase 3: Synthesis
+_Submission template - fill in each section as you build_
 
-#### 8. Architecture Assessment
+## **Agent Responsibility**
 
-- What are the 3 strongest architectural decisions in this codebase? Why?
-- What are the 3 weakest points? Where would you focus improvement?
-- If you had to onboard a new engineer to this codebase, what would you tell them first?
-- What would break first if this app had 10x more users?
+_Define what this agent monitors, what it reasons about, what it can do autonomously, what requires human approval, who it notifies and when, and how the on-demand mode uses context from the current view._
+
+## **Graph Diagram**
+
+_Provide a visual map of your graph covering both proactive and on-demand modes. Include all nodes, edges, and conditional branches. Submit either a LangGraph Studio screenshot (embedded as an image) or a Mermaid diagram as a code block._
+
+## **Use Cases**
+
+_Define at least 5 use cases. For each, provide: role, trigger, what the agent detects or produces, and what the human decides._
+
+|**#**|**Role**|**Trigger**|**Agent Detects / Produces**|**Human Decides**|
+|---|---|---|---|---|
+|1|||||
+|2|||||
+|3|||||
+|4|||||
+|5|||||
+
+
+
+## **Trigger Model**
+
+_Document your trigger model decision - poll, webhook, or hybrid. Explain the tradeoffs and defend your choice in terms of cost, reliability, and detection latency._
+
+## **Test Cases**
+
+_For each use case above, provide: the Ship state that should trigger the agent, what the agent should detect or produce, and the LangSmith trace link from a run against that state._
+
+|**#**|**Ship State**|**Expected Output**|**Trace Link**|
+|---|---|---|---|
+|1||||
+|2||||
+|3||||
+|4||||
+|5||||
+
+
+
+## **Architecture Decisions**
+
+_Document your key architecture decisions and the tradeoffs you considered. Cover: framework choice, node design rationale, state management approach, and deployment model._
+
+## **Cost Analysis**
+
+## **Development and Testing Costs**
+
+|**Item**|**Amount**|
+|---|---|
+|Claude API - input tokens||
+|Claude API - output tokens||
+|Total invocations during development||
+|Total development spend||
+
+
+
+## **Production Cost Projections**
+
+|**100 Users**|**1,000 Users**|**10,000 Users**|
+|---|---|---|
+|$___/month|$___/month|$___/month|
+
+
+
+Assumptions:
+
+- Proactive runs per project per day:
+
+- On-demand invocations per user per day:
+
+- Average tokens per invocation:
+
+- Cost per run:
+
+- Estimated runs per day:

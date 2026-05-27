@@ -1,0 +1,12 @@
+---
+name: PRD-gaps
+description: Review for gaps with PRD and output findings
+---
+
+For the given PRD file, identify any gaps between our repo and the requirements from the PRD.
+
+Approach our final product with a skeptical mindset. Try to find ways that a strict grader could say we did not satisfy the requirements.
+
+You don't have to run any evals or tests, but you can look at evals/tests.
+
+Output your findings into `gaps/GAPS-PRD.md` relative to the repository root.
