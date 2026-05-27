@@ -82,12 +82,13 @@ resource "aws_iam_instance_profile" "audit_host" {
 }
 
 resource "aws_instance" "audit_host" {
-  ami                         = data.aws_ami.ubuntu.id
-  instance_type               = var.instance_type
-  iam_instance_profile        = aws_iam_instance_profile.audit_host.name
-  subnet_id                   = var.subnet_id != "" ? var.subnet_id : data.aws_subnets.default.ids[0]
-  vpc_security_group_ids      = length(var.security_group_ids) > 0 ? var.security_group_ids : [aws_security_group.audit_host[0].id]
-  associate_public_ip_address = true
+  ami                                  = data.aws_ami.ubuntu.id
+  instance_type                        = var.instance_type
+  iam_instance_profile                 = aws_iam_instance_profile.audit_host.name
+  subnet_id                            = var.subnet_id != "" ? var.subnet_id : data.aws_subnets.default.ids[0]
+  vpc_security_group_ids               = length(var.security_group_ids) > 0 ? var.security_group_ids : [aws_security_group.audit_host[0].id]
+  associate_public_ip_address          = true
+  instance_initiated_shutdown_behavior = "terminate"
 
   root_block_device {
     volume_size           = var.volume_size_gb

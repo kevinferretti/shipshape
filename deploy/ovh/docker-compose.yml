@@ -1,0 +1,130 @@
+name: shipshape-ovh
+
+services:
+  postgres:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    env_file:
+      - ./postgres.env
+    volumes:
+      - ship_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ship -d ship"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  audit-postgres:
+    image: postgres:16-bookworm
+    restart: unless-stopped
+    env_file:
+      - ./audit-postgres.env
+    volumes:
+      - ship_audit_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U audit -d audit"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  api:
+    build:
+      context: ../..
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    env_file:
+      - ./api.env
+    environment:
+      NODE_ENV: production
+      PORT: "80"
+      CORS_ORIGIN: https://ship.demos.kevinferretti.com
+      APP_BASE_URL: https://ship.demos.kevinferretti.com
+      CDN_DOMAIN: ship.demos.kevinferretti.com
+      LOAD_SECRETS_FROM_SSM: "false"
+      CAIA_CREDENTIALS_BACKEND: env
+      FLEETGRAPH_SCHEDULER_ENABLED: "false"
+      SESSION_COOKIE_SECURE: "true"
+      PGSSLMODE: disable
+      FILE_STORAGE_BACKEND: local
+      LOCAL_UPLOADS_DIR: /app/api/uploads
+    volumes:
+      - ship_uploads:/app/api/uploads
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  web:
+    build:
+      context: ../..
+      dockerfile: Dockerfile.web.prod
+      args:
+        VITE_API_URL: ""
+        VITE_WS_URL: ""
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+
+  audit-api:
+    build:
+      context: ../..
+      dockerfile: audit/Dockerfile.api
+    restart: unless-stopped
+    env_file:
+      - ./audit.env
+    environment:
+      NODE_ENV: production
+      AUDIT_API_PORT: "4178"
+      PORT: "4178"
+      AUDIT_API_PREFIX: /audit-api
+      AUDIT_INDEX_DATABASE_SSL: disable
+      AUDIT_VIEWER_ORIGIN: https://audit.demos.kevinferretti.com
+    depends_on:
+      audit-postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "node -e \"fetch('http://127.0.0.1:4178/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  audit-viewer:
+    build:
+      context: ../..
+      dockerfile: audit/Dockerfile.viewer
+      args:
+        VITE_AUDIT_API_URL: /audit-api
+        VITE_AUDIT_BASE_PATH: /audit/
+    restart: unless-stopped
+    depends_on:
+      audit-api:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:2.8
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      web:
+        condition: service_started
+      audit-viewer:
+        condition: service_started
+
+volumes:
+  ship_postgres_data:
+  ship_audit_postgres_data:
+  ship_uploads:
+  caddy_data:
+  caddy_config:

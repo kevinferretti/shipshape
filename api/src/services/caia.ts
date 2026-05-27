@@ -4,8 +4,8 @@
  * Provides PIV smartcard authentication via Treasury's CAIA (Customer Authentication
  * & Identity Architecture) OAuth server. Uses openid-client v6 for OIDC flows.
  *
- * Credentials are stored in AWS Secrets Manager and fetched fresh on each auth flow.
- * This ensures credential updates take effect immediately without restart.
+ * Credentials are fetched fresh on each auth flow. AWS deployments use Secrets
+ * Manager by default; container-native deployments can use CAIA_CREDENTIALS_BACKEND=env.
  */
 
 import * as client from 'openid-client';
@@ -77,15 +77,6 @@ function getRedirectUri(): string {
  * Fetches from Secrets Manager on each call (no caching)
  */
 export async function isCAIAConfigured(): Promise<boolean> {
-  // In local dev without Secrets Manager, fall back to env vars
-  if (process.env.NODE_ENV !== 'production') {
-    return !!(
-      process.env.CAIA_ISSUER_URL &&
-      process.env.CAIA_CLIENT_ID &&
-      process.env.CAIA_CLIENT_SECRET
-    );
-  }
-
   const result = await getCAIACredentials();
   return result.configured;
 }
@@ -147,20 +138,6 @@ async function discoverIssuer(): Promise<client.Configuration> {
  * @throws Error if credentials not configured
  */
 async function fetchCredentials(): Promise<CAIACredentials> {
-  // In local dev, use env vars
-  if (process.env.NODE_ENV !== 'production') {
-    const issuer_url = process.env.CAIA_ISSUER_URL;
-    const client_id = process.env.CAIA_CLIENT_ID;
-    const client_secret = process.env.CAIA_CLIENT_SECRET;
-
-    if (!issuer_url || !client_id || !client_secret) {
-      throw new Error('CAIA not configured: set CAIA_ISSUER_URL, CAIA_CLIENT_ID, CAIA_CLIENT_SECRET');
-    }
-
-    return { issuer_url, client_id, client_secret };
-  }
-
-  // In production, fetch from Secrets Manager
   const result = await getCAIACredentials();
 
   if (!result.configured || !result.credentials) {

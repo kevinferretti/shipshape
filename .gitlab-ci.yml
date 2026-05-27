@@ -69,6 +69,15 @@ variables:
   AUDIT_ALLOW_INCOMPLETE:
     value: "false"
     description: "Set to 1 to publish incomplete suite evidence without failing the orchestration job."
+  PRD_PATH:
+    value: "reqs/PRD.md"
+    description: "PRD file used by the Codex PRD gaps skill job."
+  SKILL_OUTPUT_ARTIFACT:
+    value: "gaps/GAPS-PRD.md"
+    description: "Artifact path written by the Codex skill job and persisted by AI Workflow Hub."
+  CODEX_CLI_VERSION:
+    value: "latest"
+    description: "Codex CLI version used by the PRD gaps skill job."
 
 .lite_cd_rules:
   tags:
@@ -453,3 +462,50 @@ audit:manual:
     expire_in: 14 days
     paths:
       - audit/artifacts/
+
+codex_skill:
+  stage: audit
+  image: node:20-bookworm
+  timeout: 1h
+  tags:
+    - shipshape-audit
+  variables:
+    CODEX_HOME: "$CI_PROJECT_DIR/.codex-home"
+  rules:
+    - if: '$WORKFLOW == "codex_skill" && $CODEX_SKILL == "prd-gaps"'
+      when: on_success
+    - when: never
+  before_script:
+    - npm install -g "@openai/codex@${CODEX_CLI_VERSION}"
+    - test -n "$PRD_PATH"
+    - test -f "$PRD_PATH"
+    - test -n "$SKILL_OUTPUT_ARTIFACT"
+    - test -d ".agents/skills/prd-gaps"
+    - mkdir -p "$CODEX_HOME/skills"
+    - cp -R ".agents/skills/prd-gaps" "$CODEX_HOME/skills/prd-gaps"
+    - mkdir -p "$(dirname "$SKILL_OUTPUT_ARTIFACT")"
+  script:
+    - |
+      if [ -n "${OPENAI_API_KEY:-}" ]; then
+        codex_api_key="$OPENAI_API_KEY"
+      elif [ -n "${CODEX_API_KEY_FILE:-}" ] && [ -f "$CODEX_API_KEY_FILE" ]; then
+        codex_api_key="$(tr -d '\r\n' < "$CODEX_API_KEY_FILE")"
+      elif [ -n "${OPENAI_CODEX_API_KEY:-}" ]; then
+        codex_api_key="$OPENAI_CODEX_API_KEY"
+      else
+        echo "Set OPENAI_API_KEY, CODEX_API_KEY_FILE, or OPENAI_CODEX_API_KEY as a protected GitLab CI variable."
+        exit 1
+      fi
+
+      OPENAI_API_KEY="$codex_api_key" codex exec \
+        --ephemeral \
+        --ignore-user-config \
+        --sandbox read-only \
+        --output-last-message "$SKILL_OUTPUT_ARTIFACT" \
+        "Use the prd-gaps skill. The PRD file is ${PRD_PATH}. Identify gaps between this repository and the PRD. Write the final response as the complete Markdown contents for ${SKILL_OUTPUT_ARTIFACT}. Do not modify repository files. Fail loudly if the real PRD or repository cannot be inspected."
+    - test -s "$SKILL_OUTPUT_ARTIFACT"
+  artifacts:
+    when: always
+    expire_in: 14 days
+    paths:
+      - "$SKILL_OUTPUT_ARTIFACT"

@@ -1,0 +1,49 @@
+ship.demos.kevinferretti.com {
+  encode zstd gzip
+
+  handle /health {
+    reverse_proxy api:80
+  }
+
+  handle /api/* {
+    reverse_proxy api:80
+  }
+
+  handle /collaboration* {
+    reverse_proxy api:80
+  }
+
+  handle /events* {
+    reverse_proxy api:80
+  }
+
+  handle /audit-api* {
+    reverse_proxy audit-api:4178
+  }
+
+  redir /audit /audit/
+
+  handle_path /audit/* {
+    reverse_proxy audit-viewer:80
+  }
+
+  handle {
+    reverse_proxy web:80
+  }
+}
+
+audit.demos.kevinferretti.com {
+  encode zstd gzip
+
+  handle /audit-api* {
+    reverse_proxy audit-api:4178
+  }
+
+  handle_path /audit/* {
+    reverse_proxy audit-viewer:80
+  }
+
+  handle {
+    reverse_proxy audit-viewer:80
+  }
+}

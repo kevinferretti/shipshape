@@ -1,0 +1,30 @@
+FROM node:20-slim AS builder
+
+WORKDIR /app
+
+RUN npm config set strict-ssl false \
+  && npm install -g pnpm@10.27.0 \
+  && pnpm config set strict-ssl false
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
+COPY audit/packages/viewer/package.json ./audit/packages/viewer/
+
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter @ship/audit-viewer...
+
+COPY audit/packages/viewer ./audit/packages/viewer
+
+ARG VITE_AUDIT_API_URL=/audit-api
+ARG VITE_AUDIT_STATIC_DATA_URL=
+ARG VITE_AUDIT_BASE_PATH=/audit/
+ENV VITE_AUDIT_API_URL=$VITE_AUDIT_API_URL
+ENV VITE_AUDIT_STATIC_DATA_URL=$VITE_AUDIT_STATIC_DATA_URL
+ENV VITE_AUDIT_BASE_PATH=$VITE_AUDIT_BASE_PATH
+
+RUN pnpm --filter @ship/audit-viewer build
+
+FROM nginx:1.27-alpine
+
+COPY deploy/ovh/nginx-spa.conf /etc/nginx/conf.d/default.conf
+COPY --from=builder /app/audit/packages/viewer/dist /usr/share/nginx/html
+
+EXPOSE 80

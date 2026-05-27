@@ -11,7 +11,8 @@ config({ path: join(__dirname, '../.env.local') });
 config({ path: join(__dirname, '../.env') });
 
 async function main() {
-  // Load secrets from SSM in production (before importing app)
+  // Load production secrets before importing app. This is a no-op when
+  // LOAD_SECRETS_FROM_SSM=false is set for container-native deployments.
   if (process.env.NODE_ENV === 'production') {
     const { loadProductionSecrets } = await import('./config/ssm.js');
     await loadProductionSecrets();

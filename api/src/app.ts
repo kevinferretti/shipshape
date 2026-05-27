@@ -37,6 +37,7 @@ import { documentCommentsRouter, commentsRouter } from './routes/comments.js';
 import { setupSwagger } from './swagger.js';
 import { initializeCAIA } from './services/caia.js';
 import { withQueryAuditContext } from './db/queryAudit.js';
+import { useSecureCookies } from './config/cookies.js';
 
 // Validate SESSION_SECRET in production
 if (process.env.NODE_ENV === 'production' && !process.env.SESSION_SECRET) {
@@ -172,7 +173,7 @@ export function createApp(corsOrigin: string = 'http://localhost:5173'): express
     saveUninitialized: false,
     cookie: {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: useSecureCookies(),
       sameSite: 'strict',
       maxAge: 15 * 60 * 1000, // 15 minutes
     },
