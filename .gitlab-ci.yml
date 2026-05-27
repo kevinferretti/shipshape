@@ -83,6 +83,8 @@ variables:
   tags:
     - shipshape-audit
   rules:
+    - if: '$WORKFLOW == "codex_skill"'
+      when: never
     - if: '$LITE_CD_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: on_success
     - when: never
@@ -385,6 +387,8 @@ audit:manual:
   tags:
     - shipshape-audit
   rules:
+    - if: '$WORKFLOW == "codex_skill"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "api" && $AUDIT_RUN_REQUESTED == "true"'
       when: on_success
     - if: '$CI_PIPELINE_SOURCE == "web" || $CI_PIPELINE_SOURCE == "api"'
