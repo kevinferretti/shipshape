@@ -148,47 +148,30 @@ verify:lite:
 
 build_api:lite:
   stage: build
-  image: node:20-bookworm
-  services:
-    - name: docker:27-dind
-      command: ["--tls=false"]
+  image:
+    name: gcr.io/kaniko-project/executor:v1.23.2-debug
+    entrypoint: [""]
   extends: .lite_cd_rules
   needs:
     - verify:lite
   id_tokens:
     GITLAB_OIDC_TOKEN:
       aud: "$GITLAB_OIDC_AUDIENCE"
-  variables:
-    DOCKER_HOST: tcp://docker:2375
-    DOCKER_TLS_CERTDIR: ""
-  before_script:
-    - apt-get update
-    - apt-get install -y awscli docker.io
-    - corepack enable
-    - corepack prepare pnpm@10.27.0 --activate
-    - pnpm install --frozen-lockfile
   script:
     - test -n "$AWS_DEFAULT_REGION"
     - >
       if [ -n "${AWS_ROLE_ARN:-}" ]; then
       test -n "${GITLAB_OIDC_TOKEN:-}";
-      aws_sts_output=$(aws sts assume-role-with-web-identity
-      --role-arn "$AWS_ROLE_ARN"
-      --role-session-name "GitLabRunner-${CI_PROJECT_ID}-${CI_PIPELINE_ID}"
-      --web-identity-token "$GITLAB_OIDC_TOKEN"
-      --duration-seconds 3600
-      --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]'
-      --output text);
-      export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" $aws_sts_output);
+      printf '%s' "$GITLAB_OIDC_TOKEN" > /tmp/gitlab_oidc_token;
+      export AWS_WEB_IDENTITY_TOKEN_FILE=/tmp/gitlab_oidc_token;
       fi
-    - aws sts get-caller-identity
     - test -n "$LITE_ECR_REPOSITORY_URL"
-    - pnpm build:shared
-    - pnpm build:api
-    - aws ecr get-login-password --region "$AWS_DEFAULT_REGION" | docker login --username AWS --password-stdin "${LITE_ECR_REPOSITORY_URL%%/*}"
     - export IMAGE_URI="${LITE_ECR_REPOSITORY_URL}:${CI_COMMIT_SHA}"
-    - docker build --pull -t "$IMAGE_URI" .
-    - docker push "$IMAGE_URI"
+    - >
+      /kaniko/executor
+      --context "$CI_PROJECT_DIR"
+      --dockerfile "$CI_PROJECT_DIR/Dockerfile"
+      --destination "$IMAGE_URI"
     - echo "IMAGE_URI=$IMAGE_URI" > deploy.env
   artifacts:
     reports:
