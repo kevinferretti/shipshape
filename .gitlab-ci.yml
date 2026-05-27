@@ -168,17 +168,19 @@ build_api:lite:
     - corepack prepare pnpm@10.27.0 --activate
     - pnpm install --frozen-lockfile
   script:
-    - test -n "$AWS_ROLE_ARN"
     - test -n "$AWS_DEFAULT_REGION"
     - >
+      if [ -n "${AWS_ROLE_ARN:-}" ]; then
+      test -n "${GITLAB_OIDC_TOKEN:-}";
       aws_sts_output=$(aws sts assume-role-with-web-identity
       --role-arn "$AWS_ROLE_ARN"
       --role-session-name "GitLabRunner-${CI_PROJECT_ID}-${CI_PIPELINE_ID}"
       --web-identity-token "$GITLAB_OIDC_TOKEN"
       --duration-seconds 3600
       --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]'
-      --output text)
-    - export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" $aws_sts_output)
+      --output text);
+      export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" $aws_sts_output);
+      fi
     - aws sts get-caller-identity
     - test -n "$LITE_ECR_REPOSITORY_URL"
     - pnpm build:shared
@@ -204,17 +206,19 @@ deploy_api:lite:
     GITLAB_OIDC_TOKEN:
       aud: "$GITLAB_OIDC_AUDIENCE"
   script:
-    - test -n "$AWS_ROLE_ARN"
     - test -n "$AWS_DEFAULT_REGION"
     - >
+      if [ -n "${AWS_ROLE_ARN:-}" ]; then
+      test -n "${GITLAB_OIDC_TOKEN:-}";
       aws_sts_output=$(aws sts assume-role-with-web-identity
       --role-arn "$AWS_ROLE_ARN"
       --role-session-name "GitLabRunner-${CI_PROJECT_ID}-${CI_PIPELINE_ID}"
       --web-identity-token "$GITLAB_OIDC_TOKEN"
       --duration-seconds 3600
       --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]'
-      --output text)
-    - export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" $aws_sts_output)
+      --output text);
+      export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" $aws_sts_output);
+      fi
     - aws sts get-caller-identity
     - test -n "$IMAGE_URI"
     - test -n "$LITE_EC2_INSTANCE_ID"
@@ -245,17 +249,19 @@ deploy_web:lite:
     - corepack prepare pnpm@10.27.0 --activate
     - pnpm install --frozen-lockfile
   script:
-    - test -n "$AWS_ROLE_ARN"
     - test -n "$AWS_DEFAULT_REGION"
     - >
+      if [ -n "${AWS_ROLE_ARN:-}" ]; then
+      test -n "${GITLAB_OIDC_TOKEN:-}";
       aws_sts_output=$(aws sts assume-role-with-web-identity
       --role-arn "$AWS_ROLE_ARN"
       --role-session-name "GitLabRunner-${CI_PROJECT_ID}-${CI_PIPELINE_ID}"
       --web-identity-token "$GITLAB_OIDC_TOKEN"
       --duration-seconds 3600
       --query 'Credentials.[AccessKeyId,SecretAccessKey,SessionToken]'
-      --output text)
-    - export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" $aws_sts_output)
+      --output text);
+      export $(printf "AWS_ACCESS_KEY_ID=%s AWS_SECRET_ACCESS_KEY=%s AWS_SESSION_TOKEN=%s" $aws_sts_output);
+      fi
     - aws sts get-caller-identity
     - test -n "$LITE_FRONTEND_BUCKET"
     - test -n "$LITE_CLOUDFRONT_DISTRIBUTION_ID"
