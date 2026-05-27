@@ -3,13 +3,13 @@ import { useSearchParams, Link } from 'react-router-dom';
 import { useQueryClient } from '@tanstack/react-query';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { useAuth } from '@/hooks/useAuth';
-import { api, WorkspaceMember, WorkspaceInvite, AuditLog, ApiToken, ApiTokenCreateResponse } from '@/lib/api';
+import { api, WorkspaceMember, WorkspaceInvite, AuditLog, ApiToken, ApiTokenCreateResponse, FleetGraphSettings } from '@/lib/api';
 import { archivedPersonsKey } from '@/contexts/ArchivedPersonsContext';
 import { cn } from '@/lib/cn';
 
-type Tab = 'members' | 'invites' | 'tokens' | 'audit';
+type Tab = 'members' | 'invites' | 'tokens' | 'fleetgraph' | 'audit';
 
-const VALID_TABS: Tab[] = ['members', 'invites', 'tokens', 'audit'];
+const VALID_TABS: Tab[] = ['members', 'invites', 'tokens', 'fleetgraph', 'audit'];
 
 export function WorkspaceSettingsPage() {
   const { currentWorkspace, isWorkspaceAdmin } = useWorkspace();
@@ -28,6 +28,9 @@ export function WorkspaceSettingsPage() {
   const [invites, setInvites] = useState<WorkspaceInvite[]>([]);
   const [apiTokens, setApiTokens] = useState<ApiToken[]>([]);
   const [auditLogs, setAuditLogs] = useState<AuditLog[]>([]);
+  const [fleetGraphSettings, setFleetGraphSettings] = useState<FleetGraphSettings | null>(null);
+  const [fleetGraphSaving, setFleetGraphSaving] = useState(false);
+  const [fleetGraphError, setFleetGraphError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [inviteEmail, setInviteEmail] = useState('');
   const [inviteSubjectDn, setInviteSubjectDn] = useState('');
@@ -45,17 +48,24 @@ export function WorkspaceSettingsPage() {
     if (!currentWorkspace) return;
     setLoading(true);
 
-    const [membersRes, invitesRes, tokensRes, logsRes] = await Promise.all([
+    const [membersRes, invitesRes, tokensRes, logsRes, fleetGraphRes] = await Promise.all([
       api.workspaces.getMembers(currentWorkspace.id, { includeArchived }),
       api.workspaces.getInvites(currentWorkspace.id),
       api.apiTokens.list(),
       api.workspaces.getAuditLogs(currentWorkspace.id, { limit: 50 }),
+      api.fleetGraph.getSettings(),
     ]);
 
     if (membersRes.success && membersRes.data) setMembers(membersRes.data.members);
     if (invitesRes.success && invitesRes.data) setInvites(invitesRes.data.invites);
     if (tokensRes.success && tokensRes.data) setApiTokens(tokensRes.data);
     if (logsRes.success && logsRes.data) setAuditLogs(logsRes.data.logs);
+    if (fleetGraphRes.success && fleetGraphRes.data) {
+      setFleetGraphSettings(fleetGraphRes.data);
+      setFleetGraphError(null);
+    } else {
+      setFleetGraphError(fleetGraphRes.error?.message || 'Failed to load FleetGraph settings');
+    }
     setLoading(false);
   }
 
@@ -136,6 +146,30 @@ export function WorkspaceSettingsPage() {
     }
   }
 
+  async function handleFleetGraphPollingChange(enabled: boolean) {
+    setFleetGraphSaving(true);
+    setFleetGraphError(null);
+
+    const previousSettings = fleetGraphSettings;
+    if (previousSettings) {
+      setFleetGraphSettings({
+        ...previousSettings,
+        polling_enabled: enabled,
+        effective_polling_enabled: previousSettings.scheduler_enabled && enabled,
+      });
+    }
+
+    const res = await api.fleetGraph.updateSettings({ polling_enabled: enabled });
+    if (res.success && res.data) {
+      setFleetGraphSettings(res.data);
+    } else {
+      if (previousSettings) setFleetGraphSettings(previousSettings);
+      setFleetGraphError(res.error?.message || 'Failed to update FleetGraph settings');
+    }
+
+    setFleetGraphSaving(false);
+  }
+
   if (!currentWorkspace) {
     return (
       <div className="flex h-full items-center justify-center">
@@ -173,6 +207,9 @@ export function WorkspaceSettingsPage() {
           </TabButton>
           <TabButton active={activeTab === 'tokens'} onClick={() => handleTabChange('tokens')}>
             API Tokens
+          </TabButton>
+          <TabButton active={activeTab === 'fleetgraph'} onClick={() => handleTabChange('fleetgraph')}>
+            FleetGraph
           </TabButton>
           <TabButton active={activeTab === 'audit'} onClick={() => handleTabChange('audit')}>
             Audit Logs
@@ -229,6 +266,14 @@ export function WorkspaceSettingsPage() {
                 tokens={apiTokens}
                 onTokenCreated={(token: ApiToken) => setApiTokens((prev: ApiToken[]) => [token, ...prev])}
                 onTokenRevoked={(tokenId: string) => setApiTokens((prev: ApiToken[]) => prev.filter((t: ApiToken) => t.id !== tokenId))}
+              />
+            )}
+            {activeTab === 'fleetgraph' && (
+              <FleetGraphTab
+                settings={fleetGraphSettings}
+                saving={fleetGraphSaving}
+                error={fleetGraphError}
+                onPollingChange={handleFleetGraphPollingChange}
               />
             )}
             {activeTab === 'audit' && (
@@ -712,6 +757,107 @@ function ApiTokensTab({
           </table>
         </div>
       )}
+    </div>
+  );
+}
+
+function FleetGraphTab({
+  settings,
+  saving,
+  error,
+  onPollingChange,
+}: {
+  settings: FleetGraphSettings | null;
+  saving: boolean;
+  error: string | null;
+  onPollingChange: (enabled: boolean) => void;
+}) {
+  if (!settings) {
+    return (
+      <div className={error ? 'text-sm text-red-500' : 'text-sm text-muted'}>
+        {error || 'Loading FleetGraph settings...'}
+      </div>
+    );
+  }
+
+  const intervalMinutes = Math.round(settings.poll_interval_ms / 60000);
+
+  return (
+    <div className="max-w-3xl space-y-5">
+      <div className="rounded-lg border border-border">
+        <div className="flex items-center justify-between gap-6 border-b border-border px-4 py-4">
+          <div>
+            <h3 className="text-sm font-medium text-foreground">Scheduled proactive polling</h3>
+            <p className="mt-1 text-xs text-muted">
+              Stops scheduled FleetGraph scans for this workspace. Chat and manual runs remain available.
+            </p>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={settings.polling_enabled}
+            disabled={saving}
+            onClick={() => onPollingChange(!settings.polling_enabled)}
+            className={cn(
+              'relative inline-flex h-6 w-11 flex-shrink-0 items-center rounded-full transition-colors focus:outline-none focus:ring-2 focus:ring-accent focus:ring-offset-2 focus:ring-offset-background disabled:cursor-not-allowed disabled:opacity-60',
+              settings.polling_enabled ? 'bg-accent' : 'bg-border'
+            )}
+          >
+            <span
+              className={cn(
+                'inline-block h-5 w-5 transform rounded-full bg-white shadow transition-transform',
+                settings.polling_enabled ? 'translate-x-5' : 'translate-x-0.5'
+              )}
+            />
+          </button>
+        </div>
+
+        <dl className="grid gap-0 divide-y divide-border text-sm">
+          <div className="grid grid-cols-[12rem_1fr] px-4 py-3">
+            <dt className="text-muted">Workspace setting</dt>
+            <dd className="font-medium text-foreground">
+              {settings.polling_enabled ? 'Enabled' : 'Disabled'}
+            </dd>
+          </div>
+          <div className="grid grid-cols-[12rem_1fr] px-4 py-3">
+            <dt className="text-muted">Effective status</dt>
+            <dd className={settings.effective_polling_enabled ? 'text-green-500' : 'text-yellow-500'}>
+              {settings.effective_polling_enabled ? 'Polling active' : 'Polling stopped'}
+            </dd>
+          </div>
+          <div className="grid grid-cols-[12rem_1fr] px-4 py-3">
+            <dt className="text-muted">Server scheduler</dt>
+            <dd className="text-foreground">
+              {settings.scheduler_enabled ? 'Enabled' : 'Disabled by server configuration'}
+            </dd>
+          </div>
+          <div className="grid grid-cols-[12rem_1fr] px-4 py-3">
+            <dt className="text-muted">Poll interval</dt>
+            <dd className="text-foreground">
+              {intervalMinutes} minute{intervalMinutes === 1 ? '' : 's'}
+            </dd>
+          </div>
+          <div className="grid grid-cols-[12rem_1fr] px-4 py-3">
+            <dt className="text-muted">Model</dt>
+            <dd className="text-foreground">{settings.model}</dd>
+          </div>
+          <div className="grid grid-cols-[12rem_1fr] px-4 py-3">
+            <dt className="text-muted">OpenAI</dt>
+            <dd className={settings.openai_configured ? 'text-green-500' : 'text-red-500'}>
+              {settings.openai_configured ? 'Configured' : 'Not configured'}
+            </dd>
+          </div>
+          <div className="grid grid-cols-[12rem_1fr] px-4 py-3">
+            <dt className="text-muted">LangSmith</dt>
+            <dd className={settings.langsmith_configured ? 'text-green-500' : 'text-yellow-500'}>
+              {settings.langsmith_configured ? 'Configured' : 'Not configured'}
+            </dd>
+          </div>
+        </dl>
+      </div>
+
+      {saving && <div className="text-xs text-muted">Saving FleetGraph settings...</div>}
+      {error && <div className="text-sm text-red-500">{error}</div>}
     </div>
   );
 }

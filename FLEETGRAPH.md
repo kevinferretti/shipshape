@@ -71,7 +71,7 @@ Branching conditions:
 
 ## Trigger Model
 
-FleetGraph uses polling for the MVP. The API process runs a scheduler every 2 minutes by default (`FLEETGRAPH_POLL_INTERVAL_MS=120000`) and executes the same LangGraph graph used by on-demand chat. Scheduler runs use a PostgreSQL advisory lock so only one API instance performs the workspace scan at a time.
+FleetGraph uses polling for the MVP. The API process runs a scheduler every 2 minutes by default (`FLEETGRAPH_POLL_INTERVAL_MS=120000`) and executes the same LangGraph graph used by on-demand chat. Scheduler runs use a PostgreSQL advisory lock so only one API instance performs the workspace scan at a time. Workspace admins can turn scheduled FleetGraph polling on or off from Workspace Settings; disabled workspaces are skipped by the scheduler, while on-demand chat and manual runs remain available.
 
 Decision: polling, not webhooks, for MVP.
 

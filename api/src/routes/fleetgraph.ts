@@ -1,7 +1,7 @@
 import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { pool } from '../db/client.js';
-import { authMiddleware, assertAuthContext } from '../middleware/auth.js';
+import { authMiddleware, workspaceAdminMiddleware, assertAuthContext } from '../middleware/auth.js';
 import {
   getRecentFleetGraphRuns,
   runFleetGraphChat,
@@ -20,22 +20,124 @@ const runSchema = z.object({
   workspace_id: z.string().uuid().optional(),
 });
 
+const settingsSchema = z.object({
+  polling_enabled: z.boolean(),
+});
+
 const findingIdSchema = z.string().uuid();
+
+function isGlobalSchedulerEnabled() {
+  return process.env.FLEETGRAPH_SCHEDULER_ENABLED !== 'false';
+}
+
+function getPollIntervalMs() {
+  const intervalMs = Number.parseInt(process.env.FLEETGRAPH_POLL_INTERVAL_MS || '120000', 10);
+  return Number.isFinite(intervalMs) && intervalMs >= 30000 ? intervalMs : 120000;
+}
+
+async function getWorkspacePollingEnabled(workspaceId: string): Promise<boolean> {
+  const result = await pool.query(
+    `SELECT fleetgraph_polling_enabled
+     FROM workspaces
+     WHERE id = $1
+       AND archived_at IS NULL`,
+    [workspaceId]
+  );
+
+  return result.rows[0]?.fleetgraph_polling_enabled !== false;
+}
+
+function buildSettingsResponse(pollingEnabled: boolean) {
+  const schedulerEnabled = isGlobalSchedulerEnabled();
+  return {
+    polling_enabled: pollingEnabled,
+    scheduler_enabled: schedulerEnabled,
+    effective_polling_enabled: schedulerEnabled && pollingEnabled,
+    poll_interval_ms: getPollIntervalMs(),
+    openai_configured: Boolean(process.env.OPENAI_API_KEY),
+    langsmith_configured: Boolean(process.env.LANGSMITH_API_KEY || process.env.LANGCHAIN_API_KEY),
+    model: process.env.FLEETGRAPH_OPENAI_MODEL || 'gpt-5.4-mini',
+  };
+}
 
 router.get('/status', authMiddleware, async (req: Request, res: Response) => {
   try {
     assertAuthContext(req);
+    const pollingEnabled = await getWorkspacePollingEnabled(req.workspaceId);
     const runs = await getRecentFleetGraphRuns(req.workspaceId, 5);
     res.json({
       openai_configured: Boolean(process.env.OPENAI_API_KEY),
       langsmith_configured: Boolean(process.env.LANGSMITH_API_KEY || process.env.LANGCHAIN_API_KEY),
-      scheduler_enabled: process.env.FLEETGRAPH_SCHEDULER_ENABLED !== 'false',
+      scheduler_enabled: isGlobalSchedulerEnabled(),
+      polling_enabled: pollingEnabled,
+      effective_polling_enabled: isGlobalSchedulerEnabled() && pollingEnabled,
       model: process.env.FLEETGRAPH_OPENAI_MODEL || 'gpt-5.4-mini',
       recent_runs: runs,
     });
   } catch (error) {
     console.error('FleetGraph status error:', error);
     res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.get('/settings', authMiddleware, async (req: Request, res: Response) => {
+  try {
+    assertAuthContext(req);
+    const pollingEnabled = await getWorkspacePollingEnabled(req.workspaceId);
+    res.json({
+      success: true,
+      data: buildSettingsResponse(pollingEnabled),
+    });
+  } catch (error) {
+    console.error('FleetGraph settings error:', error);
+    res.status(500).json({
+      success: false,
+      error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
+    });
+  }
+});
+
+router.patch('/settings', authMiddleware, workspaceAdminMiddleware, async (req: Request, res: Response) => {
+  try {
+    assertAuthContext(req);
+    const parsed = settingsSchema.safeParse(req.body || {});
+    if (!parsed.success) {
+      res.status(400).json({
+        success: false,
+        error: { code: 'VALIDATION_ERROR', message: 'Invalid input' },
+        details: parsed.error.errors,
+      });
+      return;
+    }
+
+    const result = await pool.query(
+      `UPDATE workspaces
+       SET fleetgraph_polling_enabled = $1,
+           updated_at = now()
+       WHERE id = $2
+         AND archived_at IS NULL
+       RETURNING fleetgraph_polling_enabled`,
+      [parsed.data.polling_enabled, req.workspaceId]
+    );
+
+    if (result.rows.length === 0) {
+      res.status(404).json({
+        success: false,
+        error: { code: 'NOT_FOUND', message: 'Workspace not found' },
+      });
+      return;
+    }
+
+    res.json({
+      success: true,
+      data: buildSettingsResponse(result.rows[0].fleetgraph_polling_enabled !== false),
+    });
+  } catch (error) {
+    console.error('FleetGraph settings update error:', error);
+    res.status(500).json({
+      success: false,
+      error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
+    });
   }
 });
 
