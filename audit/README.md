@@ -169,7 +169,7 @@ Ephemeral audit host resources live in `audit/infra/runner-host`:
 - Encrypted `gp3` root volume
 - Egress-only security group by default
 - IAM role for S3 status/artifact writes and database URL secret access
-- User data that checks out the requested ref, installs dependencies, runs the real suite scripts, ingests artifacts, uploads status, and shuts down
+- User data that checks out the requested ref, installs dependencies, runs the real suite scripts, ingests artifacts, uploads status, and terminates the host
 
 Required Terraform/GitLab variables:
 

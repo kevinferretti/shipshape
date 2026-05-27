@@ -114,6 +114,7 @@ research/
 
 # Deployment artifacts
 ship-api-*.zip
+deploy/ovh/*.env
 
 # Vendor (local SDK links)
 vendor/

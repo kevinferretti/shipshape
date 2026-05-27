@@ -10,14 +10,18 @@ ENV CI=true
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
 COPY audit/packages/schema/package.json ./audit/packages/schema/
+COPY audit/packages/ingest/package.json ./audit/packages/ingest/
 COPY audit/packages/api/package.json ./audit/packages/api/
 
-RUN pnpm install --frozen-lockfile --ignore-scripts --filter @ship/audit-api...
+RUN pnpm install --frozen-lockfile --ignore-scripts --filter @ship/audit-api... --filter @ship/audit-ingest...
 
+COPY audit/db ./audit/db
 COPY audit/packages/schema ./audit/packages/schema
+COPY audit/packages/ingest ./audit/packages/ingest
 COPY audit/packages/api ./audit/packages/api
 
 RUN pnpm --filter @ship/audit-schema build \
+  && pnpm --filter @ship/audit-ingest build \
   && pnpm --filter @ship/audit-api build
 
 ENV NODE_ENV=production
@@ -27,4 +31,4 @@ ENV PORT=4178
 EXPOSE 4178
 
 WORKDIR /app/audit/packages/api
-CMD ["node", "dist/index.js"]
+CMD ["sh", "-c", "if [ -n \"$AUDIT_INDEX_DATABASE_URL\" ]; then node ../ingest/dist/migrate.js --repo-root /app; fi && node dist/index.js"]

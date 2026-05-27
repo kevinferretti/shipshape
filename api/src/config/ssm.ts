@@ -74,6 +74,10 @@ export async function loadProductionSecrets(): Promise<void> {
     return; // Use .env files for local dev
   }
 
+  if (isSsmSecretsLoadingDisabled()) {
+    return;
+  }
+
   const environment = process.env.ENVIRONMENT || 'prod';
   const basePath = process.env.SSM_PARAMETER_PREFIX || `/ship/${environment}`;
 
@@ -108,4 +112,10 @@ export async function loadProductionSecrets(): Promise<void> {
   if (loadedOptionalNames.length > 0) {
     console.log(`Optional SSM config loaded: ${loadedOptionalNames.join(', ')}`);
   }
+}
+
+function isSsmSecretsLoadingDisabled(): boolean {
+  return ['0', 'false', 'no', 'off'].includes(
+    (process.env.LOAD_SECRETS_FROM_SSM ?? '').trim().toLowerCase(),
+  );
 }

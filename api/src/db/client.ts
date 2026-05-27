@@ -9,6 +9,7 @@ import {
   recordQueryAuditEvent,
   shouldRecordQueryAuditEvent,
 } from './queryAudit.js';
+import { getDatabaseSslConfig } from './ssl.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
@@ -28,7 +29,7 @@ const pool = new Pool({
   idleTimeoutMillis: 30000, // Close idle connections after 30 seconds
   connectionTimeoutMillis: 2000, // Fail fast if can't connect in 2 seconds
   maxUses: 7500, // Recycle connections after 7500 queries to prevent memory leaks
-  ssl: isProduction ? { rejectUnauthorized: false } : false,
+  ssl: getDatabaseSslConfig(),
   // DDoS protection: Terminate queries running longer than 30 seconds
   statement_timeout: 30000, // 30 seconds max query duration
 });

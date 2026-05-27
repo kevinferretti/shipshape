@@ -4,7 +4,7 @@ import { pool } from '../db/client.js';
 import { z } from 'zod';
 import { randomUUID } from 'crypto';
 import { mkdir, writeFile, unlink } from 'fs/promises';
-import { join, dirname } from 'path';
+import { join, dirname, resolve, sep } from 'path';
 import { fileURLToPath } from 'url';
 import { authMiddleware } from '../middleware/auth.js';
 import {
@@ -18,8 +18,10 @@ import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-// Local uploads directory (for development)
-const UPLOADS_DIR = join(__dirname, '../../uploads');
+// Local uploads directory, used when FILE_STORAGE_BACKEND=local.
+const UPLOADS_DIR = resolve(
+  process.env.LOCAL_UPLOADS_DIR || join(__dirname, '../../uploads'),
+);
 
 // S3 configuration
 const S3_BUCKET_NAME = process.env.S3_UPLOADS_BUCKET || '';
@@ -47,6 +49,21 @@ const UUID_REGEX =
 function isValidUUID(id: string | string[] | undefined): boolean {
   if (!id || Array.isArray(id)) return false;
   return UUID_REGEX.test(id);
+}
+
+function usesS3Storage(): boolean {
+  const configuredBackend = (process.env.FILE_STORAGE_BACKEND || '').trim().toLowerCase();
+  if (configuredBackend === 's3') return true;
+  if (configuredBackend === 'local') return false;
+  return process.env.NODE_ENV === 'production';
+}
+
+function localUploadPath(storageKey: string): string {
+  const filePath = resolve(UPLOADS_DIR, storageKey);
+  if (filePath !== UPLOADS_DIR && !filePath.startsWith(`${UPLOADS_DIR}${sep}`)) {
+    throw new Error('Unsafe file storage key');
+  }
+  return filePath;
 }
 
 type RouterType = ReturnType<typeof Router>;
@@ -122,9 +139,7 @@ function isAllowedFile(filename: string, _mimeType: string): boolean {
   return !BLOCKED_EXTENSIONS.has(ext);
 }
 
-// POST /api/files/upload - Get presigned URL for upload
-// For local dev: returns a mock upload URL
-// For production: would return S3 presigned URL
+// POST /api/files/upload - Get an upload URL for the configured storage backend.
 filesRouter.post(
   '/upload',
   authMiddleware,
@@ -161,10 +176,7 @@ filesRouter.post(
         [fileId, workspaceId, userId, filename, mimeType, sizeBytes, s3Key],
       );
 
-      // For local development: use a local upload endpoint
-      // For production: generate S3 presigned URL for direct browser upload
-      const isProduction = process.env.NODE_ENV === 'production';
-      const uploadUrl = isProduction
+      const uploadUrl = usesS3Storage()
         ? await generateS3PresignedUrl(s3Key, mimeType, sizeBytes)
         : `/api/files/${fileId}/local-upload`;
 
@@ -186,8 +198,7 @@ const rawBodyParser = express.raw({
   limit: '1gb',
 });
 
-// POST /api/files/:id/local-upload - Local development upload endpoint
-// In production, files upload directly to S3
+// POST /api/files/:id/local-upload - Local file storage upload endpoint.
 // SECURITY: UUID validation prevents path traversal attacks
 filesRouter.post(
   '/:id/local-upload',
@@ -245,7 +256,7 @@ filesRouter.post(
       }
 
       // Ensure uploads directory exists
-      const filePath = join(UPLOADS_DIR, file.s3_key);
+      const filePath = localUploadPath(file.s3_key);
       await mkdir(dirname(filePath), { recursive: true });
 
       // Write file
@@ -296,14 +307,8 @@ filesRouter.post(
 
       const file = fileResult.rows[0];
 
-      // For production: verify file exists in S3
-      // For local dev: file was already saved in local-upload
-
-      // Generate a browser-safe URL. In production, downloads go through the API so
-      // access control stays in Ship and the API redirects to a short-lived S3 URL.
-      const isProduction = process.env.NODE_ENV === 'production';
       let cdnUrl: string;
-      if (isProduction) {
+      if (usesS3Storage()) {
         cdnUrl = `/api/files/${fileId}/download`;
       } else {
         cdnUrl = `/api/files/${fileId}/serve`;
@@ -353,10 +358,8 @@ filesRouter.get(
       }
 
       const file = fileResult.rows[0];
-      const isProduction = process.env.NODE_ENV === 'production';
-
-      if (!isProduction) {
-        const filePath = join(UPLOADS_DIR, file.s3_key);
+      if (!usesS3Storage()) {
+        const filePath = localUploadPath(file.s3_key);
         res.setHeader('Content-Type', file.mime_type);
         res.setHeader(
           'Content-Disposition',
@@ -391,7 +394,7 @@ filesRouter.get(
   },
 );
 
-// GET /api/files/:id/serve - Serve file (local development only)
+// GET /api/files/:id/serve - Serve a file from local storage.
 // SECURITY: requireAuth added to prevent unauthenticated file access
 // SECURITY: UUID validation prevents path traversal attacks
 filesRouter.get(
@@ -421,7 +424,7 @@ filesRouter.get(
       }
 
       const file = fileResult.rows[0];
-      const filePath = join(UPLOADS_DIR, file.s3_key);
+      const filePath = localUploadPath(file.s3_key);
 
       // Set content type and serve file
       res.setHeader('Content-Type', file.mime_type);
@@ -500,8 +503,10 @@ filesRouter.delete(
       const file = fileResult.rows[0];
 
       // Delete from storage (local or S3)
-      const isProduction = process.env.NODE_ENV === 'production';
-      if (isProduction && S3_BUCKET_NAME) {
+      if (usesS3Storage()) {
+        if (!S3_BUCKET_NAME) {
+          throw new Error('S3_UPLOADS_BUCKET environment variable is not configured');
+        }
         const client = getS3Client();
         const command = new DeleteObjectCommand({
           Bucket: S3_BUCKET_NAME,
@@ -510,7 +515,7 @@ filesRouter.delete(
         await client.send(command);
       } else {
         try {
-          const filePath = join(UPLOADS_DIR, file.s3_key);
+          const filePath = localUploadPath(file.s3_key);
           await unlink(filePath);
         } catch {
           // File might not exist, ignore error

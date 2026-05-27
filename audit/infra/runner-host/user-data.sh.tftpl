@@ -40,6 +40,14 @@ unzip -q /tmp/awscliv2.zip -d /tmp
 /tmp/aws/install --update
 
 audit_host_completed=0
+audit_host_max_lifetime_minutes=300
+
+schedule_audit_host_shutdown() {
+  local delay_minutes="$${1:-1}"
+  shutdown -c || true
+  shutdown -h "+$${delay_minutes}" || true
+}
+
 mark_audit_host_failed() {
   exit_code=$?
   if [ "$audit_host_completed" -eq 0 ]; then
@@ -51,10 +59,14 @@ STATUS
       aws s3 cp /var/log/ship-audit/bootstrap.log "s3://${artifact_bucket}/${artifact_prefix}/bootstrap.log" --no-progress || true
       aws s3 cp /var/log/ship-audit/status.json "s3://${artifact_bucket}/${artifact_prefix}/host-status.json" --no-progress || true
     fi
+    schedule_audit_host_shutdown
   fi
   exit "$exit_code"
 }
 trap mark_audit_host_failed EXIT
+
+# Failsafe for hangs before the audit reaches its normal success/failure path.
+schedule_audit_host_shutdown "$audit_host_max_lifetime_minutes"
 
 normalized_audit_suites=",$${AUDIT_SUITES,,},"
 normalized_audit_suites="$${normalized_audit_suites// /}"
@@ -128,4 +140,4 @@ aws s3 cp /var/log/ship-audit/bootstrap.log "s3://${artifact_bucket}/${artifact_
 aws s3 cp /var/log/ship-audit/status.json "s3://${artifact_bucket}/${artifact_prefix}/host-status.json" --no-progress
 audit_host_completed=1
 trap - EXIT
-shutdown -h +1
+schedule_audit_host_shutdown

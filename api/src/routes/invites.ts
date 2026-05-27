@@ -6,6 +6,7 @@ import { pool } from '../db/client.js';
 import { ERROR_CODES, HTTP_STATUS, SESSION_TIMEOUT_MS } from '@ship/shared';
 import { logAuditEvent } from '../services/audit.js';
 import { linkUserToWorkspaceViaInvite } from '../services/invite-acceptance.js';
+import { useSecureCookies } from '../config/cookies.js';
 
 const router: RouterType = Router();
 
@@ -245,7 +246,7 @@ router.post('/:token/accept', async (req: Request, res: Response): Promise<void>
     // Set cookie
     res.cookie('session_id', sessionId, {
       httpOnly: true,
-      secure: process.env.NODE_ENV === 'production',
+      secure: useSecureCookies(),
       sameSite: 'lax',
       maxAge: SESSION_TIMEOUT_MS,
     });
