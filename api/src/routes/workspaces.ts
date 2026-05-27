@@ -11,7 +11,8 @@ const router: RouterType = Router();
 router.get('/', authMiddleware, async (req: Request, res: Response): Promise<void> => {
   try {
     const result = await pool.query(
-      `SELECT w.id, w.name, w.sprint_start_date, w.archived_at, w.created_at, w.updated_at,
+      `SELECT w.id, w.name, w.sprint_start_date, w.fleetgraph_polling_enabled,
+              w.archived_at, w.created_at, w.updated_at,
               wm.role
        FROM workspaces w
        JOIN workspace_memberships wm ON w.id = wm.workspace_id
@@ -31,6 +32,7 @@ router.get('/', authMiddleware, async (req: Request, res: Response): Promise<voi
       id: row.id,
       name: row.name,
       sprintStartDate: row.sprint_start_date,
+      fleetGraphPollingEnabled: row.fleetgraph_polling_enabled !== false,
       archivedAt: row.archived_at,
       createdAt: row.created_at,
       updatedAt: row.updated_at,
@@ -40,7 +42,8 @@ router.get('/', authMiddleware, async (req: Request, res: Response): Promise<voi
     // Super-admins see all workspaces (even ones they're not members of)
     if (isSuperAdmin) {
       const allWorkspacesResult = await pool.query(
-        `SELECT id, name, sprint_start_date, archived_at, created_at, updated_at
+        `SELECT id, name, sprint_start_date, fleetgraph_polling_enabled,
+                archived_at, created_at, updated_at
          FROM workspaces
          WHERE archived_at IS NULL
          ORDER BY name`
@@ -53,6 +56,7 @@ router.get('/', authMiddleware, async (req: Request, res: Response): Promise<voi
           id: row.id,
           name: row.name,
           sprintStartDate: row.sprint_start_date,
+          fleetGraphPollingEnabled: row.fleetgraph_polling_enabled !== false,
           archivedAt: row.archived_at,
           createdAt: row.created_at,
           updatedAt: row.updated_at,
@@ -94,7 +98,8 @@ router.get('/current', authMiddleware, async (req: Request, res: Response): Prom
     }
 
     const result = await pool.query(
-      `SELECT w.id, w.name, w.sprint_start_date, w.archived_at, w.created_at, w.updated_at,
+      `SELECT w.id, w.name, w.sprint_start_date, w.fleetgraph_polling_enabled,
+              w.archived_at, w.created_at, w.updated_at,
               wm.role
        FROM workspaces w
        LEFT JOIN workspace_memberships wm ON w.id = wm.workspace_id AND wm.user_id = $2
@@ -121,6 +126,7 @@ router.get('/current', authMiddleware, async (req: Request, res: Response): Prom
           id: workspace.id,
           name: workspace.name,
           sprintStartDate: workspace.sprint_start_date,
+          fleetGraphPollingEnabled: workspace.fleetgraph_polling_enabled !== false,
           archivedAt: workspace.archived_at,
           createdAt: workspace.created_at,
           updatedAt: workspace.updated_at,

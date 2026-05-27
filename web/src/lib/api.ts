@@ -227,9 +227,21 @@ async function request<T>(
 export interface Workspace {
   id: string;
   name: string;
+  sprintStartDate?: string;
+  fleetGraphPollingEnabled?: boolean;
   archivedAt: string | null;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface FleetGraphSettings {
+  polling_enabled: boolean;
+  scheduler_enabled: boolean;
+  effective_polling_enabled: boolean;
+  poll_interval_ms: number;
+  openai_configured: boolean;
+  langsmith_configured: boolean;
+  model: string;
 }
 
 export interface WorkspaceMembership {
@@ -409,6 +421,17 @@ export const api = {
       request<{ logs: AuditLog[] }>(
         `/api/workspaces/${workspaceId}/audit-logs${params ? `?${new URLSearchParams(params as Record<string, string>)}` : ''}`
       ),
+  },
+
+  fleetGraph: {
+    getSettings: () =>
+      request<FleetGraphSettings>('/api/fleetgraph/settings'),
+
+    updateSettings: (data: { polling_enabled: boolean }) =>
+      request<FleetGraphSettings>('/api/fleetgraph/settings', {
+        method: 'PATCH',
+        body: JSON.stringify(data),
+      }),
   },
 
   admin: {

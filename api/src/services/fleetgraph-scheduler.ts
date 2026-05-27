@@ -42,7 +42,11 @@ export async function runSchedulerOnce(): Promise<void> {
     }
 
     const workspaces = await client.query(
-      `SELECT id FROM workspaces WHERE archived_at IS NULL ORDER BY created_at ASC`
+      `SELECT id
+       FROM workspaces
+       WHERE archived_at IS NULL
+         AND fleetgraph_polling_enabled IS TRUE
+       ORDER BY created_at ASC`
     );
 
     for (const workspace of workspaces.rows) {
