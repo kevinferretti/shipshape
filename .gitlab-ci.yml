@@ -71,6 +71,8 @@ variables:
     description: "Set to 1 to publish incomplete suite evidence without failing the orchestration job."
 
 .lite_cd_rules:
+  tags:
+    - shipshape-audit
   rules:
     - if: '$LITE_CD_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: on_success
