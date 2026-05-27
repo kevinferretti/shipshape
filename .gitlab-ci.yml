@@ -472,7 +472,7 @@ codex_skill:
   variables:
     CODEX_HOME: "$CI_PROJECT_DIR/.codex-home"
   rules:
-    - if: '$WORKFLOW == "codex_skill" && $CODEX_SKILL == "PRD-gaps"'
+    - if: '$WORKFLOW == "codex_skill" && $CODEX_SKILL == "prd-gaps"'
       when: on_success
     - when: never
   before_script:
@@ -482,7 +482,7 @@ codex_skill:
     - test -n "$SKILL_OUTPUT_ARTIFACT"
     - test -d ".agents/skills/prd-gaps"
     - mkdir -p "$CODEX_HOME/skills"
-    - cp -R ".agents/skills/prd-gaps" "$CODEX_HOME/skills/PRD-gaps"
+    - cp -R ".agents/skills/prd-gaps" "$CODEX_HOME/skills/prd-gaps"
     - mkdir -p "$(dirname "$SKILL_OUTPUT_ARTIFACT")"
   script:
     - |
@@ -502,7 +502,7 @@ codex_skill:
         --ignore-user-config \
         --sandbox read-only \
         --output-last-message "$SKILL_OUTPUT_ARTIFACT" \
-        "Use the PRD-gaps skill. The PRD file is ${PRD_PATH}. Identify gaps between this repository and the PRD. Write the final response as the complete Markdown contents for ${SKILL_OUTPUT_ARTIFACT}. Do not modify repository files. Fail loudly if the real PRD or repository cannot be inspected."
+        "Use the prd-gaps skill. The PRD file is ${PRD_PATH}. Identify gaps between this repository and the PRD. Write the final response as the complete Markdown contents for ${SKILL_OUTPUT_ARTIFACT}. Do not modify repository files. Fail loudly if the real PRD or repository cannot be inspected."
     - test -s "$SKILL_OUTPUT_ARTIFACT"
   artifacts:
     when: always

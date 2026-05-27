@@ -1,5 +1,5 @@
 ---
-name: PRD-gaps
+name: prd-gaps
 description: Review for gaps with PRD and output findings
 ---
 
@@ -9,4 +9,4 @@ Approach our final product with a skeptical mindset. Try to find ways that a str
 
 You don't have to run any evals or tests, but you can look at evals/tests.
 
-Output your findings into `gaps/GAPS-PRD.md` relative to the repository root.
+Output your findings into /gaps/GAPS-PRD.md
