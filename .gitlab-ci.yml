@@ -180,7 +180,7 @@ build_api:lite:
 deploy_api:lite:
   stage: deploy
   image:
-    name: public.ecr.aws/aws-cli/aws-cli:2
+    name: public.ecr.aws/aws-cli/aws-cli:latest
     entrypoint: [""]
   extends: .lite_cd_rules
   needs:
