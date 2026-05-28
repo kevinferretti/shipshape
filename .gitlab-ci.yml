@@ -490,20 +490,52 @@ codex_skill:
     - mkdir -p "$(dirname "$SKILL_OUTPUT_ARTIFACT")"
   script:
     - |
-      if [ -n "${OPENAI_API_KEY:-}" ]; then
+      mkdir -p "$CODEX_HOME"
+      chmod 700 "$CODEX_HOME"
+      printf 'cli_auth_credentials_store = "file"\n' > "$CODEX_HOME/config.toml"
+
+      codex_api_key=""
+      if [ -n "${CODEX_AUTH_JSON_FILE:-}" ] && [ -f "$CODEX_AUTH_JSON_FILE" ]; then
+        cp "$CODEX_AUTH_JSON_FILE" "$CODEX_HOME/auth.json"
+      elif [ -n "${CODEX_AUTH_JSON_B64:-}" ]; then
+        printf '%s' "$CODEX_AUTH_JSON_B64" | base64 -d > "$CODEX_HOME/auth.json"
+      elif [ -n "${CODEX_AUTH_JSON:-}" ]; then
+        printf '%s' "$CODEX_AUTH_JSON" > "$CODEX_HOME/auth.json"
+      fi
+
+      if [ -f "$CODEX_HOME/auth.json" ]; then
+        chmod 600 "$CODEX_HOME/auth.json"
+        node - "$CODEX_HOME/auth.json" <<'NODE'
+      const fs = require('node:fs')
+      const authPath = process.argv[2]
+      const auth = JSON.parse(fs.readFileSync(authPath, 'utf8'))
+      if (auth.auth_mode !== 'chatgpt') {
+        throw new Error('Codex auth.json must use auth_mode "chatgpt".')
+      }
+      if (!auth.tokens?.refresh_token) {
+        throw new Error('Codex auth.json is missing tokens.refresh_token.')
+      }
+      NODE
+      elif [ -n "${OPENAI_API_KEY:-}" ]; then
         codex_api_key="$OPENAI_API_KEY"
       elif [ -n "${CODEX_API_KEY_FILE:-}" ] && [ -f "$CODEX_API_KEY_FILE" ]; then
         codex_api_key="$(tr -d '\r\n' < "$CODEX_API_KEY_FILE")"
       elif [ -n "${OPENAI_CODEX_API_KEY:-}" ]; then
         codex_api_key="$OPENAI_CODEX_API_KEY"
       else
-        echo "Set OPENAI_API_KEY, CODEX_API_KEY_FILE, or OPENAI_CODEX_API_KEY as a protected GitLab CI variable."
+        echo "Set CODEX_AUTH_JSON_FILE, CODEX_AUTH_JSON_B64, or CODEX_AUTH_JSON from a Codex ChatGPT login. API key fallback variables are OPENAI_API_KEY, CODEX_API_KEY_FILE, or OPENAI_CODEX_API_KEY."
         exit 1
       fi
 
-      OPENAI_API_KEY="$codex_api_key" codex exec \
+      if [ -n "${OPENAI_API_KEY:-}" ]; then
+        unset OPENAI_API_KEY
+      fi
+      if [ -n "$codex_api_key" ]; then
+        export CODEX_API_KEY="$codex_api_key"
+      fi
+
+      codex exec \
         --ephemeral \
-        --ignore-user-config \
         --sandbox read-only \
         --output-last-message "$SKILL_OUTPUT_ARTIFACT" \
         "Use the prd-gaps skill. The PRD file is ${PRD_PATH}. Identify gaps between this repository and the PRD. Write the final response as the complete Markdown contents for ${SKILL_OUTPUT_ARTIFACT}. Do not modify repository files. Fail loudly if the real PRD or repository cannot be inspected."
