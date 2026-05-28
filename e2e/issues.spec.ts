@@ -20,13 +20,20 @@ test.describe('Issues (Phase 5)', () => {
   })
 
   test('can navigate to Issues mode via URL', async ({ page }) => {
-    // Navigate to issues via URL (Issues is not in the icon rail)
+    // Navigate to issues via URL
     await page.goto('/issues')
 
     // Should be in issues mode
     await expect(page).toHaveURL(/\/issues/)
 
     // Should see Issues heading
+    await expect(page.getByRole('heading', { name: 'Issues', level: 1 })).toBeVisible({ timeout: 5000 })
+  })
+
+  test('can navigate to Issues mode via icon rail', async ({ page }) => {
+    await page.getByRole('button', { name: 'Issues' }).click()
+
+    await expect(page).toHaveURL(/\/issues/)
     await expect(page.getByRole('heading', { name: 'Issues', level: 1 })).toBeVisible({ timeout: 5000 })
   })
 

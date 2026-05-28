@@ -384,6 +384,12 @@ export function AppLayout() {
               onClick={() => handleModeClick('projects')}
             />
             <RailIcon
+              icon={<IssueIcon className="h-5 w-5" />}
+              label="Issues"
+              active={activeMode === 'issues'}
+              onClick={() => handleModeClick('issues')}
+            />
+            <RailIcon
               icon={<TeamIcon />}
               label={standupDue ? "Teams (standup due)" : "Teams"}
               active={activeMode === 'team'}
@@ -1385,9 +1391,9 @@ function CalendarIcon() {
   );
 }
 
-function IssueIcon() {
+function IssueIcon({ className }: { className?: string }) {
   return (
-    <svg className="h-3.5 w-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+    <svg className={className || "h-3.5 w-3.5"} fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
     </svg>
   );
