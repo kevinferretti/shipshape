@@ -4,6 +4,22 @@
 
 I inspected the real PRD at `reqs/PRD.md` and the repository implementation. The repo contains a FleetGraph implementation using LangGraph, OpenAI, PostgreSQL-backed findings/runs, a scheduler, action-item notifications, and embedded document chat. The main gaps are around breadth of PRD use-case coverage, test/trace completeness, deployment evidence, role-resolution depth, and the human-in-the-loop experience.
 
+## Closure Status
+
+As of 2026-05-28, the gaps below have been closed in the repository and verified against the OVH deployment.
+
+| Gap | Status | Current Evidence |
+| --- | --- | --- |
+| 1. Not all documented use cases are implemented as distinct agent behavior | Closed | `api/src/services/fleetgraph.ts` routes stale issue, unowned high-priority issue, weekly plan quality, retro evidence, director risk, and contextual chat into inspectable branch names documented in `FLEETGRAPH.md`. |
+| 2. Test cases and LangSmith traces do not cover every use case | Closed | `FLEETGRAPH.md` contains shared trace links for stale issue, unowned high-priority issue, weekly plan quality, retro evidence, director project risk, director program risk, and contextual issue chat. |
+| 3. Human-in-the-loop gate is shallow for state-changing actions | Closed | `api/src/db/migrations/041_fleetgraph_action_proposals.sql`, `api/src/services/fleetgraph-actions.ts`, `api/src/routes/fleetgraph.ts`, `web/src/components/FleetGraphChat.tsx`, and `web/src/components/ActionItemsModal.tsx` implement durable assign-issue proposals that require approval before mutation. Screenshot evidence is in `api/artifacts/fleetgraph-deployed-hitl-42db21e.jpg`. |
+| 4. Role and notification resolution is narrower than documented | Closed | `api/src/services/fleetgraph-roles.ts` resolves workspace memberships, person docs, reports-to links, issue fields, and project/program RACI fields. `api/src/services/fleetgraph-roles.test.ts` covers resolver behavior. |
+| 5. Deployment/public accessibility evidence is missing from deliverables | Closed | OVH app `https://ship.demos.kevinferretti.com` returned healthy build commit `42db21efc4484903186a9a8893b901c972804353`; authenticated evidence is in `api/artifacts/fleetgraph-deployment-evidence-2026-05-28-42db21e.json`; visual evidence is in `api/artifacts/fleetgraph-deployed-chat-42db21e.jpg` and `api/artifacts/fleetgraph-deployed-hitl-42db21e.jpg`. |
+| 6. Observability is mostly environment-dependent and not surfaced in run records | Closed | `fleetgraph_runs.trace_url` is populated and exposed by `/api/fleetgraph/status`; the authenticated deployment artifact shows a manual run trace and recent traced runs. |
+| 7. Proactive latency claim is not proven under realistic workspace volume | Closed | `api/src/services/fleetgraph-scheduler.ts` uses bounded concurrency and timing logs; `api/src/scripts/fleetgraph-latency-smoke.ts` and `api/src/scripts/fleetgraph-stale-smoke.ts` prove detection under the 5-minute target, with latest timings recorded in `FLEETGRAPH.md`. |
+
+This file keeps the original inspection notes below for auditability. Treat this closure table and `FLEETGRAPH.md` as the current state.
+
 ## Gaps
 
 ### 1. Not all documented use cases are implemented as distinct agent behavior

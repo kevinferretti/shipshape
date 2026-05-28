@@ -1,0 +1,138 @@
+{
+  "generated_at": "2026-05-28T20:36:14.136Z",
+  "target": {
+    "base_url": "https://ship.demos.kevinferretti.com",
+    "app_url": "https://ship.demos.kevinferretti.com",
+    "health_url": "https://ship.demos.kevinferretti.com/health",
+    "fleetgraph_run_url": "https://ship.demos.kevinferretti.com/api/fleetgraph/run",
+    "fleetgraph_status_url": "https://ship.demos.kevinferretti.com/api/fleetgraph/status"
+  },
+  "expected_commit": "42db21efc4484903186a9a8893b901c972804353",
+  "checks": {
+    "public_app_accessible": {
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    "health_ok": {
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    "authenticated_fleetgraph_status_ok": {
+      "ok": true,
+      "detail": "HTTP 200"
+    },
+    "manual_fleetgraph_run_ok": {
+      "ok": true,
+      "detail": "HTTP 200, run a5fae7ed-0405-456e-9c45-e82aca25f1ce"
+    },
+    "manual_fleetgraph_run_trace_url_present": {
+      "ok": true,
+      "detail": "https://smith.langchain.com/o/5e94a421-9b85-42af-a9ea-5e642a9c82c3/projects/p/2e3f6efc-3eb7-4691-9096-fffeb6c8b179/r/019e704d-3175-7000-8000-00ac9d7558d9?trace_id=019e704d-3175-7000-8000-00ac9d7558d9&start_time=2026-05-28T20:36:07.669001"
+    },
+    "openai_configured": {
+      "ok": true
+    },
+    "langsmith_configured": {
+      "ok": true
+    },
+    "scheduler_enabled": {
+      "ok": true
+    },
+    "polling_effective": {
+      "ok": true
+    },
+    "recent_trace_url_present": {
+      "ok": true,
+      "detail": "5 recent traced run(s)"
+    },
+    "expected_commit_matches": {
+      "ok": true,
+      "detail": "expected 42db21efc4484903186a9a8893b901c972804353, observed 42db21efc4484903186a9a8893b901c972804353"
+    }
+  },
+  "health": {
+    "status": "ok",
+    "build": {
+      "commit": "42db21efc4484903186a9a8893b901c972804353",
+      "built_at": "2026-05-28T20:20:02Z"
+    }
+  },
+  "manual_fleetgraph_run": {
+    "status": 200,
+    "body": {
+      "run_id": "a5fae7ed-0405-456e-9c45-e82aca25f1ce",
+      "branch": "proactive_no_candidates",
+      "trace_url": "https://smith.langchain.com/o/5e94a421-9b85-42af-a9ea-5e642a9c82c3/projects/p/2e3f6efc-3eb7-4691-9096-fffeb6c8b179/r/019e704d-3175-7000-8000-00ac9d7558d9?trace_id=019e704d-3175-7000-8000-00ac9d7558d9&start_time=2026-05-28T20:36:07.669001",
+      "findings_count": 0,
+      "token_usage": {
+        "input_tokens": 0,
+        "output_tokens": 0,
+        "total_tokens": 0
+      }
+    },
+    "body_excerpt": null,
+    "error": null
+  },
+  "fleetgraph_status": {
+    "openai_configured": true,
+    "langsmith_configured": true,
+    "scheduler_enabled": true,
+    "polling_enabled": true,
+    "effective_polling_enabled": true,
+    "model": "gpt-5.4-mini",
+    "scheduler_concurrency": 3,
+    "trace_sharing_enabled": false,
+    "recent_runs": [
+      {
+        "id": "a5fae7ed-0405-456e-9c45-e82aca25f1ce",
+        "trigger_type": "proactive",
+        "trigger_source": "manual",
+        "status": "completed",
+        "branch": "proactive_no_candidates",
+        "trace_url": "https://smith.langchain.com/o/5e94a421-9b85-42af-a9ea-5e642a9c82c3/projects/p/2e3f6efc-3eb7-4691-9096-fffeb6c8b179/r/019e704d-3175-7000-8000-00ac9d7558d9?trace_id=019e704d-3175-7000-8000-00ac9d7558d9&start_time=2026-05-28T20:36:07.669001",
+        "created_at": "2026-05-28T20:36:07.680Z",
+        "completed_at": "2026-05-28T20:36:07.707Z"
+      },
+      {
+        "id": "193ca9a2-9a83-48ca-9017-1f41d3b7df1c",
+        "trigger_type": "proactive",
+        "trigger_source": "manual",
+        "status": "completed",
+        "branch": "proactive_no_candidates",
+        "trace_url": "https://smith.langchain.com/o/5e94a421-9b85-42af-a9ea-5e642a9c82c3/projects/p/2e3f6efc-3eb7-4691-9096-fffeb6c8b179/r/019e704b-5024-7000-8000-017bc02da96d?trace_id=019e704b-5024-7000-8000-017bc02da96d&start_time=2026-05-28T20:34:04.452001",
+        "created_at": "2026-05-28T20:34:04.537Z",
+        "completed_at": "2026-05-28T20:34:04.609Z"
+      },
+      {
+        "id": "0e5f7cd1-8f5c-478b-847e-26530c12afef",
+        "trigger_type": "proactive",
+        "trigger_source": "scheduler",
+        "status": "completed",
+        "branch": "proactive_unowned_issue_findings_persisted",
+        "trace_url": "https://smith.langchain.com/o/5e94a421-9b85-42af-a9ea-5e642a9c82c3/projects/p/2e3f6efc-3eb7-4691-9096-fffeb6c8b179/r/019e7033-9f97-7000-8000-010d1c1d97ea?trace_id=019e7033-9f97-7000-8000-010d1c1d97ea&start_time=2026-05-28T20:08:11.927001",
+        "created_at": "2026-05-28T20:08:11.936Z",
+        "completed_at": "2026-05-28T20:08:15.002Z"
+      },
+      {
+        "id": "c22f4b24-bd66-4bb5-8079-87982a82a69a",
+        "trigger_type": "proactive",
+        "trigger_source": "scheduler",
+        "status": "completed",
+        "branch": "proactive_no_candidates",
+        "trace_url": "https://smith.langchain.com/o/5e94a421-9b85-42af-a9ea-5e642a9c82c3/projects/p/2e3f6efc-3eb7-4691-9096-fffeb6c8b179/r/019e7031-cad7-7000-8000-010250eee830?trace_id=019e7031-cad7-7000-8000-010250eee830&start_time=2026-05-28T20:06:11.927001",
+        "created_at": "2026-05-28T20:06:11.936Z",
+        "completed_at": "2026-05-28T20:06:11.963Z"
+      },
+      {
+        "id": "ea3c5afc-bc57-4d32-bb62-911bdb59ece3",
+        "trigger_type": "proactive",
+        "trigger_source": "scheduler",
+        "status": "completed",
+        "branch": "proactive_no_candidates",
+        "trace_url": "https://smith.langchain.com/o/5e94a421-9b85-42af-a9ea-5e642a9c82c3/projects/p/2e3f6efc-3eb7-4691-9096-fffeb6c8b179/r/019e702f-f629-7000-8000-0173c6342b01?trace_id=019e702f-f629-7000-8000-0173c6342b01&start_time=2026-05-28T20:04:11.945001",
+        "created_at": "2026-05-28T20:04:11.969Z",
+        "completed_at": "2026-05-28T20:04:12.000Z"
+      }
+    ]
+  }
+}
