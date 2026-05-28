@@ -5542,42 +5542,6 @@ paths:
           description: Validation error
         409:
           description: Sprint number already exists for this program
-  /weeks/all:
-    get:
-      tags:
-        - Weeks
-      summary: List all weeks
-      description: Get all sprints with optional filtering.
-      parameters:
-        - schema:
-                      type: string
-                      format: uuid
-                      description: UUID identifier
-                      example: 550e8400-e29b-41d4-a716-446655440000
-                    required: false
-                    name: program_id
-                    in: query
-        - schema:
-                      type: integer
-                      nullable: true
-                    required: false
-                    name: from_sprint
-                    in: query
-        - schema:
-                      type: integer
-                      nullable: true
-                    required: false
-                    name: to_sprint
-                    in: query
-      responses:
-        200:
-          description: List of all weeks
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/Week"
   /weeks/{id}:
     get:
       tags:
