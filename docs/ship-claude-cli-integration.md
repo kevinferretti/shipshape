@@ -53,7 +53,7 @@ The token format is `ship_<64 hex characters>`.
 
 ### Step 3: Configure Claude Code
 
-Add your Ship API token to `~/.claude/.env`:
+Add your Ship API token to `~/.ship/.env` for shared agent access. `~/.claude/.env` remains supported for Claude-only setups:
 
 ```bash
 # Ship API Configuration
@@ -121,7 +121,7 @@ As Claude works through stories:
 
 | Claude Action | Ship Issue State | Ship Updates |
 |--------------|------------------|--------------|
-| Story picked | `in_progress` | `started_at` timestamp, `claude_metadata.updated_by='claude'` |
+| Story picked | `in_progress` | `started_at` timestamp, `agent_metadata.updated_by='claude'` |
 | Verification fails | `in_progress` | History entry logged with failure details |
 | Story passes | `done` | `completed_at` timestamp, telemetry stored |
 
@@ -244,7 +244,7 @@ Use `/document` to capture learnings. They're searchable in future `/prd` runs.
 ### 5. Trust the Process
 
 The integration is designed to be invisible when working well. If you don't see updates in Ship, check:
-- Token validity (`~/.claude/.env`)
+- Token validity (`~/.ship/.env` or `~/.claude/.env`)
 - Network connectivity
 - Queue file for pending operations
 
@@ -252,9 +252,11 @@ The integration is designed to be invisible when working well. If you don't see 
 
 Ship includes an MCP (Model Context Protocol) server that **auto-generates tools from the OpenAPI specification**. The server fetches the spec from any running Ship instance, so tools automatically stay in sync as the API evolves.
 
+For shared MCP setup across Claude, Codex, and other agents, see [Ship Agent Integration Guide](./ship-agent-integration.md). The Claude-specific setup below remains supported.
+
 ### Configuration
 
-1. Add your Ship credentials to `~/.claude/.env`:
+1. Add your Ship credentials to `~/.ship/.env` or `~/.claude/.env`:
 
 ```bash
 SHIP_API_TOKEN=ship_your_token_here
@@ -274,7 +276,7 @@ SHIP_URL=https://ship.example.com
 }
 ```
 
-The server reads `SHIP_API_TOKEN` and `SHIP_URL` from `~/.claude/.env` at startup, avoiding hardcoded credentials in your JSON config.
+The server reads `SHIP_API_TOKEN` and `SHIP_URL` from environment variables, `~/.codex/ship.env`, `~/.ship/.env`, or `~/.claude/.env` at startup, avoiding hardcoded credentials in your JSON config.
 
 ### How It Works
 

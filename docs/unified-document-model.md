@@ -246,12 +246,13 @@ interface IssueProperties {
   assignee_id?: string;
   ticket_number?: number;
   estimate_hours?: number;
-  claude_metadata?: ClaudeMetadata; // Claude Code integration
+  agent_metadata?: AgentMetadata; // Agent integration tracking
+  claude_metadata?: AgentMetadata; // Backwards-compatible Claude Code metadata
 }
 
-// Claude Code workflow tracking (see application-architecture.md)
-interface ClaudeMetadata {
-  updated_by: 'claude';           // Attribution flag
+// Agent workflow tracking (see application-architecture.md)
+interface AgentMetadata {
+  updated_by: 'claude' | 'codex'; // Attribution flag
   story_id?: string;              // PRD story ID
   prd_name?: string;              // Source PRD
   confidence?: number;            // 0-100 completion confidence

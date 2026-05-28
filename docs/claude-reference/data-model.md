@@ -96,7 +96,7 @@ Properties are stored as schema-less JSONB, with structure enforced at the appli
 
 | Document Type | Key Properties |
 |---------------|----------------|
-| `issue` | `state`, `priority`, `assignee_id`, `source`, `rejection_reason`, `feedback_status`, `estimate_hours`, `claude_metadata` |
+| `issue` | `state`, `priority`, `assignee_id`, `source`, `rejection_reason`, `feedback_status`, `estimate_hours`, `agent_metadata`, `claude_metadata` |
 | `program` | `prefix` (e.g., "AUTH"), `color`, `emoji` |
 | `project` | `prefix`, `color`, `emoji` |
 | `sprint` | `sprint_number` (historical field), `owner_id`, `goal` |
@@ -179,7 +179,7 @@ CREATE TABLE document_history (
   old_value TEXT,
   new_value TEXT,
   changed_by UUID REFERENCES users(id),
-  automated_by TEXT,  -- 'claude' for Claude Code changes
+  automated_by TEXT,  -- Agent attribution, for example 'claude' or 'codex'
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 ```

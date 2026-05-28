@@ -661,6 +661,52 @@ components:
         confirm_orphan_children:
           type: boolean
           description: Confirm closing parent issue with incomplete children
+        agent_metadata:
+          type: object
+          properties:
+            updated_by:
+              type: string
+              enum:
+                - claude
+                - codex
+            story_id:
+              type: string
+            prd_name:
+              type: string
+            session_context:
+              type: string
+            confidence:
+              type: integer
+              minimum: 0
+              maximum: 100
+            telemetry:
+              type: object
+              properties:
+                iterations:
+                  type: integer
+                  minimum: 1
+                feedback_loops:
+                  type: object
+                  properties:
+                    type_check:
+                      type: integer
+                      minimum: 0
+                    test:
+                      type: integer
+                      minimum: 0
+                    build:
+                      type: integer
+                      minimum: 0
+                time_elapsed_seconds:
+                  type: integer
+                  minimum: 0
+                files_changed:
+                  type: array
+                  items:
+                    type: string
+          required:
+            - updated_by
+          description: Metadata for agent integrations such as Claude Code or Codex
         claude_metadata:
           type: object
           properties:
@@ -705,7 +751,7 @@ components:
                     type: string
           required:
             - updated_by
-          description: Metadata for Claude Code integration
+          description: Metadata for Claude Code integration. Prefer agent_metadata for new integrations.
     BulkUpdateIssues:
       type: object
       properties:

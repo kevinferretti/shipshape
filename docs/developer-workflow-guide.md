@@ -205,7 +205,7 @@ Use AI-assisted development workflows with real-time Ship visibility.
 
 ### Overview
 
-Ship integrates with Claude Code CLI for automated week planning and execution. See [Ship + Claude CLI Integration Guide](./ship-claude-cli-integration.md) for complete documentation.
+Ship integrates with agentic coding tools for automated week planning and execution. See [Ship Agent Integration Guide](./ship-agent-integration.md) for MCP/API setup across Codex and Claude, and [Ship + Claude CLI Integration Guide](./ship-claude-cli-integration.md) for Claude-specific slash-command workflows.
 
 ### Key Commands
 
@@ -219,10 +219,10 @@ Ship integrates with Claude Code CLI for automated week planning and execution. 
 ### Setup
 
 1. Generate API token in **Workspace Settings → API Tokens**
-2. Configure `~/.claude/.env`:
+2. Configure `~/.ship/.env` or `~/.codex/ship.env`:
    ```bash
    SHIP_API_TOKEN=ship_<your_token>
-   SHIP_API_URL=https://your-ship-instance.example.com/api
+   SHIP_URL=https://your-ship-instance.example.com
    ```
 3. Run `/prd` to create a linked week
 

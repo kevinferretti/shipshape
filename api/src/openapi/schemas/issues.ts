@@ -143,6 +143,25 @@ export const UpdateIssueSchema = z.object({
   confirm_orphan_children: z.boolean().optional().openapi({
     description: 'Confirm closing parent issue with incomplete children',
   }),
+  agent_metadata: z.object({
+    updated_by: z.enum(['claude', 'codex']),
+    story_id: z.string().optional(),
+    prd_name: z.string().optional(),
+    session_context: z.string().optional(),
+    confidence: z.number().int().min(0).max(100).optional(),
+    telemetry: z.object({
+      iterations: z.number().int().min(1).optional(),
+      feedback_loops: z.object({
+        type_check: z.number().int().min(0).optional(),
+        test: z.number().int().min(0).optional(),
+        build: z.number().int().min(0).optional(),
+      }).optional(),
+      time_elapsed_seconds: z.number().int().min(0).optional(),
+      files_changed: z.array(z.string()).optional(),
+    }).optional(),
+  }).optional().openapi({
+    description: 'Metadata for agent integrations such as Claude Code or Codex',
+  }),
   claude_metadata: z.object({
     updated_by: z.literal('claude'),
     story_id: z.string().optional(),
@@ -160,7 +179,7 @@ export const UpdateIssueSchema = z.object({
       files_changed: z.array(z.string()).optional(),
     }).optional(),
   }).optional().openapi({
-    description: 'Metadata for Claude Code integration',
+    description: 'Metadata for Claude Code integration. Prefer agent_metadata for new integrations.',
   }),
 }).openapi('UpdateIssue');
 
