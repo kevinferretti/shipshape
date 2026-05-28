@@ -171,28 +171,44 @@ async function checkMissingStandups(
     [workspaceId, userId, currentSprintNumber]
   );
 
-  // Check each sprint for missing standup today
+  // Check each sprint for missing standup today. Standups are now primarily
+  // standalone per user+date, but legacy sprint-parented standups still exist.
   for (const sprint of activeSprintsResult.rows) {
     const standupResult = await pool.query(
       `SELECT id FROM documents
        WHERE workspace_id = $1
          AND document_type = 'standup'
          AND (properties->>'author_id')::uuid = $2
-         AND parent_id = $3
-         AND created_at >= $4::date
-         AND created_at < ($4::date + interval '1 day')`,
+         AND deleted_at IS NULL
+         AND (
+           (properties->>'date') = $4
+           OR (
+             parent_id = $3
+             AND created_at >= $4::date
+             AND created_at < ($4::date + interval '1 day')
+           )
+         )`,
       [workspaceId, userId, sprint.id, todayStr]
     );
 
     if (standupResult.rows.length === 0) {
       // Calculate days since last standup
       const lastStandupResult = await pool.query(
-        `SELECT MAX(created_at::date) as last_standup_date
+        `SELECT MAX(
+           CASE
+             WHEN (properties->>'date') ~ '^\\d{4}-\\d{2}-\\d{2}$' THEN (properties->>'date')::date
+             ELSE created_at::date
+           END
+         ) as last_standup_date
          FROM documents
          WHERE workspace_id = $1
            AND document_type = 'standup'
            AND (properties->>'author_id')::uuid = $2
-           AND parent_id = $3`,
+           AND deleted_at IS NULL
+           AND (
+             parent_id = $3
+             OR (properties->>'date') IS NOT NULL
+           )`,
         [workspaceId, userId, sprint.id]
       );
 

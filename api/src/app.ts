@@ -186,7 +186,8 @@ export function createApp(corsOrigin: string = 'http://localhost:5173'): express
 
   // Health check (no CSRF needed)
   app.get('/health', (_req, res) => {
-    res.json({ status: 'ok' });
+    const build = getBuildMetadata();
+    res.json(build ? { status: 'ok', build } : { status: 'ok' });
   });
 
   // API documentation (no auth needed)
@@ -268,4 +269,15 @@ export function createApp(corsOrigin: string = 'http://localhost:5173'): express
   });
 
   return app;
+}
+
+function getBuildMetadata(): { commit?: string; built_at?: string } | null {
+  const commit = process.env.SHIP_BUILD_SHA || process.env.GIT_SHA || process.env.COMMIT_SHA;
+  const builtAt = process.env.SHIP_BUILD_TIME || process.env.BUILD_TIME;
+  if (!commit && !builtAt) return null;
+
+  return {
+    ...(commit ? { commit } : {}),
+    ...(builtAt ? { built_at: builtAt } : {}),
+  };
 }

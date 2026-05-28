@@ -21,6 +21,9 @@ FROM public.ecr.aws/docker/library/node:20-slim
 
 WORKDIR /app
 
+ARG SHIP_BUILD_SHA=
+ARG SHIP_BUILD_TIME=
+
 RUN npm config set strict-ssl false \
   && npm install -g pnpm@10.27.0 \
   && pnpm config set strict-ssl false
@@ -39,6 +42,8 @@ EXPOSE 80
 ENV NODE_ENV=production
 ENV VITE_APP_ENV=production
 ENV PORT=80
+ENV SHIP_BUILD_SHA=$SHIP_BUILD_SHA
+ENV SHIP_BUILD_TIME=$SHIP_BUILD_TIME
 
 WORKDIR /app/api
 CMD ["sh", "-c", "node dist/db/migrate.js && node dist/index.js"]

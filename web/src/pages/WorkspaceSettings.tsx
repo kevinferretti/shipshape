@@ -838,6 +838,10 @@ function FleetGraphTab({
             </dd>
           </div>
           <div className="grid grid-cols-[12rem_1fr] px-4 py-3">
+            <dt className="text-muted">Scheduler concurrency</dt>
+            <dd className="text-foreground">{settings.scheduler_concurrency}</dd>
+          </div>
+          <div className="grid grid-cols-[12rem_1fr] px-4 py-3">
             <dt className="text-muted">Model</dt>
             <dd className="text-foreground">{settings.model}</dd>
           </div>
@@ -851,6 +855,12 @@ function FleetGraphTab({
             <dt className="text-muted">LangSmith</dt>
             <dd className={settings.langsmith_configured ? 'text-green-500' : 'text-yellow-500'}>
               {settings.langsmith_configured ? 'Configured' : 'Not configured'}
+            </dd>
+          </div>
+          <div className="grid grid-cols-[12rem_1fr] px-4 py-3">
+            <dt className="text-muted">Trace sharing</dt>
+            <dd className="text-foreground">
+              {settings.trace_sharing_enabled ? 'Public links enabled' : 'Private run URLs only'}
             </dd>
           </div>
         </dl>

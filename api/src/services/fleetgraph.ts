@@ -1,12 +1,30 @@
 import { randomUUID } from 'crypto';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { ChatOpenAI } from '@langchain/openai';
+import { traceable } from 'langsmith/traceable';
+import { z } from 'zod';
 import { pool } from '../db/client.js';
 import { broadcastToUser } from '../collaboration/index.js';
 import { extractText } from '../utils/document-content.js';
+import {
+  resolveFleetGraphRoles,
+  type FleetGraphNotificationPolicy,
+} from './fleetgraph-roles.js';
+import {
+  createFleetGraphActionProposal,
+  type FleetGraphActionType,
+} from './fleetgraph-actions.js';
+import { resolveFleetGraphTraceUrl } from './fleetgraph-observability.js';
 
 export type FleetGraphTriggerType = 'proactive' | 'on_demand';
 export type FleetGraphSeverity = 'low' | 'medium' | 'high' | 'critical';
+export type FleetGraphUseCase =
+  | 'stale_issue'
+  | 'unowned_high_priority_issue'
+  | 'weekly_plan_quality'
+  | 'retro_evidence_check'
+  | 'director_risk_summary'
+  | 'contextual_chat';
 
 interface FleetGraphRunInput {
   workspaceId: string;
@@ -75,6 +93,13 @@ interface FleetGraphFindingDraft {
   dedupe_key: string;
   evidence: Record<string, unknown>;
   requires_human: boolean;
+  proposed_actions?: Array<{
+    action_type: FleetGraphActionType;
+    target_document_id: string;
+    target_user_id: string | null;
+    payload: Record<string, unknown>;
+    preconditions: Record<string, unknown>;
+  }>;
 }
 
 interface TokenUsage {
@@ -86,9 +111,12 @@ interface TokenUsage {
 interface ChatAnswer {
   answer: string;
   proposed_actions: Array<{
+    id?: string;
+    action_type?: FleetGraphActionType;
     label: string;
     description: string;
     requires_confirmation: boolean;
+    status?: string;
   }>;
 }
 
@@ -107,6 +135,30 @@ const REFERENCE_PROPERTY_KEYS = new Set([
   'user_id',
 ]);
 
+const TOP_ISSUE_PRIORITIES = ['urgent', 'critical', 'high'];
+
+const modelFindingSchema = z.object({
+  candidate_id: z.string(),
+  severity: z.enum(['low', 'medium', 'high', 'critical']).optional(),
+  title: z.string().optional(),
+  summary: z.string().optional(),
+  rationale: z.string().optional(),
+  recommendation: z.string().optional(),
+});
+
+const proactiveResponseSchema = z.object({
+  findings: z.array(modelFindingSchema).default([]),
+});
+
+const chatAnswerResponseSchema = z.object({
+  answer: z.string().optional(),
+  proposed_actions: z.array(z.object({
+    label: z.string().optional(),
+    description: z.string().optional(),
+    requires_confirmation: z.boolean().optional(),
+  })).default([]),
+});
+
 const FleetGraphState = Annotation.Root({
   runId: Annotation<string>(),
   workspaceId: Annotation<string>(),
@@ -115,8 +167,10 @@ const FleetGraphState = Annotation.Root({
   actorUserId: Annotation<string | null>(),
   contextDocumentId: Annotation<string | null>(),
   userMessage: Annotation<string | null>(),
+  useCase: Annotation<FleetGraphUseCase | null>(),
   workspace: Annotation<WorkspaceSnapshot | null>(),
   context: Annotation<DocumentContext | null>(),
+  useCaseContext: Annotation<Record<string, unknown> | null>(),
   candidates: Annotation<IssueRiskCandidate[]>(),
   findings: Annotation<FleetGraphFindingDraft[]>(),
   chatAnswer: Annotation<ChatAnswer | null>(),
@@ -169,6 +223,15 @@ function extractJsonObject<T>(raw: string): T {
     throw new Error('FleetGraph model response did not contain a JSON object.');
   }
   return JSON.parse(objectMatch[0]) as T;
+}
+
+function extractJsonObjectWithSchema<T>(raw: string, schema: z.ZodSchema<T>, label: string): T {
+  const parsed = extractJsonObject<unknown>(raw);
+  const result = schema.safeParse(parsed);
+  if (!result.success) {
+    throw new Error(`FleetGraph model response failed ${label} validation: ${result.error.message}`);
+  }
+  return result.data;
 }
 
 function getUsage(response: unknown): TokenUsage {
@@ -237,8 +300,59 @@ async function fetchContext(state: FleetGraphStateType) {
   };
 }
 
-function routeAfterContext(state: FleetGraphStateType): 'answerOnDemand' | 'fetchProactiveCandidates' {
-  return state.triggerType === 'on_demand' ? 'answerOnDemand' : 'fetchProactiveCandidates';
+function routeAfterContext(state: FleetGraphStateType): 'classifyOnDemandUseCase' | 'fetchProactiveCandidates' {
+  return state.triggerType === 'on_demand' ? 'classifyOnDemandUseCase' : 'fetchProactiveCandidates';
+}
+
+async function classifyOnDemandUseCase(state: FleetGraphStateType) {
+  const useCase = classifyFleetGraphUseCase(
+    state.context?.document_type || '',
+    state.userMessage || ''
+  );
+
+  return {
+    useCase,
+    branch: `on_demand_${useCase}_routed`,
+  };
+}
+
+export function classifyFleetGraphUseCase(documentType: string, messageText: string): FleetGraphUseCase {
+  const message = messageText.toLowerCase();
+
+  let useCase: FleetGraphUseCase = 'contextual_chat';
+  if (documentType === 'weekly_plan' || /\b(plan|scope|workload|deliverable|falsifiable)\b/.test(message)) {
+    useCase = 'weekly_plan_quality';
+  }
+  if (documentType === 'weekly_retro' || /\b(retro|evidence|proof|delivered|coverage)\b/.test(message)) {
+    useCase = 'retro_evidence_check';
+  }
+  if (
+    documentType === 'project' ||
+    documentType === 'program' ||
+    /\b(director|executive|risk|portfolio|program|project summary|rollup)\b/.test(message)
+  ) {
+    useCase = 'director_risk_summary';
+  }
+  if (documentType === 'issue' && useCase !== 'director_risk_summary') {
+    useCase = 'contextual_chat';
+  }
+
+  return useCase;
+}
+
+function routeAfterOnDemandClassification(
+  state: FleetGraphStateType
+): 'answerWeeklyPlanQuality' | 'answerRetroEvidence' | 'answerDirectorRisk' | 'answerGenericOnDemand' {
+  switch (state.useCase) {
+    case 'weekly_plan_quality':
+      return 'answerWeeklyPlanQuality';
+    case 'retro_evidence_check':
+      return 'answerRetroEvidence';
+    case 'director_risk_summary':
+      return 'answerDirectorRisk';
+    default:
+      return 'answerGenericOnDemand';
+  }
 }
 
 async function fetchProactiveCandidates(state: FleetGraphStateType) {
@@ -278,7 +392,7 @@ async function fetchProactiveCandidates(state: FleetGraphStateType) {
        AND i.deleted_at IS NULL
        AND COALESCE(i.properties->>'state', '') = 'in_progress'
        AND NOT (
-         COALESCE(i.properties->>'priority', '') IN ('high', 'critical')
+         COALESCE(i.properties->>'priority', '') IN ('urgent', 'critical', 'high')
          AND NULLIF(i.properties->>'assignee_id', '') IS NULL
        )
        AND i.updated_at < now() - ($2::text || ' hours')::interval
@@ -336,7 +450,7 @@ async function fetchProactiveCandidates(state: FleetGraphStateType) {
        AND i.archived_at IS NULL
        AND i.deleted_at IS NULL
        AND COALESCE(i.properties->>'state', '') NOT IN ('done', 'cancelled')
-       AND COALESCE(i.properties->>'priority', '') IN ('high', 'critical')
+       AND COALESCE(i.properties->>'priority', '') IN ('urgent', 'critical', 'high')
        AND NULLIF(i.properties->>'assignee_id', '') IS NULL
        AND NOT EXISTS (
          SELECT 1
@@ -479,22 +593,33 @@ async function reasonProactive(state: FleetGraphStateType) {
     },
   });
 
-  const parsed = extractJsonObject<{ findings?: Array<Record<string, unknown>> }>(
-    messageContentToString(response.content)
+  const parsed = extractJsonObjectWithSchema(
+    messageContentToString(response.content),
+    proactiveResponseSchema,
+    'proactive findings'
   );
 
   const candidateById = new Map(state.candidates.map((candidate) => [candidate.id, candidate]));
   const candidateByKey = new Map(state.candidates.map((candidate) => [candidate.candidate_key, candidate]));
   const findings: FleetGraphFindingDraft[] = [];
-  for (const item of parsed.findings || []) {
-    const candidateId = typeof item.candidate_id === 'string' ? item.candidate_id : '';
+  for (const item of parsed.findings ?? []) {
+    const candidateId = item.candidate_id;
     const candidate = candidateByKey.get(candidateId) || candidateById.get(candidateId);
     if (!candidate) continue;
 
-    const targetUserId = candidate.assignee_id || candidate.accountable_id || candidate.created_by || null;
     const findingType = candidate.candidate_type === 'stale_issue'
       ? 'stale_issue'
       : 'unowned_high_priority_issue';
+    const roleResolution = await resolveFleetGraphRoles(state.workspaceId, {
+      policy: findingType as FleetGraphNotificationPolicy,
+      issue: {
+        assigneeUserId: candidate.assignee_id,
+        creatorUserId: candidate.created_by,
+      },
+      projectId: candidate.project_id,
+      documentIds: [candidate.project_id].filter((id): id is string => Boolean(id)),
+    });
+    const targetUserId = roleResolution.targetUserId;
     const defaultTitle = candidate.candidate_type === 'stale_issue'
       ? `Stale issue: ${candidate.title}`
       : `Unowned high-priority issue: ${candidate.title}`;
@@ -531,8 +656,15 @@ async function reasonProactive(state: FleetGraphStateType) {
         created_by_name: candidate.created_by_name,
         updated_at: candidate.updated_at,
         hours_since_update: candidate.hours_since_update,
+        role_resolution: roleResolution.evidence,
       },
       requires_human: true,
+      proposed_actions: buildFindingProposedActions({
+        candidate,
+        findingType,
+        targetUserId,
+        roleResolution,
+      }),
     });
   }
 
@@ -541,6 +673,42 @@ async function reasonProactive(state: FleetGraphStateType) {
     branch: findings.length > 0 ? 'proactive_findings_ready' : 'proactive_candidates_suppressed',
     tokenUsage: mergeUsage(state.tokenUsage, getUsage(response)),
   };
+}
+
+function buildFindingProposedActions(params: {
+  candidate: IssueRiskCandidate;
+  findingType: string;
+  targetUserId: string | null;
+  roleResolution: Awaited<ReturnType<typeof resolveFleetGraphRoles>>;
+}): FleetGraphFindingDraft['proposed_actions'] {
+  if (params.findingType !== 'unowned_high_priority_issue' || !params.targetUserId) {
+    return [];
+  }
+
+  const assignee = params.roleResolution.candidates.find((candidate) => candidate.userId === params.targetUserId);
+  return [{
+    action_type: 'assign_issue',
+    target_document_id: params.candidate.id,
+    target_user_id: params.targetUserId,
+    payload: {
+      assignee_id: params.targetUserId,
+      assignee_name: assignee?.name ?? null,
+      candidate_assignees: params.roleResolution.candidates.map((candidate) => ({
+        user_id: candidate.userId,
+        name: candidate.name,
+        email: candidate.email,
+        sources: candidate.sources,
+      })),
+      label: `Assign to ${assignee?.name || 'resolved owner'}`,
+      description: `Assign ${params.candidate.title} before high-priority work drifts.`,
+    },
+    preconditions: {
+      issue_id: params.candidate.id,
+      expected_unassigned: true,
+      priority_at_detection: params.candidate.priority,
+      state_at_detection: params.candidate.state,
+    },
+  }];
 }
 
 async function persistFindings(state: FleetGraphStateType) {
@@ -589,6 +757,22 @@ async function persistFindings(state: FleetGraphStateType) {
     if (targetUserId) {
       notifiedUsers.add(String(targetUserId));
     }
+
+    const findingId = result.rows[0]?.id ? String(result.rows[0].id) : null;
+    if (findingId && finding.proposed_actions?.length) {
+      for (const action of finding.proposed_actions) {
+        await createFleetGraphActionProposal({
+          workspaceId: state.workspaceId,
+          runId: state.runId,
+          findingId,
+          actionType: action.action_type,
+          targetDocumentId: action.target_document_id,
+          targetUserId: action.target_user_id,
+          payload: action.payload,
+          preconditions: action.preconditions,
+        });
+      }
+    }
   }
 
   for (const userId of notifiedUsers) {
@@ -599,57 +783,611 @@ async function persistFindings(state: FleetGraphStateType) {
   }
 
   return {
-    branch: state.findings.length > 0 ? 'proactive_findings_persisted' : state.branch,
+    branch: getPersistedFindingsBranch(state.findings, state.branch),
   };
 }
 
-async function answerOnDemand(state: FleetGraphStateType) {
-  const model = createModel();
+function getPersistedFindingsBranch(findings: FleetGraphFindingDraft[], fallback: string | null): string | null {
+  if (findings.length === 0) return fallback;
+  const types = new Set(findings.map((finding) => finding.finding_type));
+  if (types.size === 1 && types.has('stale_issue')) {
+    return 'proactive_stale_issue_findings_persisted';
+  }
+  if (types.size === 1 && types.has('unowned_high_priority_issue')) {
+    return 'proactive_unowned_issue_findings_persisted';
+  }
+  return 'proactive_issue_risk_findings_persisted';
+}
+
+async function answerGenericOnDemand(state: FleetGraphStateType) {
   const context = {
     workspace: state.workspace,
     current_view: state.context,
     user_question: state.userMessage,
   };
 
+  const result = await invokeChatAnswerModel({
+    state,
+    useCase: 'contextual_chat',
+    branch: 'on_demand_contextual_chat_answered',
+    tags: ['fleetgraph', 'on_demand', 'contextual_chat'],
+    systemInstructions: [
+      'You are FleetGraph, a context-aware project intelligence agent embedded in Ship.',
+      'Answer using only the provided Ship context. Be direct and cite the relevant issue, project, week, or person names.',
+      'You may recommend actions, but you must not claim to have changed Ship data.',
+      'Any action that edits, reassigns, resolves, or changes status must be returned as a proposed action with requires_confirmation true.',
+    ],
+    context,
+  });
+
+  const executableAction = await maybeCreateOnDemandAssignIssueProposal(state, result.chatAnswer);
+  if (executableAction) {
+    result.chatAnswer.proposed_actions = [
+      executableAction,
+      ...result.chatAnswer.proposed_actions,
+    ];
+  }
+
+  return result;
+}
+
+async function answerWeeklyPlanQuality(state: FleetGraphStateType) {
+  const context = await getWeeklyPlanQualityContext(state);
+  return invokeChatAnswerModel({
+    state,
+    useCase: 'weekly_plan_quality',
+    branch: 'on_demand_weekly_plan_quality_answered',
+    tags: ['fleetgraph', 'on_demand', 'weekly_plan_quality'],
+    systemInstructions: [
+      'You are FleetGraph analyzing weekly plan quality inside Ship.',
+      'Focus on whether planned work is verifiable, scoped for the week, connected to assigned project work, and clear enough for review.',
+      'Call out missing owners, vague deliverables, overload, missing project context, and plan items that cannot be checked later.',
+      'Do not mutate Ship data. State-changing recommendations must be proposed actions with requires_confirmation true.',
+    ],
+    context,
+  });
+}
+
+async function answerRetroEvidence(state: FleetGraphStateType) {
+  const context = await getRetroEvidenceContext(state);
+  return invokeChatAnswerModel({
+    state,
+    useCase: 'retro_evidence_check',
+    branch: 'on_demand_retro_evidence_answered',
+    tags: ['fleetgraph', 'on_demand', 'retro_evidence_check'],
+    systemInstructions: [
+      'You are FleetGraph checking a weekly retro against the plan and Ship evidence.',
+      'Focus on whether each planned item is addressed, whether completion evidence is present, and whether gaps have clear explanations.',
+      'Cite the plan, retro, issues, standups, and related documents from the provided context.',
+      'Do not mutate Ship data. State-changing recommendations must be proposed actions with requires_confirmation true.',
+    ],
+    context,
+  });
+}
+
+async function answerDirectorRisk(state: FleetGraphStateType) {
+  const context = await getDirectorRiskContext(state);
+  return invokeChatAnswerModel({
+    state,
+    useCase: 'director_risk_summary',
+    branch: 'on_demand_director_risk_answered',
+    tags: ['fleetgraph', 'on_demand', 'director_risk_summary'],
+    systemInstructions: [
+      'You are FleetGraph preparing a director-level project or program risk summary.',
+      'Prioritize stale work, unowned high-priority work, overdue plans or retros, confidence changes, approvals, and cross-project dependencies.',
+      'Summarize the key risks, why they matter, and the next human decision with named owners when the context supports it.',
+      'Do not mutate Ship data. State-changing recommendations must be proposed actions with requires_confirmation true.',
+    ],
+    context,
+  });
+}
+
+async function invokeChatAnswerModel(params: {
+  state: FleetGraphStateType;
+  useCase: FleetGraphUseCase;
+  branch: string;
+  tags: string[];
+  systemInstructions: string[];
+  context: Record<string, unknown>;
+}) {
+  const model = createModel();
   const response = await model.invoke([
     {
       role: 'system',
       content: [
-        'You are FleetGraph, a context-aware project intelligence agent embedded in Ship.',
-        'Answer using only the provided Ship context. Be direct and cite the relevant issue, project, week, or person names.',
-        'You may recommend actions, but you must not claim to have changed Ship data.',
-        'Any action that edits, reassigns, resolves, or changes status must be returned as a proposed action with requires_confirmation true.',
+        ...params.systemInstructions,
         'Return only JSON.',
       ].join(' '),
     },
     {
       role: 'user',
-      content: `Context:\n${JSON.stringify(context, null, 2)}\n\nReturn JSON in this shape:\n{"answer":"response to show the user","proposed_actions":[{"label":"short action","description":"what would happen","requires_confirmation":true}]}`,
+      content: `Context:\n${JSON.stringify(params.context, null, 2)}\n\nReturn JSON in this shape:\n{"answer":"response to show the user","proposed_actions":[{"label":"short action","description":"what would happen","requires_confirmation":true}]}`,
     },
   ], {
-    tags: ['fleetgraph', 'on_demand'],
+    tags: params.tags,
     metadata: {
-      workspace_id: state.workspaceId,
-      run_id: state.runId,
-      context_document_id: state.contextDocumentId,
+      workspace_id: params.state.workspaceId,
+      run_id: params.state.runId,
+      context_document_id: params.state.contextDocumentId,
+      use_case: params.useCase,
     },
   });
 
-  const parsed = extractJsonObject<ChatAnswer>(messageContentToString(response.content));
+  const parsed = extractJsonObjectWithSchema(
+    messageContentToString(response.content),
+    chatAnswerResponseSchema,
+    `${params.useCase} chat answer`
+  );
+
   return {
-    chatAnswer: {
-      answer: stringOrDefault(parsed.answer, 'FleetGraph could not produce an answer.'),
-      proposed_actions: Array.isArray(parsed.proposed_actions)
-        ? parsed.proposed_actions.map((action) => ({
-            label: stringOrDefault(action.label, 'Review action').slice(0, 80),
-            description: stringOrDefault(action.description, ''),
-            requires_confirmation: action.requires_confirmation !== false,
-          }))
-        : [],
-    },
-    branch: 'on_demand_answered',
-    tokenUsage: mergeUsage(state.tokenUsage, getUsage(response)),
+    chatAnswer: normalizeChatAnswer(parsed),
+    useCase: params.useCase,
+    useCaseContext: params.context,
+    branch: params.branch,
+    tokenUsage: mergeUsage(params.state.tokenUsage, getUsage(response)),
   };
+}
+
+function normalizeChatAnswer(parsed: {
+  answer?: string;
+  proposed_actions?: Array<{
+    label?: string;
+    description?: string;
+    requires_confirmation?: boolean;
+  }>;
+}): ChatAnswer {
+  return {
+    answer: stringOrDefault(parsed.answer, 'FleetGraph could not produce an answer.'),
+    proposed_actions: (parsed.proposed_actions ?? []).map((action) => ({
+      label: stringOrDefault(action.label, 'Review action').slice(0, 80),
+      description: stringOrDefault(action.description, ''),
+      requires_confirmation: action.requires_confirmation !== false,
+    })),
+  };
+}
+
+async function maybeCreateOnDemandAssignIssueProposal(
+  state: FleetGraphStateType,
+  chatAnswer: ChatAnswer
+): Promise<ChatAnswer['proposed_actions'][number] | null> {
+  if (state.context?.document_type !== 'issue') return null;
+  const properties = state.context.properties || {};
+  const priority = typeof properties.priority === 'string' ? properties.priority : '';
+  const assigneeId = typeof properties.assignee_id === 'string' ? properties.assignee_id : '';
+  if (!TOP_ISSUE_PRIORITIES.includes(priority) || assigneeId) return null;
+
+  const asksForAction = /\b(assign|owner|ownership|approve|take action|fix)\b/i.test(state.userMessage || '');
+  const modelSuggestedAction = chatAnswer.proposed_actions.some((action) => action.requires_confirmation);
+  if (!asksForAction && !modelSuggestedAction) return null;
+
+  const project = state.context.associations.find((association) =>
+    association.type === 'project' && association.document_type === 'project'
+  );
+  const roleResolution = await resolveFleetGraphRoles(state.workspaceId, {
+    policy: 'unowned_high_priority_issue',
+    issue: {
+      creatorUserId: null,
+      assigneeUserId: null,
+    },
+    projectId: project?.id ?? null,
+    documentIds: project?.id ? [project.id] : [],
+  });
+
+  if (!roleResolution.targetUserId) return null;
+  const assignee = roleResolution.candidates.find((candidate) => candidate.userId === roleResolution.targetUserId);
+  const proposal = await createFleetGraphActionProposal({
+    workspaceId: state.workspaceId,
+    runId: state.runId,
+    findingId: null,
+    actionType: 'assign_issue',
+    targetDocumentId: state.context.id,
+    targetUserId: roleResolution.targetUserId,
+    payload: {
+      assignee_id: roleResolution.targetUserId,
+      assignee_name: assignee?.name ?? null,
+      candidate_assignees: roleResolution.candidates.map((candidate) => ({
+        user_id: candidate.userId,
+        name: candidate.name,
+        email: candidate.email,
+        sources: candidate.sources,
+      })),
+      label: `Assign to ${assignee?.name || 'resolved owner'}`,
+      description: `Assign ${state.context.title} before high-priority work drifts.`,
+    },
+    preconditions: {
+      issue_id: state.context.id,
+      expected_unassigned: true,
+      priority_at_detection: priority,
+      state_at_detection: properties.state || null,
+      role_resolution: roleResolution.evidence,
+    },
+  });
+
+  return {
+    id: proposal.id,
+    action_type: proposal.action_type,
+    label: `Assign to ${assignee?.name || 'resolved owner'}`,
+    description: `Requires approval. FleetGraph will set the issue assignee after confirmation.`,
+    requires_confirmation: true,
+    status: proposal.status,
+  };
+}
+
+async function getWeeklyPlanQualityContext(state: FleetGraphStateType): Promise<Record<string, unknown>> {
+  const current = state.context;
+  const props = current?.properties || {};
+  const personId = stringUuid(props.person_id);
+  const projectId = stringUuid(props.project_id) || associatedDocumentId(current, 'project');
+  const weekNumber = numberFromUnknown(props.week_number);
+  const person = personId ? await getDocumentSummary(state.workspaceId, personId) : null;
+  const project = projectId ? await getDocumentSummary(state.workspaceId, projectId) : null;
+  const personUserId = stringUuid(person?.properties?.user_id);
+
+  const [issues, standups, retro] = await Promise.all([
+    getProjectIssuesForContext(state.workspaceId, projectId, weekNumber),
+    getRecentStandupsForUser(state.workspaceId, personUserId),
+    getWeeklyDocumentPeer(state.workspaceId, 'weekly_retro', personId, projectId, weekNumber),
+  ]);
+
+  return {
+    workspace: state.workspace,
+    use_case: 'weekly_plan_quality',
+    current_plan: current,
+    person,
+    project,
+    allocated_or_related_issues: issues,
+    recent_standups: standups,
+    matching_retro: retro,
+    user_question: state.userMessage,
+  };
+}
+
+async function getRetroEvidenceContext(state: FleetGraphStateType): Promise<Record<string, unknown>> {
+  const current = state.context;
+  const props = current?.properties || {};
+  const personId = stringUuid(props.person_id);
+  const projectId = stringUuid(props.project_id) || associatedDocumentId(current, 'project');
+  const weekNumber = numberFromUnknown(props.week_number);
+  const person = personId ? await getDocumentSummary(state.workspaceId, personId) : null;
+  const project = projectId ? await getDocumentSummary(state.workspaceId, projectId) : null;
+  const personUserId = stringUuid(person?.properties?.user_id);
+
+  const [plan, issues, standups] = await Promise.all([
+    getWeeklyDocumentPeer(state.workspaceId, 'weekly_plan', personId, projectId, weekNumber),
+    getProjectIssuesForContext(state.workspaceId, projectId, weekNumber),
+    getRecentStandupsForUser(state.workspaceId, personUserId),
+  ]);
+
+  return {
+    workspace: state.workspace,
+    use_case: 'retro_evidence_check',
+    current_retro: current,
+    matching_plan: plan,
+    person,
+    project,
+    allocated_or_related_issues: issues,
+    recent_standups: standups,
+    user_question: state.userMessage,
+  };
+}
+
+async function getDirectorRiskContext(state: FleetGraphStateType): Promise<Record<string, unknown>> {
+  const current = state.context;
+  const projectIds = await getDirectorProjectIds(state.workspaceId, current);
+  const [projects, issues, weeklyDocs] = await Promise.all([
+    getDocumentSummaries(state.workspaceId, projectIds),
+    getDirectorIssueSignals(state.workspaceId, projectIds),
+    getDirectorWeeklySignals(state.workspaceId, projectIds),
+  ]);
+
+  const roleResolution = await resolveFleetGraphRoles(state.workspaceId, {
+    policy: 'director_risk_summary',
+    projectId: current?.document_type === 'project' ? current.id : null,
+    programId: current?.document_type === 'program' ? current.id : null,
+    documentIds: [current?.id, ...projectIds].filter((id): id is string => Boolean(id)),
+  });
+
+  return {
+    workspace: state.workspace,
+    use_case: 'director_risk_summary',
+    current_view: current,
+    projects,
+    issue_signals: issues,
+    weekly_signals: weeklyDocs,
+    role_resolution: roleResolution.evidence,
+    user_question: state.userMessage,
+  };
+}
+
+async function getDocumentSummary(workspaceId: string, documentId: string) {
+  const result = await pool.query(
+    `SELECT id, document_type, title, properties, content, updated_at
+     FROM documents
+     WHERE id = $1
+       AND workspace_id = $2
+       AND archived_at IS NULL
+       AND deleted_at IS NULL`,
+    [documentId, workspaceId]
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    document_type: String(row.document_type),
+    title: row.title || 'Untitled',
+    properties: row.properties || {},
+    updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
+    content_text: extractText(row.content).slice(0, 5000),
+  };
+}
+
+async function getDocumentSummaries(workspaceId: string, documentIds: string[]) {
+  if (documentIds.length === 0) return [];
+  const result = await pool.query(
+    `SELECT id, document_type, title, properties, updated_at
+     FROM documents
+     WHERE workspace_id = $1
+       AND id = ANY($2::uuid[])
+       AND archived_at IS NULL
+       AND deleted_at IS NULL
+     ORDER BY title ASC`,
+    [workspaceId, documentIds]
+  );
+  return result.rows.map((row) => ({
+    id: String(row.id),
+    document_type: String(row.document_type),
+    title: row.title || 'Untitled',
+    properties: row.properties || {},
+    updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
+  }));
+}
+
+async function getWeeklyDocumentPeer(
+  workspaceId: string,
+  documentType: 'weekly_plan' | 'weekly_retro',
+  personId: string | null,
+  projectId: string | null,
+  weekNumber: number | null
+) {
+  if (!personId || weekNumber == null) return null;
+  const result = await pool.query(
+    `SELECT id, document_type, title, properties, content, updated_at
+     FROM documents
+     WHERE workspace_id = $1
+       AND document_type = $2
+       AND properties->>'person_id' = $3
+       AND (properties->>'week_number')::int = $4
+       AND ($5::uuid IS NULL OR properties->>'project_id' = $5::text)
+       AND archived_at IS NULL
+       AND deleted_at IS NULL
+     ORDER BY updated_at DESC
+     LIMIT 1`,
+    [workspaceId, documentType, personId, weekNumber, projectId]
+  );
+  const row = result.rows[0];
+  if (!row) return null;
+  return {
+    id: String(row.id),
+    document_type: String(row.document_type),
+    title: row.title || 'Untitled',
+    properties: row.properties || {},
+    updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
+    content_text: extractText(row.content).slice(0, 5000),
+  };
+}
+
+async function getProjectIssuesForContext(
+  workspaceId: string,
+  projectId: string | null,
+  weekNumber: number | null
+) {
+  const result = await pool.query(
+    `SELECT
+       i.id,
+       i.title,
+       i.ticket_number,
+       i.properties->>'state' AS state,
+       i.properties->>'priority' AS priority,
+       assignee.name AS assignee_name,
+       sprint.title AS sprint_title,
+       sprint.properties->>'sprint_number' AS sprint_number,
+       i.updated_at
+     FROM documents i
+     LEFT JOIN users assignee ON assignee.id::text = i.properties->>'assignee_id'
+     LEFT JOIN document_associations project_da
+       ON project_da.document_id = i.id
+       AND project_da.relationship_type = 'project'
+     LEFT JOIN document_associations sprint_da
+       ON sprint_da.document_id = i.id
+       AND sprint_da.relationship_type = 'sprint'
+     LEFT JOIN documents sprint
+       ON sprint.id = sprint_da.related_id
+       AND sprint.document_type = 'sprint'
+     WHERE i.workspace_id = $1
+       AND i.document_type = 'issue'
+       AND i.archived_at IS NULL
+       AND i.deleted_at IS NULL
+       AND ($2::uuid IS NULL OR project_da.related_id = $2::uuid)
+       AND ($3::int IS NULL OR (sprint.properties->>'sprint_number')::int = $3)
+     ORDER BY
+       CASE i.properties->>'priority'
+         WHEN 'urgent' THEN 1
+         WHEN 'critical' THEN 1
+         WHEN 'high' THEN 2
+         WHEN 'medium' THEN 3
+         ELSE 4
+       END,
+       i.updated_at DESC
+     LIMIT 25`,
+    [workspaceId, projectId, weekNumber]
+  );
+
+  return result.rows.map((row) => ({
+    id: String(row.id),
+    title: row.title || 'Untitled issue',
+    ticket_number: row.ticket_number ?? null,
+    state: row.state || 'backlog',
+    priority: row.priority || null,
+    assignee_name: row.assignee_name || null,
+    sprint_title: row.sprint_title || null,
+    sprint_number: row.sprint_number ? Number(row.sprint_number) : null,
+    updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
+  }));
+}
+
+async function getRecentStandupsForUser(workspaceId: string, userId: string | null) {
+  if (!userId) return [];
+  const result = await pool.query(
+    `SELECT id, title, content, created_at, updated_at
+     FROM documents
+     WHERE workspace_id = $1
+       AND document_type = 'standup'
+       AND created_by = $2
+       AND archived_at IS NULL
+       AND deleted_at IS NULL
+     ORDER BY created_at DESC
+     LIMIT 10`,
+    [workspaceId, userId]
+  );
+
+  return result.rows.map((row) => ({
+    id: String(row.id),
+    title: row.title || 'Standup',
+    created_at: row.created_at instanceof Date ? row.created_at.toISOString() : String(row.created_at),
+    updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
+    content_text: extractText(row.content).slice(0, 2500),
+  }));
+}
+
+async function getDirectorProjectIds(workspaceId: string, current: DocumentContext | null): Promise<string[]> {
+  if (!current) return [];
+  if (current.document_type === 'project') return [current.id];
+  if (current.document_type !== 'program') return [];
+
+  const result = await pool.query(
+    `SELECT d.id
+     FROM documents d
+     JOIN document_associations da
+       ON da.document_id = d.id
+       AND da.relationship_type = 'program'
+     WHERE d.workspace_id = $1
+       AND d.document_type = 'project'
+       AND da.related_id = $2
+       AND d.archived_at IS NULL
+       AND d.deleted_at IS NULL
+     ORDER BY d.title ASC
+     LIMIT 50`,
+    [workspaceId, current.id]
+  );
+
+  return result.rows.map((row) => String(row.id));
+}
+
+async function getDirectorIssueSignals(workspaceId: string, projectIds: string[]) {
+  if (projectIds.length === 0) return [];
+  const result = await pool.query(
+    `SELECT
+       i.id,
+       i.title,
+       i.ticket_number,
+       i.properties->>'state' AS state,
+       i.properties->>'priority' AS priority,
+       NULLIF(i.properties->>'assignee_id', '') AS assignee_id,
+       assignee.name AS assignee_name,
+       project.title AS project_title,
+       EXTRACT(EPOCH FROM (now() - i.updated_at)) / 3600 AS hours_since_update,
+       i.updated_at
+     FROM documents i
+     JOIN document_associations project_da
+       ON project_da.document_id = i.id
+       AND project_da.relationship_type = 'project'
+       AND project_da.related_id = ANY($2::uuid[])
+     JOIN documents project ON project.id = project_da.related_id
+     LEFT JOIN users assignee ON assignee.id::text = i.properties->>'assignee_id'
+     WHERE i.workspace_id = $1
+       AND i.document_type = 'issue'
+       AND i.archived_at IS NULL
+       AND i.deleted_at IS NULL
+       AND COALESCE(i.properties->>'state', '') NOT IN ('done', 'cancelled')
+     ORDER BY
+       (NULLIF(i.properties->>'assignee_id', '') IS NULL) DESC,
+       CASE i.properties->>'priority'
+         WHEN 'urgent' THEN 1
+         WHEN 'critical' THEN 1
+         WHEN 'high' THEN 2
+         WHEN 'medium' THEN 3
+         ELSE 4
+       END,
+       i.updated_at ASC
+     LIMIT 40`,
+    [workspaceId, projectIds]
+  );
+
+  return result.rows.map((row) => ({
+    id: String(row.id),
+    title: row.title || 'Untitled issue',
+    ticket_number: row.ticket_number ?? null,
+    state: row.state || 'backlog',
+    priority: row.priority || null,
+    assignee_id: row.assignee_id || null,
+    assignee_name: row.assignee_name || null,
+    project_title: row.project_title || null,
+    hours_since_update: Math.round(Number(row.hours_since_update || 0)),
+    updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
+  }));
+}
+
+async function getDirectorWeeklySignals(workspaceId: string, projectIds: string[]) {
+  if (projectIds.length === 0) return [];
+  const result = await pool.query(
+    `SELECT
+       d.id,
+       d.document_type,
+       d.title,
+       d.properties->>'project_id' AS project_id,
+       d.properties->>'person_id' AS person_id,
+       d.properties->>'week_number' AS week_number,
+       d.updated_at,
+       person.title AS person_name,
+       project.title AS project_title
+     FROM documents d
+     LEFT JOIN documents person ON person.id::text = d.properties->>'person_id'
+     LEFT JOIN documents project ON project.id::text = d.properties->>'project_id'
+     WHERE d.workspace_id = $1
+       AND d.document_type IN ('weekly_plan', 'weekly_retro')
+       AND d.properties->>'project_id' = ANY($2::text[])
+       AND d.archived_at IS NULL
+       AND d.deleted_at IS NULL
+     ORDER BY (d.properties->>'week_number')::int DESC, d.updated_at DESC
+     LIMIT 50`,
+    [workspaceId, projectIds]
+  );
+
+  return result.rows.map((row) => ({
+    id: String(row.id),
+    document_type: String(row.document_type),
+    title: row.title || 'Untitled weekly document',
+    project_id: row.project_id || null,
+    project_title: row.project_title || null,
+    person_id: row.person_id || null,
+    person_name: row.person_name || null,
+    week_number: row.week_number ? Number(row.week_number) : null,
+    updated_at: row.updated_at instanceof Date ? row.updated_at.toISOString() : String(row.updated_at),
+  }));
+}
+
+function associatedDocumentId(context: DocumentContext | null, relationshipType: string): string | null {
+  return context?.associations.find((association) => association.type === relationshipType)?.id ?? null;
+}
+
+function stringUuid(value: unknown): string | null {
+  return typeof value === 'string' && UUID_PATTERN.test(value) ? value : null;
+}
+
+function numberFromUnknown(value: unknown): number | null {
+  if (value == null || value === '') return null;
+  const numberValue = typeof value === 'number' ? value : Number(value);
+  return Number.isFinite(numberValue) ? numberValue : null;
 }
 
 async function completeRun(state: FleetGraphStateType) {
@@ -683,25 +1421,33 @@ async function completeRun(state: FleetGraphStateType) {
 const compiledFleetGraph = new StateGraph(FleetGraphState)
   .addNode('initializeRun', initializeRun)
   .addNode('fetchContext', fetchContext)
+  .addNode('classifyOnDemandUseCase', classifyOnDemandUseCase)
   .addNode('fetchProactiveCandidates', fetchProactiveCandidates)
   .addNode('reasonProactive', reasonProactive)
   .addNode('persistFindings', persistFindings)
-  .addNode('answerOnDemand', answerOnDemand)
+  .addNode('answerGenericOnDemand', answerGenericOnDemand)
+  .addNode('answerWeeklyPlanQuality', answerWeeklyPlanQuality)
+  .addNode('answerRetroEvidence', answerRetroEvidence)
+  .addNode('answerDirectorRisk', answerDirectorRisk)
   .addNode('completeRun', completeRun)
   .addEdge(START, 'initializeRun')
   .addEdge('initializeRun', 'fetchContext')
   .addConditionalEdges('fetchContext', routeAfterContext)
+  .addConditionalEdges('classifyOnDemandUseCase', routeAfterOnDemandClassification)
   .addConditionalEdges('fetchProactiveCandidates', routeAfterCandidates)
   .addEdge('reasonProactive', 'persistFindings')
   .addEdge('persistFindings', 'completeRun')
-  .addEdge('answerOnDemand', 'completeRun')
+  .addEdge('answerGenericOnDemand', 'completeRun')
+  .addEdge('answerWeeklyPlanQuality', 'completeRun')
+  .addEdge('answerRetroEvidence', 'completeRun')
+  .addEdge('answerDirectorRisk', 'completeRun')
   .addEdge('completeRun', END)
   .compile();
 
 export async function runFleetGraph(input: FleetGraphRunInput) {
   const runId = randomUUID();
   try {
-    return await compiledFleetGraph.invoke({
+    const initialState = {
       runId,
       workspaceId: input.workspaceId,
       triggerType: input.triggerType,
@@ -709,14 +1455,17 @@ export async function runFleetGraph(input: FleetGraphRunInput) {
       actorUserId: input.actorUserId ?? null,
       contextDocumentId: input.contextDocumentId ?? null,
       userMessage: input.userMessage ?? null,
+      useCase: null,
       workspace: null,
       context: null,
+      useCaseContext: null,
       candidates: [],
       findings: [],
       chatAnswer: null,
       branch: null,
       tokenUsage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 },
-    }, {
+    };
+    const graphConfig = {
       tags: ['fleetgraph', input.triggerType],
       metadata: {
         workspace_id: input.workspaceId,
@@ -724,7 +1473,41 @@ export async function runFleetGraph(input: FleetGraphRunInput) {
         trigger_source: input.triggerSource,
       },
       runName: `FleetGraph ${input.triggerType}`,
-    });
+    };
+    let langSmithRunId: string | null = null;
+    const tracedInvoke = traceable(
+      async () => compiledFleetGraph.invoke(initialState, graphConfig),
+      {
+        name: `FleetGraph ${input.triggerType}`,
+        run_type: 'chain',
+        tags: ['fleetgraph', input.triggerType],
+        metadata: {
+          workspace_id: input.workspaceId,
+          run_id: runId,
+          trigger_source: input.triggerSource,
+          trigger_type: input.triggerType,
+        },
+        on_start: (runTree) => {
+          langSmithRunId = runTree?.id ?? null;
+        },
+      }
+    );
+
+    const result = await tracedInvoke();
+    const traceUrl = await resolveFleetGraphTraceUrl(langSmithRunId);
+    if (traceUrl) {
+      await pool.query<never>(
+        `UPDATE fleetgraph_runs
+         SET trace_url = $1
+         WHERE id = $2`,
+        [traceUrl, runId]
+      );
+    }
+
+    return {
+      ...result,
+      traceUrl,
+    };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     await pool.query<never>(
@@ -765,6 +1548,8 @@ export async function runFleetGraphChat(params: {
     answer: result.chatAnswer?.answer ?? '',
     proposed_actions: result.chatAnswer?.proposed_actions ?? [],
     branch: result.branch,
+    use_case: result.useCase,
+    trace_url: result.traceUrl ?? null,
     token_usage: result.tokenUsage,
   };
 }
@@ -785,9 +1570,24 @@ export async function getOpenFleetGraphFindingsForUser(workspaceId: string, user
        f.created_at,
        f.updated_at,
        f.last_detected_at,
-       d.title AS target_title
+       d.title AS target_title,
+       ap.id AS fleetgraph_action_id,
+       ap.action_type AS fleetgraph_action_type,
+       ap.status AS fleetgraph_action_status,
+       ap.payload AS fleetgraph_action_payload,
+       ap.target_user_id AS fleetgraph_action_target_user_id,
+       action_user.name AS fleetgraph_action_target_user_name
      FROM fleetgraph_findings f
      LEFT JOIN documents d ON d.id = f.target_document_id
+     LEFT JOIN LATERAL (
+       SELECT *
+       FROM fleetgraph_action_proposals proposal
+       WHERE proposal.finding_id = f.id
+         AND proposal.status = 'pending'
+       ORDER BY proposal.created_at DESC
+       LIMIT 1
+     ) ap ON true
+     LEFT JOIN users action_user ON action_user.id = ap.target_user_id
      WHERE f.workspace_id = $1
        AND f.status = 'open'
        AND (f.target_user_id = $2 OR f.target_user_id IS NULL)
@@ -810,7 +1610,7 @@ export async function getRecentFleetGraphRuns(workspaceId: string, limit = 10) {
   const result = await pool.query(
     `SELECT id, trigger_type, trigger_source, status, branch, model,
             output_summary, error, input_tokens, output_tokens, total_tokens,
-            created_at, completed_at
+            trace_url, created_at, completed_at
      FROM fleetgraph_runs
      WHERE workspace_id = $1
      ORDER BY created_at DESC

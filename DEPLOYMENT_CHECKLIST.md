@@ -1,162 +1,126 @@
-# Ship - Deployment Checklist
+# Ship - OVH Deployment Checklist
 
-Quick reference for deploying Ship to AWS.
+Quick reference for deploying Ship to the OVH Docker host.
 
-## Initial Setup (One-time)
+## Initial Setup
 
-- [ ] Install tools: `terraform`, `awscli`, `awsebcli`, `postgresql@16`
-- [ ] Configure AWS credentials: `aws configure`
-- [ ] Copy `terraform/terraform.tfvars.example` to `terraform/terraform.tfvars`
-- [ ] Edit `terraform/terraform.tfvars` with your configuration
-- [ ] Deploy infrastructure: `./scripts/deploy-infrastructure.sh` (10-15 min)
-- [ ] Initialize Elastic Beanstalk: `cd api && eb init`
-- [ ] Create EB environment: See DEPLOYMENT.md for full `eb create` command (10-15 min)
-- [ ] Initialize database: `./scripts/init-database.sh` (2-3 min)
-- [ ] Deploy API: `./scripts/deploy-api.sh` (3-5 min)
-- [ ] Deploy frontend: `./scripts/deploy-frontend.sh` (2-3 min)
+- [ ] SSH to the OVH host that serves `https://ship.demos.kevinferretti.com`.
+- [ ] Check out or update this repository on the host.
+- [ ] Create real env files from `deploy/ovh/*.env.example` and keep them out of git:
+  - `deploy/ovh/postgres.env`
+  - `deploy/ovh/audit-postgres.env`
+  - `deploy/ovh/api.env`
+  - `deploy/ovh/audit.env`
+- [ ] In `deploy/ovh/api.env`, set `DATABASE_URL`, `SESSION_SECRET`, `OPENAI_API_KEY`, LangSmith config, and FleetGraph scheduler settings.
+- [ ] Confirm `LOAD_SECRETS_FROM_SSM=false`, `PGSSLMODE=disable`, and `FILE_STORAGE_BACKEND=local` for the OVH stack.
 
-**Total setup time:** ~30-45 minutes
+## Deploy
 
-## Regular Deployments (Frequent)
+Run from the repo root on the OVH host:
 
-### Deploy API Changes
 ```bash
-./scripts/deploy-api.sh
+export SHIP_BUILD_SHA="$(git rev-parse HEAD)"
+export SHIP_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+docker compose -f deploy/ovh/docker-compose.yml up -d --build
 ```
-**Time:** 3-5 minutes
 
-### Deploy Frontend Changes
+Or deploy from a workstation with SSH access:
+
 ```bash
-./scripts/deploy-frontend.sh
+bash scripts/deploy-ovh.sh
 ```
-**Time:** 2-3 minutes
 
-### Deploy Both
-```bash
-./scripts/deploy-api.sh && ./scripts/deploy-frontend.sh
-```
-**Time:** 5-8 minutes
+The API container runs migrations before starting `dist/index.js`.
 
-## Verification Steps
+## Verification
 
 After deployment, verify:
 
-- [ ] API health check: `curl https://api.example.gov/health`
-- [ ] Frontend loads: Open `https://app.example.gov` in browser
-- [ ] WebSocket works: Create a new document and test real-time collaboration
-- [ ] Database connected: Check API logs for database connection messages
-- [ ] CORS configured: Frontend can call API endpoints
+- [ ] API health check: `curl -fsS https://ship.demos.kevinferretti.com/health`
+- [ ] Health response includes the expected `build.commit` when `SHIP_BUILD_SHA` was set.
+- [ ] Frontend loads: open `https://ship.demos.kevinferretti.com`.
+- [ ] WebSocket paths proxy through Caddy: create or open a document and confirm collaboration/events still connect.
+- [ ] Database is connected: check `docker compose -f deploy/ovh/docker-compose.yml logs --tail=200 api`.
+- [ ] Caddy is routing `/api/*`, `/collaboration*`, `/events*`, and `/health` to the API service.
+
+## FleetGraph Verification
+
+After deploying FleetGraph changes, verify:
+
+- [ ] Database migrations include `041_fleetgraph_action_proposals.sql`.
+- [ ] `deploy/ovh/api.env` has `OPENAI_API_KEY`, LangSmith config, `FLEETGRAPH_SCHEDULER_ENABLED=true`, `FLEETGRAPH_POLL_INTERVAL_MS`, and `FLEETGRAPH_SCHEDULER_CONCURRENCY`.
+- [ ] `/api/fleetgraph/status` returns recent runs with `trace_url` when called with a Ship API token.
+- [ ] Workspace Settings shows polling, scheduler concurrency, and trace sharing status.
+- [ ] FleetGraph chat opens inside an issue, weekly plan, retro, project, and program document.
+- [ ] A pending FleetGraph assignment proposal can be approved or rejected from the action-item modal.
+- [ ] A qualifying unowned urgent issue surfaces within 5 minutes.
+- [ ] A qualifying stale assigned issue surfaces within 5 minutes.
+- [ ] Public evidence is captured:
+
+```bash
+export SHIP_API_TOKEN="<Ship API token for the deployed workspace>"
+pnpm --filter @ship/api fleetgraph:deployment-evidence -- --url https://ship.demos.kevinferretti.com --expected-commit "$(git rev-parse HEAD)" --run-fleetgraph
+```
 
 ## Common Tasks
 
 ### View Logs
+
 ```bash
-cd api
-eb logs                # Recent logs
-eb logs --stream       # Stream logs
+docker compose -f deploy/ovh/docker-compose.yml logs --tail=200 api
+docker compose -f deploy/ovh/docker-compose.yml logs -f api
+docker compose -f deploy/ovh/docker-compose.yml logs --tail=200 caddy
 ```
 
 ### Check Status
+
 ```bash
-cd api
-eb status              # Environment status
-eb health              # Detailed health
+docker compose -f deploy/ovh/docker-compose.yml ps
+docker compose -f deploy/ovh/docker-compose.yml exec api node -e "fetch('http://127.0.0.1/health').then(async r => console.log(r.status, await r.text()))"
 ```
 
 ### Update Environment Variables
-```bash
-# Update SSM parameter
-aws ssm put-parameter --name "/ship/dev/DATABASE_URL" --type "SecureString" --value "..." --overwrite
 
-# Restart EB to pick up changes
-cd api
-eb deploy --staged
+```bash
+vim deploy/ovh/api.env
+docker compose -f deploy/ovh/docker-compose.yml up -d --build api
 ```
 
 ### Apply Database Migration
+
+Normally the API container runs migrations on startup. To run them manually:
+
 ```bash
-DATABASE_URL=$(aws ssm get-parameter --name "/ship/dev/DATABASE_URL" --with-decryption --query "Parameter.Value" --output text)
-psql "$DATABASE_URL" -f api/src/db/schema.sql
+docker compose -f deploy/ovh/docker-compose.yml exec api node dist/db/migrate.js
 ```
 
-### SSH to Instance
+### Database Backup
+
 ```bash
-cd api
-eb ssh
+docker compose -f deploy/ovh/docker-compose.yml exec postgres pg_dump -U ship ship > ship-backup-$(date -u +%Y%m%dT%H%M%SZ).sql
 ```
 
-## Rollback Procedure
+## Rollback
 
-### Rollback API
 ```bash
-cd api
-eb deploy --version <previous-version>
+git checkout <previous-good-sha>
+export SHIP_BUILD_SHA="$(git rev-parse HEAD)"
+export SHIP_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+docker compose -f deploy/ovh/docker-compose.yml up -d --build
 ```
 
-### Rollback Frontend
-```bash
-# Find previous version
-aws s3api list-object-versions --bucket ship-frontend-dev --prefix index.html
+If a migration is not backwards-compatible, restore the Postgres volume from a reviewed backup before restarting the stack.
 
-# Restore specific version
-aws s3api get-object --bucket ship-frontend-dev --key index.html --version-id <VERSION_ID> index.html
-aws s3 cp index.html s3://ship-frontend-dev/index.html
+## Monitoring
 
-# Invalidate CloudFront
-aws cloudfront create-invalidation --distribution-id <DIST_ID> --paths "/*"
-```
+- Caddy access/errors: `docker compose -f deploy/ovh/docker-compose.yml logs -f caddy`
+- API logs: `docker compose -f deploy/ovh/docker-compose.yml logs -f api`
+- Database health: `docker compose -f deploy/ovh/docker-compose.yml exec postgres pg_isready -U ship -d ship`
+- Disk usage: `docker system df` and `docker volume ls`
 
-## Monitoring Dashboards
+## Emergency Notes
 
-- **CloudWatch Logs:**
-  - `/aws/elasticbeanstalk/ship-api/application`
-  - `/aws/elasticbeanstalk/ship-api/nginx`
-  - `/aws/rds/cluster/ship-aurora/postgresql`
-
-- **AWS Console:**
-  - Elastic Beanstalk: Health and metrics
-  - RDS: Aurora cluster performance
-  - CloudFront: Cache statistics and errors
-
-## Cost Monitoring
-
-Check current month's costs:
-```bash
-aws ce get-cost-and-usage \
-  --time-period Start=$(date -u -v1d +%Y-%m-%d),End=$(date -u +%Y-%m-%d) \
-  --granularity MONTHLY \
-  --metrics BlendedCost \
-  --group-by Type=SERVICE
-```
-
-Expected costs (dev environment):
-- Elastic Beanstalk (t3.small): ~$15/month
-- Aurora Serverless v2 (0.5 ACU): ~$43/month
-- ALB: ~$20/month
-- S3 + CloudFront: ~$2/month
-- **Total: ~$80/month**
-
-## Emergency Contacts
-
-When things go wrong:
-
-1. **Database issues:** Check Aurora cluster health in RDS console
-2. **API not responding:** Check EB environment health and logs
-3. **Frontend not loading:** Check CloudFront distribution status
-4. **WebSocket failing:** Check ALB target group health and sticky sessions
-
-## Disaster Recovery
-
-### Create Manual Backup
-```bash
-# Database snapshot
-aws rds create-db-cluster-snapshot \
-  --db-cluster-identifier ship-aurora \
-  --db-cluster-snapshot-identifier ship-manual-backup-$(date +%Y%m%d)
-
-# Frontend backup (already versioned in S3)
-aws s3 sync s3://ship-frontend-dev s3://ship-frontend-backup/$(date +%Y%m%d)/
-```
-
-### Restore from Backup
-See DEPLOYMENT.md "Disaster Recovery" section for detailed restore procedures.
+1. API not responding: check `api` health and recent logs.
+2. Frontend not loading: check `web` container and Caddy routing.
+3. WebSocket failing: check Caddy routes for `/collaboration*` and `/events*`.
+4. FleetGraph silent: check `OPENAI_API_KEY`, LangSmith config, scheduler settings, and `/api/fleetgraph/status`.

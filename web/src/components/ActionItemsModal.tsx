@@ -80,9 +80,9 @@ function ActionItemRow({
 }: {
   item: ActionItem;
   onItemClick: (item: ActionItem) => void;
-  onFleetGraphAction: (item: ActionItem, action: 'snooze' | 'resolve') => void;
+  onFleetGraphAction: (item: ActionItem, action: 'snooze' | 'resolve' | 'approve' | 'reject') => void;
   isLoading?: boolean;
-  fleetGraphAction?: 'snooze' | 'resolve' | null;
+  fleetGraphAction?: 'snooze' | 'resolve' | 'approve' | 'reject' | null;
 }) {
   const typeLabel = item.accountability_type
     ? ACCOUNTABILITY_TYPE_LABELS[item.accountability_type] || item.accountability_type
@@ -93,6 +93,7 @@ function ActionItemRow({
   const { text: dueText, isOverdue } = formatActionItemDueDate(item.due_date, item.days_overdue);
 
   const isFleetGraph = item.accountability_type === 'fleetgraph_finding' && item.fleetgraph_finding_id;
+  const hasPendingFleetGraphAction = Boolean(item.fleetgraph_action_id && item.fleetgraph_action_status === 'pending');
 
   return (
     <div>
@@ -144,6 +145,28 @@ function ActionItemRow({
             <p className="mb-2 max-h-10 overflow-hidden text-xs text-muted">{item.fleetgraph_recommendation}</p>
           )}
           <div className="flex flex-wrap gap-2">
+            {hasPendingFleetGraphAction && (
+              <>
+                <button
+                  type="button"
+                  onClick={() => onFleetGraphAction(item, 'approve')}
+                  disabled={fleetGraphAction != null}
+                  className="whitespace-nowrap rounded bg-green-600 px-2 py-1 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50"
+                  aria-label={`Approve FleetGraph action for ${item.title}`}
+                >
+                  {fleetGraphAction === 'approve' ? 'Approving...' : 'Approve assignment'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onFleetGraphAction(item, 'reject')}
+                  disabled={fleetGraphAction != null}
+                  className="whitespace-nowrap rounded border border-border px-2 py-1 text-xs text-muted hover:bg-border hover:text-foreground disabled:opacity-50"
+                  aria-label={`Reject FleetGraph action for ${item.title}`}
+                >
+                  {fleetGraphAction === 'reject' ? 'Rejecting...' : 'Reject'}
+                </button>
+              </>
+            )}
             <button
               type="button"
               onClick={() => onFleetGraphAction(item, 'snooze')}
@@ -182,20 +205,27 @@ export function ActionItemsModal({ open, onClose }: ActionItemsModalProps) {
   const [fleetGraphActionKey, setFleetGraphActionKey] = useState<string | null>(null);
   const [fleetGraphActionError, setFleetGraphActionError] = useState<string | null>(null);
 
-  const handleFleetGraphAction = async (item: ActionItem, action: 'snooze' | 'resolve') => {
-    if (!item.fleetgraph_finding_id) return;
-    const actionKey = `${item.fleetgraph_finding_id}:${action}`;
+  const handleFleetGraphAction = async (item: ActionItem, action: 'snooze' | 'resolve' | 'approve' | 'reject') => {
+    const targetId = action === 'approve' || action === 'reject'
+      ? item.fleetgraph_action_id
+      : item.fleetgraph_finding_id;
+    if (!targetId) return;
+
+    const actionKey = `${targetId}:${action}`;
     setFleetGraphActionKey(actionKey);
     setFleetGraphActionError(null);
     try {
-      const response = await apiPost(`/api/fleetgraph/findings/${item.fleetgraph_finding_id}/${action}`);
+      const endpoint = action === 'approve' || action === 'reject'
+        ? `/api/fleetgraph/actions/${targetId}/${action}`
+        : `/api/fleetgraph/findings/${targetId}/${action}`;
+      const response = await apiPost(endpoint);
       if (!response.ok) {
         throw new Error(`FleetGraph ${action} failed`);
       }
       await queryClient.invalidateQueries({ queryKey: actionItemsKeys.all });
     } catch (error) {
       console.error(`FleetGraph ${action} failed:`, error);
-      setFleetGraphActionError(`Could not ${action} the FleetGraph finding. Try again.`);
+      setFleetGraphActionError(`Could not ${action} the FleetGraph item. Try again.`);
     } finally {
       setFleetGraphActionKey(null);
     }
@@ -313,8 +343,15 @@ export function ActionItemsModal({ open, onClose }: ActionItemsModalProps) {
                     onFleetGraphAction={handleFleetGraphAction}
                     isLoading={navigatingItemId === item.id}
                     fleetGraphAction={
-                      item.fleetgraph_finding_id && fleetGraphActionKey?.startsWith(`${item.fleetgraph_finding_id}:`)
-                        ? fleetGraphActionKey.endsWith(':snooze') ? 'snooze' : 'resolve'
+                      fleetGraphActionKey?.startsWith(`${item.fleetgraph_finding_id}:`) ||
+                      fleetGraphActionKey?.startsWith(`${item.fleetgraph_action_id}:`)
+                        ? fleetGraphActionKey.endsWith(':snooze')
+                          ? 'snooze'
+                          : fleetGraphActionKey.endsWith(':resolve')
+                            ? 'resolve'
+                            : fleetGraphActionKey.endsWith(':approve')
+                              ? 'approve'
+                              : 'reject'
                         : null
                     }
                   />

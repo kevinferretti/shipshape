@@ -242,6 +242,8 @@ export interface FleetGraphSettings {
   openai_configured: boolean;
   langsmith_configured: boolean;
   model: string;
+  scheduler_concurrency: number;
+  trace_sharing_enabled: boolean;
 }
 
 export interface WorkspaceMembership {

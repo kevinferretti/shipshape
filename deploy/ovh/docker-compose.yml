@@ -31,6 +31,9 @@ services:
     build:
       context: ../..
       dockerfile: Dockerfile
+      args:
+        SHIP_BUILD_SHA: ${SHIP_BUILD_SHA:-}
+        SHIP_BUILD_TIME: ${SHIP_BUILD_TIME:-}
     restart: unless-stopped
     env_file:
       - ./api.env
@@ -42,7 +45,6 @@ services:
       CDN_DOMAIN: ship.demos.kevinferretti.com
       LOAD_SECRETS_FROM_SSM: "false"
       CAIA_CREDENTIALS_BACKEND: env
-      FLEETGRAPH_SCHEDULER_ENABLED: "false"
       SESSION_COOKIE_SECURE: "true"
       PGSSLMODE: disable
       FILE_STORAGE_BACKEND: local

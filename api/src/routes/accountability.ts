@@ -128,6 +128,12 @@ router.get('/action-items', authMiddleware, async (req: Request, res: Response) 
         fleetgraph_summary: finding.summary,
         fleetgraph_recommendation: finding.recommendation,
         fleetgraph_severity: finding.severity,
+        fleetgraph_action_id: finding.fleetgraph_action_id || null,
+        fleetgraph_action_type: finding.fleetgraph_action_type || null,
+        fleetgraph_action_status: finding.fleetgraph_action_status || null,
+        fleetgraph_action_target_user_id: finding.fleetgraph_action_target_user_id || null,
+        fleetgraph_action_target_user_name: finding.fleetgraph_action_target_user_name || null,
+        fleetgraph_action_payload: finding.fleetgraph_action_payload || null,
       };
     });
 
