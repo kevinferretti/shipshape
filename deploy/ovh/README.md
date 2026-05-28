@@ -37,7 +37,7 @@ OVH_SSH_PORT=22
 OVH_REMOTE_DIR=/opt/shipshape/src
 OVH_APP_URL=https://ship.demos.kevinferretti.com
 OVH_AUDIT_URL=https://audit.demos.kevinferretti.com
-OVH_SSH_PRIVATE_KEY=<file variable containing the CI deploy key>
+OVH_SSH_PRIVATE_KEY_B64=<base64-encoded CI deploy private key>
 OVH_SSH_KNOWN_HOSTS=<ssh-keyscan output for OVH_SSH_HOST>
 ```
 
