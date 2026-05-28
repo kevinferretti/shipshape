@@ -1,0 +1,77 @@
+{
+  "generated_at": "2026-05-28T21:16:19.303Z",
+  "target": {
+    "base_url": "https://ship.demos.kevinferretti.com",
+    "health_url": "https://ship.demos.kevinferretti.com/health",
+    "ovh_ssh_target": "ai-workflow-ovh"
+  },
+  "health": {
+    "status": "ok",
+    "build": {
+      "commit": "cd053707a3b629ffef32619ab77c18ffa10704ca",
+      "built_at": "2026-05-28T20:53:32Z"
+    }
+  },
+  "workspace": {
+    "id": "ac571ad1-1391-4b30-80fb-95c6209b62fe",
+    "name": "Kevin's Workspace",
+    "fleetgraph_polling_enabled": true
+  },
+  "user": {
+    "id": "28439dce-f328-4299-9ce7-355af44897b5",
+    "email": "dev@ship.local",
+    "name": "Dev User"
+  },
+  "issue": {
+    "id": "723d9723-5fd0-4ffa-b758-79f6de7df114",
+    "title": "FleetGraph OVH stale latency evidence 2026-05-28T21:14:54.101Z",
+    "display_id": "#10",
+    "state": "in_progress",
+    "priority": "medium",
+    "assignee_id": "28439dce-f328-4299-9ce7-355af44897b5",
+    "issue_updated_at_after_aging": "2025-05-28 21:14:54.933162+00",
+    "stale_age": "365 days"
+  },
+  "detection_latency": {
+    "target_ms": 300000,
+    "scheduler_waited": true,
+    "manual_scheduler_invoked": false,
+    "event_introduced_at": "2026-05-28 21:14:54.933162+00",
+    "action_items_api_observed_at": "2026-05-28T21:16:16.170Z",
+    "action_items_elapsed_ms": 81237,
+    "action_items_poll_attempts": 9,
+    "modal_observed_at": "2026-05-28T21:16:19.180Z",
+    "modal_elapsed_ms": 84247,
+    "passed": true
+  },
+  "finding": {
+    "id": "3fbc9c22-67e8-495e-8e44-055967fe5088",
+    "run_id": "6efd41e9-21d3-4cc9-a1bb-8ca0ff2eaaf7",
+    "last_detected_at": "2026-05-28 21:16:13.722887+00",
+    "branch": "proactive_stale_issue_findings_persisted",
+    "trace_url": "https://smith.langchain.com/o/5e94a421-9b85-42af-a9ea-5e642a9c82c3/projects/p/2e3f6efc-3eb7-4691-9096-fffeb6c8b179/r/019e7071-dcf4-7000-8000-02d7ffb69206?trace_id=019e7071-dcf4-7000-8000-02d7ffb69206&start_time=2026-05-28T21:16:10.868001",
+    "run_created_at": "2026-05-28 21:16:10.888973+00",
+    "run_completed_at": "2026-05-28 21:16:13.72843+00"
+  },
+  "action_item": {
+    "id": "fleetgraph-3fbc9c22-67e8-495e-8e44-055967fe5088",
+    "title": "Stale in-progress issue with no recent activity",
+    "accountability_type": "fleetgraph_finding",
+    "accountability_target_id": "723d9723-5fd0-4ffa-b758-79f6de7df114",
+    "target_title": "FleetGraph OVH stale latency evidence 2026-05-28T21:14:54.101Z",
+    "fleetgraph_finding_id": "3fbc9c22-67e8-495e-8e44-055967fe5088",
+    "fleetgraph_summary": "Ticket 10 is also in_progress with no update for about a year, indicating possible neglect or an unresolved blocker.",
+    "fleetgraph_recommendation": "Ask the assignee to provide a current status and either resume work, document a blocker, or close the ticket if it is no longer needed.",
+    "fleetgraph_severity": "medium"
+  },
+  "cleanup": {
+    "performed_at": "2026-05-28T21:18:03Z",
+    "issue_state_after_cleanup": "done",
+    "finding_status_after_cleanup": "resolved",
+    "note": "Cleanup occurred after the timestamped JSON and modal screenshot evidence was captured."
+  },
+  "artifacts": {
+    "json": "api/artifacts/fleetgraph-ovh-stale-latency-2026-05-28T21-14-53-792Z.json",
+    "screenshot": "api/artifacts/fleetgraph-ovh-stale-latency-2026-05-28T21-14-53-792Z.jpg"
+  }
+}

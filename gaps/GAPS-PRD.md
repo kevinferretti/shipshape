@@ -4,6 +4,23 @@
 
 I inspected the real PRD at `reqs/PRD.md` and the repository implementation. The repo contains a FleetGraph implementation using LangGraph, OpenAI, PostgreSQL-backed findings/runs, a scheduler, action-item notifications, and embedded document chat. The main gaps are around breadth of PRD use-case coverage, test/trace completeness, deployment evidence, role-resolution depth, and the human-in-the-loop experience.
 
+## Current Feedback Check
+
+The recent feedback about latency evidence identified a real documentation/evidence gap, not a product-behavior gap:
+
+> The main improvement is latency evidence. Run a real timed test against the OVH deploy by introducing a stale issue, waiting for the scheduler tick, and recording when the ActionItemsModal surfaces it. Adding that timestamp pair to a short Detection Latency section would make the end-to-end claim much easier to verify.
+
+**Finding:** Closed. The repo now includes the requested end-to-end OVH stale-issue latency proof in `FLEETGRAPH.md` and timestamped artifacts.
+
+**Closure evidence:**
+
+- `reqs/PRD.md` requires problem detection latency under 5 minutes from event appearing in Ship to the agent surfacing it.
+- `scripts/fleetgraph-ovh-stale-latency-evidence.mjs` creates a real assigned medium-priority in-progress issue through the deployed OVH API, ages only that fixture on the OVH database, waits for the deployed scheduler tick, polls the deployed action-items API, and captures the `ActionItemsModal`.
+- The run against `https://ship.demos.kevinferretti.com` on commit `cd053707a3b629ffef32619ab77c18ffa10704ca` introduced fixture issue `#10` at `2026-05-28 21:14:54.933162+00`.
+- FleetGraph detected it at `2026-05-28 21:16:13.722887+00`; the action-items API first returned it at `2026-05-28T21:16:16.170Z`; the modal screenshot observed it at `2026-05-28T21:16:19.180Z`.
+- End-to-end modal elapsed time was 84,247 ms, under the 300,000 ms PRD target.
+- Evidence artifacts are `api/artifacts/fleetgraph-ovh-stale-latency-2026-05-28T21-14-53-792Z.json` and `api/artifacts/fleetgraph-ovh-stale-latency-2026-05-28T21-14-53-792Z.jpg`.
+
 ## Closure Status
 
 As of 2026-05-28, the gaps below have been closed in the repository and verified against the OVH deployment.
@@ -16,7 +33,7 @@ As of 2026-05-28, the gaps below have been closed in the repository and verified
 | 4. Role and notification resolution is narrower than documented | Closed | `api/src/services/fleetgraph-roles.ts` resolves workspace memberships, person docs, reports-to links, issue fields, and project/program RACI fields. `api/src/services/fleetgraph-roles.test.ts` covers resolver behavior. |
 | 5. Deployment/public accessibility evidence is missing from deliverables | Closed | OVH app `https://ship.demos.kevinferretti.com` returned healthy runtime build commit `42db21efc4484903186a9a8893b901c972804353` in the authenticated artifact. Later docs/evidence-only deploys may report newer `/health` SHAs without changing the runtime behavior under test. Authenticated evidence is in `api/artifacts/fleetgraph-deployment-evidence-2026-05-28-42db21e.json`; visual evidence is in `api/artifacts/fleetgraph-deployed-chat-42db21e.jpg` and `api/artifacts/fleetgraph-deployed-hitl-42db21e.jpg`. |
 | 6. Observability is mostly environment-dependent and not surfaced in run records | Closed | `fleetgraph_runs.trace_url` is populated and exposed by `/api/fleetgraph/status`; the authenticated deployment artifact shows a manual run trace and recent traced runs. |
-| 7. Proactive latency claim is not proven under realistic workspace volume | Closed | `api/src/services/fleetgraph-scheduler.ts` uses bounded concurrency and timing logs; `api/src/scripts/fleetgraph-latency-smoke.ts` and `api/src/scripts/fleetgraph-stale-smoke.ts` prove detection under the 5-minute target, with latest timings recorded in `FLEETGRAPH.md`. |
+| 7. Proactive latency claim is not proven under realistic workspace volume | Closed | Local smoke scripts prove detector execution, and the new OVH evidence run proves deployed scheduler-to-`ActionItemsModal` surfacing for a real stale issue in 84,247 ms. Evidence: `FLEETGRAPH.md`, `scripts/fleetgraph-ovh-stale-latency-evidence.mjs`, `api/artifacts/fleetgraph-ovh-stale-latency-2026-05-28T21-14-53-792Z.json`, and `api/artifacts/fleetgraph-ovh-stale-latency-2026-05-28T21-14-53-792Z.jpg`. |
 
 This file keeps the original inspection notes below for auditability. Treat this closure table and `FLEETGRAPH.md` as the current state.
 
