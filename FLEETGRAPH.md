@@ -223,14 +223,14 @@ Latest captured evidence, 2026-05-28:
 | --- | --- |
 | Public app URL | `https://ship.demos.kevinferretti.com` |
 | Health URL | `https://ship.demos.kevinferretti.com/health` |
-| Deployed commit | `42db21efc4484903186a9a8893b901c972804353` |
-| Health build time | `2026-05-28T20:20:02Z` |
+| Runtime commit verified by artifact | `42db21efc4484903186a9a8893b901c972804353` |
+| Runtime health build time in artifact | `2026-05-28T20:20:02Z` |
 | Main pipeline | GitLab pipeline `#9642`, passed |
 | Authenticated evidence artifact | `api/artifacts/fleetgraph-deployment-evidence-2026-05-28-42db21e.json` |
 | Deployed chat screenshot | `api/artifacts/fleetgraph-deployed-chat-42db21e.jpg` |
 | Deployed HITL screenshot | `api/artifacts/fleetgraph-deployed-hitl-42db21e.jpg` |
 
-The authenticated artifact verifies:
+The authenticated artifact verifies the deployed runtime state at the time it was captured:
 
 - public app and health checks returned HTTP 200;
 - `/health` commit matched `42db21efc4484903186a9a8893b901c972804353`;
@@ -243,6 +243,8 @@ The authenticated artifact verifies:
 - the artifact contains no Ship API token or bearer credential.
 
 The deployed chat screenshot shows contextual FleetGraph chat on an issue document and a pending assignment proposal with Approve/Reject controls. The deployed HITL screenshot shows the Action Items modal with the FleetGraph finding, recommendation, target issue, and Approve assignment / Reject / Snooze / Resolve controls. The screenshot capture did not approve or reject the pending action.
+
+The docs/evidence commit that added these artifacts is separate from the runtime commit verified inside the artifact. If a later docs-only deployment changes `/health` to a newer SHA, rerun the evidence command only when runtime behavior or deployment configuration changes.
 
 To refresh this evidence after a new deployment:
 
