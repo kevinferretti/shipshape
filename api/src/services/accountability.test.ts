@@ -100,6 +100,64 @@ describe('Accountability Service', () => {
     });
   });
 
+  describe('standup action items', () => {
+    it('does not return a standup item when a standalone standup exists for today', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2024-01-01T12:00:00Z'));
+
+      mockSetupQueries()
+        // active sprints with assigned issues
+        .mockResolvedValueOnce(({
+          rows: [{
+            id: sprintId,
+            title: 'Week 1',
+            properties: { sprint_number: 1 },
+            issue_count: '4',
+          }],
+        } as any))
+        // standalone or sprint-parented standup lookup
+        .mockResolvedValueOnce(({ rows: [{ id: 'standup-today' }] } as any))
+        // owned sprints
+        .mockResolvedValueOnce(({ rows: [] } as any))
+        // changes_requested check
+        .mockResolvedValueOnce(({ rows: [] } as any));
+
+      const result = await checkMissingAccountability(userId, workspaceId);
+
+      expect(result.some((item) => item.type === 'standup')).toBe(false);
+    });
+
+    it('returns a standup item when no standalone or sprint-parented standup exists for today', async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(new Date('2024-01-01T12:00:00Z'));
+
+      mockSetupQueries()
+        // active sprints with assigned issues
+        .mockResolvedValueOnce(({
+          rows: [{
+            id: sprintId,
+            title: 'Week 1',
+            properties: { sprint_number: 1 },
+            issue_count: '4',
+          }],
+        } as any))
+        // standalone or sprint-parented standup lookup
+        .mockResolvedValueOnce(({ rows: [] } as any))
+        // last standup lookup
+        .mockResolvedValueOnce(({ rows: [{ last_standup_date: null }] } as any))
+        // owned sprints
+        .mockResolvedValueOnce(({ rows: [] } as any))
+        // changes_requested check
+        .mockResolvedValueOnce(({ rows: [] } as any));
+
+      const result = await checkMissingAccountability(userId, workspaceId);
+
+      const standupItem = result.find((item) => item.type === 'standup');
+      expect(standupItem).toBeDefined();
+      expect(standupItem?.message).toBe('Post standup for Week 1 (4 issues assigned)');
+    });
+  });
+
   describe('date calculations', () => {
     it('handles workspace start date as Date object', async () => {
       const startDate = new Date('2024-01-01');
