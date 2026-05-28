@@ -215,27 +215,47 @@ Latest local timing evidence on 2026-05-28:
 
 ## Deployment Evidence
 
-FleetGraph-specific deployment proof should be captured from the OVH deployment at `https://ship.demos.kevinferretti.com`.
+FleetGraph-specific deployment proof is captured from the OVH deployment at `https://ship.demos.kevinferretti.com`.
 
-Record these items after deploy:
+Latest captured evidence, 2026-05-28:
 
-- App URL and API health URL: `https://ship.demos.kevinferretti.com` and `https://ship.demos.kevinferretti.com/health`.
-- Commit SHA from `/health` build metadata. Set `SHIP_BUILD_SHA="$(git rev-parse HEAD)"` before `docker compose -f deploy/ovh/docker-compose.yml up -d --build`.
-- Database migration status through `041_fleetgraph_action_proposals.sql`.
-- Presence of `OPENAI_API_KEY`, LangSmith config, `FLEETGRAPH_SCHEDULER_ENABLED`, `FLEETGRAPH_POLL_INTERVAL_MS`, and `FLEETGRAPH_SCHEDULER_CONCURRENCY` without exposing values.
-- `/api/fleetgraph/status` response showing scheduler settings and recent `trace_url` values.
-- Screenshot of embedded FleetGraph chat in issue, weekly plan, retro, project, and program contexts.
-- Screenshot of a pending FleetGraph action proposal and the approve/reject result.
-- Latency smoke output proving surfacing within 5 minutes.
+| Evidence | Result |
+| --- | --- |
+| Public app URL | `https://ship.demos.kevinferretti.com` |
+| Health URL | `https://ship.demos.kevinferretti.com/health` |
+| Deployed commit | `42db21efc4484903186a9a8893b901c972804353` |
+| Health build time | `2026-05-28T20:20:02Z` |
+| Main pipeline | GitLab pipeline `#9642`, passed |
+| Authenticated evidence artifact | `api/artifacts/fleetgraph-deployment-evidence-2026-05-28-42db21e.json` |
+| Deployed chat screenshot | `api/artifacts/fleetgraph-deployed-chat-42db21e.jpg` |
+| Deployed HITL screenshot | `api/artifacts/fleetgraph-deployed-hitl-42db21e.jpg` |
 
-Use the deployment evidence command after the OVH stack is updated:
+The authenticated artifact verifies:
+
+- public app and health checks returned HTTP 200;
+- `/health` commit matched `42db21efc4484903186a9a8893b901c972804353`;
+- `/api/fleetgraph/status` was reachable with a Ship API token;
+- OpenAI and LangSmith were configured;
+- FleetGraph scheduler was enabled with effective polling active;
+- scheduler concurrency was `3`;
+- an authenticated manual FleetGraph run succeeded with run ID `a5fae7ed-0405-456e-9c45-e82aca25f1ce`;
+- the manual run and recent status response included trace URLs;
+- the artifact contains no Ship API token or bearer credential.
+
+The deployed chat screenshot shows contextual FleetGraph chat on an issue document and a pending assignment proposal with Approve/Reject controls. The deployed HITL screenshot shows the Action Items modal with the FleetGraph finding, recommendation, target issue, and Approve assignment / Reject / Snooze / Resolve controls. The screenshot capture did not approve or reject the pending action.
+
+To refresh this evidence after a new deployment:
+
+1. Deploy the target commit and confirm `/health` reports the same SHA.
+2. Ensure workspace-level FleetGraph polling is enabled in Settings -> FleetGraph.
+3. Run:
 
 ```bash
 export SHIP_API_TOKEN="<Ship API token for the deployed workspace>"
 pnpm --filter @ship/api fleetgraph:deployment-evidence -- --url https://ship.demos.kevinferretti.com --expected-commit "$(git rev-parse HEAD)" --run-fleetgraph
 ```
 
-The command writes a JSON artifact under `artifacts/`, verifies public access, triggers a real authenticated FleetGraph run, authenticates to `/api/fleetgraph/status`, checks OpenAI/LangSmith/scheduler configuration, and requires a FleetGraph trace URL. It does not write the API token.
+The command writes a JSON artifact under `api/artifacts/` when run through `pnpm --filter @ship/api`, verifies public access, triggers a real authenticated FleetGraph run, authenticates to `/api/fleetgraph/status`, checks OpenAI/LangSmith/scheduler configuration, and requires a FleetGraph trace URL. It does not write the API token.
 
 ## Architecture Decisions
 
