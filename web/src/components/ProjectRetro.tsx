@@ -359,7 +359,7 @@ export function ProjectRetro({ projectId }: ProjectRetroProps) {
       </div>
 
       {/* Save button footer */}
-      <div className="border-t border-border px-6 py-4 flex justify-end gap-2">
+      <div className="flex justify-end gap-2 border-t border-border px-4 pb-20 pt-4 sm:pb-4 sm:pl-6 sm:pr-44">
         <button
           onClick={handleSave}
           disabled={saving || (!isDirty && !retroData?.is_draft)}
