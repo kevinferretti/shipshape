@@ -2,23 +2,17 @@
 
 ## Agent Responsibility
 
-FleetGraph is a project intelligence agent embedded in Ship. It monitors real Ship workspace data and surfaces project risks before a user asks for them. The MVP responsibility boundary is intentionally narrow:
+FleetGraph is a project intelligence agent embedded in Ship. It monitors real Ship workspace data and surfaces project risks before a user asks for them. The responsibility boundary is intentionally narrow:
 
-- Proactively monitor in-progress issues for stale execution signals and high-priority active issues with no assignee.
-- Reason on demand from the current Ship view: issue, project, week, program, plan, retro, or wiki document.
-- Autonomously create FleetGraph findings and notify the relevant user in Ship.
-- Never autonomously edit documents, change issue state, reassign work, mark work complete, or approve plans/retros.
-- Require a human decision before any state-changing recommendation is executed.
-- Notify the issue assignee first. If no assignee exists, use the project accountable person when available, then the issue creator as a fallback.
-- Determine project/team roles from document properties, workspace memberships, person documents, and project RACI fields.
-- Scope on-demand chat to the current document plus directly associated documents from `document_associations`.
+- Proactively monitor in-progress issues for stale execution signals and active top-priority issues with no assignee.
+- Reason on demand from the current Ship view: issue, weekly plan, weekly retro, project, program, or other document context.
+- Persist FleetGraph findings and notify the relevant Ship user.
+- Create durable proposed actions when a deterministic server-side action is available.
+- Never mutate Ship work objects until a human approves the proposed action.
+- Determine project/team roles from workspace memberships, person documents, reports-to links, issue fields, and project/program RACI fields.
+- Scope on-demand chat to the current document plus directly associated Ship documents and use-case-specific supporting context.
 
-The MVP proactive detections are:
-
-- Stale in-progress issue: an issue in `in_progress` whose `updated_at` is older than the configured stale threshold, currently 48 hours by default.
-- Unowned high-priority issue: an active `high` or `critical` issue with no assignee.
-
-FleetGraph persists these as deduped `fleetgraph_findings`, which appear in the existing Ship action-item banner/modal. Snoozed findings stay hidden until the snooze expires. Resolved or dismissed findings suppress the same detector until the target issue is updated again.
+Top-priority issue detection treats Ship `urgent` and `high` priorities as qualifying inputs and also accepts legacy `critical` values. FleetGraph finding severity may still be `critical`.
 
 ## Graph Diagram
 
@@ -28,144 +22,258 @@ flowchart TD
   Init --> Context["fetchContext"]
   Context --> Trigger{"triggerType?"}
   Trigger -->|"proactive"| Candidates["fetchProactiveCandidates"]
-  Trigger -->|"on_demand"| Chat["answerOnDemand"]
+  Trigger -->|"on_demand"| Classify["classifyOnDemandUseCase"]
+
   Candidates --> HasCandidates{"risk candidates?"}
   HasCandidates -->|"no"| Complete["completeRun"]
   HasCandidates -->|"yes"| Reason["reasonProactive"]
   Reason --> Persist["persistFindings"]
-  Persist --> Notify["broadcast fleetgraph:updated"]
-  Notify --> Complete
-  Chat --> Gate["return proposed_actions with requires_confirmation=true"]
-  Gate --> Complete
+  Persist --> Complete
+
+  Classify --> Route{"useCase"}
+  Route -->|"weekly_plan_quality"| Plan["answerWeeklyPlanQuality"]
+  Route -->|"retro_evidence_check"| Retro["answerRetroEvidence"]
+  Route -->|"director_risk_summary"| Director["answerDirectorRisk"]
+  Route -->|"contextual_chat"| Generic["answerGenericOnDemand"]
+  Plan --> Complete
+  Retro --> Complete
+  Director --> Complete
+  Generic --> Complete
   Complete --> END(["END"])
 ```
 
-Node types:
+Node responsibilities:
 
-| Node | Type | Responsibility |
-| --- | --- | --- |
-| `initializeRun` | context | Create a durable `fleetgraph_runs` row. |
-| `fetchContext` | fetch | Load workspace and current document context. |
-| `fetchProactiveCandidates` | fetch | Query real Ship issues for stale in-progress work and unowned high-priority active work. |
-| `reasonProactive` | reasoning | Use OpenAI through LangGraph to decide which candidates are worth surfacing. |
-| `persistFindings` | action | Upsert deduped `fleetgraph_findings`. |
-| `answerOnDemand` | reasoning/output | Answer contextual chat questions and return gated proposed actions. |
-| `completeRun` | output | Store branch, token usage, and run result. |
+| Node | Responsibility |
+| --- | --- |
+| `initializeRun` | Create a durable `fleetgraph_runs` row. |
+| `fetchContext` | Load workspace, current document, and directly associated document context. |
+| `fetchProactiveCandidates` | Query real Ship issues for stale in-progress work and unowned top-priority active work. |
+| `reasonProactive` | Use OpenAI through LangGraph to decide which candidates are worth surfacing, then validate structured JSON with zod. |
+| `persistFindings` | Upsert deduped `fleetgraph_findings`, add role-resolution evidence, create pending action proposals, and broadcast updates. |
+| `classifyOnDemandUseCase` | Route on-demand chat into the concrete weekly plan, retro, director risk, or generic contextual path. |
+| `answerWeeklyPlanQuality` | Critique plan specificity, workload, ownership, and nearby issue signals. |
+| `answerRetroEvidence` | Compare retro content against plan, issues, and standup evidence. |
+| `answerDirectorRisk` | Summarize project/program risks across stale issues, unowned work, weekly signals, and role ownership. |
+| `completeRun` | Store branch, token usage, trace URL, status, and errors. |
 
-Branching conditions:
+Inspectable branch names include:
 
-- `triggerType = proactive` routes to proactive detection.
-- `triggerType = on_demand` routes to contextual chat.
-- `candidates.length = 0` exits without calling the model.
-- `candidates.length > 0` calls the reasoning node and may persist findings.
+- `proactive_no_candidates`
+- `proactive_stale_issue_findings_persisted`
+- `proactive_unowned_issue_findings_persisted`
+- `proactive_issue_risk_findings_persisted`
+- `on_demand_contextual_chat_answered`
+- `on_demand_weekly_plan_quality_answered`
+- `on_demand_retro_evidence_answered`
+- `on_demand_director_risk_answered`
 
 ## Use Cases
 
 | # | Role | Trigger | Agent Detects / Produces | Human Decides |
 | --- | --- | --- | --- | --- |
-| 1 | Engineer | Issue has been `in_progress` longer than the stale threshold with no update | FleetGraph finding with issue, project, severity, rationale, and next-decision recommendation | Update, unblock, reassign, snooze, or resolve the finding |
-| 2 | PM | Active `high` or `critical` issue has no assignee | FleetGraph finding with issue, project/accountable context, severity, rationale, and next-decision recommendation | Assign an owner, defer the issue, or explicitly accept the ownership gap |
-| 3 | Engineer | Open a weekly plan and ask FleetGraph about quality or risk | Context-aware critique of plan specificity, workload, and missing evidence | Revise the plan before submitting |
-| 4 | PM | Retro is missing or lacks evidence against planned work | Gap summary between plan, retro, issues, and evidence | Request changes or accept the retro |
-| 5 | Director | Open a project/program and ask what needs attention | Risk summary across stale issues, missing docs, and project role ownership | Escalate, ask for an update, or wait |
+| 1 | Engineer | Issue has been `in_progress` longer than `FLEETGRAPH_STALE_ISSUE_HOURS` with no update | FleetGraph finding with issue, project, severity, rationale, role-resolution evidence, and next decision | Update, unblock, reassign, snooze, or resolve the finding |
+| 2 | PM | Active `urgent`, `high`, or legacy `critical` issue has no assignee | FleetGraph finding plus a pending `assign_issue` proposal when a safe assignee can be resolved | Approve assignment, reject it, defer the issue, or accept the ownership gap |
+| 3 | Engineer | Open a weekly plan and ask about quality, workload, specificity, or risk | Context-aware critique of plan quality using the plan, related docs, nearby issues, peer weekly docs, and standups | Revise the plan before submitting |
+| 4 | PM | Open a weekly retro and ask about evidence or missed work | Gap summary between the retro, matching plan, issues, and evidence documents | Request changes or accept the retro |
+| 5 | Director | Open a project/program and ask what needs attention | Risk summary across stale issues, unowned issues, recent weekly signals, and project/program ownership | Escalate, ask for an update, assign ownership, or wait |
+
+## Role Resolution
+
+`resolveFleetGraphRoles` normalizes identity references before FleetGraph chooses notification targets or action assignees. It reads:
+
+- `workspace_memberships` and workspace admin/member role.
+- Person documents with `properties.user_id`, `properties.reports_to`, title, and archive/delete state.
+- Issue assignee and creator.
+- Weekly plan/retro person and owner fields.
+- Project/program `owner_id`, `accountable_id`, `consulted_ids`, and `informed_ids`.
+
+Notification priority:
+
+| Policy | Priority |
+| --- | --- |
+| Stale issue | issue assignee, project owner, project accountable, program owner, program accountable, issue creator, workspace admin |
+| Unowned high-priority issue | project owner, project accountable, program owner, program accountable, issue creator, workspace admin |
+| Weekly plan quality | week person, reports-to supervisor, project owner/accountable, program owner/accountable, workspace admin |
+| Retro evidence check | week person, reports-to supervisor, project owner/accountable, program owner/accountable, workspace admin |
+| Director risk summary | project/program accountable, project/program owner, workspace admin |
+
+Each finding records the selected source and candidate list in `evidence.role_resolution`.
+
+## Human-In-The-Loop
+
+FleetGraph uses durable action proposals for state-changing recommendations. The first executable action is `assign_issue`.
+
+Flow:
+
+1. FleetGraph detects an unowned top-priority issue or the user asks for an assignment action in issue chat.
+2. Server-side role resolution proposes a target assignee when it can do so from real Ship data.
+3. A `fleetgraph_action_proposals` row is created with status `pending`, payload, target document, target user, and preconditions.
+4. The chat card or action-item modal shows Approve and Reject controls.
+5. Approval re-checks the issue still exists, the assignee is still a workspace member, the issue is still unassigned, and the proposal is still pending.
+6. Only after approval does deterministic server code update `documents.properties.assignee_id`, write document history, mark the action `executed`, and resolve the linked finding.
+
+An LLM response by itself never mutates data.
 
 ## Trigger Model
 
-FleetGraph uses polling for the MVP. The API process runs a scheduler every 2 minutes by default (`FLEETGRAPH_POLL_INTERVAL_MS=120000`) and executes the same LangGraph graph used by on-demand chat. Scheduler runs use a PostgreSQL advisory lock so only one API instance performs the workspace scan at a time. Workspace admins can turn scheduled FleetGraph polling on or off from Workspace Settings; disabled workspaces are skipped by the scheduler, while on-demand chat and manual runs remain available.
+FleetGraph keeps polling for MVP. The API scheduler runs every 2 minutes by default:
+
+- `FLEETGRAPH_SCHEDULER_ENABLED=true`
+- `FLEETGRAPH_POLL_INTERVAL_MS=120000`
+- `FLEETGRAPH_SCHEDULER_CONCURRENCY=3`
+
+The scheduler uses a PostgreSQL advisory lock so only one API instance scans workspaces at a time. Workspaces run with bounded concurrency and log workspace count, per-workspace duration, total work duration, total pass duration, and skipped lock events.
 
 Decision: polling, not webhooks, for MVP.
 
 Tradeoffs:
 
 - Reliability: polling works with the current Ship architecture and does not require a new event bus.
-- Latency: a 2-minute interval leaves headroom under the PRD's 5-minute detection requirement.
-- Cost: each run first uses SQL to find candidates. The LLM node only runs when candidates exist.
-- Simplicity: the first deployed version has one operational moving part inside the existing API service, with a database-backed guard against duplicate scheduler work.
-- Future path: add webhooks or database notifications later for high-volume workspaces while keeping the same graph.
+- Latency: the default interval leaves headroom under the PRD's 5-minute detection requirement for current MVP scale.
+- Cost: SQL filters candidates first; the LLM is called only when candidate-positive work exists.
+- Scaling: larger deployments should move to queue/event-assisted polling when scheduler pass duration approaches the poll interval.
 
-Estimated runs:
+## Observability
 
-- 100 projects: about 720 workspace checks/day if grouped into 1 workspace; fewer model calls because no-candidate runs exit before reasoning.
-- 1,000 projects: move to per-workspace sharding or event-assisted polling.
-- 10,000 projects: hybrid event plus queue model required.
+LangSmith tracing is controlled by environment:
+
+- `LANGSMITH_TRACING=true`
+- `LANGSMITH_API_KEY` or `LANGCHAIN_API_KEY`
+- `LANGSMITH_PROJECT=ship-fleetgraph`
+
+FleetGraph wraps graph invocation in a traceable root run tagged with `fleetgraph`, trigger type, workspace ID, run ID, use case, and trigger source. When LangSmith is configured, `fleetgraph_runs.trace_url` stores the run URL. If `FLEETGRAPH_SHARE_TRACES=true`, FleetGraph attempts to create a shared public trace URL; otherwise it stores the private LangSmith run URL. Trace-link failures are logged and do not fabricate a URL.
+
+Recent runs and FleetGraph status APIs now expose `trace_url`.
 
 ## Test Cases
 
 | # | Ship State | Expected Output | Verification |
 | --- | --- | --- | --- |
-| 1 | Seeded issue `Create error handling` is `in_progress`, assigned to a user, and `updated_at` is older than `FLEETGRAPH_STALE_ISSUE_HOURS` | Open `fleetgraph_findings` row appears in that user's action items | [LangSmith trace](https://smith.langchain.com/public/0cd86da1-7203-4e95-bebf-cb697ea38bef/r) |
-| 2 | Local issue `FleetGraph hardening smoke ...` is active, `high` priority, and has no assignee | Open `unowned_high_priority_issue` finding is created with a human ownership recommendation | Local service smoke: `proactive_findings_persisted`, 443 input tokens, 158 output tokens |
-| 3 | The local unowned high-priority smoke finding is resolved and FleetGraph is rerun without changing the issue | Graph exits through `proactive_no_candidates`; open finding count for the same dedupe key remains `0` | Local service smoke: `manual-hardening-resolve-smoke` |
-| 4 | No stale in-progress issues exist (`FLEETGRAPH_STALE_ISSUE_HOURS=9999` in local verification) | Graph exits through `proactive_no_candidates` without calling the model | [LangSmith trace](https://smith.langchain.com/public/f729141f-044a-45b1-9957-dac18e6bf027/r) |
-| 5 | User opens issue `Create error handling` and asks "Who owns this issue and what is the next human decision?" | Contextual answer scoped to that issue and associated Ship context, resolving the assignee as Iris Nguyen | [LangSmith trace](https://smith.langchain.com/public/eb41848b-f944-481c-a12a-fd417908f988/r) |
-| 6 | User asks FleetGraph for recommendations that could lead to changing Ship work | Chat returns proposed actions marked `requires_confirmation=true` and does not mutate Ship data | [LangSmith trace](https://smith.langchain.com/public/eb41848b-f944-481c-a12a-fd417908f988/r) |
-| 7 | A FleetGraph finding is shown in the action-item modal | Modal shows the finding recommendation plus `Snooze 24h` and `Resolve` controls; clicking `Snooze 24h` removes it from the list and sets an active snooze | Browser verification plus local DB check |
+| 1 | In-progress issue older than `FLEETGRAPH_STALE_ISSUE_HOURS` and assigned to a workspace member | Open stale-issue finding targeted to assignee/project/program fallback policy | `pnpm fleetgraph:stale-smoke`, branch `proactive_stale_issue_findings_persisted`, [shared trace](https://smith.langchain.com/public/c7ee27c9-82ad-4710-b642-6613e90202b3/r) |
+| 2 | Active `urgent` or `high` issue with no assignee and resolvable project owner/accountable | Open unowned-issue finding plus pending `assign_issue` proposal | `pnpm fleetgraph:latency-smoke`, branch `proactive_unowned_issue_findings_persisted`, [shared trace](https://smith.langchain.com/public/8f94933d-6225-46d7-95bb-3c8003db1ad8/r) |
+| 3 | Weekly plan document with related issues, peer weekly docs, and standup evidence | Structured answer on specificity, workload, risks, evidence gaps, and suggested human decisions | `pnpm fleetgraph:usecase-smoke`, branch `on_demand_weekly_plan_quality_answered`, [shared trace](https://smith.langchain.com/public/44e1e637-bf01-4c6a-b13e-7006e80cc459/r) |
+| 4 | Weekly retro document with matching weekly plan, issues, and evidence documents | Structured answer comparing retro evidence against planned work and issue state | `pnpm fleetgraph:usecase-smoke`, branch `on_demand_retro_evidence_answered`, [shared trace](https://smith.langchain.com/public/f88b561e-d98c-4875-9763-72ff7525e759/r) |
+| 5 | Project or program document with issue and weekly-document signals | Director-facing risk summary with ownership and escalation recommendations | `pnpm fleetgraph:usecase-smoke`, project [shared trace](https://smith.langchain.com/public/e9bf5e2b-7e8d-4e04-9a18-94bd20deadae/r), program [shared trace](https://smith.langchain.com/public/a4541ae2-06db-461b-a9f2-3b516d12973f/r) |
+| 6 | User approves a pending `assign_issue` proposal | Issue assignee is updated, document history is recorded, proposal becomes `executed`, finding resolves | `fleetgraph-actions` tests |
+| 7 | User rejects a pending `assign_issue` proposal | Proposal becomes `rejected`; issue remains unchanged | `fleetgraph-actions` tests |
+| 8 | Scheduler scans polling-enabled workspaces | Workspaces run under bounded concurrency with advisory-lock protection and timing logs | `fleetgraph-scheduler` test |
+
+Latest shared LangSmith trace URLs, captured on 2026-05-28 with `FLEETGRAPH_SHARE_TRACES=true`:
+
+| Use Case | Trace URL |
+| --- | --- |
+| Stale issue | https://smith.langchain.com/public/c7ee27c9-82ad-4710-b642-6613e90202b3/r |
+| Unowned high-priority issue | https://smith.langchain.com/public/8f94933d-6225-46d7-95bb-3c8003db1ad8/r |
+| Weekly plan quality | https://smith.langchain.com/public/44e1e637-bf01-4c6a-b13e-7006e80cc459/r |
+| Retro evidence check | https://smith.langchain.com/public/f88b561e-d98c-4875-9763-72ff7525e759/r |
+| Director project risk | https://smith.langchain.com/public/e9bf5e2b-7e8d-4e04-9a18-94bd20deadae/r |
+| Director program risk | https://smith.langchain.com/public/a4541ae2-06db-461b-a9f2-3b516d12973f/r |
+| Contextual issue chat | https://smith.langchain.com/public/3aff604c-4985-42ba-8acf-2e50653d83c5/r |
+
+Current automated and smoke verification:
+
+```bash
+pnpm --filter @ship/api test -- fleetgraph-routing fleetgraph-roles fleetgraph-actions fleetgraph-scheduler
+pnpm --filter @ship/web test -- FleetGraphChat ActionItemsModal
+pnpm --filter @ship/api type-check
+pnpm --filter @ship/web type-check
+pnpm --filter @ship/api fleetgraph:latency-smoke
+pnpm --filter @ship/api fleetgraph:stale-smoke
+pnpm --filter @ship/api fleetgraph:usecase-smoke
+```
+
+Set `FLEETGRAPH_SHARE_TRACES=true` to make the smoke scripts create public shared LangSmith links. Leave it unset in environments where traces must remain private.
+
+## Latency Evidence
+
+`api/src/scripts/fleetgraph-latency-smoke.ts` creates a real unassigned urgent issue in a polling-enabled workspace, repeatedly runs the scheduler, and fails if the open FleetGraph finding is not surfaced within 5 minutes. `api/src/scripts/fleetgraph-stale-smoke.ts` does the same for an assigned stale in-progress issue.
+
+Run locally or against a deployment-equivalent database:
+
+```bash
+cd api
+pnpm fleetgraph:latency-smoke
+pnpm fleetgraph:stale-smoke
+```
+
+Optional override:
+
+```bash
+FLEETGRAPH_LATENCY_WORKSPACE_ID=<workspace-id> pnpm fleetgraph:latency-smoke
+FLEETGRAPH_STALE_SMOKE_WORKSPACE_ID=<workspace-id> pnpm fleetgraph:stale-smoke
+```
+
+The scripts output workspace ID, issue ID, finding ID, run ID, branch, trace URL, attempts, event time, detection time, elapsed milliseconds, and the 5-minute target.
+
+Latest local timing evidence on 2026-05-28:
+
+| Detector | Branch | Trace | Elapsed | Target |
+| --- | --- | --- | ---: | ---: |
+| Unowned urgent issue | `proactive_unowned_issue_findings_persisted` | [shared trace](https://smith.langchain.com/public/8f94933d-6225-46d7-95bb-3c8003db1ad8/r) | 2,499 ms | 300,000 ms |
+| Stale assigned issue | `proactive_stale_issue_findings_persisted` | [shared trace](https://smith.langchain.com/public/c7ee27c9-82ad-4710-b642-6613e90202b3/r) | 3,378 ms | 300,000 ms |
+
+## Deployment Evidence
+
+FleetGraph-specific deployment proof should be captured from the OVH deployment at `https://ship.demos.kevinferretti.com`.
+
+Record these items after deploy:
+
+- App URL and API health URL: `https://ship.demos.kevinferretti.com` and `https://ship.demos.kevinferretti.com/health`.
+- Commit SHA from `/health` build metadata. Set `SHIP_BUILD_SHA="$(git rev-parse HEAD)"` before `docker compose -f deploy/ovh/docker-compose.yml up -d --build`.
+- Database migration status through `041_fleetgraph_action_proposals.sql`.
+- Presence of `OPENAI_API_KEY`, LangSmith config, `FLEETGRAPH_SCHEDULER_ENABLED`, `FLEETGRAPH_POLL_INTERVAL_MS`, and `FLEETGRAPH_SCHEDULER_CONCURRENCY` without exposing values.
+- `/api/fleetgraph/status` response showing scheduler settings and recent `trace_url` values.
+- Screenshot of embedded FleetGraph chat in issue, weekly plan, retro, project, and program contexts.
+- Screenshot of a pending FleetGraph action proposal and the approve/reject result.
+- Latency smoke output proving surfacing within 5 minutes.
+
+Use the deployment evidence command after the OVH stack is updated:
+
+```bash
+export SHIP_API_TOKEN="<Ship API token for the deployed workspace>"
+pnpm --filter @ship/api fleetgraph:deployment-evidence -- --url https://ship.demos.kevinferretti.com --expected-commit "$(git rev-parse HEAD)" --run-fleetgraph
+```
+
+The command writes a JSON artifact under `artifacts/`, verifies public access, triggers a real authenticated FleetGraph run, authenticates to `/api/fleetgraph/status`, checks OpenAI/LangSmith/scheduler configuration, and requires a FleetGraph trace URL. It does not write the API token.
 
 ## Architecture Decisions
 
-Framework: TypeScript LangGraph inside `api/`. This keeps the graph close to Ship's existing PostgreSQL access, auth context, WebSocket notifications, and deployment model.
+Framework: TypeScript LangGraph inside `api/`. This keeps graph execution close to PostgreSQL access, auth context, WebSocket notifications, document history, and deployment.
 
-LLM provider: OpenAI through `@langchain/openai`, default model `gpt-5.4-mini`, configurable via `FLEETGRAPH_OPENAI_MODEL`.
-
-Observability: LangSmith tracing is enabled by environment (`LANGSMITH_TRACING=true`, `LANGSMITH_API_KEY`, `LANGSMITH_PROJECT`). LangGraph and LangChain model calls are tagged with `fleetgraph`, trigger type, workspace ID, and run ID.
+LLM provider: OpenAI through `@langchain/openai`, default model `gpt-5.4-mini`, configurable with `FLEETGRAPH_OPENAI_MODEL`.
 
 State management:
 
 - Per-run state lives in LangGraph state.
 - Durable run metadata lives in `fleetgraph_runs`.
 - Durable notifications live in `fleetgraph_findings`.
-- Deduplication uses `(workspace_id, dedupe_key)` for open findings.
+- Durable approval gates live in `fleetgraph_action_proposals`.
+- Deduplication uses `(workspace_id, dedupe_key)` for open findings and a partial unique index for pending action proposals.
 - Resolved or dismissed findings suppress the same detector until the target issue has a newer `updated_at`, preventing immediate re-open loops.
-
-Human-in-the-loop:
-
-- FleetGraph may notify and recommend.
-- FleetGraph may not mutate Ship work objects without a future approval flow.
-- On-demand action recommendations are returned as proposed actions with `requires_confirmation=true`.
-- Findings can be snoozed or resolved by a human through protected API routes and action-item modal controls.
 
 Deployment:
 
-- The API scheduler runs in the AWS-hosted API process for MVP.
+- The API scheduler runs in the OVH-hosted API container for MVP.
 - Scheduler execution uses a PostgreSQL advisory lock for single-run safety if multiple API instances are active.
-- A later production scaling step can move scheduler execution to a queue or EventBridge task if workspace volume requires it.
+- A later production scaling step can move scheduler execution to a queue or dedicated worker container if workspace volume requires it.
 
 ## Cost Analysis
 
-## Development and Testing Costs
+No-candidate proactive scheduler passes perform SQL only and have no OpenAI token cost. Candidate-positive proactive runs and on-demand chat use the configured OpenAI model.
 
-| Item | Amount |
-| --- | --- |
-| Claude API - input tokens | Not used by FleetGraph MVP |
-| Claude API - output tokens | Not used by FleetGraph MVP |
-| OpenAI API - input tokens | 6,278 measured across model-backed development verification runs |
-| OpenAI API - output tokens | 1,793 measured across model-backed development verification runs |
-| Total invocations during development | 11 successful verification paths recorded in `fleetgraph_runs`, 8 of which used the model |
-| Total development spend | About $0.0128 for measured model-backed runs at `gpt-5.4-mini` standard pricing |
-
-Measured baselines:
+Measured baselines should be recalculated from `fleetgraph_runs.token_usage` after each model or prompt change. Previous local development baselines for `gpt-5.4-mini` were approximately:
 
 | Path | Input Tokens | Output Tokens | Approx Cost |
 | --- | ---: | ---: | ---: |
 | `proactive_no_candidates` | 0 | 0 | $0.0000 |
 | `proactive_findings_persisted` stale issue | 355 | 168 | $0.0010 |
 | `proactive_findings_persisted` unowned high-priority issue | 443 | 158 | $0.0010 |
-| `proactive_findings_persisted` browser UI smoke | 443 | 194 | $0.0012 |
 | `on_demand_answered` | 1,238 | 173 | $0.0017 |
 
-Pricing source: [OpenAI API pricing](https://openai.com/api/pricing/) for `gpt-5.4-mini` as checked on 2026-05-26: $0.75 per 1M input tokens and $4.50 per 1M output tokens.
+Projection assumptions:
 
-## Production Cost Projections
-
-| 100 Users | 1,000 Users | 10,000 Users |
-| --- | --- | --- |
-| About $10.55/month | About $105.50/month | About $1,055/month plus trigger scaling work |
-
-Assumptions:
-
-- Proactive runs per project per day: SQL candidate scan every 2 minutes at workspace level; LLM only on candidate-positive runs.
-- On-demand invocations per user per day: 2.
-- Average on-demand cost: measured final `on_demand_answered` baseline, about $0.0017/run.
-- Candidate-positive proactive cost: measured `proactive_findings_persisted` baseline, about $0.0010/run.
-- Candidate-positive proactive rate for projection: 0.1 model-backed proactive runs per user per day.
-- No-candidate polling runs perform SQL only and have no OpenAI token cost.
+- SQL candidate scan every 2 minutes at workspace level.
+- LLM only on candidate-positive proactive runs.
+- 2 on-demand invocations per user per day.
+- 0.1 candidate-positive proactive model-backed runs per user per day.

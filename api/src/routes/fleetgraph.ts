@@ -7,6 +7,12 @@ import {
   runFleetGraphChat,
   runFleetGraphProactive,
 } from '../services/fleetgraph.js';
+import {
+  approveFleetGraphActionProposal,
+  FleetGraphActionError,
+  rejectFleetGraphActionProposal,
+} from '../services/fleetgraph-actions.js';
+import { getSchedulerConcurrency } from '../services/fleetgraph-scheduler.js';
 import { broadcastToUser } from '../collaboration/index.js';
 
 const router = Router();
@@ -25,6 +31,7 @@ const settingsSchema = z.object({
 });
 
 const findingIdSchema = z.string().uuid();
+const actionIdSchema = z.string().uuid();
 
 function isGlobalSchedulerEnabled() {
   return process.env.FLEETGRAPH_SCHEDULER_ENABLED !== 'false';
@@ -57,6 +64,8 @@ function buildSettingsResponse(pollingEnabled: boolean) {
     openai_configured: Boolean(process.env.OPENAI_API_KEY),
     langsmith_configured: Boolean(process.env.LANGSMITH_API_KEY || process.env.LANGCHAIN_API_KEY),
     model: process.env.FLEETGRAPH_OPENAI_MODEL || 'gpt-5.4-mini',
+    scheduler_concurrency: getSchedulerConcurrency(),
+    trace_sharing_enabled: process.env.FLEETGRAPH_SHARE_TRACES === 'true',
   };
 }
 
@@ -72,6 +81,8 @@ router.get('/status', authMiddleware, async (req: Request, res: Response) => {
       polling_enabled: pollingEnabled,
       effective_polling_enabled: isGlobalSchedulerEnabled() && pollingEnabled,
       model: process.env.FLEETGRAPH_OPENAI_MODEL || 'gpt-5.4-mini',
+      scheduler_concurrency: getSchedulerConcurrency(),
+      trace_sharing_enabled: process.env.FLEETGRAPH_SHARE_TRACES === 'true',
       recent_runs: runs,
     });
   } catch (error) {
@@ -160,6 +171,7 @@ router.post('/run', authMiddleware, async (req: Request, res: Response) => {
     res.json({
       run_id: result.runId,
       branch: result.branch,
+      trace_url: result.traceUrl ?? null,
       findings_count: result.findings.length,
       token_usage: result.tokenUsage,
     });
@@ -219,6 +231,64 @@ router.post('/findings/:id/snooze', authMiddleware, async (req: Request, res: Re
 router.post('/findings/:id/resolve', authMiddleware, async (req: Request, res: Response) => {
   await updateFinding(req, res, 'resolve');
 });
+
+router.post('/actions/:id/approve', authMiddleware, async (req: Request, res: Response) => {
+  try {
+    assertAuthContext(req);
+    const parsedId = actionIdSchema.safeParse(req.params.id);
+    if (!parsedId.success) {
+      res.status(400).json({ error: 'Invalid action ID' });
+      return;
+    }
+
+    const result = await approveFleetGraphActionProposal({
+      workspaceId: req.workspaceId,
+      userId: req.userId,
+      actionId: parsedId.data,
+    });
+
+    res.json({ success: true, data: result });
+  } catch (error) {
+    handleFleetGraphActionRouteError(error, res);
+  }
+});
+
+router.post('/actions/:id/reject', authMiddleware, async (req: Request, res: Response) => {
+  try {
+    assertAuthContext(req);
+    const parsedId = actionIdSchema.safeParse(req.params.id);
+    if (!parsedId.success) {
+      res.status(400).json({ error: 'Invalid action ID' });
+      return;
+    }
+
+    const result = await rejectFleetGraphActionProposal({
+      workspaceId: req.workspaceId,
+      userId: req.userId,
+      actionId: parsedId.data,
+    });
+
+    res.json({ success: true, data: result });
+  } catch (error) {
+    handleFleetGraphActionRouteError(error, res);
+  }
+});
+
+function handleFleetGraphActionRouteError(error: unknown, res: Response) {
+  if (error instanceof FleetGraphActionError) {
+    res.status(error.statusCode).json({
+      success: false,
+      error: { code: error.code, message: error.message },
+    });
+    return;
+  }
+
+  console.error('FleetGraph action error:', error);
+  res.status(500).json({
+    success: false,
+    error: { code: 'INTERNAL_ERROR', message: 'Internal server error' },
+  });
+}
 
 async function updateFinding(req: Request, res: Response, action: 'snooze' | 'resolve') {
   try {

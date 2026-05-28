@@ -1,0 +1,63 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+HOST="${OVH_HOST:-ai-workflow-ovh}"
+REMOTE_DIR="${OVH_REMOTE_DIR:-/opt/shipshape/src}"
+LOCAL_COMMIT="${SHIP_BUILD_SHA:-$(git rev-parse HEAD)}"
+BUILD_TIME="${SHIP_BUILD_TIME:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+
+echo "=== Ship OVH Deploy ==="
+echo "Host: $HOST"
+echo "Remote dir: $REMOTE_DIR"
+echo "Commit: $LOCAL_COMMIT"
+echo "Build time: $BUILD_TIME"
+
+ssh "$HOST" "mkdir -p '$REMOTE_DIR'"
+
+if command -v rsync >/dev/null 2>&1; then
+  rsync -az --delete \
+    --exclude '.git/' \
+    --exclude 'node_modules/' \
+    --exclude 'api/node_modules/' \
+    --exclude 'web/node_modules/' \
+    --exclude 'shared/node_modules/' \
+    --exclude 'audit/**/node_modules/' \
+    --exclude 'api/.env' \
+    --exclude 'api/.env.local' \
+    --exclude 'deploy/ovh/*.env' \
+    --exclude 'artifacts/' \
+    --exclude 'api/dist/' \
+    --exclude 'web/dist/' \
+    --exclude 'shared/dist/' \
+    ./ "$HOST:$REMOTE_DIR/"
+else
+  echo "rsync not found; falling back to tar over SSH without remote delete."
+  tar \
+    --exclude='.git' \
+    --exclude='node_modules' \
+    --exclude='api/node_modules' \
+    --exclude='web/node_modules' \
+    --exclude='shared/node_modules' \
+    --exclude='audit/**/node_modules' \
+    --exclude='api/.env' \
+    --exclude='api/.env.local' \
+    --exclude='deploy/ovh/*.env' \
+    --exclude='artifacts' \
+    --exclude='api/dist' \
+    --exclude='web/dist' \
+    --exclude='shared/dist' \
+    -czf - . | ssh "$HOST" "tar -xzf - -C '$REMOTE_DIR'"
+fi
+
+ssh "$HOST" "
+  set -euo pipefail
+  cd '$REMOTE_DIR'
+  export SHIP_BUILD_SHA='$LOCAL_COMMIT'
+  export SHIP_BUILD_TIME='$BUILD_TIME'
+  docker compose -f deploy/ovh/docker-compose.yml up -d --build
+  curl -fsS https://ship.demos.kevinferretti.com/health
+"
+
+echo ""
+echo "OVH deploy complete. Run FleetGraph deployment evidence with:"
+echo "  SHIP_API_TOKEN=<token> pnpm --filter @ship/api fleetgraph:deployment-evidence -- --url https://ship.demos.kevinferretti.com --expected-commit $LOCAL_COMMIT --run-fleetgraph"

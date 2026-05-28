@@ -13,9 +13,12 @@ interface ChatMessage {
   role: 'user' | 'assistant' | 'error';
   content: string;
   proposedActions?: Array<{
+    id?: string;
+    action_type?: string;
     label: string;
     description: string;
     requires_confirmation: boolean;
+    status?: string;
   }>;
 }
 
@@ -24,6 +27,7 @@ export function FleetGraphChat({ documentId, documentTitle, documentType }: Flee
   const [message, setMessage] = useState('');
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [loading, setLoading] = useState(false);
+  const [actionLoadingKey, setActionLoadingKey] = useState<string | null>(null);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -64,6 +68,45 @@ export function FleetGraphChat({ documentId, documentTitle, documentType }: Flee
       ]);
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleProposedAction = async (
+    messageIndex: number,
+    actionIndex: number,
+    actionId: string,
+    decision: 'approve' | 'reject'
+  ) => {
+    const actionKey = `${actionId}:${decision}`;
+    setActionLoadingKey(actionKey);
+    try {
+      const response = await apiPost(`/api/fleetgraph/actions/${actionId}/${decision}`);
+      if (!response.ok) {
+        const error = await response.json().catch(() => null);
+        throw new Error(error?.error?.message || error?.error || `FleetGraph ${decision} failed`);
+      }
+
+      setMessages((current) => current.map((entry, entryIndex) => {
+        if (entryIndex !== messageIndex || !entry.proposedActions) return entry;
+        return {
+          ...entry,
+          proposedActions: entry.proposedActions.map((action, currentActionIndex) =>
+            currentActionIndex === actionIndex
+              ? { ...action, status: decision === 'approve' ? 'executed' : 'rejected' }
+              : action
+          ),
+        };
+      }));
+    } catch (error) {
+      setMessages((current) => [
+        ...current,
+        {
+          role: 'error',
+          content: error instanceof Error ? error.message : 'FleetGraph action failed.',
+        },
+      ]);
+    } finally {
+      setActionLoadingKey(null);
     }
   };
 
@@ -111,9 +154,32 @@ export function FleetGraphChat({ documentId, documentTitle, documentType }: Flee
                 {entry.proposedActions && entry.proposedActions.length > 0 && (
                   <div className="mt-2 space-y-1 border-t border-border/70 pt-2">
                     {entry.proposedActions.map((action, actionIndex) => (
-                      <div key={actionIndex} className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1">
+                      <div key={action.id || actionIndex} className="rounded border border-amber-500/30 bg-amber-500/10 px-2 py-1">
                         <div className="text-xs font-semibold text-amber-300">{action.label}</div>
                         <div className="text-xs text-muted">{action.description}</div>
+                        {action.id && action.status === 'pending' && (
+                          <div className="mt-2 flex flex-wrap gap-2">
+                            <button
+                              type="button"
+                              onClick={() => handleProposedAction(index, actionIndex, action.id!, 'approve')}
+                              disabled={actionLoadingKey != null}
+                              className="rounded bg-green-600 px-2 py-1 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50"
+                            >
+                              {actionLoadingKey === `${action.id}:approve` ? 'Approving...' : 'Approve'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleProposedAction(index, actionIndex, action.id!, 'reject')}
+                              disabled={actionLoadingKey != null}
+                              className="rounded border border-border px-2 py-1 text-xs text-muted hover:bg-border hover:text-foreground disabled:opacity-50"
+                            >
+                              {actionLoadingKey === `${action.id}:reject` ? 'Rejecting...' : 'Reject'}
+                            </button>
+                          </div>
+                        )}
+                        {action.status && action.status !== 'pending' && (
+                          <div className="mt-1 text-xs text-muted">Status: {action.status}</div>
+                        )}
                       </div>
                     ))}
                   </div>

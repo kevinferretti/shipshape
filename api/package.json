@@ -18,6 +18,10 @@
     "db:migrate": "tsx src/db/migrate.ts",
     "db:orphan-check": "tsx src/db/scripts/orphan-diagnostic.ts",
     "openapi:generate": "tsx src/scripts/generate-openapi.ts",
+    "fleetgraph:latency-smoke": "tsx src/scripts/fleetgraph-latency-smoke.ts",
+    "fleetgraph:stale-smoke": "tsx src/scripts/fleetgraph-stale-smoke.ts",
+    "fleetgraph:usecase-smoke": "tsx src/scripts/fleetgraph-usecase-smoke.ts",
+    "fleetgraph:deployment-evidence": "tsx src/scripts/fleetgraph-deployment-evidence.ts",
     "mcp": "tsx src/mcp/server.ts"
   },
   "dependencies": {

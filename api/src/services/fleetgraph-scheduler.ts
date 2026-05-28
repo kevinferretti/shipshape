@@ -21,12 +21,13 @@ export function startFleetGraphScheduler(): void {
 
   setTimeout(tick, 10_000);
   schedulerTimer = setInterval(tick, safeIntervalMs);
-  console.log(`[FleetGraph] Scheduler enabled (${safeIntervalMs}ms interval)`);
+  console.log(`[FleetGraph] Scheduler enabled (${safeIntervalMs}ms interval, concurrency ${getSchedulerConcurrency()})`);
 }
 
 export async function runSchedulerOnce(): Promise<void> {
   if (schedulerRunning) return;
   schedulerRunning = true;
+  const passStartedAt = Date.now();
   const client = await pool.connect();
   let lockAcquired = false;
 
@@ -37,7 +38,9 @@ export async function runSchedulerOnce(): Promise<void> {
     );
     lockAcquired = lockResult.rows[0]?.acquired === true;
     if (!lockAcquired) {
-      console.log('[FleetGraph] Scheduler skipped; another instance holds the lock');
+      console.log('[FleetGraph] Scheduler skipped; another instance holds the lock', {
+        skipped_due_to_lock: true,
+      });
       return;
     }
 
@@ -49,9 +52,22 @@ export async function runSchedulerOnce(): Promise<void> {
        ORDER BY created_at ASC`
     );
 
-    for (const workspace of workspaces.rows) {
+    const concurrency = getSchedulerConcurrency();
+    const workStartedAt = Date.now();
+    await runWithConcurrency(workspaces.rows, concurrency, async (workspace) => {
+      const workspaceStartedAt = Date.now();
       await runFleetGraphProactive(String(workspace.id), 'scheduler');
-    }
+      console.log('[FleetGraph] Scheduler workspace completed', {
+        workspace_id: String(workspace.id),
+        duration_ms: Date.now() - workspaceStartedAt,
+      });
+    });
+    console.log('[FleetGraph] Scheduler pass completed', {
+      workspace_count: workspaces.rows.length,
+      concurrency,
+      work_duration_ms: Date.now() - workStartedAt,
+      total_duration_ms: Date.now() - passStartedAt,
+    });
   } finally {
     if (lockAcquired) {
       await client.query('SELECT pg_advisory_unlock($1::bigint)', [schedulerAdvisoryLockKey]).catch((error) => {
@@ -67,4 +83,30 @@ export function stopFleetGraphScheduler(): void {
   if (!schedulerTimer) return;
   clearInterval(schedulerTimer);
   schedulerTimer = null;
+}
+
+export function getSchedulerConcurrency(): number {
+  const configured = Number.parseInt(process.env.FLEETGRAPH_SCHEDULER_CONCURRENCY || '3', 10);
+  return Number.isFinite(configured) && configured > 0 ? configured : 3;
+}
+
+async function runWithConcurrency<T>(
+  items: T[],
+  concurrency: number,
+  worker: (item: T) => Promise<void>
+): Promise<void> {
+  const executing = new Set<Promise<void>>();
+
+  for (const item of items) {
+    const promise = worker(item).finally(() => {
+      executing.delete(promise);
+    });
+    executing.add(promise);
+
+    if (executing.size >= concurrency) {
+      await Promise.race(executing);
+    }
+  }
+
+  await Promise.all(executing);
 }

@@ -22,6 +22,12 @@ export interface ActionItem {
   fleetgraph_summary?: string;
   fleetgraph_recommendation?: string;
   fleetgraph_severity?: 'low' | 'medium' | 'high' | 'critical';
+  fleetgraph_action_id?: string | null;
+  fleetgraph_action_type?: 'assign_issue' | string | null;
+  fleetgraph_action_status?: string | null;
+  fleetgraph_action_target_user_id?: string | null;
+  fleetgraph_action_target_user_name?: string | null;
+  fleetgraph_action_payload?: Record<string, unknown> | null;
 }
 
 interface ActionItemsResponse {
