@@ -5,12 +5,18 @@ HOST="${OVH_HOST:-ai-workflow-ovh}"
 REMOTE_DIR="${OVH_REMOTE_DIR:-/opt/shipshape/src}"
 LOCAL_COMMIT="${SHIP_BUILD_SHA:-$(git rev-parse HEAD)}"
 BUILD_TIME="${SHIP_BUILD_TIME:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+APP_URL="${OVH_APP_URL:-https://ship.demos.kevinferretti.com}"
+AUDIT_URL="${OVH_AUDIT_URL:-https://audit.demos.kevinferretti.com}"
+APP_URL="${APP_URL%/}"
+AUDIT_URL="${AUDIT_URL%/}"
 
 echo "=== Ship OVH Deploy ==="
 echo "Host: $HOST"
 echo "Remote dir: $REMOTE_DIR"
 echo "Commit: $LOCAL_COMMIT"
 echo "Build time: $BUILD_TIME"
+echo "App URL: $APP_URL"
+echo "Audit URL: $AUDIT_URL"
 
 ssh "$HOST" "mkdir -p '$REMOTE_DIR'"
 
@@ -55,9 +61,10 @@ ssh "$HOST" "
   export SHIP_BUILD_SHA='$LOCAL_COMMIT'
   export SHIP_BUILD_TIME='$BUILD_TIME'
   docker compose -f deploy/ovh/docker-compose.yml up -d --build
-  curl -fsS https://ship.demos.kevinferretti.com/health
+  curl -fsS '$APP_URL/health'
+  curl -fsS '$AUDIT_URL/audit-api/health'
 "
 
 echo ""
 echo "OVH deploy complete. Run FleetGraph deployment evidence with:"
-echo "  SHIP_API_TOKEN=<token> pnpm --filter @ship/api fleetgraph:deployment-evidence -- --url https://ship.demos.kevinferretti.com --expected-commit $LOCAL_COMMIT --run-fleetgraph"
+echo "  SHIP_API_TOKEN=<token> pnpm --filter @ship/api fleetgraph:deployment-evidence -- --url $APP_URL --expected-commit $LOCAL_COMMIT --run-fleetgraph"

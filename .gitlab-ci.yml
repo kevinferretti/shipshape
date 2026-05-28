@@ -8,7 +8,31 @@ stages:
 variables:
   LITE_CD_ENABLED:
     value: "false"
-    description: "Set to true to enable lightweight AWS continuous deployment on the default branch."
+    description: "Deprecated legacy lite CD flag. Use OVH_CD_ENABLED for OVH container CD."
+  AWS_LITE_CD_ENABLED:
+    value: "false"
+    description: "Set to true only to enable the legacy AWS lite deployment jobs on the default branch."
+  OVH_CD_ENABLED:
+    value: "false"
+    description: "Set to true to deploy the OVH container stack from the default branch."
+  OVH_SSH_HOST:
+    value: "100.78.38.82"
+    description: "OVH deploy SSH host. Defaults to the tailnet address."
+  OVH_SSH_USER:
+    value: "ubuntu"
+    description: "OVH deploy SSH user."
+  OVH_SSH_PORT:
+    value: "22"
+    description: "OVH deploy SSH port."
+  OVH_REMOTE_DIR:
+    value: "/opt/shipshape/src"
+    description: "Remote source directory for the OVH compose stack."
+  OVH_APP_URL:
+    value: "https://ship.demos.kevinferretti.com"
+    description: "Public Ship URL for OVH health checks."
+  OVH_AUDIT_URL:
+    value: "https://audit.demos.kevinferretti.com"
+    description: "Public audit viewer URL for OVH health checks."
   GITLAB_OIDC_AUDIENCE:
     value: "https://gitlab.com"
     description: "OIDC audience configured in the AWS GitLab identity provider."
@@ -49,14 +73,14 @@ variables:
     value: "/api"
     description: "Audit API URL embedded into the static viewer for website-triggered runs."
   AUDIT_VIEWER_DEPLOY_ENABLED:
-    value: "true"
-    description: "Set to true to auto-deploy the audit viewer shell on the default branch or AUDIT_VIEWER_DEPLOY_BRANCH."
+    value: "false"
+    description: "Legacy AWS deploy switch. Set to true only to auto-deploy the audit viewer shell to S3/CloudFront."
   AUDIT_VIEWER_DEPLOY_BRANCH:
     value: "codex/audit-platform-implementation"
     description: "Optional non-default branch allowed to auto-deploy the audit viewer shell."
   AUDIT_API_DEPLOY_ENABLED:
-    value: "true"
-    description: "Set to true to auto-build and deploy the low-traffic audit API host."
+    value: "false"
+    description: "Legacy AWS deploy switch. Set to true only to auto-build and deploy the audit API host through ECR/SSM."
   AUDIT_API_ECR_REPOSITORY_URL:
     value: ""
     description: "ECR repository URL for the audit API image."
@@ -85,7 +109,17 @@ variables:
   rules:
     - if: '$WORKFLOW == "codex_skill"'
       when: never
-    - if: '$LITE_CD_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+    - if: '$AWS_LITE_CD_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_success
+    - when: never
+
+.ovh_cd_rules:
+  tags:
+    - shipshape-audit
+  rules:
+    - if: '$WORKFLOW == "codex_skill"'
+      when: never
+    - if: '$OVH_CD_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: on_success
     - when: never
 
@@ -147,6 +181,31 @@ verify:lite:
   before_script:
     - apt-get update
     - apt-get install -y postgresql-client
+    - corepack enable
+    - corepack prepare pnpm@10.27.0 --activate
+    - pnpm install --frozen-lockfile
+    - pnpm build:shared
+    - until pg_isready -h postgres -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 1; done
+    - pnpm --filter @ship/api db:migrate
+  script:
+    - pnpm type-check
+    - pnpm --filter @ship/api test
+
+verify:ovh:
+  stage: verify
+  image: node:20-bookworm
+  services:
+    - name: postgres:16
+      alias: postgres
+  extends: .ovh_cd_rules
+  variables:
+    POSTGRES_USER: ship
+    POSTGRES_PASSWORD: ship
+    POSTGRES_DB: ship
+    DATABASE_URL: postgres://ship:ship@postgres:5432/ship
+    LOAD_SECRETS_FROM_SSM: "false"
+    PGSSLMODE: disable
+  before_script:
     - corepack enable
     - corepack prepare pnpm@10.27.0 --activate
     - pnpm install --frozen-lockfile
@@ -379,6 +438,68 @@ smoke:lite:
     - test -n "$LITE_FRONTEND_URL"
     - curl --fail --silent --show-error --retry 12 --retry-delay 10 "$LITE_FRONTEND_URL/health"
     - curl --fail --silent --show-error --retry 6 --retry-delay 10 "$LITE_FRONTEND_URL/" | grep -i "<html"
+
+deploy:ovh:
+  stage: deploy
+  image: alpine:3.20
+  extends: .ovh_cd_rules
+  needs:
+    - verify:ovh
+  resource_group: shipshape-ovh-production
+  environment:
+    name: production
+    url: $OVH_APP_URL
+  before_script:
+    - apk add --no-cache bash curl git openssh-client rsync
+    - test -n "$OVH_SSH_PRIVATE_KEY"
+    - test -n "$OVH_SSH_HOST"
+    - test -n "$OVH_SSH_USER"
+    - test -n "$OVH_SSH_PORT"
+    - test -n "$OVH_REMOTE_DIR"
+    - mkdir -p ~/.ssh
+    - chmod 700 ~/.ssh
+    - |
+      if [ -f "$OVH_SSH_PRIVATE_KEY" ]; then
+        cp "$OVH_SSH_PRIVATE_KEY" ~/.ssh/ovh_deploy_key
+      else
+        printf '%s\n' "$OVH_SSH_PRIVATE_KEY" > ~/.ssh/ovh_deploy_key
+      fi
+    - chmod 600 ~/.ssh/ovh_deploy_key
+    - |
+      if [ -n "${OVH_SSH_KNOWN_HOSTS:-}" ]; then
+        printf '%s\n' "$OVH_SSH_KNOWN_HOSTS" > ~/.ssh/known_hosts
+      else
+        ssh-keyscan -p "$OVH_SSH_PORT" "$OVH_SSH_HOST" > ~/.ssh/known_hosts
+      fi
+    - chmod 644 ~/.ssh/known_hosts
+    - |
+      cat > ~/.ssh/config <<EOF
+      Host ovh-deploy
+        HostName $OVH_SSH_HOST
+        User $OVH_SSH_USER
+        Port $OVH_SSH_PORT
+        IdentityFile ~/.ssh/ovh_deploy_key
+        IdentitiesOnly yes
+        StrictHostKeyChecking yes
+      EOF
+    - ssh ovh-deploy "docker compose version"
+  script:
+    - OVH_HOST=ovh-deploy SHIP_BUILD_SHA="$CI_COMMIT_SHA" SHIP_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)" bash scripts/deploy-ovh.sh
+
+smoke:ovh:
+  stage: smoke
+  image:
+    name: curlimages/curl:8.11.1
+    entrypoint: [""]
+  extends: .ovh_cd_rules
+  needs:
+    - deploy:ovh
+  script:
+    - test -n "$OVH_APP_URL"
+    - test -n "$OVH_AUDIT_URL"
+    - curl --fail --silent --show-error --retry 12 --retry-delay 10 "$OVH_APP_URL/health"
+    - curl --fail --silent --show-error --retry 6 --retry-delay 10 "$OVH_APP_URL/" | grep -i "<html"
+    - curl --fail --silent --show-error --retry 12 --retry-delay 10 "$OVH_AUDIT_URL/audit-api/health"
 
 audit:manual:
   stage: audit
