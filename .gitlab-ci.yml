@@ -206,6 +206,8 @@ verify:ovh:
     LOAD_SECRETS_FROM_SSM: "false"
     PGSSLMODE: disable
   before_script:
+    - apt-get update
+    - apt-get install -y postgresql-client
     - corepack enable
     - corepack prepare pnpm@10.27.0 --activate
     - pnpm install --frozen-lockfile
