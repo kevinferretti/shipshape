@@ -52,7 +52,26 @@ const updateIssueSchema = z.object({
   estimate: z.number().positive().nullable().optional(),
   // Confirm closing parent with incomplete children (removes their parent association)
   confirm_orphan_children: z.boolean().optional(),
-  // Claude Code integration metadata
+  // Agent integration metadata. `claude_metadata` is kept for backwards compatibility.
+  agent_metadata: z.object({
+    updated_by: z.enum(['claude', 'codex']),
+    story_id: z.string().optional(),
+    prd_name: z.string().optional(),
+    session_context: z.string().optional(),
+    // Confidence score (0-100) for story completion
+    confidence: z.number().int().min(0).max(100).optional(),
+    // Telemetry for completed stories
+    telemetry: z.object({
+      iterations: z.number().int().min(1).optional(),
+      feedback_loops: z.object({
+        type_check: z.number().int().min(0).optional(),
+        test: z.number().int().min(0).optional(),
+        build: z.number().int().min(0).optional(),
+      }).optional(),
+      time_elapsed_seconds: z.number().int().min(0).optional(),
+      files_changed: z.array(z.string()).optional(),
+    }).optional(),
+  }).optional(),
   claude_metadata: z.object({
     updated_by: z.literal('claude'),
     story_id: z.string().optional(),
@@ -819,10 +838,21 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
       propsChanged = true;
     }
 
-    // Store Claude metadata in properties for attribution tracking
+    // Store agent metadata in properties for attribution tracking.
     if (data.claude_metadata) {
-      newProps.claude_metadata = {
+      const metadata = {
         ...data.claude_metadata,
+        updated_at: new Date().toISOString(),
+      };
+      newProps.claude_metadata = {
+        ...metadata,
+      };
+      newProps.agent_metadata = metadata;
+      propsChanged = true;
+    }
+    if (data.agent_metadata) {
+      newProps.agent_metadata = {
+        ...data.agent_metadata,
         updated_at: new Date().toISOString(),
       };
       propsChanged = true;
@@ -925,7 +955,7 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
     await client.query<never>('BEGIN');
 
     // Log all changes to history (within transaction)
-    const automatedBy = data.claude_metadata?.updated_by;
+    const automatedBy = data.agent_metadata?.updated_by ?? data.claude_metadata?.updated_by;
     for (const change of changes) {
       await logDocumentChange(id!, change.field, change.oldValue, change.newValue, req.userId, automatedBy, client);
     }

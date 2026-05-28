@@ -214,7 +214,7 @@ This enables visibility without interrupting the teams doing the work.
 
 This enables:
 
-- Claude Code integration for automated updates
+- Agent integration for automated updates through the Ship API/MCP server
 - CI/CD integration for deployment tracking
 - Custom dashboards and reports
 - Programmatic issue management
@@ -232,4 +232,5 @@ This enables:
 - [Week Documentation Philosophy](./week-documentation-philosophy.md) - Week workflow details
 - [Document Model Conventions](./document-model-conventions.md) - Data model terminology
 - [Unified Document Model](./unified-document-model.md) - Technical implementation
-- [Ship Claude CLI Integration](./ship-claude-cli-integration.md) - API and CLI usage
+- [Ship Agent Integration Guide](./ship-agent-integration.md) - MCP/API usage for Codex, Claude, and other agents
+- [Ship Claude CLI Integration](./ship-claude-cli-integration.md) - Claude-specific CLI usage

@@ -5,7 +5,8 @@
  * This server dynamically generates MCP tools by fetching the OpenAPI specification
  * from a running Ship instance. As the API changes, tools automatically stay in sync.
  *
- * Configuration is loaded from ~/.claude/.env:
+ * Configuration is loaded from environment variables, ~/.codex/ship.env, ~/.ship/.env,
+ * or ~/.claude/.env:
  *   SHIP_API_TOKEN=xxx
  *   SHIP_URL=https://ship.example.com
  */
@@ -28,32 +29,80 @@ interface Config {
   url: string;
 }
 
-function loadConfig(): Config {
-  const envPath = join(homedir(), ".claude", ".env");
-
+function parseEnvFile(envPath: string): Partial<Config> {
   if (!existsSync(envPath)) {
-    throw new Error("~/.claude/.env not found. Run /ship:auth first.");
+    return {};
   }
 
   const content = readFileSync(envPath, "utf-8");
   const lines = content.split("\n");
 
-  let token = "";
-  let url = "http://localhost:3001";
+  const config: Partial<Config> = {};
 
   for (const line of lines) {
-    if (line.startsWith("SHIP_API_TOKEN=")) {
-      token = line.substring("SHIP_API_TOKEN=".length).trim();
-    } else if (line.startsWith("SHIP_URL=")) {
-      url = line.substring("SHIP_URL=".length).trim();
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith("#")) continue;
+
+    const normalized = trimmed.startsWith("export ") ? trimmed.substring("export ".length).trim() : trimmed;
+    const equalsIndex = normalized.indexOf("=");
+    if (equalsIndex === -1) continue;
+
+    const key = normalized.substring(0, equalsIndex).trim();
+    let value = normalized.substring(equalsIndex + 1).trim();
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.substring(1, value.length - 1);
+    }
+
+    if (key === "SHIP_API_TOKEN") {
+      config.token = value;
+    } else if (key === "SHIP_URL" || key === "SHIP_API_URL") {
+      config.url = value;
     }
   }
 
+  return config;
+}
+
+function loadConfig(): Config {
+  const fileConfig: Partial<Config> = {};
+  const envFileCandidates = [
+    process.env.SHIP_ENV_FILE,
+    join(homedir(), ".codex", "ship.env"),
+    join(homedir(), ".ship", ".env"),
+    join(homedir(), ".claude", ".env"),
+  ].filter((path): path is string => Boolean(path));
+
+  for (const envPath of envFileCandidates) {
+    const parsedConfig = parseEnvFile(envPath);
+    if (fileConfig.token === undefined && parsedConfig.token !== undefined) {
+      fileConfig.token = parsedConfig.token;
+    }
+    if (fileConfig.url === undefined && parsedConfig.url !== undefined) {
+      fileConfig.url = parsedConfig.url;
+    }
+  }
+
+  const token = (process.env.SHIP_API_TOKEN || fileConfig.token || "").trim();
+  const url = normalizeShipUrl(
+    process.env.SHIP_URL ||
+      process.env.SHIP_API_URL ||
+      fileConfig.url ||
+      "http://localhost:3001"
+  );
+
   if (!token) {
-    throw new Error("SHIP_API_TOKEN not found in ~/.claude/.env");
+    throw new Error("SHIP_API_TOKEN not found. Set it in the environment, ~/.codex/ship.env, ~/.ship/.env, or ~/.claude/.env.");
   }
 
   return { token, url };
+}
+
+function normalizeShipUrl(rawUrl: string): string {
+  const url = rawUrl.trim().replace(/\/+$/, "");
+  return url.endsWith("/api") ? url.slice(0, -"/api".length) : url;
 }
 
 // ============== OpenAPI Types (inline to avoid dependencies) ==============
@@ -449,7 +498,7 @@ async function executeToolCall(
 // ============== Main ==============
 
 async function main() {
-  // Load configuration from ~/.claude/.env
+  // Load configuration from env vars or supported local env files.
   CONFIG = loadConfig();
 
   // Fetch OpenAPI spec from Ship instance

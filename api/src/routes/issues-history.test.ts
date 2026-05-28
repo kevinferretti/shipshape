@@ -295,6 +295,63 @@ describe('Issues History API', () => {
       expect(res.body.state).toBe('done');
     });
 
+    it('accepts agent_metadata from Codex', async () => {
+      const issueId = 'issue-123';
+      const existingIssue = {
+        id: issueId,
+        title: 'Test Issue',
+        properties: { state: 'todo', priority: 'medium' },
+        sprint_id: null,
+      };
+      const updatedRow = {
+        ...existingIssue,
+        properties: {
+          ...existingIssue.properties,
+          state: 'in_progress',
+          agent_metadata: {
+            updated_by: 'codex',
+            session_context: 'Started work from Codex',
+            confidence: 90,
+          },
+        },
+        ticket_number: 1,
+      };
+
+      vi.mocked(mockClient.query)
+        // Get existing issue
+        .mockResolvedValueOnce(({ rows: [existingIssue] } as any))
+        // Check for children (cascade warning check)
+        .mockResolvedValueOnce(({ rows: [] } as any))
+        // BEGIN
+        .mockResolvedValueOnce(({ rows: [] } as any))
+        // Log state change
+        .mockResolvedValueOnce(({ rows: [] } as any))
+        // Update issue
+        .mockResolvedValueOnce(({ rows: [updatedRow] } as any))
+        // Fetch updated issue after UPDATE
+        .mockResolvedValueOnce(({ rows: [updatedRow] } as any))
+        // COMMIT
+        .mockResolvedValueOnce(({ rows: [] } as any));
+
+      vi.mocked(pool.query)
+        // Get belongs_to associations
+        .mockResolvedValueOnce(({ rows: [] } as any));
+
+      const res = await request(app)
+        .patch(`/api/issues/${issueId}`)
+        .send({
+          state: 'in_progress',
+          agent_metadata: {
+            updated_by: 'codex',
+            session_context: 'Started work from Codex',
+            confidence: 90,
+          },
+        });
+
+      expect(res.status).toBe(200);
+      expect(res.body.state).toBe('in_progress');
+    });
+
     it('rejects claude_metadata with invalid confidence', async () => {
       const res = await request(app)
         .patch('/api/issues/issue-123')
@@ -309,12 +366,12 @@ describe('Issues History API', () => {
       expect(res.body.error).toBe('Invalid input');
     });
 
-    it('rejects claude_metadata with wrong updated_by', async () => {
+    it('rejects agent metadata with unsupported updated_by', async () => {
       const res = await request(app)
         .patch('/api/issues/issue-123')
         .send({
-          claude_metadata: {
-            updated_by: 'human', // Must be 'claude'
+          agent_metadata: {
+            updated_by: 'human',
           },
         });
 

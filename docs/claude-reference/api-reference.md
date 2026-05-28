@@ -312,6 +312,11 @@ Update an issue.
   "estimate": 3,
   "belongs_to": [...],
   "confirm_orphan_children": false,
+  "agent_metadata": {
+    "updated_by": "claude",
+    "story_id": "string",
+    "confidence": 95
+  },
   "claude_metadata": {
     "updated_by": "claude",
     "story_id": "string",

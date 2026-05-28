@@ -95,7 +95,8 @@ interface IssueProperties {
   priority?: 'low' | 'medium' | 'high';
   assignee_id?: string;
   ticket_number?: number;
-  claude_metadata?: ClaudeMetadata; // Claude Code integration tracking
+  agent_metadata?: AgentMetadata; // Agent integration tracking
+  claude_metadata?: AgentMetadata; // Backwards-compatible Claude Code metadata
   [key: string]: any; // allows custom properties
 }
 

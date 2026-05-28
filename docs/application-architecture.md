@@ -379,7 +379,7 @@ For non-PIV users (testing, external):
 
 ### API Tokens (Programmatic Access)
 
-For CLI tools and automation (e.g., Claude Code integration):
+For CLI tools and automation (for example Codex or Claude Code integration):
 
 **Token format:** `ship_<64 hex characters>`
 
@@ -398,7 +398,7 @@ For CLI tools and automation (e.g., Claude Code integration):
 
 **Usage:**
 ```bash
-# Configure in ~/.claude/.env
+# Configure in ~/.ship/.env
 SHIP_API_TOKEN=ship_<your_token>
 SHIP_API_URL=https://ship.example.com/api
 
@@ -719,13 +719,13 @@ pnpm dev
 }
 ```
 
-## Claude Code Integration
+## Agent Integration
 
-Ship integrates with Claude Code CLI for AI-assisted development workflows. See [Ship + Claude CLI Integration Guide](./ship-claude-cli-integration.md) for full documentation.
+Ship integrates with agentic coding tools for AI-assisted development workflows. See [Ship Agent Integration Guide](./ship-agent-integration.md) for shared MCP/API setup and [Ship + Claude CLI Integration Guide](./ship-claude-cli-integration.md) for Claude-specific slash-command workflows.
 
 ### Key Integration Points
 
-| API Endpoint | Purpose | Claude Workflow |
+| API Endpoint | Purpose | Agent Workflow |
 |--------------|---------|-----------------|
 | `POST /api/weeks` | Create week from PRD | `/prd` |
 | `POST /api/issues` | Create issues from user stories | `/prd` |
@@ -736,13 +736,13 @@ Ship integrates with Claude Code CLI for AI-assisted development workflows. See 
 | `POST /api/documents` | Create retro/wiki docs | `/document` |
 | `GET /api/search/learnings` | Query past learnings | `/prd` |
 
-### Issue Metadata for Claude
+### Issue Metadata for Agents
 
-Issues track Claude-specific metadata in `properties.claude_metadata`:
+Issues track agent-specific metadata in `properties.agent_metadata`. `properties.claude_metadata` remains supported for older Claude clients.
 
 ```typescript
-interface ClaudeMetadata {
-  updated_by: 'claude';           // Attribution flag
+interface AgentMetadata {
+  updated_by: 'claude' | 'codex'; // Attribution flag
   story_id?: string;              // PRD story ID reference
   prd_name?: string;              // Source PRD name
   session_context?: string;       // Session info
