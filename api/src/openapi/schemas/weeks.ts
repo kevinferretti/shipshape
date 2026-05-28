@@ -138,31 +138,6 @@ registry.registerPath({
 
 registry.registerPath({
   method: 'get',
-  path: '/weeks/all',
-  tags: ['Weeks'],
-  summary: 'List all weeks',
-  description: 'Get all sprints with optional filtering.',
-  request: {
-    query: z.object({
-      program_id: UuidSchema.optional(),
-      from_sprint: z.coerce.number().int().optional(),
-      to_sprint: z.coerce.number().int().optional(),
-    }),
-  },
-  responses: {
-    200: {
-      description: 'List of all weeks',
-      content: {
-        'application/json': {
-          schema: z.array(WeekResponseSchema),
-        },
-      },
-    },
-  },
-});
-
-registry.registerPath({
-  method: 'get',
   path: '/weeks/{id}',
   tags: ['Weeks'],
   summary: 'Get week by ID',
