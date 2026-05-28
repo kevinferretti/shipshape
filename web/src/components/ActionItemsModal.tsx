@@ -223,6 +223,10 @@ export function ActionItemsModal({ open, onClose }: ActionItemsModalProps) {
         throw new Error(`FleetGraph ${action} failed`);
       }
       await queryClient.invalidateQueries({ queryKey: actionItemsKeys.all });
+      if (item.accountability_target_id) {
+        await queryClient.invalidateQueries({ queryKey: ['document', item.accountability_target_id] });
+      }
+      await queryClient.invalidateQueries({ queryKey: ['issues'] });
     } catch (error) {
       console.error(`FleetGraph ${action} failed:`, error);
       setFleetGraphActionError(`Could not ${action} the FleetGraph item. Try again.`);

@@ -213,6 +213,28 @@ Latest local timing evidence on 2026-05-28:
 | Unowned urgent issue | `proactive_unowned_issue_findings_persisted` | [shared trace](https://smith.langchain.com/public/8f94933d-6225-46d7-95bb-3c8003db1ad8/r) | 2,499 ms | 300,000 ms |
 | Stale assigned issue | `proactive_stale_issue_findings_persisted` | [shared trace](https://smith.langchain.com/public/c7ee27c9-82ad-4710-b642-6613e90202b3/r) | 3,378 ms | 300,000 ms |
 
+## Detection Latency
+
+Production OVH latency evidence was captured on 2026-05-28 with `scripts/fleetgraph-ovh-stale-latency-evidence.mjs`. The script created a real assigned medium-priority in-progress issue through the deployed API, aged only that fixture on the OVH database, waited for the deployed scheduler tick, polled the deployed action-items API, and captured the `ActionItemsModal` after the FleetGraph item appeared. It did not call `runSchedulerOnce()` or any manual scheduler endpoint.
+
+| Evidence | Value |
+| --- | --- |
+| Deployment | `https://ship.demos.kevinferretti.com` |
+| Deployed commit | `cd053707a3b629ffef32619ab77c18ffa10704ca` |
+| Workspace | Kevin's Workspace (`ac571ad1-1391-4b30-80fb-95c6209b62fe`) |
+| Fixture issue | `#10` / `723d9723-5fd0-4ffa-b758-79f6de7df114` |
+| Event introduced | `2026-05-28 21:14:54.933162+00` |
+| Scheduler finding detected | `2026-05-28 21:16:13.722887+00` |
+| Action-items API first observed | `2026-05-28T21:16:16.170Z` |
+| `ActionItemsModal` observed | `2026-05-28T21:16:19.180Z` |
+| Modal elapsed | 84,247 ms |
+| Target | 300,000 ms |
+| Branch | `proactive_stale_issue_findings_persisted` |
+| JSON artifact | `api/artifacts/fleetgraph-ovh-stale-latency-2026-05-28T21-14-53-792Z.json` |
+| Modal screenshot | `api/artifacts/fleetgraph-ovh-stale-latency-2026-05-28T21-14-53-792Z.jpg` |
+
+The fixture issue and finding were marked done/resolved after artifact capture so the deployed workspace was not left with test action items.
+
 ## Deployment Evidence
 
 FleetGraph-specific deployment proof is captured from the OVH deployment at `https://ship.demos.kevinferretti.com`.

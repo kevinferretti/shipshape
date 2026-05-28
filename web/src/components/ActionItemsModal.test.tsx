@@ -61,6 +61,7 @@ describe('ActionItemsModal FleetGraph actions', () => {
   it('calls approve and reject endpoints for pending FleetGraph action proposals', async () => {
     mockedApiPost.mockResolvedValue({ ok: true, json: async () => ({}) } as Response);
     const queryClient = new QueryClient();
+    const invalidateSpy = vi.spyOn(queryClient, 'invalidateQueries');
 
     render(
       <QueryClientProvider client={queryClient}>
@@ -74,6 +75,9 @@ describe('ActionItemsModal FleetGraph actions', () => {
     await waitFor(() => {
       expect(mockedApiPost).toHaveBeenCalledWith('/api/fleetgraph/actions/action-1/approve');
     });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['action-items'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['document', 'issue-1'] });
+    expect(invalidateSpy).toHaveBeenCalledWith({ queryKey: ['issues'] });
 
     fireEvent.click(screen.getByRole('button', { name: /Reject FleetGraph action/ }));
     await waitFor(() => {
