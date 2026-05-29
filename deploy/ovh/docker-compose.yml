@@ -46,10 +46,13 @@ services:
       PGSSLMODE: disable
       FILE_STORAGE_BACKEND: local
       LOCAL_UPLOADS_DIR: /app/api/uploads
-    ports:
-      - "${SHIP_OVH_BIND_ADDRESS:-127.0.0.1}:${SHIP_OVH_API_PORT:-8081}:80"
     volumes:
       - ship_uploads:/app/api/uploads
+    networks:
+      default:
+      edge-proxy:
+        aliases:
+          - shipshape-api
     depends_on:
       postgres:
         condition: service_healthy
@@ -67,8 +70,11 @@ services:
         VITE_API_URL: ""
         VITE_WS_URL: ""
     restart: unless-stopped
-    ports:
-      - "${SHIP_OVH_BIND_ADDRESS:-127.0.0.1}:${SHIP_OVH_WEB_PORT:-8080}:80"
+    networks:
+      default:
+      edge-proxy:
+        aliases:
+          - shipshape-web
     depends_on:
       api:
         condition: service_healthy
@@ -86,8 +92,11 @@ services:
       PORT: "4178"
       AUDIT_API_PREFIX: /audit-api
       AUDIT_INDEX_DATABASE_SSL: disable
-    ports:
-      - "${SHIP_OVH_BIND_ADDRESS:-127.0.0.1}:${SHIP_OVH_AUDIT_API_PORT:-4178}:4178"
+    networks:
+      default:
+      edge-proxy:
+        aliases:
+          - shipshape-audit-api
     depends_on:
       audit-postgres:
         condition: service_healthy
@@ -105,8 +114,11 @@ services:
         VITE_AUDIT_API_URL: /audit-api
         VITE_AUDIT_BASE_PATH: /audit/
     restart: unless-stopped
-    ports:
-      - "${SHIP_OVH_BIND_ADDRESS:-127.0.0.1}:${SHIP_OVH_AUDIT_VIEWER_PORT:-8082}:80"
+    networks:
+      default:
+      edge-proxy:
+        aliases:
+          - shipshape-audit-viewer
     depends_on:
       audit-api:
         condition: service_healthy
@@ -115,3 +127,7 @@ volumes:
   ship_postgres_data:
   ship_audit_postgres_data:
   ship_uploads:
+
+networks:
+  edge-proxy:
+    external: true

@@ -9,11 +9,6 @@ APP_URL="${OVH_APP_URL:-https://ship.demos.kevinferretti.com}"
 AUDIT_URL="${OVH_AUDIT_URL:-https://audit.demos.kevinferretti.com}"
 APP_URL="${APP_URL%/}"
 AUDIT_URL="${AUDIT_URL%/}"
-OVH_BIND_ADDRESS="${SHIP_OVH_BIND_ADDRESS:-127.0.0.1}"
-OVH_WEB_PORT="${SHIP_OVH_WEB_PORT:-8080}"
-OVH_API_PORT="${SHIP_OVH_API_PORT:-8081}"
-OVH_AUDIT_API_PORT="${SHIP_OVH_AUDIT_API_PORT:-4178}"
-OVH_AUDIT_VIEWER_PORT="${SHIP_OVH_AUDIT_VIEWER_PORT:-8082}"
 
 echo "=== Ship OVH Deploy ==="
 echo "Host: $HOST"
@@ -22,8 +17,6 @@ echo "Commit: $LOCAL_COMMIT"
 echo "Build time: $BUILD_TIME"
 echo "App URL: $APP_URL"
 echo "Audit URL: $AUDIT_URL"
-echo "Loopback bind: $OVH_BIND_ADDRESS"
-echo "Loopback ports: web=$OVH_WEB_PORT api=$OVH_API_PORT audit-api=$OVH_AUDIT_API_PORT audit-viewer=$OVH_AUDIT_VIEWER_PORT"
 
 ssh "$HOST" "mkdir -p '$REMOTE_DIR'"
 
@@ -67,16 +60,10 @@ ssh "$HOST" "
   cd '$REMOTE_DIR'
   export SHIP_BUILD_SHA='$LOCAL_COMMIT'
   export SHIP_BUILD_TIME='$BUILD_TIME'
-  export SHIP_OVH_BIND_ADDRESS='$OVH_BIND_ADDRESS'
-  export SHIP_OVH_WEB_PORT='$OVH_WEB_PORT'
-  export SHIP_OVH_API_PORT='$OVH_API_PORT'
-  export SHIP_OVH_AUDIT_API_PORT='$OVH_AUDIT_API_PORT'
-  export SHIP_OVH_AUDIT_VIEWER_PORT='$OVH_AUDIT_VIEWER_PORT'
+  docker network create edge-proxy >/dev/null 2>&1 || true
   docker compose -f deploy/ovh/docker-compose.yml up -d --build --remove-orphans
-  curl -fsS 'http://127.0.0.1:$OVH_API_PORT/health'
-  curl -fsS 'http://127.0.0.1:$OVH_WEB_PORT/health'
-  curl -fsS 'http://127.0.0.1:$OVH_AUDIT_API_PORT/health'
-  curl -fsS 'http://127.0.0.1:$OVH_AUDIT_VIEWER_PORT/health'
+  docker compose -f deploy/ovh/docker-compose.yml exec -T api node -e \"fetch('http://127.0.0.1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"
+  docker compose -f deploy/ovh/docker-compose.yml exec -T audit-api node -e \"fetch('http://127.0.0.1:4178/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"
   curl -fsS '$APP_URL/health'
   curl -fsS '$AUDIT_URL/audit-api/health'
 "

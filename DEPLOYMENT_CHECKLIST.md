@@ -21,7 +21,8 @@ Run from the repo root on the OVH host:
 ```bash
 export SHIP_BUILD_SHA="$(git rev-parse HEAD)"
 export SHIP_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-docker compose -f deploy/ovh/docker-compose.yml up -d --build
+docker network create edge-proxy || true
+docker compose -f deploy/ovh/docker-compose.yml up -d --build --remove-orphans
 ```
 
 Or deploy from a workstation with SSH access:
@@ -41,7 +42,7 @@ After deployment, verify:
 - [ ] Frontend loads: open `https://ship.demos.kevinferretti.com`.
 - [ ] WebSocket paths proxy through Caddy: create or open a document and confirm collaboration/events still connect.
 - [ ] Database is connected: check `docker compose -f deploy/ovh/docker-compose.yml logs --tail=200 api`.
-- [ ] Caddy is routing `/api/*`, `/collaboration*`, `/events*`, and `/health` to the API service.
+- [ ] The shared edge proxy is routing `/api/*`, `/collaboration*`, `/events*`, and `/health` to `shipshape-api`.
 
 ## FleetGraph Verification
 
@@ -69,7 +70,6 @@ pnpm --filter @ship/api fleetgraph:deployment-evidence -- --url https://ship.dem
 ```bash
 docker compose -f deploy/ovh/docker-compose.yml logs --tail=200 api
 docker compose -f deploy/ovh/docker-compose.yml logs -f api
-docker compose -f deploy/ovh/docker-compose.yml logs --tail=200 caddy
 ```
 
 ### Check Status
@@ -106,14 +106,15 @@ docker compose -f deploy/ovh/docker-compose.yml exec postgres pg_dump -U ship sh
 git checkout <previous-good-sha>
 export SHIP_BUILD_SHA="$(git rev-parse HEAD)"
 export SHIP_BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
-docker compose -f deploy/ovh/docker-compose.yml up -d --build
+docker network create edge-proxy || true
+docker compose -f deploy/ovh/docker-compose.yml up -d --build --remove-orphans
 ```
 
 If a migration is not backwards-compatible, restore the Postgres volume from a reviewed backup before restarting the stack.
 
 ## Monitoring
 
-- Caddy access/errors: `docker compose -f deploy/ovh/docker-compose.yml logs -f caddy`
+- Edge proxy access/errors: check the separate `edge-proxy` stack logs.
 - API logs: `docker compose -f deploy/ovh/docker-compose.yml logs -f api`
 - Database health: `docker compose -f deploy/ovh/docker-compose.yml exec postgres pg_isready -U ship -d ship`
 - Disk usage: `docker system df` and `docker volume ls`
