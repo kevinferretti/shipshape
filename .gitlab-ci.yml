@@ -33,18 +33,6 @@ variables:
   OVH_AUDIT_URL:
     value: "https://audit.demos.kevinferretti.com"
     description: "Public audit viewer URL for OVH health checks."
-  SHIP_OVH_WEB_PORT:
-    value: "8080"
-    description: "Loopback host port where the OVH Ship web container is exposed for the host reverse proxy."
-  SHIP_OVH_API_PORT:
-    value: "8081"
-    description: "Loopback host port where the OVH Ship API container is exposed for the host reverse proxy."
-  SHIP_OVH_AUDIT_API_PORT:
-    value: "4178"
-    description: "Loopback host port where the OVH audit API container is exposed for the host reverse proxy."
-  SHIP_OVH_AUDIT_VIEWER_PORT:
-    value: "8082"
-    description: "Loopback host port where the OVH audit viewer container is exposed for the host reverse proxy."
   GITLAB_OIDC_AUDIENCE:
     value: "https://gitlab.com"
     description: "OIDC audience configured in the AWS GitLab identity provider."
