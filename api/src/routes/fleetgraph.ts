@@ -12,8 +12,11 @@ import {
   FleetGraphActionError,
   rejectFleetGraphActionProposal,
 } from '../services/fleetgraph-actions.js';
+import {
+  FleetGraphFindingError,
+  updateFleetGraphFinding,
+} from '../services/fleetgraph-findings.js';
 import { getSchedulerConcurrency } from '../services/fleetgraph-scheduler.js';
-import { broadcastToUser } from '../collaboration/index.js';
 
 const router = Router();
 
@@ -299,48 +302,20 @@ async function updateFinding(req: Request, res: Response, action: 'snooze' | 're
       return;
     }
 
-    const findingResult = await pool.query(
-      `SELECT id, target_user_id
-       FROM fleetgraph_findings
-       WHERE id = $1
-         AND workspace_id = $2
-         AND status = 'open'
-         AND (target_user_id = $3 OR target_user_id IS NULL)`,
-      [parsedId.data, req.workspaceId, req.userId]
-    );
-
-    if (findingResult.rows.length === 0) {
-      res.status(404).json({ error: 'Finding not found' });
-      return;
-    }
-
-    const updateResult = action === 'snooze'
-      ? await pool.query(
-          `UPDATE fleetgraph_findings
-           SET snoozed_until = now() + interval '24 hours',
-               updated_at = now()
-           WHERE id = $1
-           RETURNING *`,
-          [parsedId.data]
-        )
-      : await pool.query(
-          `UPDATE fleetgraph_findings
-           SET status = 'resolved',
-               resolved_at = now(),
-               resolved_by = $2,
-               updated_at = now()
-           WHERE id = $1
-           RETURNING *`,
-          [parsedId.data, req.userId]
-        );
-
-    broadcastToUser(req.userId, 'fleetgraph:updated', {
+    const updateResult = await updateFleetGraphFinding({
+      workspaceId: req.workspaceId,
+      userId: req.userId,
       findingId: parsedId.data,
       action,
     });
 
-    res.json(updateResult.rows[0]);
+    res.json(updateResult);
   } catch (error) {
+    if (error instanceof FleetGraphFindingError) {
+      res.status(error.statusCode).json({ error: error.message });
+      return;
+    }
+
     console.error('FleetGraph finding update error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
