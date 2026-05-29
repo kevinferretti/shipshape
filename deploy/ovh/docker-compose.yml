@@ -40,15 +40,14 @@ services:
     environment:
       NODE_ENV: production
       PORT: "80"
-      CORS_ORIGIN: https://ship.demos.kevinferretti.com
-      APP_BASE_URL: https://ship.demos.kevinferretti.com
-      CDN_DOMAIN: ship.demos.kevinferretti.com
       LOAD_SECRETS_FROM_SSM: "false"
       CAIA_CREDENTIALS_BACKEND: env
       SESSION_COOKIE_SECURE: "true"
       PGSSLMODE: disable
       FILE_STORAGE_BACKEND: local
       LOCAL_UPLOADS_DIR: /app/api/uploads
+    ports:
+      - "${SHIP_OVH_BIND_ADDRESS:-127.0.0.1}:${SHIP_OVH_API_PORT:-8081}:80"
     volumes:
       - ship_uploads:/app/api/uploads
     depends_on:
@@ -68,6 +67,8 @@ services:
         VITE_API_URL: ""
         VITE_WS_URL: ""
     restart: unless-stopped
+    ports:
+      - "${SHIP_OVH_BIND_ADDRESS:-127.0.0.1}:${SHIP_OVH_WEB_PORT:-8080}:80"
     depends_on:
       api:
         condition: service_healthy
@@ -85,7 +86,8 @@ services:
       PORT: "4178"
       AUDIT_API_PREFIX: /audit-api
       AUDIT_INDEX_DATABASE_SSL: disable
-      AUDIT_VIEWER_ORIGIN: https://audit.demos.kevinferretti.com
+    ports:
+      - "${SHIP_OVH_BIND_ADDRESS:-127.0.0.1}:${SHIP_OVH_AUDIT_API_PORT:-4178}:4178"
     depends_on:
       audit-postgres:
         condition: service_healthy
@@ -103,30 +105,13 @@ services:
         VITE_AUDIT_API_URL: /audit-api
         VITE_AUDIT_BASE_PATH: /audit/
     restart: unless-stopped
+    ports:
+      - "${SHIP_OVH_BIND_ADDRESS:-127.0.0.1}:${SHIP_OVH_AUDIT_VIEWER_PORT:-8082}:80"
     depends_on:
       audit-api:
         condition: service_healthy
-
-  caddy:
-    image: caddy:2.8
-    restart: unless-stopped
-    ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
-    volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
-      - caddy_data:/data
-      - caddy_config:/config
-    depends_on:
-      web:
-        condition: service_started
-      audit-viewer:
-        condition: service_started
 
 volumes:
   ship_postgres_data:
   ship_audit_postgres_data:
   ship_uploads:
-  caddy_data:
-  caddy_config:

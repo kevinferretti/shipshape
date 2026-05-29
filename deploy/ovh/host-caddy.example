@@ -1,0 +1,53 @@
+# Example only: merge these site blocks into the OVH host's global Caddyfile.
+# The Shipshape app compose stack binds its services to loopback ports and does
+# not run the public reverse proxy.
+
+ship.demos.kevinferretti.com {
+	encode zstd gzip
+
+	handle /health {
+		reverse_proxy 127.0.0.1:8081
+	}
+
+	handle /api/* {
+		reverse_proxy 127.0.0.1:8081
+	}
+
+	handle /collaboration* {
+		reverse_proxy 127.0.0.1:8081
+	}
+
+	handle /events* {
+		reverse_proxy 127.0.0.1:8081
+	}
+
+	handle /audit-api* {
+		reverse_proxy 127.0.0.1:4178
+	}
+
+	redir /audit /audit/
+
+	handle_path /audit/* {
+		reverse_proxy 127.0.0.1:8082
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8080
+	}
+}
+
+audit.demos.kevinferretti.com {
+	encode zstd gzip
+
+	handle /audit-api* {
+		reverse_proxy 127.0.0.1:4178
+	}
+
+	handle_path /audit/* {
+		reverse_proxy 127.0.0.1:8082
+	}
+
+	handle {
+		reverse_proxy 127.0.0.1:8082
+	}
+}
