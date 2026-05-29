@@ -71,6 +71,25 @@ const ACCOUNTABILITY_TYPE_ICONS: Record<string, React.ReactNode> = {
   ),
 };
 
+function getFleetGraphActionAssigneeName(item: ActionItem) {
+  const payloadAssigneeName = item.fleetgraph_action_payload?.assignee_name;
+  if (item.fleetgraph_action_target_user_name) return item.fleetgraph_action_target_user_name;
+  return typeof payloadAssigneeName === 'string' && payloadAssigneeName.trim().length > 0
+    ? payloadAssigneeName
+    : null;
+}
+
+function getFleetGraphApproveLabel(item: ActionItem, action?: 'snooze' | 'resolve' | 'approve' | 'reject' | null) {
+  if (action === 'approve') return 'Approving...';
+
+  if (item.fleetgraph_action_type === 'assign_issue') {
+    const assigneeName = getFleetGraphActionAssigneeName(item);
+    return assigneeName ? `Assign to ${assigneeName}` : 'Approve assignment';
+  }
+
+  return 'Approve action';
+}
+
 function ActionItemRow({
   item,
   onItemClick,
@@ -94,6 +113,11 @@ function ActionItemRow({
 
   const isFleetGraph = item.accountability_type === 'fleetgraph_finding' && item.fleetgraph_finding_id;
   const hasPendingFleetGraphAction = Boolean(item.fleetgraph_action_id && item.fleetgraph_action_status === 'pending');
+  const fleetGraphAssigneeName = getFleetGraphActionAssigneeName(item);
+  const approveLabel = getFleetGraphApproveLabel(item, fleetGraphAction);
+  const approveAriaLabel = fleetGraphAssigneeName
+    ? `Approve FleetGraph assignment of ${item.title} to ${fleetGraphAssigneeName}`
+    : `Approve FleetGraph action for ${item.title}`;
 
   return (
     <div>
@@ -151,10 +175,11 @@ function ActionItemRow({
                   type="button"
                   onClick={() => onFleetGraphAction(item, 'approve')}
                   disabled={fleetGraphAction != null}
-                  className="whitespace-nowrap rounded bg-green-600 px-2 py-1 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50"
-                  aria-label={`Approve FleetGraph action for ${item.title}`}
+                  className="max-w-full rounded bg-green-600 px-2 py-1 text-xs font-medium text-white hover:bg-green-700 disabled:opacity-50"
+                  aria-label={approveAriaLabel}
+                  title={approveAriaLabel}
                 >
-                  {fleetGraphAction === 'approve' ? 'Approving...' : 'Approve assignment'}
+                  {approveLabel}
                 </button>
                 <button
                   type="button"
