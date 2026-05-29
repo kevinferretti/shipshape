@@ -71,7 +71,9 @@ describe('ActionItemsModal FleetGraph actions', () => {
       </QueryClientProvider>
     );
 
-    fireEvent.click(await screen.findByRole('button', { name: /Approve FleetGraph action/ }));
+    expect(await screen.findByText('Assign to Project Owner')).toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: /Approve FleetGraph assignment of Unowned urgent issue to Project Owner/ }));
     await waitFor(() => {
       expect(mockedApiPost).toHaveBeenCalledWith('/api/fleetgraph/actions/action-1/approve');
     });
