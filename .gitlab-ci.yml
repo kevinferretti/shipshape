@@ -181,8 +181,6 @@ codex_review:merge_request:
   stage: verify
   image: node:20-bookworm
   allow_failure: true
-  tags:
-    - shipshape-audit
   rules:
     - if: '$CODEX_REVIEW_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
       when: on_success
