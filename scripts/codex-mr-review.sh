@@ -44,22 +44,6 @@ trap cleanup EXIT
 
 git fetch --no-tags origin "+refs/heads/${target_branch}:refs/remotes/origin/${target_branch}"
 
-prompt="$(cat <<PROMPT
-Review this GitLab merge request against ${base_ref}.
-
-Context:
-- Project: ${CI_PROJECT_PATH}
-- Merge request: !${CI_MERGE_REQUEST_IID}
-- Source branch: ${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME}
-- Target branch: ${target_branch}
-- Commit SHA: ${CI_COMMIT_SHA}
-
-Use the local checkout and git diff against ${base_ref}. Focus on bugs, behavioral regressions, security or privacy risks, data-loss risks, missing tests for changed behavior, and CI/deployment/configuration risks.
-
-Return Markdown suitable for a single GitLab merge request comment. Put findings first, ordered by severity. Include file and line references when possible. If there are no material findings, say that clearly and mention any residual risks or tests that would still be useful. Do not modify files, run network calls, or post to GitLab; this CI job posts your output.
-PROMPT
-)"
-
 codex_command=(
   codex
   --ask-for-approval never
@@ -75,10 +59,9 @@ codex_command+=(
   review
   --base "$base_ref"
   --title "${CI_MERGE_REQUEST_TITLE:-Merge request !${CI_MERGE_REQUEST_IID}}"
-  -
 )
 
-printf '%s\n' "$prompt" | "${codex_command[@]}" | tee "$review_file"
+"${codex_command[@]}" | tee "$review_file"
 
 marker="<!-- codex-review:merge-request:${CI_PROJECT_ID}:${CI_MERGE_REQUEST_IID} -->"
 {
