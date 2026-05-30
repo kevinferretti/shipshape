@@ -6,6 +6,18 @@ stages:
   - audit
 
 variables:
+  CODEX_REVIEW_ENABLED:
+    value: "true"
+    description: "Set to false to disable automatic Codex reviews for merge requests targeting main."
+  CODEX_CLI_VERSION:
+    value: "latest"
+    description: "npm @openai/codex version used by the automatic merge request review job."
+  CODEX_REVIEW_MODEL:
+    value: ""
+    description: "Optional Codex review model override. Leave empty to use the Codex CLI default."
+  CODEX_REVIEW_MAX_COMMENT_CHARS:
+    value: "60000"
+    description: "Maximum size of the GitLab merge request note posted by the Codex review job."
   LITE_CD_ENABLED:
     value: "false"
     description: "Deprecated legacy lite CD flag. Use OVH_CD_ENABLED for OVH container CD."
@@ -164,6 +176,25 @@ variables:
         - tsconfig.json
       when: on_success
     - when: never
+
+codex_review:merge_request:
+  stage: verify
+  image: node:20-bookworm
+  allow_failure: true
+  tags:
+    - shipshape-audit
+  rules:
+    - if: '$CODEX_REVIEW_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
+      when: on_success
+    - when: never
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - apt-get update
+    - apt-get install -y curl git jq
+    - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
+  script:
+    - bash scripts/codex-mr-review.sh
 
 verify:lite:
   stage: verify
