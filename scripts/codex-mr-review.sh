@@ -44,6 +44,8 @@ trap cleanup EXIT
 
 git fetch --no-tags origin "+refs/heads/${target_branch}:refs/remotes/origin/${target_branch}"
 
+printf '%s\n' "$OPENAI_API_KEY" | codex login --with-api-key > /dev/null
+
 codex_command=(
   codex
   --ask-for-approval never
