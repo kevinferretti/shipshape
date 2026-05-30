@@ -36,15 +36,65 @@ base_ref="origin/${target_branch}"
 review_file="$(mktemp)"
 body_file="$(mktemp)"
 notes_file="$(mktemp)"
+mr_file="$(mktemp)"
+prompt_file="$(mktemp)"
 
 cleanup() {
-  rm -f "$review_file" "$body_file" "$notes_file"
+  rm -f "$review_file" "$body_file" "$notes_file" "$mr_file" "$prompt_file"
 }
 trap cleanup EXIT
 
 git fetch --no-tags origin "+refs/heads/${target_branch}:refs/remotes/origin/${target_branch}"
 
 printf '%s\n' "$OPENAI_API_KEY" | codex login --with-api-key > /dev/null
+
+notes_url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/merge_requests/${CI_MERGE_REQUEST_IID}/notes"
+mr_url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/merge_requests/${CI_MERGE_REQUEST_IID}"
+auth_header="PRIVATE-TOKEN: ${CODEX_GITLAB_TOKEN}"
+
+curl --fail-with-body --silent --show-error \
+  --header "$auth_header" \
+  "$mr_url" > "$mr_file"
+
+mr_title="$(jq -r '.title // ""' "$mr_file")"
+mr_description="$(jq -r '.description // ""' "$mr_file")"
+
+if [ -z "$mr_title" ]; then
+  mr_title="${CI_MERGE_REQUEST_TITLE:-Merge request !${CI_MERGE_REQUEST_IID}}"
+fi
+
+if [ -z "$mr_description" ]; then
+  mr_description="(no merge request description provided)"
+fi
+
+cat > "$prompt_file" <<PROMPT
+You are reviewing GitLab merge request !${CI_MERGE_REQUEST_IID} in ${CI_PROJECT_PATH}.
+
+Review target:
+- Base ref: ${base_ref}
+- Source branch: ${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME}
+- Target branch: ${target_branch}
+- Commit SHA: ${CI_COMMIT_SHA}
+
+Original request / human intent:
+Title:
+${mr_title}
+
+Description:
+${mr_description}
+
+Review instructions:
+1. Inspect the local repository and review the changes against ${base_ref}. Use commands such as:
+   - git diff --stat ${base_ref}...HEAD
+   - git diff ${base_ref}...HEAD
+   - git log --oneline ${base_ref}..HEAD
+2. First assess whether the implementation appears to satisfy the requested change above.
+3. Surface any ambiguity where a human should confirm intent, especially if the code makes an assumption that is not clearly supported by the request.
+4. Prioritize concrete correctness bugs, behavioral regressions, security/privacy risks, data-loss risks, CI/deploy/configuration risks, and missing tests for changed behavior.
+5. Do not modify files and do not post to GitLab. This CI job will post your final answer.
+
+Return Markdown suitable for one GitLab merge request comment. Put findings first, ordered by severity with file/line references when possible. If there are no material findings, say that clearly and mention any residual risks or human-confirmation points.
+PROMPT
 
 codex_command=(
   codex
@@ -58,12 +108,13 @@ if [ -n "${CODEX_REVIEW_MODEL:-}" ]; then
 fi
 
 codex_command+=(
-  review
-  --base "$base_ref"
-  --title "${CI_MERGE_REQUEST_TITLE:-Merge request !${CI_MERGE_REQUEST_IID}}"
+  exec
+  --output-last-message "$review_file"
+  -
 )
 
-"${codex_command[@]}" | tee "$review_file"
+"${codex_command[@]}" < "$prompt_file"
+cat "$review_file"
 
 marker="<!-- codex-review:merge-request:${CI_PROJECT_ID}:${CI_MERGE_REQUEST_IID} -->"
 {
@@ -93,9 +144,6 @@ if [ "$body_chars" -gt "$max_comment_chars" ]; then
   } >> "$truncated_body_file"
   mv "$truncated_body_file" "$body_file"
 fi
-
-notes_url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/merge_requests/${CI_MERGE_REQUEST_IID}/notes"
-auth_header="PRIVATE-TOKEN: ${CODEX_GITLAB_TOKEN}"
 
 curl --fail-with-body --silent --show-error \
   --header "$auth_header" \
