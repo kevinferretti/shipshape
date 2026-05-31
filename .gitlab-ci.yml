@@ -18,6 +18,18 @@ variables:
   CODEX_REVIEW_MAX_COMMENT_CHARS:
     value: "60000"
     description: "Maximum size of the GitLab merge request note posted by the Codex review job."
+  CODEX_REVIEW_FIXUP_ENABLED:
+    value: "true"
+    description: "Set to false to disable automatic Codex follow-up commits for Codex-created issue merge requests."
+  CODEX_REVIEW_FIXUP_MAX_LOOPS:
+    value: "3"
+    description: "Maximum number of Codex review feedback fixup commits before the MR is allowed to complete anyway."
+  CODEX_REVIEW_FIXUP_MODEL:
+    value: ""
+    description: "Optional Codex model override for the review feedback fixup job. Leave empty to use the Codex CLI default."
+  CODEX_WORKFLOW_SIGNING_KEY:
+    value: ""
+    description: "Optional stable secret for signing Codex issue/review workflow markers. Falls back to CODEX_GITLAB_TOKEN when empty."
   CODEX_ISSUE_WORKER_ENABLED:
     value: "false"
     description: "Set to true with WORKFLOW=codex_issue on the default branch to let Codex claim codex:ready issues and open merge requests."
@@ -215,6 +227,58 @@ codex_review:merge_request:
     - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
   script:
     - bash scripts/codex-mr-review.sh
+  artifacts:
+    when: always
+    expire_in: 7 days
+    reports:
+      dotenv: codex-review.env
+    paths:
+      - codex-review.env
+      - codex-review.md
+
+codex_review_feedback:merge_request:
+  stage: audit
+  image: node:20-bookworm
+  timeout: 4h
+  tags: []
+  resource_group: codex-review-feedback
+  rules:
+    - if: '$CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^codex\/issue-/'
+      changes:
+        paths:
+          - .gitlab-ci.yml
+          - scripts/codex-issue-worker.sh
+          - scripts/codex-mr-review.sh
+          - scripts/codex-mr-feedback-worker.sh
+      when: never
+    - if: '$CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^codex\/issue-/'
+      when: on_success
+    - when: never
+  variables:
+    GIT_DEPTH: "0"
+  needs:
+    - job: codex_review:merge_request
+      optional: true
+      artifacts: true
+  before_script:
+    - apt-get update
+    - apt-get install -y curl git jq
+    - corepack enable
+    - corepack prepare pnpm@10.27.0 --activate
+    - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
+  script:
+    - |
+      git fetch --no-tags origin "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:refs/remotes/origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"
+      if git diff --name-only "origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}...HEAD" |
+        grep -Eq '^(\.gitlab-ci\.yml|scripts/codex-(issue-worker|mr-review|mr-feedback-worker)\.sh)$'; then
+        echo "Codex review feedback worker requires human review for CI/Codex automation changes."
+        exit 1
+      fi
+    - |
+      trusted_worker="$(mktemp)"
+      git show "origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:scripts/codex-mr-feedback-worker.sh" > "$trusted_worker"
+      chmod 700 "$trusted_worker"
+      bash "$trusted_worker"
 
 codex_issue_worker:
   stage: audit
