@@ -303,6 +303,8 @@ codex_issue_worker:
       when: on_success
     - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "api"'
       when: on_success
+    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "trigger"'
+      when: on_success
     - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "web"'
       when: on_success
     - when: never
