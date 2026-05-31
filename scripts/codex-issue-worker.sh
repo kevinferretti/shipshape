@@ -53,6 +53,7 @@ mr_file="${tmp_dir}/merge-request.json"
 mr_description_file="${tmp_dir}/merge-request-description.md"
 codex_home="${secret_dir}/codex-home"
 codex_process_home="${tmp_dir}/home"
+agent_tmp_dir="${ci_project_dir}/.codex-agent-tmp"
 
 claimed_issue_iid=""
 completed="false"
@@ -60,6 +61,7 @@ branch_name=""
 branch_pushed="false"
 
 cleanup() {
+  rm -rf "$agent_tmp_dir"
   rm -rf "$tmp_dir" "$secret_dir"
 }
 
@@ -320,17 +322,23 @@ export CODEX_HOME="$codex_home"
 mkdir -p "$CODEX_HOME"
 chmod 700 "$CODEX_HOME"
 mkdir -p "$codex_process_home"
+mkdir -p "$agent_tmp_dir"
 {
   printf 'cli_auth_credentials_store = "file"\n'
   printf 'allow_login_shell = false\n'
+  printf '\n[sandbox_workspace_write]\n'
+  printf 'network_access = false\n'
+  printf 'exclude_tmpdir_env_var = true\n'
+  printf 'exclude_slash_tmp = true\n'
   printf '\n[shell_environment_policy]\n'
   printf 'inherit = "none"\n'
   printf 'ignore_default_excludes = false\n'
-  printf 'set = { PATH = %s, HOME = %s, SHELL = %s, CI = "true", CI_PROJECT_DIR = %s, GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_SYSTEM = "/dev/null" }\n' \
+  printf 'set = { PATH = %s, HOME = %s, SHELL = %s, CI = "true", CI_PROJECT_DIR = %s, TMPDIR = %s, GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_SYSTEM = "/dev/null" }\n' \
     "$(toml_string "${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}")" \
     "$(toml_string "$codex_process_home")" \
     "$(toml_string "${SHELL:-/bin/bash}")" \
-    "$(toml_string "$ci_project_dir")"
+    "$(toml_string "$ci_project_dir")" \
+    "$(toml_string "$agent_tmp_dir")"
 } > "$CODEX_HOME/config.toml"
 
 codex_api_key=""
@@ -426,6 +434,7 @@ if [ ! -s "$summary_file" ]; then
   exit 1
 fi
 
+rm -rf "$agent_tmp_dir"
 scrub_git_credentials
 git status --short
 if [ -z "$(git status --porcelain)" ]; then
