@@ -34,6 +34,8 @@ ci_project_path="$CI_PROJECT_PATH"
 ci_server_host="$CI_SERVER_HOST"
 gitlab_token="$CODEX_GITLAB_TOKEN"
 workflow_signing_key="${CODEX_WORKFLOW_SIGNING_KEY:-$gitlab_token}"
+gitlab_user_name="${GITLAB_USER_NAME:-Codex Issue Worker}"
+gitlab_user_email="${GITLAB_USER_EMAIL:-codex-issue-worker@example.invalid}"
 
 ready_label="${CODEX_ISSUE_READY_LABEL:-codex:ready}"
 working_label="${CODEX_ISSUE_WORKING_LABEL:-codex:working}"
@@ -41,6 +43,7 @@ done_label="${CODEX_ISSUE_DONE_LABEL:-codex:mr-created}"
 blocked_label="${CODEX_ISSUE_BLOCKED_LABEL:-codex:blocked}"
 target_branch="${CODEX_ISSUE_TARGET_BRANCH:-$ci_default_branch}"
 issue_model="${CODEX_ISSUE_MODEL:-}"
+requested_issue_iid="${CODEX_ISSUE_IID:-}"
 api_project_url="${ci_api_v4_url}/projects/${ci_project_id}"
 auth_header="PRIVATE-TOKEN: ${gitlab_token}"
 
@@ -56,7 +59,10 @@ git_askpass_file="${tmp_dir}/git-askpass.sh"
 codex_home="${secret_dir}/codex-home"
 codex_process_home="${tmp_dir}/home"
 agent_tmp_dir="${ci_project_dir}/.codex-agent-tmp"
+codex_auth_pool_script="${ci_project_dir}/scripts/codex-auth-pool.sh"
 playwright_browsers_path="${PLAYWRIGHT_BROWSERS_PATH:-${ci_project_dir}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}}"
+
+source "$codex_auth_pool_script"
 
 claimed_issue_iid=""
 completed="false"
@@ -73,6 +79,7 @@ cleanup_agent_artifacts() {
 
 cleanup() {
   scrub_git_credentials || true
+  codex_auth_pool_release || true
   cleanup_agent_artifacts
   rm -rf "$tmp_dir" "$secret_dir"
 }
@@ -93,6 +100,96 @@ write_playwright_mcp_config() {
     printf 'command = "npx"\n'
     printf 'args = ["-y", %s, "--headless", "--isolated", "--caps", "vision"]\n' "$(toml_string "$mcp_package")"
   } >> "$CODEX_HOME/config.toml"
+}
+
+prepare_codex_auth() {
+  codex_auth_prepare_home "$codex_home"
+  codex_home="$CODEX_HOME"
+  mkdir -p "$codex_process_home"
+  mkdir -p "$agent_tmp_dir"
+  {
+    printf 'cli_auth_credentials_store = "file"\n'
+    printf 'allow_login_shell = false\n'
+    printf '\n[sandbox_workspace_write]\n'
+    printf 'network_access = false\n'
+    printf 'exclude_tmpdir_env_var = true\n'
+    printf 'exclude_slash_tmp = true\n'
+    printf '\n[shell_environment_policy]\n'
+    printf 'inherit = "none"\n'
+    printf 'ignore_default_excludes = false\n'
+    printf 'set = { PATH = %s, HOME = %s, SHELL = %s, CI = "true", CI_PROJECT_DIR = %s, TMPDIR = %s, PLAYWRIGHT_BROWSERS_PATH = %s, GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_SYSTEM = "/dev/null" }\n' \
+      "$(toml_string "${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}")" \
+      "$(toml_string "$codex_process_home")" \
+      "$(toml_string "${SHELL:-/bin/bash}")" \
+      "$(toml_string "$ci_project_dir")" \
+      "$(toml_string "$agent_tmp_dir")" \
+      "$(toml_string "$playwright_browsers_path")"
+  } > "$CODEX_HOME/config.toml"
+  write_playwright_mcp_config
+
+  codex_api_key=""
+  if ! codex_auth_pool_enabled; then
+    if [ -n "${CODEX_AUTH_JSON_FILE:-}" ] && [ -f "$CODEX_AUTH_JSON_FILE" ]; then
+      cp "$CODEX_AUTH_JSON_FILE" "$CODEX_HOME/auth.json"
+    elif [ -n "${CODEX_AUTH_JSON_B64:-}" ]; then
+      printf '%s' "$CODEX_AUTH_JSON_B64" | base64 -d > "$CODEX_HOME/auth.json"
+    elif [ -n "${CODEX_AUTH_JSON:-}" ]; then
+      printf '%s' "$CODEX_AUTH_JSON" > "$CODEX_HOME/auth.json"
+    fi
+  fi
+
+  if [ -f "$CODEX_HOME/auth.json" ]; then
+    chmod 600 "$CODEX_HOME/auth.json"
+    codex_auth_validate_chatgpt_json "$CODEX_HOME/auth.json"
+  elif [ -n "${OPENAI_API_KEY:-}" ]; then
+    codex_api_key="$OPENAI_API_KEY"
+  elif [ -n "${CODEX_API_KEY_FILE:-}" ] && [ -f "$CODEX_API_KEY_FILE" ]; then
+    codex_api_key="$(tr -d '\r\n' < "$CODEX_API_KEY_FILE")"
+  elif [ -n "${OPENAI_CODEX_API_KEY:-}" ]; then
+    codex_api_key="$OPENAI_CODEX_API_KEY"
+  else
+    echo "Set CODEX_AUTH_POOL_DIR with seeded slots, or set CODEX_AUTH_JSON_FILE, CODEX_AUTH_JSON_B64, CODEX_AUTH_JSON, OPENAI_API_KEY, CODEX_API_KEY_FILE, or OPENAI_CODEX_API_KEY."
+    exit 1
+  fi
+
+  codex_bin="$(command -v codex)"
+  sanitize_parent_environment
+  export HOME="$codex_process_home"
+  export CODEX_HOME="$codex_home"
+  export GIT_CONFIG_GLOBAL="/dev/null"
+  export GIT_CONFIG_NOSYSTEM="1"
+  export GIT_CONFIG_SYSTEM="/dev/null"
+
+  codex_env=(
+    env -i
+    HOME="$HOME"
+    PATH="$PATH"
+    SHELL="${SHELL:-/bin/bash}"
+    CI="true"
+    CI_PROJECT_DIR="$ci_project_dir"
+    PLAYWRIGHT_BROWSERS_PATH="$playwright_browsers_path"
+    CODEX_HOME="$CODEX_HOME"
+    GIT_CONFIG_GLOBAL="$GIT_CONFIG_GLOBAL"
+    GIT_CONFIG_NOSYSTEM="$GIT_CONFIG_NOSYSTEM"
+    GIT_CONFIG_SYSTEM="$GIT_CONFIG_SYSTEM"
+  )
+  if [ -n "${LANG:-}" ]; then
+    codex_env+=(LANG="$LANG")
+  fi
+  if [ -n "${LC_ALL:-}" ]; then
+    codex_env+=(LC_ALL="$LC_ALL")
+  fi
+  if [ -n "${TERM:-}" ]; then
+    codex_env+=(TERM="$TERM")
+  fi
+
+  if [ -n "$codex_api_key" ]; then
+    printf '%s\n' "$codex_api_key" | "${codex_env[@]}" "$codex_bin" login --with-api-key > /dev/null
+    codex_api_key=""
+  fi
+
+  echo "Preflighting Codex auth before claiming an issue."
+  "${codex_env[@]}" "$codex_bin" debug models > /dev/null
 }
 
 scrub_git_credentials() {
@@ -261,8 +358,8 @@ finish_if_incomplete() {
 trap finish_if_incomplete EXIT
 
 select_issue() {
-  if [ -n "${CODEX_ISSUE_IID:-}" ]; then
-    api_get "${api_project_url}/issues/${CODEX_ISSUE_IID}" > "$issue_file" || return
+  if [ -n "$requested_issue_iid" ]; then
+    api_get "${api_project_url}/issues/${requested_issue_iid}" > "$issue_file" || return
     if jq -e --arg ready "$ready_label" --arg working "$working_label" --arg done "$done_label" --arg blocked "$blocked_label" '
       .state == "opened"
       and (.confidential != true)
@@ -318,6 +415,8 @@ if [ ! -s "$issue_file" ]; then
   exit 0
 fi
 
+prepare_codex_auth
+
 claimed_issue_iid="$(jq -r '.iid' "$issue_file")"
 issue_title="$(jq -r '.title // ""' "$issue_file")"
 issue_web_url="$(jq -r '.web_url // ""' "$issue_file")"
@@ -338,8 +437,8 @@ issue_note "$claimed_issue_iid" "Codex issue worker claimed this issue in pipeli
 
 git fetch --no-tags origin "+refs/heads/${target_branch}:refs/remotes/origin/${target_branch}"
 git checkout -B "$branch_name" "origin/${target_branch}"
-git config user.name "${GITLAB_USER_NAME:-Codex Issue Worker}"
-git config user.email "${GITLAB_USER_EMAIL:-codex-issue-worker@example.invalid}"
+git config user.name "$gitlab_user_name"
+git config user.email "$gitlab_user_email"
 scrub_git_credentials
 
 cat > "$prompt_file" <<PROMPT
@@ -372,100 +471,6 @@ Final response requirements:
 - List verification commands and results.
 - Mention any residual risk or human confirmation needed.
 PROMPT
-
-export CODEX_HOME="$codex_home"
-mkdir -p "$CODEX_HOME"
-chmod 700 "$CODEX_HOME"
-mkdir -p "$codex_process_home"
-mkdir -p "$agent_tmp_dir"
-{
-  printf 'cli_auth_credentials_store = "file"\n'
-  printf 'allow_login_shell = false\n'
-  printf '\n[sandbox_workspace_write]\n'
-  printf 'network_access = false\n'
-  printf 'exclude_tmpdir_env_var = true\n'
-  printf 'exclude_slash_tmp = true\n'
-  printf '\n[shell_environment_policy]\n'
-  printf 'inherit = "none"\n'
-  printf 'ignore_default_excludes = false\n'
-  printf 'set = { PATH = %s, HOME = %s, SHELL = %s, CI = "true", CI_PROJECT_DIR = %s, TMPDIR = %s, PLAYWRIGHT_BROWSERS_PATH = %s, GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_SYSTEM = "/dev/null" }\n' \
-    "$(toml_string "${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}")" \
-    "$(toml_string "$codex_process_home")" \
-    "$(toml_string "${SHELL:-/bin/bash}")" \
-    "$(toml_string "$ci_project_dir")" \
-    "$(toml_string "$agent_tmp_dir")" \
-    "$(toml_string "$playwright_browsers_path")"
-} > "$CODEX_HOME/config.toml"
-write_playwright_mcp_config
-
-codex_api_key=""
-if [ -n "${CODEX_AUTH_JSON_FILE:-}" ] && [ -f "$CODEX_AUTH_JSON_FILE" ]; then
-  cp "$CODEX_AUTH_JSON_FILE" "$CODEX_HOME/auth.json"
-elif [ -n "${CODEX_AUTH_JSON_B64:-}" ]; then
-  printf '%s' "$CODEX_AUTH_JSON_B64" | base64 -d > "$CODEX_HOME/auth.json"
-elif [ -n "${CODEX_AUTH_JSON:-}" ]; then
-  printf '%s' "$CODEX_AUTH_JSON" > "$CODEX_HOME/auth.json"
-fi
-
-if [ -f "$CODEX_HOME/auth.json" ]; then
-  chmod 600 "$CODEX_HOME/auth.json"
-  node - "$CODEX_HOME/auth.json" <<'NODE'
-const fs = require('node:fs')
-const authPath = process.argv[2]
-const auth = JSON.parse(fs.readFileSync(authPath, 'utf8'))
-if (auth.auth_mode !== 'chatgpt') {
-  throw new Error('Codex auth.json must use auth_mode "chatgpt".')
-}
-if (!auth.tokens?.refresh_token) {
-  throw new Error('Codex auth.json is missing tokens.refresh_token.')
-}
-NODE
-elif [ -n "${OPENAI_API_KEY:-}" ]; then
-  codex_api_key="$OPENAI_API_KEY"
-elif [ -n "${CODEX_API_KEY_FILE:-}" ] && [ -f "$CODEX_API_KEY_FILE" ]; then
-  codex_api_key="$(tr -d '\r\n' < "$CODEX_API_KEY_FILE")"
-elif [ -n "${OPENAI_CODEX_API_KEY:-}" ]; then
-  codex_api_key="$OPENAI_CODEX_API_KEY"
-else
-  echo "Set CODEX_AUTH_JSON_FILE, CODEX_AUTH_JSON_B64, CODEX_AUTH_JSON, OPENAI_API_KEY, CODEX_API_KEY_FILE, or OPENAI_CODEX_API_KEY."
-  exit 1
-fi
-
-codex_bin="$(command -v codex)"
-sanitize_parent_environment
-export HOME="$codex_process_home"
-export CODEX_HOME="$codex_home"
-export GIT_CONFIG_GLOBAL="/dev/null"
-export GIT_CONFIG_NOSYSTEM="1"
-export GIT_CONFIG_SYSTEM="/dev/null"
-
-codex_env=(
-  env -i
-  HOME="$HOME"
-  PATH="$PATH"
-  SHELL="${SHELL:-/bin/bash}"
-  CI="true"
-  CI_PROJECT_DIR="$ci_project_dir"
-  PLAYWRIGHT_BROWSERS_PATH="$playwright_browsers_path"
-  CODEX_HOME="$CODEX_HOME"
-  GIT_CONFIG_GLOBAL="$GIT_CONFIG_GLOBAL"
-  GIT_CONFIG_NOSYSTEM="$GIT_CONFIG_NOSYSTEM"
-  GIT_CONFIG_SYSTEM="$GIT_CONFIG_SYSTEM"
-)
-if [ -n "${LANG:-}" ]; then
-  codex_env+=(LANG="$LANG")
-fi
-if [ -n "${LC_ALL:-}" ]; then
-  codex_env+=(LC_ALL="$LC_ALL")
-fi
-if [ -n "${TERM:-}" ]; then
-  codex_env+=(TERM="$TERM")
-fi
-
-if [ -n "$codex_api_key" ]; then
-  printf '%s\n' "$codex_api_key" | "${codex_env[@]}" "$codex_bin" login --with-api-key > /dev/null
-  codex_api_key=""
-fi
 
 codex_command=(
   "$codex_bin"

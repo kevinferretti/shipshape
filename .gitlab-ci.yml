@@ -38,7 +38,19 @@ variables:
     description: "Optional stable secret for signing Codex issue/review workflow markers. Falls back to CODEX_GITLAB_TOKEN when empty."
   CODEX_AUTH_JSON_B64:
     value: ""
-    description: "Optional base64-encoded Codex ChatGPT auth.json. When set, Codex jobs prefer ChatGPT auth over API-key auth."
+    description: "Legacy base64-encoded Codex ChatGPT auth.json. Prefer CODEX_AUTH_POOL_DIR for rotating ChatGPT auth."
+  CODEX_AUTH_POOL_DIR:
+    value: ""
+    description: "Optional persistent directory containing Codex ChatGPT auth pool slots: slot-1/auth.json, slot-2/auth.json, etc."
+  CODEX_AUTH_POOL_SIZE:
+    value: "3"
+    description: "Number of Codex auth pool slots available under CODEX_AUTH_POOL_DIR."
+  CODEX_AUTH_POOL_WAIT_SECONDS:
+    value: "1200"
+    description: "Maximum seconds a Codex job waits for a healthy unlocked auth pool slot."
+  CODEX_AUTH_POOL_POLL_SECONDS:
+    value: "2"
+    description: "Seconds between Codex auth pool slot acquisition attempts."
   CODEX_ISSUE_WORKER_ENABLED:
     value: "false"
     description: "Set to true with WORKFLOW=codex_issue on the default branch to let Codex claim codex:ready issues and open merge requests."
@@ -229,7 +241,7 @@ codex_review:merge_request:
     GIT_DEPTH: "0"
   before_script:
     - apt-get update
-    - apt-get install -y curl git jq
+    - apt-get install -y curl git jq util-linux
     - export PLAYWRIGHT_BROWSERS_PATH="${CI_PROJECT_DIR}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}"
     - npx -y -p "@playwright/mcp@${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}" playwright install --with-deps chromium
     - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
@@ -255,9 +267,11 @@ codex_review_feedback:merge_request:
       changes:
         paths:
           - .gitlab-ci.yml
+          - scripts/codex-auth-pool.sh
           - scripts/codex-issue-worker.sh
           - scripts/codex-mr-review.sh
           - scripts/codex-mr-feedback-worker.sh
+          - scripts/codex-skill-prd-gaps.sh
       when: never
     - if: '$CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^codex\/issue-/'
       when: on_success
@@ -270,7 +284,7 @@ codex_review_feedback:merge_request:
       artifacts: true
   before_script:
     - apt-get update
-    - apt-get install -y curl git jq
+    - apt-get install -y curl git jq util-linux
     - corepack enable
     - corepack prepare pnpm@10.27.0 --activate
     - export PLAYWRIGHT_BROWSERS_PATH="${CI_PROJECT_DIR}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}"
@@ -280,7 +294,7 @@ codex_review_feedback:merge_request:
     - |
       git fetch --no-tags origin "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:refs/remotes/origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"
       if git diff --name-only "origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}...HEAD" |
-        grep -Eq '^(\.gitlab-ci\.yml|scripts/codex-(issue-worker|mr-review|mr-feedback-worker)\.sh)$'; then
+        grep -Eq '^(\.gitlab-ci\.yml|scripts/codex-(auth-pool|issue-worker|mr-review|mr-feedback-worker|skill-prd-gaps)\.sh)$'; then
         echo "Codex review feedback worker requires human review for CI/Codex automation changes."
         exit 1
       fi
@@ -308,7 +322,7 @@ codex_issue_worker:
     - when: never
   before_script:
     - apt-get update
-    - apt-get install -y curl git jq
+    - apt-get install -y curl git jq util-linux
     - corepack enable
     - corepack prepare pnpm@10.27.0 --activate
     - pnpm install --frozen-lockfile --ignore-scripts
@@ -762,6 +776,8 @@ codex_skill:
       when: on_success
     - when: never
   before_script:
+    - apt-get update
+    - apt-get install -y util-linux
     - export PLAYWRIGHT_BROWSERS_PATH="${CI_PROJECT_DIR}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}"
     - npx -y -p "@playwright/mcp@${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}" playwright install --with-deps chromium
     - npm install -g "@openai/codex@${CODEX_CLI_VERSION}"
@@ -769,66 +785,8 @@ codex_skill:
     - test -f "$PRD_PATH"
     - test -n "$SKILL_OUTPUT_ARTIFACT"
     - test -d ".agents/skills/prd-gaps"
-    - mkdir -p "$CODEX_HOME/skills"
-    - cp -R ".agents/skills/prd-gaps" "$CODEX_HOME/skills/prd-gaps"
-    - mkdir -p "$(dirname "$SKILL_OUTPUT_ARTIFACT")"
   script:
-    - |
-      mkdir -p "$CODEX_HOME"
-      chmod 700 "$CODEX_HOME"
-      printf 'cli_auth_credentials_store = "file"\n' > "$CODEX_HOME/config.toml"
-      {
-        printf '\n[mcp_servers.playwright]\n'
-        printf 'command = "npx"\n'
-        printf 'args = ["-y", "@playwright/mcp@%s", "--headless", "--isolated", "--caps", "vision"]\n' "${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}"
-      } >> "$CODEX_HOME/config.toml"
-
-      codex_api_key=""
-      if [ -n "${CODEX_AUTH_JSON_FILE:-}" ] && [ -f "$CODEX_AUTH_JSON_FILE" ]; then
-        cp "$CODEX_AUTH_JSON_FILE" "$CODEX_HOME/auth.json"
-      elif [ -n "${CODEX_AUTH_JSON_B64:-}" ]; then
-        printf '%s' "$CODEX_AUTH_JSON_B64" | base64 -d > "$CODEX_HOME/auth.json"
-      elif [ -n "${CODEX_AUTH_JSON:-}" ]; then
-        printf '%s' "$CODEX_AUTH_JSON" > "$CODEX_HOME/auth.json"
-      fi
-
-      if [ -f "$CODEX_HOME/auth.json" ]; then
-        chmod 600 "$CODEX_HOME/auth.json"
-        node - "$CODEX_HOME/auth.json" <<'NODE'
-      const fs = require('node:fs')
-      const authPath = process.argv[2]
-      const auth = JSON.parse(fs.readFileSync(authPath, 'utf8'))
-      if (auth.auth_mode !== 'chatgpt') {
-        throw new Error('Codex auth.json must use auth_mode "chatgpt".')
-      }
-      if (!auth.tokens?.refresh_token) {
-        throw new Error('Codex auth.json is missing tokens.refresh_token.')
-      }
-      NODE
-      elif [ -n "${OPENAI_API_KEY:-}" ]; then
-        codex_api_key="$OPENAI_API_KEY"
-      elif [ -n "${CODEX_API_KEY_FILE:-}" ] && [ -f "$CODEX_API_KEY_FILE" ]; then
-        codex_api_key="$(tr -d '\r\n' < "$CODEX_API_KEY_FILE")"
-      elif [ -n "${OPENAI_CODEX_API_KEY:-}" ]; then
-        codex_api_key="$OPENAI_CODEX_API_KEY"
-      else
-        echo "Set CODEX_AUTH_JSON_FILE, CODEX_AUTH_JSON_B64, or CODEX_AUTH_JSON from a Codex ChatGPT login. API key fallback variables are OPENAI_API_KEY, CODEX_API_KEY_FILE, or OPENAI_CODEX_API_KEY."
-        exit 1
-      fi
-
-      if [ -n "${OPENAI_API_KEY:-}" ]; then
-        unset OPENAI_API_KEY
-      fi
-      if [ -n "$codex_api_key" ]; then
-        export CODEX_API_KEY="$codex_api_key"
-      fi
-
-      codex exec \
-        --ephemeral \
-        --sandbox read-only \
-        --output-last-message "$SKILL_OUTPUT_ARTIFACT" \
-        "Use the prd-gaps skill. Follow the repository AGENTS.md instructions. The PRD file is ${PRD_PATH}. Identify gaps between this repository and the PRD. Write the final response as the complete Markdown contents for ${SKILL_OUTPUT_ARTIFACT}. Do not modify repository files. Fail loudly if the real PRD or repository cannot be inspected."
-    - test -s "$SKILL_OUTPUT_ARTIFACT"
+    - bash scripts/codex-skill-prd-gaps.sh
   artifacts:
     when: always
     expire_in: 14 days

@@ -42,11 +42,15 @@ issue_context_file="$(mktemp)"
 secret_dir="$(mktemp -d)"
 codex_home="${secret_dir}/codex-home"
 codex_process_home="${secret_dir}/home"
+codex_auth_pool_script="${CI_PROJECT_DIR}/scripts/codex-auth-pool.sh"
 playwright_browsers_path="${PLAYWRIGHT_BROWSERS_PATH:-${CI_PROJECT_DIR}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}}"
 review_artifact_file="${CI_PROJECT_DIR}/codex-review.md"
 review_env_file="${CI_PROJECT_DIR}/codex-review.env"
 
+source "$codex_auth_pool_script"
+
 cleanup() {
+  codex_auth_pool_release || true
   rm -f "$review_file" "$body_file" "$notes_file" "$mr_file" "$prompt_file" "$issue_file" "$issue_context_file"
   rm -rf "$secret_dir"
 }
@@ -67,9 +71,8 @@ write_playwright_mcp_config() {
 }
 
 prepare_codex_auth() {
-  export CODEX_HOME="$codex_home"
-  mkdir -p "$CODEX_HOME" "$codex_process_home"
-  chmod 700 "$CODEX_HOME"
+  codex_auth_prepare_home "$codex_home"
+  mkdir -p "$codex_process_home"
   {
     printf 'cli_auth_credentials_store = "file"\n'
     printf 'allow_login_shell = false\n'
@@ -86,27 +89,19 @@ prepare_codex_auth() {
   write_playwright_mcp_config
 
   codex_api_key=""
-  if [ -n "${CODEX_AUTH_JSON_FILE:-}" ] && [ -f "$CODEX_AUTH_JSON_FILE" ]; then
-    cp "$CODEX_AUTH_JSON_FILE" "$CODEX_HOME/auth.json"
-  elif [ -n "${CODEX_AUTH_JSON_B64:-}" ]; then
-    printf '%s' "$CODEX_AUTH_JSON_B64" | base64 -d > "$CODEX_HOME/auth.json"
-  elif [ -n "${CODEX_AUTH_JSON:-}" ]; then
-    printf '%s' "$CODEX_AUTH_JSON" > "$CODEX_HOME/auth.json"
+  if ! codex_auth_pool_enabled; then
+    if [ -n "${CODEX_AUTH_JSON_FILE:-}" ] && [ -f "$CODEX_AUTH_JSON_FILE" ]; then
+      cp "$CODEX_AUTH_JSON_FILE" "$CODEX_HOME/auth.json"
+    elif [ -n "${CODEX_AUTH_JSON_B64:-}" ]; then
+      printf '%s' "$CODEX_AUTH_JSON_B64" | base64 -d > "$CODEX_HOME/auth.json"
+    elif [ -n "${CODEX_AUTH_JSON:-}" ]; then
+      printf '%s' "$CODEX_AUTH_JSON" > "$CODEX_HOME/auth.json"
+    fi
   fi
 
   if [ -f "$CODEX_HOME/auth.json" ]; then
     chmod 600 "$CODEX_HOME/auth.json"
-    node - "$CODEX_HOME/auth.json" <<'NODE'
-const fs = require('node:fs')
-const authPath = process.argv[2]
-const auth = JSON.parse(fs.readFileSync(authPath, 'utf8'))
-if (auth.auth_mode !== 'chatgpt') {
-  throw new Error('Codex auth.json must use auth_mode "chatgpt".')
-}
-if (!auth.tokens?.refresh_token) {
-  throw new Error('Codex auth.json is missing tokens.refresh_token.')
-}
-NODE
+    codex_auth_validate_chatgpt_json "$CODEX_HOME/auth.json"
   elif [ -n "${OPENAI_API_KEY:-}" ]; then
     codex_api_key="$OPENAI_API_KEY"
   elif [ -n "${CODEX_API_KEY_FILE:-}" ] && [ -f "$CODEX_API_KEY_FILE" ]; then
@@ -146,6 +141,9 @@ NODE
     printf '%s\n' "$codex_api_key" | "${codex_env[@]}" "$codex_bin" login --with-api-key > /dev/null
     codex_api_key=""
   fi
+
+  echo "Preflighting Codex auth."
+  "${codex_env[@]}" "$codex_bin" debug models > /dev/null
 }
 
 git fetch --no-tags origin "+refs/heads/${target_branch}:refs/remotes/origin/${target_branch}"

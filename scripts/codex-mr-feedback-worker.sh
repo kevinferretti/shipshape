@@ -73,7 +73,10 @@ git_askpass_file="${tmp_dir}/git-askpass.sh"
 codex_home="${secret_dir}/codex-home"
 codex_process_home="${tmp_dir}/home"
 agent_tmp_dir="${ci_project_dir}/.codex-feedback-tmp"
+codex_auth_pool_script="${ci_project_dir}/scripts/codex-auth-pool.sh"
 playwright_browsers_path="${PLAYWRIGHT_BROWSERS_PATH:-${ci_project_dir}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}}"
+
+source "$codex_auth_pool_script"
 
 cleanup_agent_artifacts() {
   rm -rf "$agent_tmp_dir"
@@ -85,6 +88,7 @@ cleanup_agent_artifacts() {
 
 cleanup() {
   scrub_git_credentials || true
+  codex_auth_pool_release || true
   cleanup_agent_artifacts
   rm -rf "$tmp_dir" "$secret_dir"
 }
@@ -279,7 +283,7 @@ refuse_protected_automation_changes() {
   else
     git diff --name-only "${base_ref}...${compare_ref}" > "$protected_changes_file"
   fi
-  if grep -Eq '^(\.gitlab-ci\.yml|scripts/codex-(issue-worker|mr-review|mr-feedback-worker)\.sh)$' "$protected_changes_file"; then
+  if grep -Eq '^(\.gitlab-ci\.yml|scripts/codex-(auth-pool|issue-worker|mr-review|mr-feedback-worker|skill-prd-gaps)\.sh)$' "$protected_changes_file"; then
     mr_note "Codex review feedback worker stopped because this merge request changes CI/Codex automation files. A human needs to review and merge this one."
     echo "Refusing automated fixup or completion for protected automation changes:"
     cat "$protected_changes_file"
@@ -402,9 +406,8 @@ extract_issue_context() {
 }
 
 prepare_codex_auth() {
-  export CODEX_HOME="$codex_home"
-  mkdir -p "$CODEX_HOME"
-  chmod 700 "$CODEX_HOME"
+  codex_auth_prepare_home "$codex_home"
+  codex_home="$CODEX_HOME"
   mkdir -p "$codex_process_home" "$agent_tmp_dir"
   {
     printf 'cli_auth_credentials_store = "file"\n'
@@ -427,27 +430,19 @@ prepare_codex_auth() {
   write_playwright_mcp_config
 
   codex_api_key=""
-  if [ -n "${CODEX_AUTH_JSON_FILE:-}" ] && [ -f "$CODEX_AUTH_JSON_FILE" ]; then
-    cp "$CODEX_AUTH_JSON_FILE" "$CODEX_HOME/auth.json"
-  elif [ -n "${CODEX_AUTH_JSON_B64:-}" ]; then
-    printf '%s' "$CODEX_AUTH_JSON_B64" | base64 -d > "$CODEX_HOME/auth.json"
-  elif [ -n "${CODEX_AUTH_JSON:-}" ]; then
-    printf '%s' "$CODEX_AUTH_JSON" > "$CODEX_HOME/auth.json"
+  if ! codex_auth_pool_enabled; then
+    if [ -n "${CODEX_AUTH_JSON_FILE:-}" ] && [ -f "$CODEX_AUTH_JSON_FILE" ]; then
+      cp "$CODEX_AUTH_JSON_FILE" "$CODEX_HOME/auth.json"
+    elif [ -n "${CODEX_AUTH_JSON_B64:-}" ]; then
+      printf '%s' "$CODEX_AUTH_JSON_B64" | base64 -d > "$CODEX_HOME/auth.json"
+    elif [ -n "${CODEX_AUTH_JSON:-}" ]; then
+      printf '%s' "$CODEX_AUTH_JSON" > "$CODEX_HOME/auth.json"
+    fi
   fi
 
   if [ -f "$CODEX_HOME/auth.json" ]; then
     chmod 600 "$CODEX_HOME/auth.json"
-    node - "$CODEX_HOME/auth.json" <<'NODE'
-const fs = require('node:fs')
-const authPath = process.argv[2]
-const auth = JSON.parse(fs.readFileSync(authPath, 'utf8'))
-if (auth.auth_mode !== 'chatgpt') {
-  throw new Error('Codex auth.json must use auth_mode "chatgpt".')
-}
-if (!auth.tokens?.refresh_token) {
-  throw new Error('Codex auth.json is missing tokens.refresh_token.')
-}
-NODE
+    codex_auth_validate_chatgpt_json "$CODEX_HOME/auth.json"
   elif [ -n "${OPENAI_API_KEY:-}" ]; then
     codex_api_key="$OPENAI_API_KEY"
   elif [ -n "${CODEX_API_KEY_FILE:-}" ] && [ -f "$CODEX_API_KEY_FILE" ]; then
@@ -614,6 +609,9 @@ if [ -n "${codex_api_key:-}" ]; then
   printf '%s\n' "$codex_api_key" | "${codex_env[@]}" "$codex_bin" login --with-api-key > /dev/null
   codex_api_key=""
 fi
+
+echo "Preflighting Codex auth."
+"${codex_env[@]}" "$codex_bin" debug models > /dev/null
 
 codex_command=(
   "$codex_bin"
