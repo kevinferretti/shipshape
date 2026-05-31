@@ -66,6 +66,7 @@ issue_context_file="${tmp_dir}/issue-context.json"
 prompt_file="${tmp_dir}/prompt.md"
 summary_file="${tmp_dir}/summary.md"
 merge_file="${tmp_dir}/merge.json"
+protected_changes_file="${tmp_dir}/protected-changes.txt"
 git_askpass_file="${tmp_dir}/git-askpass.sh"
 codex_home="${secret_dir}/codex-home"
 codex_process_home="${tmp_dir}/home"
@@ -147,6 +148,51 @@ scrub_git_credentials() {
       fi
     done < <(git config --local --name-only --get-regexp "$pattern" || true)
   done
+}
+
+validate_issue_worker_provenance() {
+  local mr_source_project_id
+  local mr_target_project_id
+  local mr_source_branch
+  local mr_description
+  local branch_issue_iid
+
+  mr_source_project_id="$(jq -r '.source_project_id // ""' "$mr_file")"
+  mr_target_project_id="$(jq -r '.target_project_id // ""' "$mr_file")"
+  mr_source_branch="$(jq -r '.source_branch // ""' "$mr_file")"
+  mr_description="$(jq -r '.description // ""' "$mr_file")"
+
+  if [ "$mr_source_project_id" != "$ci_project_id" ] || [ "$mr_target_project_id" != "$ci_project_id" ]; then
+    echo "Merge request is not from the same project; refusing automated fixup or completion."
+    exit 1
+  fi
+
+  if [ "$mr_source_branch" != "$source_branch" ]; then
+    echo "Merge request source branch (${mr_source_branch}) does not match CI source branch (${source_branch})."
+    exit 1
+  fi
+
+  if [[ ! "$source_branch" =~ ^codex/issue-([0-9]+)-([0-9]+)-.+$ ]]; then
+    echo "Source branch does not match the Codex issue worker branch format."
+    exit 1
+  fi
+  branch_issue_iid="${BASH_REMATCH[1]}"
+
+  if ! grep -Fq "Closes #${branch_issue_iid}" <<< "$mr_description" ||
+    ! grep -Fq "Codex implemented this from GitLab issue #${branch_issue_iid}." <<< "$mr_description"; then
+    echo "Merge request description does not include Codex issue worker provenance markers."
+    exit 1
+  fi
+}
+
+refuse_protected_automation_changes() {
+  git diff --name-only "${base_ref}...origin/${source_branch}" > "$protected_changes_file"
+  if grep -Eq '^(\.gitlab-ci\.yml|scripts/codex-(issue-worker|mr-review|mr-feedback-worker)\.sh)$' "$protected_changes_file"; then
+    mr_note "Codex review feedback worker stopped because this merge request changes CI/Codex automation files. A human needs to review and merge this one."
+    echo "Refusing automated fixup or completion for protected automation changes:"
+    cat "$protected_changes_file"
+    exit 1
+  fi
 }
 
 sanitize_parent_environment() {
@@ -275,6 +321,7 @@ arm_auto_merge() {
 }
 
 api_get "$mr_url" > "$mr_file"
+validate_issue_worker_provenance
 
 if [ ! -f "${ci_project_dir}/codex-review.env" ] || [ ! -f "${ci_project_dir}/codex-review.md" ]; then
   echo "Codex review artifacts are missing; refusing to complete or fix the merge request."
@@ -304,6 +351,7 @@ if [ "$starting_source_sha" != "$ci_commit_sha" ]; then
   echo "Source branch tip is ${starting_source_sha}, but this pipeline reviewed ${ci_commit_sha}; refusing to apply stale feedback."
   exit 1
 fi
+refuse_protected_automation_changes
 git checkout -B "$source_branch" "origin/${source_branch}"
 git config user.name "${GITLAB_USER_NAME:-Codex Review Feedback Worker}"
 git config user.email "${GITLAB_USER_EMAIL:-codex-review-feedback@example.invalid}"

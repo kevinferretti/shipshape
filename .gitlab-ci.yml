@@ -241,6 +241,14 @@ codex_review_feedback:merge_request:
   resource_group: codex-review-feedback
   rules:
     - if: '$CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^codex\/issue-/'
+      changes:
+        paths:
+          - .gitlab-ci.yml
+          - scripts/codex-issue-worker.sh
+          - scripts/codex-mr-review.sh
+          - scripts/codex-mr-feedback-worker.sh
+      when: never
+    - if: '$CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^codex\/issue-/'
       when: on_success
     - when: never
   variables:
@@ -257,6 +265,13 @@ codex_review_feedback:merge_request:
     - pnpm install --frozen-lockfile --ignore-scripts
     - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
   script:
+    - |
+      git fetch --no-tags origin "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:refs/remotes/origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"
+      if git diff --name-only "origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}...HEAD" |
+        grep -Eq '^(\.gitlab-ci\.yml|scripts/codex-(issue-worker|mr-review|mr-feedback-worker)\.sh)$'; then
+        echo "Codex review feedback worker requires human review for CI/Codex automation changes."
+        exit 1
+      fi
     - bash scripts/codex-mr-feedback-worker.sh
 
 codex_issue_worker:
