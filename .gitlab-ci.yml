@@ -20,7 +20,7 @@ variables:
     description: "Maximum size of the GitLab merge request note posted by the Codex review job."
   CODEX_ISSUE_WORKER_ENABLED:
     value: "false"
-    description: "Set to true with WORKFLOW=codex_issue to let Codex claim codex:ready issues and open merge requests."
+    description: "Set to true with WORKFLOW=codex_issue on the default branch to let Codex claim codex:ready issues and open merge requests."
   CODEX_ISSUE_READY_LABEL:
     value: "codex:ready"
     description: "Open issues with this label are eligible for the Codex issue worker."
@@ -224,16 +224,19 @@ codex_issue_worker:
   variables:
     GIT_DEPTH: "0"
   rules:
-    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule"'
       when: on_success
-    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_PIPELINE_SOURCE == "api"'
+    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "api"'
       when: on_success
-    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_PIPELINE_SOURCE == "web"'
+    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "web"'
       when: on_success
     - when: never
   before_script:
     - apt-get update
     - apt-get install -y curl git jq
+    - corepack enable
+    - corepack prepare pnpm@10.27.0 --activate
+    - pnpm install --frozen-lockfile
     - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
   script:
     - bash scripts/codex-issue-worker.sh

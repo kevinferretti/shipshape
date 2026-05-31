@@ -177,7 +177,14 @@ update_issue_labels() {
   fi
 
   if [ "${#args[@]}" -gt 0 ]; then
-    api_put "${args[@]}" "${api_project_url}/issues/${issue_iid}" > /dev/null
+    local attempt
+    for attempt in 1 2 3; do
+      if api_put "${args[@]}" "${api_project_url}/issues/${issue_iid}" > /dev/null; then
+        return 0
+      fi
+      sleep "$((attempt * 2))"
+    done
+    return 1
   fi
 }
 
@@ -188,14 +195,14 @@ finish_if_incomplete() {
     if [ "$branch_pushed" = "true" ] && find_existing_mr; then
       local recovered_mr_web_url
       recovered_mr_web_url="$(jq -r '.web_url // ""' "$mr_file")"
-      completed="true"
-      update_issue_labels "$claimed_issue_iid" "$done_label" "$working_label" || true
-      issue_note "$claimed_issue_iid" "Codex recovered an existing merge request after a partial run: ${recovered_mr_web_url}" || true
-      cleanup
-      exit 0
-    fi
-
-    if [ "$branch_pushed" = "true" ]; then
+      if update_issue_labels "$claimed_issue_iid" "$done_label" "$working_label"; then
+        completed="true"
+        issue_note "$claimed_issue_iid" "Codex recovered an existing merge request after a partial run: ${recovered_mr_web_url}" || true
+        cleanup
+        exit 0
+      fi
+      issue_note "$claimed_issue_iid" "Codex opened or found merge request ${recovered_mr_web_url}, but could not update issue labels. Check the job log for details." || true
+    elif [ "$branch_pushed" = "true" ]; then
       update_issue_labels "$claimed_issue_iid" "$ready_label" "$working_label" || true
       issue_note "$claimed_issue_iid" "Codex pushed branch \`${branch_name}\` but stopped before opening a merge request in pipeline ${ci_pipeline_link}. The issue was returned to ${ready_label} for retry." || true
     else
@@ -481,10 +488,8 @@ if [ -z "$mr_web_url" ]; then
   exit 1
 fi
 
+update_issue_labels "$claimed_issue_iid" "$done_label" "$working_label"
 completed="true"
-if ! update_issue_labels "$claimed_issue_iid" "$done_label" "$working_label"; then
-  echo "Warning: merge request was created, but issue labels could not be updated." >&2
-fi
 issue_note "$claimed_issue_iid" "Codex opened merge request: ${mr_web_url}"
 
 echo "Opened merge request: ${mr_web_url}"
