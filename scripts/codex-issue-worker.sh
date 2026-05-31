@@ -60,6 +60,31 @@ cleanup() {
   rm -rf "$tmp_dir"
 }
 
+urlencode() {
+  jq -rn --arg value "$1" '$value | @uri'
+}
+
+scrub_git_credentials() {
+  local key
+  local patterns=(
+    '^include\.path$'
+    '^includeif\..*\.path$'
+    '^url\..*\.insteadof$'
+    '^credential\.'
+    '^http\.'
+  )
+
+  git remote set-url origin "https://${ci_server_host}/${ci_project_path}.git" || true
+
+  for pattern in "${patterns[@]}"; do
+    while IFS= read -r key; do
+      if [ -n "$key" ]; then
+        git config --local --unset-all "$key" || true
+      fi
+    done < <(git config --local --name-only --get-regexp "$pattern" || true)
+  done
+}
+
 sanitize_parent_environment() {
   local saved_path="${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
   local saved_shell="${SHELL:-/bin/bash}"
@@ -152,15 +177,33 @@ select_issue() {
     return
   fi
 
-  api_get "${api_project_url}/issues?state=opened&per_page=100&order_by=created_at&sort=asc" > "$issues_file" || return
-  jq --arg ready "$ready_label" --arg working "$working_label" --arg done "$done_label" --arg blocked "$blocked_label" '
-    first(.[] | select(
-      (.labels | index($ready))
-      and (.labels | index($working) | not)
-      and (.labels | index($done) | not)
-      and (.labels | index($blocked) | not)
-    )) // empty
-  ' "$issues_file" > "$issue_file"
+  local encoded_ready_label
+  local issue_count
+  local page=1
+  encoded_ready_label="$(urlencode "$ready_label")"
+  : > "$issue_file"
+
+  while true; do
+    api_get "${api_project_url}/issues?state=opened&labels=${encoded_ready_label}&per_page=100&order_by=created_at&sort=asc&page=${page}" > "$issues_file" || return
+    jq --arg ready "$ready_label" --arg working "$working_label" --arg done "$done_label" --arg blocked "$blocked_label" '
+      first(.[] | select(
+        (.labels | index($ready))
+        and (.labels | index($working) | not)
+        and (.labels | index($done) | not)
+        and (.labels | index($blocked) | not)
+      )) // empty
+    ' "$issues_file" > "$issue_file"
+
+    if [ -s "$issue_file" ]; then
+      return
+    fi
+
+    issue_count="$(jq 'length' "$issues_file")" || return
+    if [ "$issue_count" -lt 100 ]; then
+      return
+    fi
+    page=$((page + 1))
+  done
 }
 
 if ! select_issue; then
@@ -195,6 +238,7 @@ git fetch --no-tags origin "+refs/heads/${target_branch}:refs/remotes/origin/${t
 git checkout -B "$branch_name" "origin/${target_branch}"
 git config user.name "${GITLAB_USER_NAME:-Codex Issue Worker}"
 git config user.email "${GITLAB_USER_EMAIL:-codex-issue-worker@example.invalid}"
+scrub_git_credentials
 
 cat > "$prompt_file" <<PROMPT
 You are Codex running in CI to implement GitLab issue #${claimed_issue_iid} for ${ci_project_path}.
@@ -278,6 +322,9 @@ codex_env=(
   CI="true"
   CI_PROJECT_DIR="$ci_project_dir"
   CODEX_HOME="$CODEX_HOME"
+  GIT_CONFIG_GLOBAL="/dev/null"
+  GIT_CONFIG_NOSYSTEM="1"
+  GIT_CONFIG_SYSTEM="/dev/null"
 )
 if [ -n "${LANG:-}" ]; then
   codex_env+=(LANG="$LANG")

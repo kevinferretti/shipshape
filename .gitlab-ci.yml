@@ -20,7 +20,7 @@ variables:
     description: "Maximum size of the GitLab merge request note posted by the Codex review job."
   CODEX_ISSUE_WORKER_ENABLED:
     value: "false"
-    description: "Set to true on a scheduled/API pipeline to let Codex claim codex:ready issues and open merge requests."
+    description: "Set to true with WORKFLOW=codex_issue to let Codex claim codex:ready issues and open merge requests."
   CODEX_ISSUE_READY_LABEL:
     value: "codex:ready"
     description: "Open issues with this label are eligible for the Codex issue worker."
@@ -220,9 +220,7 @@ codex_issue_worker:
   variables:
     GIT_DEPTH: "0"
   rules:
-    - if: '$WORKFLOW == "codex_issue"'
-      when: on_success
-    - if: '$CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true"'
       when: on_success
     - when: never
   before_script:
