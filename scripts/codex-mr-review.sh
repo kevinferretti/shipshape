@@ -77,17 +77,24 @@ PROMPT
     }' "$mr_file"
   cat <<PROMPT
 
-Review instructions:
-1. Inspect the local repository and review the changes against ${base_ref}. Use commands such as:
-   - git diff --stat ${base_ref}...HEAD
-   - git diff ${base_ref}...HEAD
-   - git log --oneline ${base_ref}..HEAD
-2. First assess whether the implementation appears to satisfy the requested change above.
-3. Surface any ambiguity where a human should confirm intent, especially if the code makes an assumption that is not clearly supported by the request.
-4. Prioritize concrete correctness bugs, behavioral regressions, security/privacy risks, data-loss risks, CI/deploy/configuration risks, and missing tests for changed behavior.
-5. Do not modify files and do not post to GitLab. This CI job will post your final answer.
+Inspect the local repository and review the changes against ${base_ref}.
 
-Return Markdown suitable for one GitLab merge request comment. Put findings first, ordered by severity with file/line references when possible. If there are no material findings, say that clearly and mention any residual risks or human-confirmation points.
+Review posture:
+Be skeptical and adversarial. Assume the change is incomplete, subtly wrong, or unsafe until the diff and surrounding code convince you otherwise. Do not reward clean-looking code; look for ways it can fail.
+
+Before concluding there are no findings:
+1. Derive the implied requirements from the MR title/description.
+2. Check whether the implementation under-delivers, over-delivers, or makes unstated assumptions.
+3. Look for edge cases, concrete correctness bugs, configuration mismatches, auth/permission mistakes, race conditions, stale state, idempotency problems, data-loss risks, deployment/CI risks, lack of SOLID principles, missing tests, and behavioral or security regressions.
+4. Inspect nearby callers and downstream consumers, not just the changed lines.
+5. Ask: “What would break in production if this assumption is wrong?”
+
+Human confirmation needed:
+List any ambiguity in the original request or implementation choice that a human should explicitly confirm before merge. If none, say “None.”
+
+Do not modify files and do not post to GitLab. This CI job will post your final answer.
+
+Return Markdown suitable for one GitLab merge request comment. Put findings first, ordered by severity with file/line references when possible. If there are no material findings, say that clearly.
 PROMPT
 } > "$prompt_file"
 
