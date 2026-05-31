@@ -41,6 +41,7 @@ mr_iid="$CI_MERGE_REQUEST_IID"
 source_branch="$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"
 target_branch="$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
 gitlab_token="$CODEX_GITLAB_TOKEN"
+workflow_signing_key="${CODEX_WORKFLOW_SIGNING_KEY:-$gitlab_token}"
 fixup_model="${CODEX_REVIEW_FIXUP_MODEL:-}"
 max_loops="${CODEX_REVIEW_FIXUP_MAX_LOOPS:-3}"
 
@@ -97,6 +98,16 @@ api_put() {
 
 api_post() {
   curl --fail-with-body --silent --show-error --request POST --header "$auth_header" "$@"
+}
+
+hmac_sha256_b64url() {
+  local payload="$1"
+  HMAC_KEY="$workflow_signing_key" HMAC_PAYLOAD="$payload" node <<'NODE'
+const crypto = require('node:crypto')
+const key = process.env.HMAC_KEY || ''
+const payload = process.env.HMAC_PAYLOAD || ''
+process.stdout.write(crypto.createHmac('sha256', key).update(payload).digest('base64url'))
+NODE
 }
 
 mr_note() {
@@ -156,6 +167,16 @@ validate_issue_worker_provenance() {
   local mr_source_branch
   local mr_description
   local branch_issue_iid
+  local provenance_marker
+  local provenance_fields
+  local provenance_payload_b64
+  local provenance_payload
+  local provenance_signature
+  local expected_signature
+  local provenance_project_id
+  local provenance_issue_iid
+  local provenance_branch
+  local provenance_commit
 
   mr_source_project_id="$(jq -r '.source_project_id // ""' "$mr_file")"
   mr_target_project_id="$(jq -r '.target_project_id // ""' "$mr_file")"
@@ -183,6 +204,47 @@ validate_issue_worker_provenance() {
     echo "Merge request description does not include Codex issue worker provenance markers."
     exit 1
   fi
+
+  provenance_marker="$(
+    grep -Eo '<!-- codex-issue-worker-provenance:[A-Za-z0-9+/=]+:[A-Za-z0-9_-]+ -->' <<< "$mr_description" |
+      head -n 1 || true
+  )"
+  if [ -z "$provenance_marker" ]; then
+    echo "Merge request description does not include a signed Codex issue worker provenance marker."
+    exit 1
+  fi
+
+  provenance_fields="${provenance_marker#<!-- codex-issue-worker-provenance:}"
+  provenance_fields="${provenance_fields% -->}"
+  provenance_payload_b64="${provenance_fields%:*}"
+  provenance_signature="${provenance_fields##*:}"
+  expected_signature="$(hmac_sha256_b64url "$provenance_payload_b64")"
+  if [ "$provenance_signature" != "$expected_signature" ]; then
+    echo "Codex issue worker provenance signature did not verify."
+    exit 1
+  fi
+
+  if ! provenance_payload="$(printf '%s' "$provenance_payload_b64" | base64 -d)"; then
+    echo "Codex issue worker provenance payload is not valid base64."
+    exit 1
+  fi
+  provenance_project_id="$(awk -F= '$1 == "project" {print $2; exit}' <<< "$provenance_payload")"
+  provenance_issue_iid="$(awk -F= '$1 == "issue" {print $2; exit}' <<< "$provenance_payload")"
+  provenance_branch="$(awk -F= '$1 == "branch" {print $2; exit}' <<< "$provenance_payload")"
+  provenance_commit="$(awk -F= '$1 == "commit" {print $2; exit}' <<< "$provenance_payload")"
+
+  if [ "$provenance_project_id" != "$ci_project_id" ] ||
+    [ "$provenance_issue_iid" != "$branch_issue_iid" ] ||
+    [ "$provenance_branch" != "$source_branch" ] ||
+    ! [[ "$provenance_commit" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "Codex issue worker provenance payload does not match this merge request."
+    exit 1
+  fi
+
+  if ! git merge-base --is-ancestor "$provenance_commit" "origin/${source_branch}"; then
+    echo "Signed Codex issue worker commit is not in the source branch history."
+    exit 1
+  fi
 }
 
 refuse_protected_automation_changes() {
@@ -193,6 +255,60 @@ refuse_protected_automation_changes() {
     cat "$protected_changes_file"
     exit 1
   fi
+}
+
+count_trusted_feedback_loops() {
+  api_get "${notes_url}?per_page=100&sort=desc&order_by=created_at" > "$notes_file"
+  FEEDBACK_NOTES_FILE="$notes_file" \
+    HMAC_KEY="$workflow_signing_key" \
+    EXPECTED_PROJECT="$ci_project_id" \
+    EXPECTED_MR="$mr_iid" \
+    EXPECTED_BRANCH="$source_branch" \
+    node <<'NODE'
+const crypto = require('node:crypto')
+const fs = require('node:fs')
+
+const notes = JSON.parse(fs.readFileSync(process.env.FEEDBACK_NOTES_FILE, 'utf8'))
+const key = process.env.HMAC_KEY || ''
+const expected = {
+  project: process.env.EXPECTED_PROJECT,
+  mr: process.env.EXPECTED_MR,
+  branch: process.env.EXPECTED_BRANCH,
+}
+const markerPattern = /<!-- codex-review-feedback-loop:([A-Za-z0-9+/=]+):([A-Za-z0-9_-]+) -->/g
+const loops = new Set()
+
+for (const note of notes) {
+  const body = note.body || ''
+  for (const match of body.matchAll(markerPattern)) {
+    const [, payloadB64, signature] = match
+    const expectedSignature = crypto.createHmac('sha256', key).update(payloadB64).digest('base64url')
+    if (signature !== expectedSignature) continue
+
+    const payload = Buffer.from(payloadB64, 'base64').toString('utf8')
+    const fields = Object.fromEntries(
+      payload
+        .split('\n')
+        .filter(Boolean)
+        .map((line) => {
+          const index = line.indexOf('=')
+          return index === -1 ? [line, ''] : [line.slice(0, index), line.slice(index + 1)]
+        }),
+    )
+    if (
+      fields.project === expected.project &&
+      fields.mr === expected.mr &&
+      fields.branch === expected.branch &&
+      /^[0-9]+$/.test(fields.loop || '') &&
+      /^[0-9a-f]{40}$/.test(fields.review || '')
+    ) {
+      loops.add(`${fields.loop}:${payloadB64}`)
+    }
+  }
+}
+
+process.stdout.write(String(loops.size))
+NODE
 }
 
 sanitize_parent_environment() {
@@ -321,7 +437,6 @@ arm_auto_merge() {
 }
 
 api_get "$mr_url" > "$mr_file"
-validate_issue_worker_provenance
 
 if [ ! -f "${ci_project_dir}/codex-review.env" ] || [ ! -f "${ci_project_dir}/codex-review.md" ]; then
   echo "Codex review artifacts are missing; refusing to complete or fix the merge request."
@@ -352,15 +467,13 @@ if [ "$starting_source_sha" != "$ci_commit_sha" ]; then
   exit 1
 fi
 refuse_protected_automation_changes
+validate_issue_worker_provenance
 git checkout -B "$source_branch" "origin/${source_branch}"
 git config user.name "${GITLAB_USER_NAME:-Codex Review Feedback Worker}"
 git config user.email "${GITLAB_USER_EMAIL:-codex-review-feedback@example.invalid}"
 scrub_git_credentials
 
-loop_count="$(
-  git log --format=%s "${base_ref}..HEAD" |
-    grep -c '^codex: address review feedback' || true
-)"
+loop_count="$(count_trusted_feedback_loops)"
 
 if [ "$review_has_findings" = "false" ]; then
   arm_auto_merge "Codex review found no material findings for ${ci_commit_sha}; auto-merge has been armed."
@@ -509,5 +622,18 @@ if [ "$remote_source_sha" != "$starting_source_sha" ]; then
 fi
 GIT_ASKPASS="$git_askpass_file" GIT_TERMINAL_PROMPT=0 git -c core.hooksPath=/dev/null push --force-with-lease="refs/heads/${source_branch}:${starting_source_sha}" "$remote_url" "HEAD:refs/heads/${source_branch}"
 
-mr_note "Codex addressed automated review feedback in loop $((loop_count + 1))/${max_loops} and pushed a follow-up commit. A new review pipeline should start for the updated branch."
-echo "Pushed review feedback fixup commit for loop $((loop_count + 1))/${max_loops}."
+next_loop="$((loop_count + 1))"
+loop_payload="$(
+  printf 'project=%s\nmr=%s\nbranch=%s\nreview=%s\nloop=%s\n' \
+    "$ci_project_id" \
+    "$mr_iid" \
+    "$source_branch" \
+    "$ci_commit_sha" \
+    "$next_loop"
+)"
+loop_payload_b64="$(printf '%s' "$loop_payload" | base64 | tr -d '\n')"
+loop_signature="$(hmac_sha256_b64url "$loop_payload_b64")"
+mr_note "<!-- codex-review-feedback-loop:${loop_payload_b64}:${loop_signature} -->
+
+Codex addressed automated review feedback in loop ${next_loop}/${max_loops} and pushed a follow-up commit. A new review pipeline should start for the updated branch."
+echo "Pushed review feedback fixup commit for loop ${next_loop}/${max_loops}."

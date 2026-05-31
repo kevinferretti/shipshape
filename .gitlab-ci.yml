@@ -27,6 +27,9 @@ variables:
   CODEX_REVIEW_FIXUP_MODEL:
     value: ""
     description: "Optional Codex model override for the review feedback fixup job. Leave empty to use the Codex CLI default."
+  CODEX_WORKFLOW_SIGNING_KEY:
+    value: ""
+    description: "Optional stable secret for signing Codex issue/review workflow markers. Falls back to CODEX_GITLAB_TOKEN when empty."
   CODEX_ISSUE_WORKER_ENABLED:
     value: "false"
     description: "Set to true with WORKFLOW=codex_issue on the default branch to let Codex claim codex:ready issues and open merge requests."

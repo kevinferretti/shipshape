@@ -33,6 +33,7 @@ ci_project_id="$CI_PROJECT_ID"
 ci_project_path="$CI_PROJECT_PATH"
 ci_server_host="$CI_SERVER_HOST"
 gitlab_token="$CODEX_GITLAB_TOKEN"
+workflow_signing_key="${CODEX_WORKFLOW_SIGNING_KEY:-$gitlab_token}"
 
 ready_label="${CODEX_ISSUE_READY_LABEL:-codex:ready}"
 working_label="${CODEX_ISSUE_WORKING_LABEL:-codex:working}"
@@ -146,6 +147,16 @@ api_put() {
 
 api_post() {
   curl --fail-with-body --silent --show-error --request POST --header "$auth_header" "$@"
+}
+
+hmac_sha256_b64url() {
+  local payload="$1"
+  HMAC_KEY="$workflow_signing_key" HMAC_PAYLOAD="$payload" node <<'NODE'
+const crypto = require('node:crypto')
+const key = process.env.HMAC_KEY || ''
+const payload = process.env.HMAC_PAYLOAD || ''
+process.stdout.write(crypto.createHmac('sha256', key).update(payload).digest('base64url'))
+NODE
 }
 
 write_git_askpass() {
@@ -469,6 +480,16 @@ fi
 git diff --check
 git add -A
 git -c core.hooksPath=/dev/null -c commit.gpgSign=false commit -m "codex: address issue #${claimed_issue_iid}"
+issue_commit_sha="$(git rev-parse HEAD)"
+provenance_payload="$(
+  printf 'project=%s\nissue=%s\nbranch=%s\ncommit=%s\n' \
+    "$ci_project_id" \
+    "$claimed_issue_iid" \
+    "$branch_name" \
+    "$issue_commit_sha"
+)"
+provenance_payload_b64="$(printf '%s' "$provenance_payload" | base64 | tr -d '\n')"
+provenance_signature="$(hmac_sha256_b64url "$provenance_payload_b64")"
 
 remote_url="https://${ci_server_host}/${ci_project_path}.git"
 write_git_askpass
@@ -480,6 +501,9 @@ branch_pushed="true"
 mr_title="Resolve #${claimed_issue_iid}: ${issue_title}"
 {
   printf 'Closes #%s\n\n' "$claimed_issue_iid"
+  printf '<!-- codex-issue-worker-provenance:%s:%s -->\n\n' \
+    "$provenance_payload_b64" \
+    "$provenance_signature"
   printf 'Codex implemented this from GitLab issue #%s.\n\n' "$claimed_issue_iid"
   printf 'Issue: %s\n\n' "$issue_web_url"
   printf '## Codex Summary\n\n'
