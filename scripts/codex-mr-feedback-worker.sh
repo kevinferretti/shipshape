@@ -189,7 +189,7 @@ extract_issue_context() {
 
   if api_get "${api_project_url}/issues/${issue_iid}" > "$issue_file"; then
     jq 'if .confidential == true then
-      {iid, title, confidential: true, omitted: "Confidential issue details were not sent to Codex."}
+      {iid, confidential: true, omitted: "Confidential issue details were not sent to Codex."}
     else
       {
         iid,

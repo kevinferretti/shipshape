@@ -68,7 +68,7 @@ issue_iid="$(
 if [ -n "$issue_iid" ]; then
   if curl --fail-with-body --silent --show-error --header "$auth_header" "${api_project_url}/issues/${issue_iid}" > "$issue_file"; then
     jq 'if .confidential == true then
-      {iid, title, confidential: true, omitted: "Confidential issue details were not sent to Codex."}
+      {iid, confidential: true, omitted: "Confidential issue details were not sent to Codex."}
     else
       {
         iid,
@@ -161,11 +161,27 @@ codex_command+=(
 cat "$review_file"
 
 review_has_findings="true"
-if grep -Eiq '^Review verdict:[[:space:]]*no-findings[[:space:]]*$' "$review_file"; then
-  review_has_findings="false"
-elif grep -Eiq '^Review verdict:[[:space:]]*findings[[:space:]]*$' "$review_file"; then
+valid_verdict="true"
+first_review_line=""
+IFS= read -r first_review_line < "$review_file" || true
+first_review_line="${first_review_line%$'\r'}"
+case "$first_review_line" in
+  "Review verdict: no-findings")
+    review_has_findings="false"
+    ;;
+  "Review verdict: findings")
+    review_has_findings="true"
+    ;;
+  *)
+    valid_verdict="false"
+    ;;
+esac
+
+verdict_line_count="$(grep -Eic '^Review verdict:[[:space:]]*(findings|no-findings)[[:space:]]*$' "$review_file" || true)"
+if [ "$verdict_line_count" -gt 1 ]; then
   review_has_findings="true"
-else
+  echo "Codex review included multiple machine-readable verdict lines; defaulting to findings=true." >&2
+elif [ "$valid_verdict" != "true" ]; then
   echo "Codex review did not include a machine-readable verdict; defaulting to findings=true." >&2
 fi
 
