@@ -40,6 +40,7 @@ ci_server_host="$CI_SERVER_HOST"
 mr_iid="$CI_MERGE_REQUEST_IID"
 source_branch="$CI_MERGE_REQUEST_SOURCE_BRANCH_NAME"
 target_branch="$CI_MERGE_REQUEST_TARGET_BRANCH_NAME"
+source_head_sha="${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-}"
 gitlab_token="$CODEX_GITLAB_TOKEN"
 workflow_signing_key="${CODEX_WORKFLOW_SIGNING_KEY:-$gitlab_token}"
 fixup_model="${CODEX_REVIEW_FIXUP_MODEL:-}"
@@ -59,8 +60,7 @@ base_ref="origin/${target_branch}"
 tmp_dir="$(mktemp -d)"
 secret_dir="$(mktemp -d)"
 mr_file="${tmp_dir}/merge-request.json"
-notes_file="${tmp_dir}/notes.json"
-notes_page_file="${tmp_dir}/notes-page.json"
+feedback_commits_file="${tmp_dir}/feedback-commits.txt"
 review_file="${tmp_dir}/review.md"
 review_env_file="${tmp_dir}/review.env"
 issue_file="${tmp_dir}/issue.json"
@@ -259,25 +259,8 @@ refuse_protected_automation_changes() {
 }
 
 count_trusted_feedback_loops() {
-  local page
-  local notes_count
-  local next_notes_file="${tmp_dir}/notes-next.json"
-
-  printf '[]' > "$notes_file"
-  page=1
-  while :; do
-    api_get "${notes_url}?per_page=100&page=${page}&sort=desc&order_by=created_at" > "$notes_page_file"
-    notes_count="$(jq 'length' "$notes_page_file")"
-    jq -s '.[0] + .[1]' "$notes_file" "$notes_page_file" > "$next_notes_file"
-    mv "$next_notes_file" "$notes_file"
-
-    if [ "$notes_count" -lt 100 ]; then
-      break
-    fi
-    page="$((page + 1))"
-  done
-
-  FEEDBACK_NOTES_FILE="$notes_file" \
+  git log --format='%H%x1f%B%x1e' "${base_ref}..HEAD" > "$feedback_commits_file"
+  FEEDBACK_COMMITS_FILE="$feedback_commits_file" \
     HMAC_KEY="$workflow_signing_key" \
     EXPECTED_PROJECT="$ci_project_id" \
     EXPECTED_MR="$mr_iid" \
@@ -286,42 +269,46 @@ count_trusted_feedback_loops() {
 const crypto = require('node:crypto')
 const fs = require('node:fs')
 
-const notes = JSON.parse(fs.readFileSync(process.env.FEEDBACK_NOTES_FILE, 'utf8'))
+const commits = fs.readFileSync(process.env.FEEDBACK_COMMITS_FILE, 'utf8')
 const key = process.env.HMAC_KEY || ''
 const expected = {
   project: process.env.EXPECTED_PROJECT,
   mr: process.env.EXPECTED_MR,
   branch: process.env.EXPECTED_BRANCH,
 }
-const markerPattern = /<!-- codex-review-feedback-loop:([A-Za-z0-9+/=]+):([A-Za-z0-9_-]+) -->/g
 const loops = new Set()
 
-for (const note of notes) {
-  const body = note.body || ''
-  for (const match of body.matchAll(markerPattern)) {
-    const [, payloadB64, signature] = match
-    const expectedSignature = crypto.createHmac('sha256', key).update(payloadB64).digest('base64url')
-    if (signature !== expectedSignature) continue
+for (const record of commits.split('\x1e')) {
+  const separator = record.indexOf('\x1f')
+  if (separator === -1) continue
+  const body = record.slice(separator + 1)
+  const payloadMatch = body.match(/^Codex-Review-Feedback-Payload: ([A-Za-z0-9+/=]+)$/m)
+  const signatureMatch = body.match(/^Codex-Review-Feedback-Signature: ([A-Za-z0-9_-]+)$/m)
+  if (!payloadMatch || !signatureMatch) continue
 
-    const payload = Buffer.from(payloadB64, 'base64').toString('utf8')
-    const fields = Object.fromEntries(
-      payload
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => {
-          const index = line.indexOf('=')
-          return index === -1 ? [line, ''] : [line.slice(0, index), line.slice(index + 1)]
-        }),
-    )
-    if (
-      fields.project === expected.project &&
-      fields.mr === expected.mr &&
-      fields.branch === expected.branch &&
-      /^[0-9]+$/.test(fields.loop || '') &&
-      /^[0-9a-f]{40}$/.test(fields.review || '')
-    ) {
-      loops.add(`${fields.loop}:${payloadB64}`)
-    }
+  const payloadB64 = payloadMatch[1]
+  const signature = signatureMatch[1]
+  const expectedSignature = crypto.createHmac('sha256', key).update(payloadB64).digest('base64url')
+  if (signature !== expectedSignature) continue
+
+  const payload = Buffer.from(payloadB64, 'base64').toString('utf8')
+  const fields = Object.fromEntries(
+    payload
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const index = line.indexOf('=')
+        return index === -1 ? [line, ''] : [line.slice(0, index), line.slice(index + 1)]
+      }),
+  )
+  if (
+    fields.project === expected.project &&
+    fields.mr === expected.mr &&
+    fields.branch === expected.branch &&
+    /^[0-9]+$/.test(fields.loop || '') &&
+    /^[0-9a-f]{40}$/.test(fields.review || '')
+  ) {
+    loops.add(`${fields.loop}:${payloadB64}`)
   }
 }
 
@@ -446,7 +433,7 @@ arm_auto_merge() {
   local reason="$1"
   echo "$reason"
   api_put \
-    --data-urlencode "sha=${ci_commit_sha}" \
+    --data-urlencode "sha=${source_head_sha}" \
     --data "should_remove_source_branch=true" \
     --data "auto_merge=true" \
     --data "merge_when_pipeline_succeeds=true" \
@@ -455,6 +442,9 @@ arm_auto_merge() {
 }
 
 api_get "$mr_url" > "$mr_file"
+if ! [[ "$source_head_sha" =~ ^[0-9a-f]{40}$ ]]; then
+  source_head_sha="$ci_commit_sha"
+fi
 
 if [ ! -f "${ci_project_dir}/codex-review.env" ] || [ ! -f "${ci_project_dir}/codex-review.md" ]; then
   echo "Codex review artifacts are missing; refusing to complete or fix the merge request."
@@ -479,9 +469,9 @@ review_has_findings="${CODEX_REVIEW_HAS_FINDINGS:-true}"
 git fetch --no-tags origin "+refs/heads/${target_branch}:refs/remotes/origin/${target_branch}"
 git fetch --no-tags origin "+refs/heads/${source_branch}:refs/remotes/origin/${source_branch}"
 starting_source_sha="$(git rev-parse "origin/${source_branch}")"
-if [ "$starting_source_sha" != "$ci_commit_sha" ]; then
-  mr_note "Codex review feedback worker stopped because ${source_branch} has moved since ${ci_commit_sha}. A newer pipeline should handle the latest commit."
-  echo "Source branch tip is ${starting_source_sha}, but this pipeline reviewed ${ci_commit_sha}; refusing to apply stale feedback."
+if [ "$starting_source_sha" != "$source_head_sha" ]; then
+  mr_note "Codex review feedback worker stopped because ${source_branch} has moved since ${source_head_sha}. A newer pipeline should handle the latest commit."
+  echo "Source branch tip is ${starting_source_sha}, but this merge request source head is ${source_head_sha}; refusing to apply stale feedback."
   exit 1
 fi
 refuse_protected_automation_changes
@@ -625,7 +615,21 @@ fi
 
 git diff --check
 git add -A
-git -c core.hooksPath=/dev/null -c commit.gpgSign=false commit -m "codex: address review feedback for !${mr_iid}"
+next_loop="$((loop_count + 1))"
+loop_payload="$(
+  printf 'project=%s\nmr=%s\nbranch=%s\nreview=%s\nloop=%s\n' \
+    "$ci_project_id" \
+    "$mr_iid" \
+    "$source_branch" \
+    "$ci_commit_sha" \
+    "$next_loop"
+)"
+loop_payload_b64="$(printf '%s' "$loop_payload" | base64 | tr -d '\n')"
+loop_signature="$(hmac_sha256_b64url "$loop_payload_b64")"
+git -c core.hooksPath=/dev/null -c commit.gpgSign=false commit \
+  -m "codex: address review feedback for !${mr_iid}" \
+  -m "Codex-Review-Feedback-Payload: ${loop_payload_b64}" \
+  -m "Codex-Review-Feedback-Signature: ${loop_signature}"
 
 remote_url="https://${ci_server_host}/${ci_project_path}.git"
 write_git_askpass
@@ -640,17 +644,6 @@ if [ "$remote_source_sha" != "$starting_source_sha" ]; then
 fi
 GIT_ASKPASS="$git_askpass_file" GIT_TERMINAL_PROMPT=0 git -c core.hooksPath=/dev/null push --force-with-lease="refs/heads/${source_branch}:${starting_source_sha}" "$remote_url" "HEAD:refs/heads/${source_branch}"
 
-next_loop="$((loop_count + 1))"
-loop_payload="$(
-  printf 'project=%s\nmr=%s\nbranch=%s\nreview=%s\nloop=%s\n' \
-    "$ci_project_id" \
-    "$mr_iid" \
-    "$source_branch" \
-    "$ci_commit_sha" \
-    "$next_loop"
-)"
-loop_payload_b64="$(printf '%s' "$loop_payload" | base64 | tr -d '\n')"
-loop_signature="$(hmac_sha256_b64url "$loop_payload_b64")"
 mr_note "<!-- codex-review-feedback-loop:${loop_payload_b64}:${loop_signature} -->
 
 Codex addressed automated review feedback in loop ${next_loop}/${max_loops} and pushed a follow-up commit. A new review pipeline should start for the updated branch."
