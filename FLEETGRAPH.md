@@ -148,7 +148,7 @@ Recent runs and FleetGraph status APIs now expose `trace_url`.
 
 ## Test Cases
 
-| # | Ship State | Expected Output | Verification |
+| # | Ship State | Expected Output | Trace / Verification |
 | --- | --- | --- | --- |
 | 1 | In-progress issue older than `FLEETGRAPH_STALE_ISSUE_HOURS` and assigned to a workspace member | Open stale-issue finding targeted to assignee/project/program fallback policy | `pnpm fleetgraph:stale-smoke`, branch `proactive_stale_issue_findings_persisted`, [shared trace](https://smith.langchain.com/public/c7ee27c9-82ad-4710-b642-6613e90202b3/r) |
 | 2 | Active `urgent` or `high` issue with no assignee and resolvable project owner/accountable | Open unowned-issue finding plus pending `assign_issue` proposal | `pnpm fleetgraph:latency-smoke`, branch `proactive_unowned_issue_findings_persisted`, [shared trace](https://smith.langchain.com/public/8f94933d-6225-46d7-95bb-3c8003db1ad8/r) |
@@ -283,11 +283,18 @@ The command writes a JSON artifact under `api/artifacts/` when run through `pnpm
 
 ## Architecture Decisions
 
-Framework: TypeScript LangGraph inside `api/`. This keeps graph execution close to PostgreSQL access, auth context, WebSocket notifications, document history, and deployment.
+Framework decision: TypeScript LangGraph inside `api/`.
 
-LLM provider: OpenAI through `@langchain/openai`, default model `gpt-5.4-mini`, configurable with `FLEETGRAPH_OPENAI_MODEL`.
+- Chosen because it keeps graph execution close to PostgreSQL access, auth context, WebSocket notifications, document history, and deployment.
+- Rejected alternative: a separate Python LangGraph worker. That would align with many LangGraph examples, but it would add a second runtime, duplicate Ship API/auth clients, and require extra deployment and tracing plumbing for the MVP.
 
-State management:
+LLM decision: OpenAI through `@langchain/openai`, default model `gpt-5.4-mini`, configurable with `FLEETGRAPH_OPENAI_MODEL`.
+
+- Chosen because the deployed FleetGraph runtime uses OpenAI chat completions through LangChain and exposes the configured model in `/api/fleetgraph/status`.
+- Rejected alternative: Anthropic/Bedrock for FleetGraph reasoning. Ship already has a separate Bedrock-backed AI analysis service, but FleetGraph's LangGraph implementation, smoke evidence, and deployed status path are wired to OpenAI, so switching providers would add integration risk without improving the MVP feedback loop.
+- Model ID check: `api/src/services/fleetgraph.ts`, `api/src/routes/fleetgraph.ts`, `api/.env.example`, and the 2026-05-28 deployed evidence artifact all identify the FleetGraph default/deployed model as `gpt-5.4-mini`.
+
+State management decision: split transient graph state from durable Ship state.
 
 - Per-run state lives in LangGraph state.
 - Durable run metadata lives in `fleetgraph_runs`.
@@ -295,6 +302,8 @@ State management:
 - Durable approval gates live in `fleetgraph_action_proposals`.
 - Deduplication uses `(workspace_id, dedupe_key)` for open findings and a partial unique index for pending action proposals.
 - Resolved or dismissed findings suppress the same detector until the target issue has a newer `updated_at`, preventing immediate re-open loops.
+- Rejected alternative: keep FleetGraph state only in memory or only in LangGraph checkpoints. That would lose scheduler continuity across API restarts and would not give Ship durable findings, approval gates, audit history, or UI-visible action items.
+- Rejected alternative: write LLM-proposed mutations directly into documents. That would make HITL unenforceable, so FleetGraph persists proposals and executes only deterministic server-side actions after approval.
 
 Deployment:
 
