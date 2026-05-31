@@ -235,6 +235,7 @@ select_issue() {
     api_get "${api_project_url}/issues/${CODEX_ISSUE_IID}" > "$issue_file" || return
     if jq -e --arg ready "$ready_label" --arg working "$working_label" --arg done "$done_label" --arg blocked "$blocked_label" '
       .state == "opened"
+      and (.confidential != true)
       and (.labels | index($ready))
       and (.labels | index($working) | not)
       and (.labels | index($done) | not)
@@ -256,6 +257,8 @@ select_issue() {
     api_get "${api_project_url}/issues?state=opened&labels=${encoded_ready_label}&per_page=100&order_by=created_at&sort=asc&page=${page}" > "$issues_file" || return
     jq --arg ready "$ready_label" --arg working "$working_label" --arg done "$done_label" --arg blocked "$blocked_label" '
       first(.[] | select(
+        (.confidential != true)
+        and
         (.labels | index($ready))
         and (.labels | index($working) | not)
         and (.labels | index($done) | not)
