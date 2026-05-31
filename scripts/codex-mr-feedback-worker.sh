@@ -60,6 +60,7 @@ secret_dir="$(mktemp -d)"
 mr_file="${tmp_dir}/merge-request.json"
 notes_file="${tmp_dir}/notes.json"
 review_file="${tmp_dir}/review.md"
+review_env_file="${tmp_dir}/review.env"
 issue_file="${tmp_dir}/issue.json"
 issue_context_file="${tmp_dir}/issue-context.json"
 prompt_file="${tmp_dir}/prompt.md"
@@ -275,28 +276,34 @@ arm_auto_merge() {
 
 api_get "$mr_url" > "$mr_file"
 
-marker="<!-- codex-review:merge-request:${ci_project_id}:${mr_iid} -->"
-api_get "${notes_url}?per_page=100&sort=desc&order_by=updated_at" > "$notes_file"
-jq -r --arg marker "$marker" --arg sha "$ci_commit_sha" '
-  first(.[] | select((.body | contains($marker)) and (.body | contains($sha))) | .body) // ""
-' "$notes_file" > "$review_file"
-
-if [ ! -s "$review_file" ]; then
-  echo "No Codex review note for ${ci_commit_sha}; refusing to complete or fix the merge request."
+if [ ! -f "${ci_project_dir}/codex-review.env" ] || [ ! -f "${ci_project_dir}/codex-review.md" ]; then
+  echo "Codex review artifacts are missing; refusing to complete or fix the merge request."
   exit 1
 fi
 
-review_has_findings="true"
-if grep -q '<!-- codex-review-has-findings:false -->' "$review_file"; then
-  review_has_findings="false"
-elif grep -q '<!-- codex-review-has-findings:true -->' "$review_file"; then
-  review_has_findings="true"
-else
-  echo "Codex review note did not include findings marker; defaulting to findings=true."
+mv "${ci_project_dir}/codex-review.env" "$review_env_file"
+mv "${ci_project_dir}/codex-review.md" "$review_file"
+. "$review_env_file"
+
+if [ ! -s "$review_file" ]; then
+  echo "Codex review artifact is empty; refusing to complete or fix the merge request."
+  exit 1
 fi
+
+if [ "${CODEX_REVIEW_SHA:-}" != "$ci_commit_sha" ]; then
+  echo "Codex review artifact SHA (${CODEX_REVIEW_SHA:-missing}) does not match ${ci_commit_sha}."
+  exit 1
+fi
+review_has_findings="${CODEX_REVIEW_HAS_FINDINGS:-true}"
 
 git fetch --no-tags origin "+refs/heads/${target_branch}:refs/remotes/origin/${target_branch}"
 git fetch --no-tags origin "+refs/heads/${source_branch}:refs/remotes/origin/${source_branch}"
+starting_source_sha="$(git rev-parse "origin/${source_branch}")"
+if [ "$starting_source_sha" != "$ci_commit_sha" ]; then
+  mr_note "Codex review feedback worker stopped because ${source_branch} has moved since ${ci_commit_sha}. A newer pipeline should handle the latest commit."
+  echo "Source branch tip is ${starting_source_sha}, but this pipeline reviewed ${ci_commit_sha}; refusing to apply stale feedback."
+  exit 1
+fi
 git checkout -B "$source_branch" "origin/${source_branch}"
 git config user.name "${GITLAB_USER_NAME:-Codex Review Feedback Worker}"
 git config user.email "${GITLAB_USER_EMAIL:-codex-review-feedback@example.invalid}"
@@ -443,8 +450,16 @@ git -c core.hooksPath=/dev/null -c commit.gpgSign=false commit -m "codex: addres
 
 remote_url="https://${ci_server_host}/${ci_project_path}.git"
 write_git_askpass
-GIT_ASKPASS="$git_askpass_file" GIT_TERMINAL_PROMPT=0 git -c core.hooksPath=/dev/null fetch --no-tags "$remote_url" "+refs/heads/${source_branch}:refs/remotes/origin/${source_branch}" || true
-GIT_ASKPASS="$git_askpass_file" GIT_TERMINAL_PROMPT=0 git -c core.hooksPath=/dev/null push --force-with-lease "$remote_url" "HEAD:refs/heads/${source_branch}"
+remote_source_sha="$(
+  GIT_ASKPASS="$git_askpass_file" GIT_TERMINAL_PROMPT=0 git ls-remote "$remote_url" "refs/heads/${source_branch}" |
+    awk '{print $1}'
+)"
+if [ "$remote_source_sha" != "$starting_source_sha" ]; then
+  mr_note "Codex review feedback worker stopped because ${source_branch} changed while it was working. A newer pipeline should handle the latest commit."
+  echo "Remote branch changed from ${starting_source_sha} to ${remote_source_sha}; refusing to overwrite it."
+  exit 1
+fi
+GIT_ASKPASS="$git_askpass_file" GIT_TERMINAL_PROMPT=0 git -c core.hooksPath=/dev/null push --force-with-lease="refs/heads/${source_branch}:${starting_source_sha}" "$remote_url" "HEAD:refs/heads/${source_branch}"
 
 mr_note "Codex addressed automated review feedback in loop $((loop_count + 1))/${max_loops} and pushed a follow-up commit. A new review pipeline should start for the updated branch."
 echo "Pushed review feedback fixup commit for loop $((loop_count + 1))/${max_loops}."

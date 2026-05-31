@@ -40,6 +40,8 @@ mr_file="$(mktemp)"
 prompt_file="$(mktemp)"
 issue_file="$(mktemp)"
 issue_context_file="$(mktemp)"
+review_artifact_file="${CI_PROJECT_DIR}/codex-review.md"
+review_env_file="${CI_PROJECT_DIR}/codex-review.env"
 
 cleanup() {
   rm -f "$review_file" "$body_file" "$notes_file" "$mr_file" "$prompt_file" "$issue_file" "$issue_context_file"
@@ -178,6 +180,12 @@ marker="<!-- codex-review:merge-request:${CI_PROJECT_ID}:${CI_MERGE_REQUEST_IID}
     "$CI_COMMIT_SHA"
   cat "$review_file"
 } > "$body_file"
+
+cp "$body_file" "$review_artifact_file"
+{
+  printf 'CODEX_REVIEW_HAS_FINDINGS=%s\n' "$review_has_findings"
+  printf 'CODEX_REVIEW_SHA=%s\n' "$CI_COMMIT_SHA"
+} > "$review_env_file"
 
 max_comment_chars="${CODEX_REVIEW_MAX_COMMENT_CHARS:-60000}"
 if ! [[ "$max_comment_chars" =~ ^[0-9]+$ ]]; then

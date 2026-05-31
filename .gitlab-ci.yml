@@ -224,6 +224,14 @@ codex_review:merge_request:
     - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
   script:
     - bash scripts/codex-mr-review.sh
+  artifacts:
+    when: always
+    expire_in: 7 days
+    reports:
+      dotenv: codex-review.env
+    paths:
+      - codex-review.env
+      - codex-review.md
 
 codex_review_feedback:merge_request:
   stage: audit
@@ -240,6 +248,7 @@ codex_review_feedback:merge_request:
   needs:
     - job: codex_review:merge_request
       optional: true
+      artifacts: true
   before_script:
     - apt-get update
     - apt-get install -y curl git jq
