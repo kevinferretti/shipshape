@@ -265,7 +265,6 @@ codex_review_feedback:merge_request:
     - apt-get install -y curl git jq
     - corepack enable
     - corepack prepare pnpm@10.27.0 --activate
-    - pnpm install --frozen-lockfile --ignore-scripts
     - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
   script:
     - |

@@ -249,7 +249,17 @@ validate_issue_worker_provenance() {
 }
 
 refuse_protected_automation_changes() {
-  git diff --name-only "${base_ref}...origin/${source_branch}" > "$protected_changes_file"
+  local compare_ref="${1:-origin/${source_branch}}"
+
+  if [ "$compare_ref" = "HEAD" ]; then
+    {
+      git diff --name-only "${base_ref}...HEAD"
+      git diff --name-only
+      git diff --name-only --cached
+    } | sort -u > "$protected_changes_file"
+  else
+    git diff --name-only "${base_ref}...${compare_ref}" > "$protected_changes_file"
+  fi
   if grep -Eq '^(\.gitlab-ci\.yml|scripts/codex-(issue-worker|mr-review|mr-feedback-worker)\.sh)$' "$protected_changes_file"; then
     mr_note "Codex review feedback worker stopped because this merge request changes CI/Codex automation files. A human needs to review and merge this one."
     echo "Refusing automated fixup or completion for protected automation changes:"
@@ -474,7 +484,7 @@ if [ "$starting_source_sha" != "$source_head_sha" ]; then
   echo "Source branch tip is ${starting_source_sha}, but this merge request source head is ${source_head_sha}; refusing to apply stale feedback."
   exit 1
 fi
-refuse_protected_automation_changes
+refuse_protected_automation_changes "origin/${source_branch}"
 validate_issue_worker_provenance
 git checkout -B "$source_branch" "origin/${source_branch}"
 git config user.name "${GITLAB_USER_NAME:-Codex Review Feedback Worker}"
@@ -494,6 +504,7 @@ if [ "$loop_count" -ge "$max_loops" ]; then
 fi
 
 extract_issue_context
+pnpm install --frozen-lockfile --ignore-scripts
 cat > "$prompt_file" <<PROMPT
 You are Codex running in CI to address automated Codex review feedback on GitLab merge request !${mr_iid} for ${ci_project_path}.
 
@@ -613,6 +624,12 @@ if [ -z "$(git status --porcelain)" ]; then
   exit 1
 fi
 
+if ! git merge-base --is-ancestor "$starting_source_sha" HEAD; then
+  mr_note "Codex review feedback worker stopped because local history no longer contains ${starting_source_sha}. A human needs to inspect this branch."
+  echo "Local HEAD no longer contains starting source SHA ${starting_source_sha}; refusing to rewrite branch history."
+  exit 1
+fi
+refuse_protected_automation_changes "HEAD"
 git diff --check
 git add -A
 next_loop="$((loop_count + 1))"
