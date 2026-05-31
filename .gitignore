@@ -32,6 +32,8 @@ Thumbs.db
 # Temporary files
 *.tmp
 .cache
+.codex-agent-tmp/
+codex-bwrap-synthetic-mount-targets-*/
 
 # Ralph loop local state
 .claude/ralph-loop.local.md
