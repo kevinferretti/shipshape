@@ -60,6 +60,7 @@ tmp_dir="$(mktemp -d)"
 secret_dir="$(mktemp -d)"
 mr_file="${tmp_dir}/merge-request.json"
 notes_file="${tmp_dir}/notes.json"
+notes_page_file="${tmp_dir}/notes-page.json"
 review_file="${tmp_dir}/review.md"
 review_env_file="${tmp_dir}/review.env"
 issue_file="${tmp_dir}/issue.json"
@@ -258,7 +259,24 @@ refuse_protected_automation_changes() {
 }
 
 count_trusted_feedback_loops() {
-  api_get "${notes_url}?per_page=100&sort=desc&order_by=created_at" > "$notes_file"
+  local page
+  local notes_count
+  local next_notes_file="${tmp_dir}/notes-next.json"
+
+  printf '[]' > "$notes_file"
+  page=1
+  while :; do
+    api_get "${notes_url}?per_page=100&page=${page}&sort=desc&order_by=created_at" > "$notes_page_file"
+    notes_count="$(jq 'length' "$notes_page_file")"
+    jq -s '.[0] + .[1]' "$notes_file" "$notes_page_file" > "$next_notes_file"
+    mv "$next_notes_file" "$notes_file"
+
+    if [ "$notes_count" -lt 100 ]; then
+      break
+    fi
+    page="$((page + 1))"
+  done
+
   FEEDBACK_NOTES_FILE="$notes_file" \
     HMAC_KEY="$workflow_signing_key" \
     EXPECTED_PROJECT="$ci_project_id" \
