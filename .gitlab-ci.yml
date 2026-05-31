@@ -18,6 +18,24 @@ variables:
   CODEX_REVIEW_MAX_COMMENT_CHARS:
     value: "60000"
     description: "Maximum size of the GitLab merge request note posted by the Codex review job."
+  CODEX_ISSUE_WORKER_ENABLED:
+    value: "false"
+    description: "Set to true with WORKFLOW=codex_issue on the default branch to let Codex claim codex:ready issues and open merge requests."
+  CODEX_ISSUE_READY_LABEL:
+    value: "codex:ready"
+    description: "Open issues with this label are eligible for the Codex issue worker."
+  CODEX_ISSUE_WORKING_LABEL:
+    value: "codex:working"
+    description: "Temporary label applied while the Codex issue worker is running."
+  CODEX_ISSUE_DONE_LABEL:
+    value: "codex:mr-created"
+    description: "Label applied after the Codex issue worker opens a merge request."
+  CODEX_ISSUE_BLOCKED_LABEL:
+    value: "codex:blocked"
+    description: "Label applied if the Codex issue worker cannot complete an issue."
+  CODEX_ISSUE_MODEL:
+    value: ""
+    description: "Optional Codex model override for the issue worker. Leave empty to use the Codex CLI default."
   LITE_CD_ENABLED:
     value: "false"
     description: "Deprecated legacy lite CD flag. Use OVH_CD_ENABLED for OVH container CD."
@@ -119,7 +137,7 @@ variables:
   tags:
     - shipshape-audit
   rules:
-    - if: '$WORKFLOW == "codex_skill"'
+    - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
       when: never
     - if: '$AWS_LITE_CD_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: on_success
@@ -129,7 +147,7 @@ variables:
   tags:
     - shipshape-audit
   rules:
-    - if: '$WORKFLOW == "codex_skill"'
+    - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
       when: never
     - if: '$OVH_CD_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       when: on_success
@@ -137,6 +155,8 @@ variables:
 
 .audit_viewer_deploy_rules:
   rules:
+    - if: '$WORKFLOW == "codex_issue"'
+      when: never
     - if: '$AUDIT_VIEWER_DEPLOY_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes:
         - .gitlab-ci.yml
@@ -153,6 +173,8 @@ variables:
 
 .audit_api_deploy_rules:
   rules:
+    - if: '$WORKFLOW == "codex_issue"'
+      when: never
     - if: '$AUDIT_API_DEPLOY_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes:
         - .gitlab-ci.yml
@@ -193,6 +215,32 @@ codex_review:merge_request:
     - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
   script:
     - bash scripts/codex-mr-review.sh
+
+codex_issue_worker:
+  stage: audit
+  image: node:20-bookworm
+  timeout: 4h
+  tags: []
+  resource_group: codex-issue-worker
+  variables:
+    GIT_DEPTH: "0"
+  rules:
+    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule"'
+      when: on_success
+    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "api"'
+      when: on_success
+    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "web"'
+      when: on_success
+    - when: never
+  before_script:
+    - apt-get update
+    - apt-get install -y curl git jq
+    - corepack enable
+    - corepack prepare pnpm@10.27.0 --activate
+    - pnpm install --frozen-lockfile --ignore-scripts
+    - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
+  script:
+    - bash scripts/codex-issue-worker.sh
 
 verify:lite:
   stage: verify
@@ -541,7 +589,7 @@ audit:manual:
   tags:
     - shipshape-audit
   rules:
-    - if: '$WORKFLOW == "codex_skill"'
+    - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "api" && $AUDIT_RUN_REQUESTED == "true"'
       when: on_success
