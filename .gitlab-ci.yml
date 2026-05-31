@@ -12,6 +12,12 @@ variables:
   CODEX_CLI_VERSION:
     value: "latest"
     description: "npm @openai/codex version used by the automatic merge request review job."
+  CODEX_PLAYWRIGHT_MCP_VERSION:
+    value: "0.0.75"
+    description: "npm @playwright/mcp version used to provide browser access to Codex jobs."
+  CODEX_PLAYWRIGHT_BROWSERS_PATH:
+    value: ".cache/ms-playwright"
+    description: "Project-relative Chromium cache shared by Playwright install steps and Codex MCP servers."
   CODEX_REVIEW_MODEL:
     value: ""
     description: "Optional Codex review model override. Leave empty to use the Codex CLI default."
@@ -144,9 +150,6 @@ variables:
   SKILL_OUTPUT_ARTIFACT:
     value: "gaps/GAPS-PRD.md"
     description: "Artifact path written by the Codex skill job and persisted by AI Workflow Hub."
-  CODEX_CLI_VERSION:
-    value: "latest"
-    description: "Codex CLI version used by the PRD gaps skill job."
 
 .lite_cd_rules:
   tags:
@@ -227,6 +230,8 @@ codex_review:merge_request:
   before_script:
     - apt-get update
     - apt-get install -y curl git jq
+    - export PLAYWRIGHT_BROWSERS_PATH="${CI_PROJECT_DIR}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}"
+    - npx -y -p "@playwright/mcp@${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}" playwright install --with-deps chromium
     - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
   script:
     - bash scripts/codex-mr-review.sh
@@ -268,6 +273,8 @@ codex_review_feedback:merge_request:
     - apt-get install -y curl git jq
     - corepack enable
     - corepack prepare pnpm@10.27.0 --activate
+    - export PLAYWRIGHT_BROWSERS_PATH="${CI_PROJECT_DIR}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}"
+    - npx -y -p "@playwright/mcp@${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}" playwright install --with-deps chromium
     - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
   script:
     - |
@@ -305,9 +312,15 @@ codex_issue_worker:
     - corepack enable
     - corepack prepare pnpm@10.27.0 --activate
     - pnpm install --frozen-lockfile --ignore-scripts
+    - export PLAYWRIGHT_BROWSERS_PATH="${CI_PROJECT_DIR}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}"
+    - npx -y -p "@playwright/mcp@${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}" playwright install --with-deps chromium
     - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
   script:
-    - bash scripts/codex-issue-worker.sh
+    - |
+      trusted_worker="$(mktemp)"
+      cp scripts/codex-issue-worker.sh "$trusted_worker"
+      chmod 700 "$trusted_worker"
+      bash "$trusted_worker"
 
 verify:lite:
   stage: verify
@@ -749,6 +762,8 @@ codex_skill:
       when: on_success
     - when: never
   before_script:
+    - export PLAYWRIGHT_BROWSERS_PATH="${CI_PROJECT_DIR}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}"
+    - npx -y -p "@playwright/mcp@${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}" playwright install --with-deps chromium
     - npm install -g "@openai/codex@${CODEX_CLI_VERSION}"
     - test -n "$PRD_PATH"
     - test -f "$PRD_PATH"
@@ -762,6 +777,11 @@ codex_skill:
       mkdir -p "$CODEX_HOME"
       chmod 700 "$CODEX_HOME"
       printf 'cli_auth_credentials_store = "file"\n' > "$CODEX_HOME/config.toml"
+      {
+        printf '\n[mcp_servers.playwright]\n'
+        printf 'command = "npx"\n'
+        printf 'args = ["-y", "@playwright/mcp@%s", "--headless", "--isolated", "--caps", "vision"]\n' "${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}"
+      } >> "$CODEX_HOME/config.toml"
 
       codex_api_key=""
       if [ -n "${CODEX_AUTH_JSON_FILE:-}" ] && [ -f "$CODEX_AUTH_JSON_FILE" ]; then
@@ -807,7 +827,7 @@ codex_skill:
         --ephemeral \
         --sandbox read-only \
         --output-last-message "$SKILL_OUTPUT_ARTIFACT" \
-        "Use the prd-gaps skill. The PRD file is ${PRD_PATH}. Identify gaps between this repository and the PRD. Write the final response as the complete Markdown contents for ${SKILL_OUTPUT_ARTIFACT}. Do not modify repository files. Fail loudly if the real PRD or repository cannot be inspected."
+        "Use the prd-gaps skill. Follow the repository AGENTS.md instructions. The PRD file is ${PRD_PATH}. Identify gaps between this repository and the PRD. Write the final response as the complete Markdown contents for ${SKILL_OUTPUT_ARTIFACT}. Do not modify repository files. Fail loudly if the real PRD or repository cannot be inspected."
     - test -s "$SKILL_OUTPUT_ARTIFACT"
   artifacts:
     when: always
