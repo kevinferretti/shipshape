@@ -155,6 +155,8 @@ variables:
 
 .audit_viewer_deploy_rules:
   rules:
+    - if: '$WORKFLOW == "codex_issue"'
+      when: never
     - if: '$AUDIT_VIEWER_DEPLOY_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes:
         - .gitlab-ci.yml
@@ -171,6 +173,8 @@ variables:
 
 .audit_api_deploy_rules:
   rules:
+    - if: '$WORKFLOW == "codex_issue"'
+      when: never
     - if: '$AUDIT_API_DEPLOY_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
       changes:
         - .gitlab-ci.yml
@@ -220,7 +224,11 @@ codex_issue_worker:
   variables:
     GIT_DEPTH: "0"
   rules:
-    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true"'
+    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_PIPELINE_SOURCE == "schedule"'
+      when: on_success
+    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_PIPELINE_SOURCE == "api"'
+      when: on_success
+    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_PIPELINE_SOURCE == "web"'
       when: on_success
     - when: never
   before_script:

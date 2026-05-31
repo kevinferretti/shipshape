@@ -44,24 +44,31 @@ api_project_url="${ci_api_v4_url}/projects/${ci_project_id}"
 auth_header="PRIVATE-TOKEN: ${gitlab_token}"
 
 tmp_dir="$(mktemp -d)"
+secret_dir="$(mktemp -d)"
 issue_file="${tmp_dir}/issue.json"
 issues_file="${tmp_dir}/issues.json"
 prompt_file="${tmp_dir}/prompt.md"
 summary_file="${tmp_dir}/summary.md"
 mr_file="${tmp_dir}/merge-request.json"
 mr_description_file="${tmp_dir}/merge-request-description.md"
-codex_home="${tmp_dir}/codex-home"
+codex_home="${secret_dir}/codex-home"
 codex_process_home="${tmp_dir}/home"
 
 claimed_issue_iid=""
 completed="false"
+branch_name=""
+branch_pushed="false"
 
 cleanup() {
-  rm -rf "$tmp_dir"
+  rm -rf "$tmp_dir" "$secret_dir"
 }
 
 urlencode() {
   jq -rn --arg value "$1" '$value | @uri'
+}
+
+toml_string() {
+  jq -Rn --arg value "$1" '$value | @json'
 }
 
 scrub_git_credentials() {
@@ -137,6 +144,17 @@ api_post() {
   curl --fail-with-body --silent --show-error --request POST --header "$auth_header" "$@"
 }
 
+find_existing_mr() {
+  local existing_mrs_file="${tmp_dir}/existing-merge-requests.json"
+  local encoded_source_branch
+  local encoded_target_branch
+  encoded_source_branch="$(urlencode "$branch_name")"
+  encoded_target_branch="$(urlencode "$target_branch")"
+
+  api_get "${api_project_url}/merge_requests?state=opened&source_branch=${encoded_source_branch}&target_branch=${encoded_target_branch}" > "$existing_mrs_file" || return
+  jq -e 'first(.[]) // empty' "$existing_mrs_file" > "$mr_file"
+}
+
 issue_note() {
   local issue_iid="$1"
   local body="$2"
@@ -163,13 +181,28 @@ update_issue_labels() {
 
 finish_if_incomplete() {
   local exit_code="$?"
-  cleanup
 
   if [ -n "$claimed_issue_iid" ] && [ "$completed" != "true" ]; then
-    update_issue_labels "$claimed_issue_iid" "$blocked_label" "$working_label" || true
-    issue_note "$claimed_issue_iid" "Codex issue worker stopped before opening a merge request in pipeline ${ci_pipeline_link}. Check the job log for details." || true
+    if [ "$branch_pushed" = "true" ] && find_existing_mr; then
+      local recovered_mr_web_url
+      recovered_mr_web_url="$(jq -r '.web_url // ""' "$mr_file")"
+      completed="true"
+      update_issue_labels "$claimed_issue_iid" "$done_label" "$working_label" || true
+      issue_note "$claimed_issue_iid" "Codex recovered an existing merge request after a partial run: ${recovered_mr_web_url}" || true
+      cleanup
+      exit 0
+    fi
+
+    if [ "$branch_pushed" = "true" ]; then
+      update_issue_labels "$claimed_issue_iid" "$ready_label" "$working_label" || true
+      issue_note "$claimed_issue_iid" "Codex pushed branch \`${branch_name}\` but stopped before opening a merge request in pipeline ${ci_pipeline_link}. The issue was returned to ${ready_label} for retry." || true
+    else
+      update_issue_labels "$claimed_issue_iid" "$blocked_label" "$working_label" || true
+      issue_note "$claimed_issue_iid" "Codex issue worker stopped before opening a merge request in pipeline ${ci_pipeline_link}. Check the job log for details." || true
+    fi
   fi
 
+  cleanup
   exit "$exit_code"
 }
 trap finish_if_incomplete EXIT
@@ -287,7 +320,18 @@ export CODEX_HOME="$codex_home"
 mkdir -p "$CODEX_HOME"
 chmod 700 "$CODEX_HOME"
 mkdir -p "$codex_process_home"
-printf 'cli_auth_credentials_store = "file"\n' > "$CODEX_HOME/config.toml"
+{
+  printf 'cli_auth_credentials_store = "file"\n'
+  printf 'allow_login_shell = false\n'
+  printf '\n[shell_environment_policy]\n'
+  printf 'inherit = "none"\n'
+  printf 'ignore_default_excludes = false\n'
+  printf 'set = { PATH = %s, HOME = %s, SHELL = %s, CI = "true", CI_PROJECT_DIR = %s, GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_SYSTEM = "/dev/null" }\n' \
+    "$(toml_string "${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}")" \
+    "$(toml_string "$codex_process_home")" \
+    "$(toml_string "${SHELL:-/bin/bash}")" \
+    "$(toml_string "$ci_project_dir")"
+} > "$CODEX_HOME/config.toml"
 
 codex_api_key=""
 if [ -n "${CODEX_AUTH_JSON_FILE:-}" ] && [ -f "$CODEX_AUTH_JSON_FILE" ]; then
@@ -396,7 +440,9 @@ git -c core.hooksPath=/dev/null -c commit.gpgSign=false commit -m "codex: addres
 remote_url="https://oauth2:${gitlab_token}@${ci_server_host}/${ci_project_path}.git"
 git remote set-url origin "$remote_url"
 git remote set-url --push origin "$remote_url"
-git -c core.hooksPath=/dev/null push --set-upstream origin "$branch_name"
+git -c core.hooksPath=/dev/null fetch --no-tags origin "+refs/heads/${branch_name}:refs/remotes/origin/${branch_name}" || true
+git -c core.hooksPath=/dev/null push --force-with-lease --set-upstream origin "$branch_name"
+branch_pushed="true"
 
 mr_title="Resolve #${claimed_issue_iid}: ${issue_title}"
 {
@@ -407,13 +453,17 @@ mr_title="Resolve #${claimed_issue_iid}: ${issue_title}"
   cat "$summary_file"
 } > "$mr_description_file"
 
-api_post \
-  --data-urlencode "source_branch=${branch_name}" \
-  --data-urlencode "target_branch=${target_branch}" \
-  --data-urlencode "title=${mr_title}" \
-  --data-urlencode "description@${mr_description_file}" \
-  --data "remove_source_branch=true" \
-  "${api_project_url}/merge_requests" > "$mr_file"
+if find_existing_mr; then
+  echo "Using existing merge request for branch ${branch_name}."
+else
+  api_post \
+    --data-urlencode "source_branch=${branch_name}" \
+    --data-urlencode "target_branch=${target_branch}" \
+    --data-urlencode "title=${mr_title}" \
+    --data-urlencode "description@${mr_description_file}" \
+    --data "remove_source_branch=true" \
+    "${api_project_url}/merge_requests" > "$mr_file"
+fi
 
 mr_web_url="$(jq -r '.web_url // ""' "$mr_file")"
 if [ -z "$mr_web_url" ]; then
