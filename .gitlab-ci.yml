@@ -30,6 +30,9 @@ variables:
   CODEX_WORKFLOW_SIGNING_KEY:
     value: ""
     description: "Optional stable secret for signing Codex issue/review workflow markers. Falls back to CODEX_GITLAB_TOKEN when empty."
+  CODEX_AUTH_JSON_B64:
+    value: ""
+    description: "Optional base64-encoded Codex ChatGPT auth.json. When set, Codex jobs prefer ChatGPT auth over API-key auth."
   CODEX_ISSUE_WORKER_ENABLED:
     value: "false"
     description: "Set to true with WORKFLOW=codex_issue on the default branch to let Codex claim codex:ready issues and open merge requests."

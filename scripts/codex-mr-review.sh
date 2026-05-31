@@ -16,7 +16,6 @@ required_vars=(
   CI_PROJECT_ID
   CI_PROJECT_PATH
   CODEX_GITLAB_TOKEN
-  OPENAI_API_KEY
 )
 
 missing_vars=()
@@ -40,17 +39,103 @@ mr_file="$(mktemp)"
 prompt_file="$(mktemp)"
 issue_file="$(mktemp)"
 issue_context_file="$(mktemp)"
+secret_dir="$(mktemp -d)"
+codex_home="${secret_dir}/codex-home"
+codex_process_home="${secret_dir}/home"
 review_artifact_file="${CI_PROJECT_DIR}/codex-review.md"
 review_env_file="${CI_PROJECT_DIR}/codex-review.env"
 
 cleanup() {
   rm -f "$review_file" "$body_file" "$notes_file" "$mr_file" "$prompt_file" "$issue_file" "$issue_context_file"
+  rm -rf "$secret_dir"
 }
 trap cleanup EXIT
 
-git fetch --no-tags origin "+refs/heads/${target_branch}:refs/remotes/origin/${target_branch}"
+toml_string() {
+  jq -Rn --arg value "$1" '$value | @json'
+}
 
-printf '%s\n' "$OPENAI_API_KEY" | codex login --with-api-key > /dev/null
+prepare_codex_auth() {
+  export CODEX_HOME="$codex_home"
+  mkdir -p "$CODEX_HOME" "$codex_process_home"
+  chmod 700 "$CODEX_HOME"
+  {
+    printf 'cli_auth_credentials_store = "file"\n'
+    printf 'allow_login_shell = false\n'
+    printf '\n[shell_environment_policy]\n'
+    printf 'inherit = "none"\n'
+    printf 'ignore_default_excludes = false\n'
+    printf 'set = { PATH = %s, HOME = %s, SHELL = %s, CI = "true", CI_PROJECT_DIR = %s, GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_SYSTEM = "/dev/null" }\n' \
+      "$(toml_string "${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}")" \
+      "$(toml_string "$codex_process_home")" \
+      "$(toml_string "${SHELL:-/bin/bash}")" \
+      "$(toml_string "$CI_PROJECT_DIR")"
+  } > "$CODEX_HOME/config.toml"
+
+  codex_api_key=""
+  if [ -n "${CODEX_AUTH_JSON_FILE:-}" ] && [ -f "$CODEX_AUTH_JSON_FILE" ]; then
+    cp "$CODEX_AUTH_JSON_FILE" "$CODEX_HOME/auth.json"
+  elif [ -n "${CODEX_AUTH_JSON_B64:-}" ]; then
+    printf '%s' "$CODEX_AUTH_JSON_B64" | base64 -d > "$CODEX_HOME/auth.json"
+  elif [ -n "${CODEX_AUTH_JSON:-}" ]; then
+    printf '%s' "$CODEX_AUTH_JSON" > "$CODEX_HOME/auth.json"
+  fi
+
+  if [ -f "$CODEX_HOME/auth.json" ]; then
+    chmod 600 "$CODEX_HOME/auth.json"
+    node - "$CODEX_HOME/auth.json" <<'NODE'
+const fs = require('node:fs')
+const authPath = process.argv[2]
+const auth = JSON.parse(fs.readFileSync(authPath, 'utf8'))
+if (auth.auth_mode !== 'chatgpt') {
+  throw new Error('Codex auth.json must use auth_mode "chatgpt".')
+}
+if (!auth.tokens?.refresh_token) {
+  throw new Error('Codex auth.json is missing tokens.refresh_token.')
+}
+NODE
+  elif [ -n "${OPENAI_API_KEY:-}" ]; then
+    codex_api_key="$OPENAI_API_KEY"
+  elif [ -n "${CODEX_API_KEY_FILE:-}" ] && [ -f "$CODEX_API_KEY_FILE" ]; then
+    codex_api_key="$(tr -d '\r\n' < "$CODEX_API_KEY_FILE")"
+  elif [ -n "${OPENAI_CODEX_API_KEY:-}" ]; then
+    codex_api_key="$OPENAI_CODEX_API_KEY"
+  else
+    echo "Set CODEX_AUTH_JSON_FILE, CODEX_AUTH_JSON_B64, CODEX_AUTH_JSON, OPENAI_API_KEY, CODEX_API_KEY_FILE, or OPENAI_CODEX_API_KEY."
+    exit 1
+  fi
+
+  codex_bin="$(command -v codex)"
+  codex_env=(
+    env -i
+    HOME="$codex_process_home"
+    PATH="${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}"
+    SHELL="${SHELL:-/bin/bash}"
+    CI="true"
+    CI_PROJECT_DIR="$CI_PROJECT_DIR"
+    CODEX_HOME="$CODEX_HOME"
+    GIT_CONFIG_GLOBAL="/dev/null"
+    GIT_CONFIG_NOSYSTEM="1"
+    GIT_CONFIG_SYSTEM="/dev/null"
+  )
+  if [ -n "${LANG:-}" ]; then
+    codex_env+=(LANG="$LANG")
+  fi
+  if [ -n "${LC_ALL:-}" ]; then
+    codex_env+=(LC_ALL="$LC_ALL")
+  fi
+  if [ -n "${TERM:-}" ]; then
+    codex_env+=(TERM="$TERM")
+  fi
+
+  if [ -n "$codex_api_key" ]; then
+    printf '%s\n' "$codex_api_key" | "${codex_env[@]}" "$codex_bin" login --with-api-key > /dev/null
+    codex_api_key=""
+  fi
+}
+
+git fetch --no-tags origin "+refs/heads/${target_branch}:refs/remotes/origin/${target_branch}"
+prepare_codex_auth
 
 api_project_url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}"
 notes_url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/merge_requests/${CI_MERGE_REQUEST_IID}/notes"
@@ -141,7 +226,7 @@ PROMPT
 } > "$prompt_file"
 
 codex_command=(
-  codex
+  "$codex_bin"
   --ask-for-approval never
   --sandbox read-only
   --cd "$CI_PROJECT_DIR"
@@ -157,7 +242,7 @@ codex_command+=(
   -
 )
 
-"${codex_command[@]}" < "$prompt_file"
+"${codex_env[@]}" "${codex_command[@]}" < "$prompt_file"
 cat "$review_file"
 
 review_has_findings="true"
