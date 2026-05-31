@@ -69,9 +69,22 @@ scrub_git_credentials() {
   local patterns=(
     '^include\.path$'
     '^includeif\..*\.path$'
+    '^alias\.'
+    '^filter\.'
     '^url\..*\.insteadof$'
     '^credential\.'
     '^http\.'
+    '^remote\..*\.pushurl$'
+    '^core\.hookspath$'
+    '^core\.sshcommand$'
+    '^core\.fsmonitor$'
+    '^commit\.gpgsign$'
+    '^tag\.gpgsign$'
+    '^gpg\.'
+    '^diff\..*\.command$'
+    '^difftool\.'
+    '^mergetool\.'
+    '^pager\.'
   )
 
   git remote set-url origin "https://${ci_server_host}/${ci_project_path}.git" || true
@@ -313,6 +326,9 @@ codex_bin="$(command -v codex)"
 sanitize_parent_environment
 export HOME="$codex_process_home"
 export CODEX_HOME="$codex_home"
+export GIT_CONFIG_GLOBAL="/dev/null"
+export GIT_CONFIG_NOSYSTEM="1"
+export GIT_CONFIG_SYSTEM="/dev/null"
 
 codex_env=(
   env -i
@@ -322,9 +338,9 @@ codex_env=(
   CI="true"
   CI_PROJECT_DIR="$ci_project_dir"
   CODEX_HOME="$CODEX_HOME"
-  GIT_CONFIG_GLOBAL="/dev/null"
-  GIT_CONFIG_NOSYSTEM="1"
-  GIT_CONFIG_SYSTEM="/dev/null"
+  GIT_CONFIG_GLOBAL="$GIT_CONFIG_GLOBAL"
+  GIT_CONFIG_NOSYSTEM="$GIT_CONFIG_NOSYSTEM"
+  GIT_CONFIG_SYSTEM="$GIT_CONFIG_SYSTEM"
 )
 if [ -n "${LANG:-}" ]; then
   codex_env+=(LANG="$LANG")
@@ -366,6 +382,7 @@ if [ ! -s "$summary_file" ]; then
   exit 1
 fi
 
+scrub_git_credentials
 git status --short
 if [ -z "$(git status --porcelain)" ]; then
   echo "Codex completed without producing file changes."
@@ -374,11 +391,12 @@ fi
 
 git diff --check
 git add -A
-git commit -m "codex: address issue #${claimed_issue_iid}"
+git -c core.hooksPath=/dev/null -c commit.gpgSign=false commit -m "codex: address issue #${claimed_issue_iid}"
 
 remote_url="https://oauth2:${gitlab_token}@${ci_server_host}/${ci_project_path}.git"
 git remote set-url origin "$remote_url"
-git push --set-upstream origin "$branch_name"
+git remote set-url --push origin "$remote_url"
+git -c core.hooksPath=/dev/null push --set-upstream origin "$branch_name"
 
 mr_title="Resolve #${claimed_issue_iid}: ${issue_title}"
 {
@@ -404,8 +422,10 @@ if [ -z "$mr_web_url" ]; then
   exit 1
 fi
 
-update_issue_labels "$claimed_issue_iid" "$done_label" "$working_label"
+completed="true"
+if ! update_issue_labels "$claimed_issue_iid" "$done_label" "$working_label"; then
+  echo "Warning: merge request was created, but issue labels could not be updated." >&2
+fi
 issue_note "$claimed_issue_iid" "Codex opened merge request: ${mr_web_url}"
 
-completed="true"
 echo "Opened merge request: ${mr_web_url}"
