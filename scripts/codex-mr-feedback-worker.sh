@@ -73,10 +73,19 @@ git_askpass_file="${tmp_dir}/git-askpass.sh"
 codex_home="${secret_dir}/codex-home"
 codex_process_home="${tmp_dir}/home"
 agent_tmp_dir="${ci_project_dir}/.codex-feedback-tmp"
+playwright_browsers_path="${PLAYWRIGHT_BROWSERS_PATH:-${ci_project_dir}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}}"
+
+cleanup_agent_artifacts() {
+  rm -rf "$agent_tmp_dir"
+  if [ -e "${ci_project_dir}/\"" ]; then
+    rm -rf -- "${ci_project_dir}/\""
+  fi
+  find "$ci_project_dir" -maxdepth 1 -name 'codex-bwrap-synthetic-mount-targets-*' -exec rm -rf {} + || true
+}
 
 cleanup() {
   scrub_git_credentials || true
-  rm -rf "$agent_tmp_dir"
+  cleanup_agent_artifacts
   rm -rf "$tmp_dir" "$secret_dir"
 }
 trap cleanup EXIT
@@ -87,6 +96,16 @@ urlencode() {
 
 toml_string() {
   jq -Rn --arg value "$1" '$value | @json'
+}
+
+write_playwright_mcp_config() {
+  local mcp_package
+  mcp_package="@playwright/mcp@${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}"
+  {
+    printf '\n[mcp_servers.playwright]\n'
+    printf 'command = "npx"\n'
+    printf 'args = ["-y", %s, "--headless", "--isolated", "--caps", "vision"]\n' "$(toml_string "$mcp_package")"
+  } >> "$CODEX_HOME/config.toml"
 }
 
 api_get() {
@@ -397,13 +416,15 @@ prepare_codex_auth() {
     printf '\n[shell_environment_policy]\n'
     printf 'inherit = "none"\n'
     printf 'ignore_default_excludes = false\n'
-    printf 'set = { PATH = %s, HOME = %s, SHELL = %s, CI = "true", CI_PROJECT_DIR = %s, TMPDIR = %s, GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_SYSTEM = "/dev/null" }\n' \
+    printf 'set = { PATH = %s, HOME = %s, SHELL = %s, CI = "true", CI_PROJECT_DIR = %s, TMPDIR = %s, PLAYWRIGHT_BROWSERS_PATH = %s, GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_SYSTEM = "/dev/null" }\n' \
       "$(toml_string "${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}")" \
       "$(toml_string "$codex_process_home")" \
       "$(toml_string "${SHELL:-/bin/bash}")" \
       "$(toml_string "$ci_project_dir")" \
-      "$(toml_string "$agent_tmp_dir")"
+      "$(toml_string "$agent_tmp_dir")" \
+      "$(toml_string "$playwright_browsers_path")"
   } > "$CODEX_HOME/config.toml"
+  write_playwright_mcp_config
 
   codex_api_key=""
   if [ -n "${CODEX_AUTH_JSON_FILE:-}" ] && [ -f "$CODEX_AUTH_JSON_FILE" ]; then
@@ -543,12 +564,13 @@ cat "$review_file" >> "$prompt_file"
 cat >> "$prompt_file" <<PROMPT
 
 Worker instructions:
-1. Read the relevant code and inspect the diff against ${base_ref}.
-2. Address the review findings while preserving the original issue requirements.
-3. Keep changes scoped to the review feedback and original request.
-4. Run relevant checks/tests for the files you change. If a check cannot be run, explain why.
-5. Do not push, merge, update GitLab, or close the issue. The CI wrapper will do that.
-6. Do not print secrets or CI token values.
+1. Follow the repository AGENTS.md instructions that apply to this work.
+2. Read the relevant code and inspect the diff against ${base_ref}.
+3. Address the review findings while preserving the original issue requirements.
+4. Keep changes scoped to the review feedback and original request.
+5. Run relevant checks/tests for the files you change. If a check cannot be run, explain why.
+6. Do not push, merge, update GitLab, or close the issue. The CI wrapper will do that.
+7. Do not print secrets or CI token values.
 
 Final response requirements:
 - Summarize what changed.
@@ -572,6 +594,7 @@ codex_env=(
   SHELL="${SHELL:-/bin/bash}"
   CI="true"
   CI_PROJECT_DIR="$ci_project_dir"
+  PLAYWRIGHT_BROWSERS_PATH="$playwright_browsers_path"
   CODEX_HOME="$CODEX_HOME"
   GIT_CONFIG_GLOBAL="$GIT_CONFIG_GLOBAL"
   GIT_CONFIG_NOSYSTEM="$GIT_CONFIG_NOSYSTEM"
@@ -615,7 +638,7 @@ if [ ! -s "$summary_file" ]; then
   exit 1
 fi
 
-rm -rf "$agent_tmp_dir"
+cleanup_agent_artifacts
 scrub_git_credentials
 git status --short
 if [ -z "$(git status --porcelain)" ]; then

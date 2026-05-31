@@ -56,15 +56,24 @@ git_askpass_file="${tmp_dir}/git-askpass.sh"
 codex_home="${secret_dir}/codex-home"
 codex_process_home="${tmp_dir}/home"
 agent_tmp_dir="${ci_project_dir}/.codex-agent-tmp"
+playwright_browsers_path="${PLAYWRIGHT_BROWSERS_PATH:-${ci_project_dir}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}}"
 
 claimed_issue_iid=""
 completed="false"
 branch_name=""
 branch_pushed="false"
 
+cleanup_agent_artifacts() {
+  rm -rf "$agent_tmp_dir"
+  if [ -e "${ci_project_dir}/\"" ]; then
+    rm -rf -- "${ci_project_dir}/\""
+  fi
+  find "$ci_project_dir" -maxdepth 1 -name 'codex-bwrap-synthetic-mount-targets-*' -exec rm -rf {} + || true
+}
+
 cleanup() {
   scrub_git_credentials || true
-  rm -rf "$agent_tmp_dir"
+  cleanup_agent_artifacts
   rm -rf "$tmp_dir" "$secret_dir"
 }
 
@@ -74,6 +83,16 @@ urlencode() {
 
 toml_string() {
   jq -Rn --arg value "$1" '$value | @json'
+}
+
+write_playwright_mcp_config() {
+  local mcp_package
+  mcp_package="@playwright/mcp@${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}"
+  {
+    printf '\n[mcp_servers.playwright]\n'
+    printf 'command = "npx"\n'
+    printf 'args = ["-y", %s, "--headless", "--isolated", "--caps", "vision"]\n' "$(toml_string "$mcp_package")"
+  } >> "$CODEX_HOME/config.toml"
 }
 
 scrub_git_credentials() {
@@ -340,12 +359,13 @@ jq '{
 cat >> "$prompt_file" <<PROMPT
 
 Worker instructions:
-1. Implement the issue completely on the current branch. Read the relevant code before editing.
-2. If the issue is ambiguous, make the smallest reasonable implementation and call out the ambiguity in your final response. If the ambiguity makes implementation unsafe, stop without speculative edits and explain what human input is needed.
-3. Preserve existing project conventions. Keep changes scoped to this issue.
-4. Run relevant checks/tests for the files you change. If a check cannot be run, explain why.
-5. Do not push, create merge requests, update GitLab, or close the issue. The CI wrapper will do that.
-6. Do not print secrets or CI token values.
+1. Follow the repository AGENTS.md instructions that apply to this work.
+2. Implement the issue completely on the current branch. Read the relevant code before editing.
+3. If the issue is ambiguous, make the smallest reasonable implementation and call out the ambiguity in your final response. If the ambiguity makes implementation unsafe, stop without speculative edits and explain what human input is needed.
+4. Preserve existing project conventions. Keep changes scoped to this issue.
+5. Run relevant checks/tests for the files you change. If a check cannot be run, explain why.
+6. Do not push, create merge requests, update GitLab, or close the issue. The CI wrapper will do that.
+7. Do not print secrets or CI token values.
 
 Final response requirements:
 - Summarize what changed.
@@ -368,13 +388,15 @@ mkdir -p "$agent_tmp_dir"
   printf '\n[shell_environment_policy]\n'
   printf 'inherit = "none"\n'
   printf 'ignore_default_excludes = false\n'
-  printf 'set = { PATH = %s, HOME = %s, SHELL = %s, CI = "true", CI_PROJECT_DIR = %s, TMPDIR = %s, GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_SYSTEM = "/dev/null" }\n' \
+  printf 'set = { PATH = %s, HOME = %s, SHELL = %s, CI = "true", CI_PROJECT_DIR = %s, TMPDIR = %s, PLAYWRIGHT_BROWSERS_PATH = %s, GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_SYSTEM = "/dev/null" }\n' \
     "$(toml_string "${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}")" \
     "$(toml_string "$codex_process_home")" \
     "$(toml_string "${SHELL:-/bin/bash}")" \
     "$(toml_string "$ci_project_dir")" \
-    "$(toml_string "$agent_tmp_dir")"
+    "$(toml_string "$agent_tmp_dir")" \
+    "$(toml_string "$playwright_browsers_path")"
 } > "$CODEX_HOME/config.toml"
+write_playwright_mcp_config
 
 codex_api_key=""
 if [ -n "${CODEX_AUTH_JSON_FILE:-}" ] && [ -f "$CODEX_AUTH_JSON_FILE" ]; then
@@ -424,6 +446,7 @@ codex_env=(
   SHELL="${SHELL:-/bin/bash}"
   CI="true"
   CI_PROJECT_DIR="$ci_project_dir"
+  PLAYWRIGHT_BROWSERS_PATH="$playwright_browsers_path"
   CODEX_HOME="$CODEX_HOME"
   GIT_CONFIG_GLOBAL="$GIT_CONFIG_GLOBAL"
   GIT_CONFIG_NOSYSTEM="$GIT_CONFIG_NOSYSTEM"
@@ -469,7 +492,7 @@ if [ ! -s "$summary_file" ]; then
   exit 1
 fi
 
-rm -rf "$agent_tmp_dir"
+cleanup_agent_artifacts
 scrub_git_credentials
 git status --short
 if [ -z "$(git status --porcelain)" ]; then

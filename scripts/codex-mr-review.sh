@@ -42,6 +42,7 @@ issue_context_file="$(mktemp)"
 secret_dir="$(mktemp -d)"
 codex_home="${secret_dir}/codex-home"
 codex_process_home="${secret_dir}/home"
+playwright_browsers_path="${PLAYWRIGHT_BROWSERS_PATH:-${CI_PROJECT_DIR}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}}"
 review_artifact_file="${CI_PROJECT_DIR}/codex-review.md"
 review_env_file="${CI_PROJECT_DIR}/codex-review.env"
 
@@ -55,6 +56,16 @@ toml_string() {
   jq -Rn --arg value "$1" '$value | @json'
 }
 
+write_playwright_mcp_config() {
+  local mcp_package
+  mcp_package="@playwright/mcp@${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}"
+  {
+    printf '\n[mcp_servers.playwright]\n'
+    printf 'command = "npx"\n'
+    printf 'args = ["-y", %s, "--headless", "--isolated", "--caps", "vision"]\n' "$(toml_string "$mcp_package")"
+  } >> "$CODEX_HOME/config.toml"
+}
+
 prepare_codex_auth() {
   export CODEX_HOME="$codex_home"
   mkdir -p "$CODEX_HOME" "$codex_process_home"
@@ -65,12 +76,14 @@ prepare_codex_auth() {
     printf '\n[shell_environment_policy]\n'
     printf 'inherit = "none"\n'
     printf 'ignore_default_excludes = false\n'
-    printf 'set = { PATH = %s, HOME = %s, SHELL = %s, CI = "true", CI_PROJECT_DIR = %s, GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_SYSTEM = "/dev/null" }\n' \
+    printf 'set = { PATH = %s, HOME = %s, SHELL = %s, CI = "true", CI_PROJECT_DIR = %s, PLAYWRIGHT_BROWSERS_PATH = %s, GIT_CONFIG_GLOBAL = "/dev/null", GIT_CONFIG_NOSYSTEM = "1", GIT_CONFIG_SYSTEM = "/dev/null" }\n' \
       "$(toml_string "${PATH:-/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin}")" \
       "$(toml_string "$codex_process_home")" \
       "$(toml_string "${SHELL:-/bin/bash}")" \
-      "$(toml_string "$CI_PROJECT_DIR")"
+      "$(toml_string "$CI_PROJECT_DIR")" \
+      "$(toml_string "$playwright_browsers_path")"
   } > "$CODEX_HOME/config.toml"
+  write_playwright_mcp_config
 
   codex_api_key=""
   if [ -n "${CODEX_AUTH_JSON_FILE:-}" ] && [ -f "$CODEX_AUTH_JSON_FILE" ]; then
@@ -113,6 +126,7 @@ NODE
     SHELL="${SHELL:-/bin/bash}"
     CI="true"
     CI_PROJECT_DIR="$CI_PROJECT_DIR"
+    PLAYWRIGHT_BROWSERS_PATH="$playwright_browsers_path"
     CODEX_HOME="$CODEX_HOME"
     GIT_CONFIG_GLOBAL="/dev/null"
     GIT_CONFIG_NOSYSTEM="1"
@@ -203,6 +217,7 @@ Inspect the local repository and review the changes against ${base_ref}.
 
 Review posture:
 Be skeptical and adversarial. Assume the change is incomplete, subtly wrong, or unsafe until the diff and surrounding code convince you otherwise. Do not reward clean-looking code; look for ways it can fail.
+Follow the repository AGENTS.md instructions that apply to this review.
 
 Before concluding there are no findings:
 1. Derive the implied requirements from the original issue first, then the MR title/description.

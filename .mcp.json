@@ -5,9 +5,11 @@
       "command": "npx",
       "args": [
         "-y",
-        "@playwright/mcp@latest",
+        "@playwright/mcp@0.0.75",
         "--headless",
-        "--isolated"
+        "--isolated",
+        "--caps",
+        "vision"
       ]
     }
   }
