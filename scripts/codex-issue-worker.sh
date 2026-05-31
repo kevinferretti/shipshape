@@ -512,6 +512,11 @@ mr_title="Resolve #${claimed_issue_iid}: ${issue_title}"
 
 if find_existing_mr; then
   echo "Using existing merge request for branch ${branch_name}."
+  existing_mr_iid="$(jq -r '.iid' "$mr_file")"
+  api_put \
+    --data-urlencode "title=${mr_title}" \
+    --data-urlencode "description@${mr_description_file}" \
+    "${api_project_url}/merge_requests/${existing_mr_iid}" > "$mr_file"
 else
   api_post \
     --data-urlencode "source_branch=${branch_name}" \

@@ -275,7 +275,11 @@ codex_review_feedback:merge_request:
         echo "Codex review feedback worker requires human review for CI/Codex automation changes."
         exit 1
       fi
-    - bash scripts/codex-mr-feedback-worker.sh
+    - |
+      trusted_worker="$(mktemp)"
+      git show "origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:scripts/codex-mr-feedback-worker.sh" > "$trusted_worker"
+      chmod 700 "$trusted_worker"
+      bash "$trusted_worker"
 
 codex_issue_worker:
   stage: audit
