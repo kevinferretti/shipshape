@@ -51,6 +51,7 @@ prompt_file="${tmp_dir}/prompt.md"
 summary_file="${tmp_dir}/summary.md"
 mr_file="${tmp_dir}/merge-request.json"
 mr_description_file="${tmp_dir}/merge-request-description.md"
+git_askpass_file="${tmp_dir}/git-askpass.sh"
 codex_home="${secret_dir}/codex-home"
 codex_process_home="${tmp_dir}/home"
 agent_tmp_dir="${ci_project_dir}/.codex-agent-tmp"
@@ -61,6 +62,7 @@ branch_name=""
 branch_pushed="false"
 
 cleanup() {
+  scrub_git_credentials || true
   rm -rf "$agent_tmp_dir"
   rm -rf "$tmp_dir" "$secret_dir"
 }
@@ -144,6 +146,18 @@ api_put() {
 
 api_post() {
   curl --fail-with-body --silent --show-error --request POST --header "$auth_header" "$@"
+}
+
+write_git_askpass() {
+  cat > "$git_askpass_file" <<GITASKPASS
+#!/usr/bin/env bash
+case "\$1" in
+  *Username*) printf '%s\\n' 'oauth2' ;;
+  *Password*) printf '%s\\n' '${gitlab_token}' ;;
+  *) printf '\\n' ;;
+esac
+GITASKPASS
+  chmod 700 "$git_askpass_file"
 }
 
 find_existing_mr() {
@@ -453,11 +467,11 @@ git diff --check
 git add -A
 git -c core.hooksPath=/dev/null -c commit.gpgSign=false commit -m "codex: address issue #${claimed_issue_iid}"
 
-remote_url="https://oauth2:${gitlab_token}@${ci_server_host}/${ci_project_path}.git"
+remote_url="https://${ci_server_host}/${ci_project_path}.git"
+write_git_askpass
 git remote set-url origin "$remote_url"
-git remote set-url --push origin "$remote_url"
-git -c core.hooksPath=/dev/null fetch --no-tags origin "+refs/heads/${branch_name}:refs/remotes/origin/${branch_name}" || true
-git -c core.hooksPath=/dev/null push --force-with-lease --set-upstream origin "$branch_name"
+GIT_ASKPASS="$git_askpass_file" GIT_TERMINAL_PROMPT=0 git -c core.hooksPath=/dev/null fetch --no-tags "$remote_url" "+refs/heads/${branch_name}:refs/remotes/origin/${branch_name}" || true
+GIT_ASKPASS="$git_askpass_file" GIT_TERMINAL_PROMPT=0 git -c core.hooksPath=/dev/null push --force-with-lease "$remote_url" "HEAD:refs/heads/${branch_name}"
 branch_pushed="true"
 
 mr_title="Resolve #${claimed_issue_iid}: ${issue_title}"

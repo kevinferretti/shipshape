@@ -220,6 +220,7 @@ codex_issue_worker:
   stage: audit
   image: node:20-bookworm
   timeout: 4h
+  tags: []
   resource_group: codex-issue-worker
   variables:
     GIT_DEPTH: "0"
