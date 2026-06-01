@@ -36,7 +36,17 @@ GITLAB_RUNNER_TOKEN=... CODEX_AUTH_POOL_SIZE=3 ./scripts/setup-gitlab-runner-ovh
 ```
 
 By default it mounts `/var/lib/shipshape-codex-auth-pool` on the host to
-`/codex-auth-pool` in CI containers.
+`/codex-auth-pool` in CI containers, registers the runner with the dedicated
+`shipshape-codex-auth` tag, locks it to this project, and disables untagged jobs.
+Do not reuse the `shipshape-audit` tag or any general-purpose runner tag for this
+runner. Docker executor volumes are runner-wide, so every job that lands on this
+runner can read the mounted auth pool. Only Codex jobs should carry the
+`shipshape-codex-auth` tag.
+
+If the GitLab project accepts pipelines from untrusted users or forks, set
+`RUNNER_ACCESS_LEVEL=ref_protected` and restrict auth-pool-backed jobs to
+protected refs/schedules. Use `RUNNER_ACCESS_LEVEL=not_protected` only when
+pipeline authors with access to the `shipshape-codex-auth` tag are trusted.
 
 For an existing runner, either re-run the bootstrap script or make the equivalent
 host changes manually. Create a protected pool directory:
@@ -49,11 +59,20 @@ sudo chmod 700 /var/lib/shipshape-codex-auth-pool
 Mount it into the Docker executor containers, for example:
 
 ```toml
+locked = true
+run_untagged = false
+tag_list = ["shipshape-codex-auth"]
+
 volumes = [
   "/cache",
   "/var/lib/shipshape-codex-auth-pool:/codex-auth-pool"
 ]
 ```
+
+If an auth-pool runner was previously registered as `shipshape-audit` or allowed
+untagged jobs, unregister or reconfigure that runner before enabling the pool.
+Reseed or rotate every slot if any non-Codex job may have run while the pool was
+mounted.
 
 Then set CI variables:
 

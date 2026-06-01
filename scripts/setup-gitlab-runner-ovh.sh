@@ -8,13 +8,15 @@ fi
 : "${GITLAB_RUNNER_TOKEN:?Set GITLAB_RUNNER_TOKEN to the GitLab runner authentication token.}"
 
 GITLAB_URL="${GITLAB_URL:-https://labs.gauntletai.com/}"
-RUNNER_NAME="${RUNNER_NAME:-shipshape-audit-runner-ovh}"
+RUNNER_NAME="${RUNNER_NAME:-shipshape-codex-auth-runner-ovh}"
 RUNNER_DOCKER_IMAGE="${RUNNER_DOCKER_IMAGE:-node:20-bookworm}"
 RUNNER_DOCKER_PRIVILEGED="${RUNNER_DOCKER_PRIVILEGED:-true}"
 RUNNER_PULL_POLICY="${RUNNER_PULL_POLICY:-if-not-present}"
 RUNNER_CONCURRENT="${RUNNER_CONCURRENT:-1}"
-RUNNER_TAG_LIST="${RUNNER_TAG_LIST:-shipshape-audit}"
-RUNNER_RUN_UNTAGGED="${RUNNER_RUN_UNTAGGED:-true}"
+RUNNER_TAG_LIST="${RUNNER_TAG_LIST:-shipshape-codex-auth}"
+RUNNER_RUN_UNTAGGED="${RUNNER_RUN_UNTAGGED:-false}"
+RUNNER_LOCKED="${RUNNER_LOCKED:-true}"
+RUNNER_ACCESS_LEVEL="${RUNNER_ACCESS_LEVEL:-not_protected}"
 CODEX_AUTH_POOL_HOST_DIR="${CODEX_AUTH_POOL_HOST_DIR:-/var/lib/shipshape-codex-auth-pool}"
 CODEX_AUTH_POOL_CONTAINER_DIR="${CODEX_AUTH_POOL_CONTAINER_DIR:-/codex-auth-pool}"
 CODEX_AUTH_POOL_SIZE="${CODEX_AUTH_POOL_SIZE:-3}"
@@ -51,6 +53,31 @@ setup_codex_auth_pool() {
     exit 1
   fi
 
+  if [ -z "$RUNNER_TAG_LIST" ]; then
+    echo "RUNNER_TAG_LIST must name a dedicated Codex runner tag." >&2
+    exit 1
+  fi
+
+  if [ "$RUNNER_RUN_UNTAGGED" != "false" ]; then
+    echo "RUNNER_RUN_UNTAGGED must remain false because the Codex auth pool is mounted as a runner-wide Docker volume." >&2
+    exit 1
+  fi
+
+  case ",${RUNNER_TAG_LIST}," in
+    *,shipshape-audit,*)
+      echo "RUNNER_TAG_LIST must not reuse shipshape-audit; use a dedicated Codex auth tag." >&2
+      exit 1
+      ;;
+  esac
+
+  case "$RUNNER_ACCESS_LEVEL" in
+    not_protected | ref_protected) ;;
+    *)
+      echo "RUNNER_ACCESS_LEVEL must be not_protected or ref_protected." >&2
+      exit 1
+      ;;
+  esac
+
   mkdir -p "$CODEX_AUTH_POOL_HOST_DIR"
   chmod 700 "$CODEX_AUTH_POOL_HOST_DIR"
 
@@ -74,7 +101,9 @@ register_runner() {
     --docker-volumes "${CODEX_AUTH_POOL_HOST_DIR}:${CODEX_AUTH_POOL_CONTAINER_DIR}" \
     --docker-pull-policy "$RUNNER_PULL_POLICY" \
     --tag-list "$RUNNER_TAG_LIST" \
-    --run-untagged="$RUNNER_RUN_UNTAGGED"
+    --run-untagged="$RUNNER_RUN_UNTAGGED" \
+    --locked="$RUNNER_LOCKED" \
+    --access-level "$RUNNER_ACCESS_LEVEL"
 
   sed -i -E "s/^concurrent = .*/concurrent = ${RUNNER_CONCURRENT}/" /etc/gitlab-runner/config.toml
   systemctl restart gitlab-runner

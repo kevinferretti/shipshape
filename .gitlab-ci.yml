@@ -233,6 +233,8 @@ codex_review:merge_request:
   stage: verify
   image: node:20-bookworm
   allow_failure: true
+  tags:
+    - shipshape-codex-auth
   rules:
     - if: '$CODEX_REVIEW_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
       when: on_success
@@ -260,7 +262,8 @@ codex_review_feedback:merge_request:
   stage: audit
   image: node:20-bookworm
   timeout: 4h
-  tags: []
+  tags:
+    - shipshape-codex-auth
   resource_group: codex-review-feedback
   rules:
     - if: '$CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^codex\/issue-/'
@@ -308,7 +311,8 @@ codex_issue_worker:
   stage: audit
   image: node:20-bookworm
   timeout: 4h
-  tags: []
+  tags:
+    - shipshape-codex-auth
   resource_group: codex-issue-worker
   variables:
     GIT_DEPTH: "0"
@@ -768,7 +772,7 @@ codex_skill:
   image: node:20-bookworm
   timeout: 1h
   tags:
-    - shipshape-audit
+    - shipshape-codex-auth
   variables:
     CODEX_HOME: "$CI_PROJECT_DIR/.codex-home"
   rules:
