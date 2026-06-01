@@ -36,6 +36,8 @@ import weeklyPlansRoutes, { weeklyRetrosRouter } from './routes/weekly-plans.js'
 import { documentCommentsRouter, commentsRouter } from './routes/comments.js';
 import oauthRoutes from './routes/oauth.js';
 import publicV1Routes from './routes/v1/index.js';
+import { publicErrorMiddleware } from './platform/api-errors/publicErrorMiddleware.js';
+import { publicRequestIdMiddleware } from './platform/api-errors/requestId.js';
 import { setupSwagger } from './swagger.js';
 import { initializeCAIA } from './services/caia.js';
 import { withQueryAuditContext } from './db/queryAudit.js';
@@ -164,8 +166,17 @@ export function createApp(corsOrigin: string = 'http://localhost:5173'): express
     origin: corsOrigin,
     credentials: true,
   }));
+  app.use('/api/v1', publicRequestIdMiddleware);
   app.use(express.json({ limit: '10mb' }));  // Large wiki documents can be several MB
   app.use(express.urlencoded({ extended: true, limit: '10mb' })); // For HTML form submissions
+  app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
+    if (req.path.startsWith('/api/v1') || req.originalUrl.startsWith('/api/v1')) {
+      publicErrorMiddleware(error, req, res, next);
+      return;
+    }
+
+    next(error);
+  });
   app.use(cookieParser(sessionSecret));
 
   // Session middleware for CSRF token storage

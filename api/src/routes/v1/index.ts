@@ -1,6 +1,12 @@
 import express, { Request, Response, NextFunction } from 'express';
-import { ERROR_CODES, HTTP_STATUS } from '@ship/shared';
+import { ApiError } from '../../platform/api-errors/ApiError.js';
+import { publicErrorMiddleware } from '../../platform/api-errors/publicErrorMiddleware.js';
+import {
+  generatePublicOpenApiDocument,
+  PublicOpenApiResponseSchema,
+} from '../../platform/openapi/generatePublicOpenApi.js';
 import { publicRouteRegistry } from '../../platform/openapi/publicRegistry.js';
+import { definePublicRoute } from '../../platform/openapi/publicRoute.js';
 
 const router = express.Router();
 
@@ -14,16 +20,44 @@ export function rejectLegacyPublicAuth(req: Request, res: Response, next: NextFu
     return;
   }
 
-  res.status(HTTP_STATUS.UNAUTHORIZED).json({
-    success: false,
-    error: {
-      code: ERROR_CODES.UNAUTHORIZED,
-      message: 'Public API requires OAuth bearer authentication',
-    },
-  });
+  next(new ApiError('unauthorized', 'Public API requires OAuth bearer authentication'));
 }
 
+export const publicOpenApiRoute = definePublicRoute({
+  method: 'GET',
+  path: '/openapi.json',
+  operationId: 'get_public_openapi',
+  summary: 'Get public OpenAPI document',
+  description: 'Returns the OpenAPI 3.1 contract for the public Ship API.',
+  tags: ['Metadata'],
+  requiredScope: null,
+  schemas: {
+    response: PublicOpenApiResponseSchema,
+  },
+  errorResponses: [
+    {
+      status: 500,
+      code: 'server_error',
+      description: 'OpenAPI document generation failed',
+    },
+  ],
+  paginated: false,
+});
+
+router.get(publicOpenApiRoute.path, (_req, res) => {
+  res.setHeader('Content-Type', 'application/json');
+  res.send(generatePublicOpenApiDocument(publicRouteRegistry.list()));
+});
+
 router.use(rejectLegacyPublicAuth);
+
+export function publicRouteNotFound(_req: Request, _res: Response, next: NextFunction): void {
+  next(new ApiError('not_found', 'Public API route not found'));
+}
+
+router.use(publicRouteNotFound);
+
+router.use(publicErrorMiddleware);
 
 export const publicV1Routes = publicRouteRegistry.list();
 
