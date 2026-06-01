@@ -45,6 +45,7 @@ const ReviewsPage = React.lazy(() => import('@/pages/ReviewsPage').then((module)
 const OrgChartPage = React.lazy(() => import('@/pages/OrgChartPage').then((module) => ({ default: module.OrgChartPage })));
 const InviteAcceptPage = React.lazy(() => import('@/pages/InviteAccept').then((module) => ({ default: module.InviteAcceptPage })));
 const SetupPage = React.lazy(() => import('@/pages/Setup').then((module) => ({ default: module.SetupPage })));
+const PlugforgeArchitectureLab = React.lazy(() => import('@/pages/PlugforgeArchitectureLab').then((module) => ({ default: module.PlugforgeArchitectureLab })));
 
 /**
  * Redirect component for type-specific routes to canonical /documents/:id
@@ -149,6 +150,10 @@ function SuperAdminRoute({ children }: { children: React.ReactNode }) {
 function App() {
   return (
     <Routes>
+      <Route
+        path="/plugforge"
+        element={lazyRoute(<PlugforgeArchitectureLab />)}
+      />
       {/* Truly public routes - no AuthProvider wrapper */}
       <Route
         path="/feedback/:programId"
