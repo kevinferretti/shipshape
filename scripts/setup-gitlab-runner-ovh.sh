@@ -90,7 +90,8 @@ setup_codex_auth_pool() {
 register_runner() {
   gitlab-runner unregister --name "$RUNNER_NAME" || true
 
-  gitlab-runner register --non-interactive \
+  local register_args=(
+    --non-interactive
     --url "$GITLAB_URL" \
     --token "$GITLAB_RUNNER_TOKEN" \
     --name "$RUNNER_NAME" \
@@ -99,11 +100,33 @@ register_runner() {
     --docker-privileged="$RUNNER_DOCKER_PRIVILEGED" \
     --docker-volumes "/cache" \
     --docker-volumes "${CODEX_AUTH_POOL_HOST_DIR}:${CODEX_AUTH_POOL_CONTAINER_DIR}" \
-    --docker-pull-policy "$RUNNER_PULL_POLICY" \
-    --tag-list "$RUNNER_TAG_LIST" \
-    --run-untagged="$RUNNER_RUN_UNTAGGED" \
-    --locked="$RUNNER_LOCKED" \
-    --access-level "$RUNNER_ACCESS_LEVEL"
+    --docker-pull-policy "$RUNNER_PULL_POLICY"
+  )
+
+  if [[ "$GITLAB_RUNNER_TOKEN" != glrt-* ]]; then
+    register_args+=(
+      --tag-list "$RUNNER_TAG_LIST"
+      --run-untagged="$RUNNER_RUN_UNTAGGED"
+      --locked="$RUNNER_LOCKED"
+      --access-level "$RUNNER_ACCESS_LEVEL"
+    )
+    gitlab-runner register "${register_args[@]}"
+  else
+    echo "Registering with a GitLab runner authentication token; tags, locked, run_untagged, and access_level are managed server-side."
+    env \
+      -u RUNNER_TAG_LIST \
+      -u RUNNER_RUN_UNTAGGED \
+      -u RUNNER_LOCKED \
+      -u RUNNER_ACCESS_LEVEL \
+      -u REGISTER_TAG_LIST \
+      -u REGISTER_RUN_UNTAGGED \
+      -u REGISTER_LOCKED \
+      -u REGISTER_ACCESS_LEVEL \
+      -u REGISTER_MAXIMUM_TIMEOUT \
+      -u REGISTER_PAUSED \
+      -u REGISTER_MAINTENANCE_NOTE \
+      gitlab-runner register "${register_args[@]}"
+  fi
 
   sed -i -E "s/^concurrent = .*/concurrent = ${RUNNER_CONCURRENT}/" /etc/gitlab-runner/config.toml
   systemctl restart gitlab-runner
