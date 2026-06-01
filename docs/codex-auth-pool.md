@@ -35,6 +35,16 @@ slots, and mounts it into Docker executor containers:
 GITLAB_RUNNER_TOKEN=... CODEX_AUTH_POOL_SIZE=3 ./scripts/setup-gitlab-runner-ovh.sh
 ```
 
+When `GITLAB_RUNNER_TOKEN` is a modern GitLab runner authentication token
+(`glrt-*`), configure tags, locked state, untagged-job behavior, and access level
+on the GitLab runner record before running the script. GitLab Runner 19 rejects
+those reserved options during `gitlab-runner register` for authentication-token
+registrations. The bootstrap script detects `glrt-*` tokens and only sends the
+local Docker executor settings in that mode. It also clears reserved
+`REGISTER_*` and `RUNNER_*` registration environment variables before invoking
+`gitlab-runner register`, because GitLab Runner treats those the same as the
+rejected command-line options for authentication-token registrations.
+
 By default it mounts `/var/lib/shipshape-codex-auth-pool` on the host to
 `/codex-auth-pool` in CI containers, registers the runner with the dedicated
 `shipshape-codex-auth` tag, locks it to this project, and disables untagged jobs.
