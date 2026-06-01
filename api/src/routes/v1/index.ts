@@ -1,4 +1,5 @@
 import express, { Request, Response, NextFunction } from 'express';
+import cookie from 'cookie';
 import { ApiError } from '../../platform/api-errors/ApiError.js';
 import { publicErrorMiddleware } from '../../platform/api-errors/publicErrorMiddleware.js';
 import {
@@ -13,7 +14,8 @@ const router = express.Router();
 export function rejectLegacyPublicAuth(req: Request, res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
   const hasLegacyApiToken = typeof authHeader === 'string' && authHeader.startsWith('Bearer ship_');
-  const hasSessionCookie = typeof req.cookies?.session_id === 'string';
+  const hasSessionCookie =
+    typeof req.cookies?.session_id === 'string' || hasRawSessionCookie(req.headers.cookie);
 
   if (!hasLegacyApiToken && !hasSessionCookie) {
     next();
@@ -21,6 +23,14 @@ export function rejectLegacyPublicAuth(req: Request, res: Response, next: NextFu
   }
 
   next(new ApiError('unauthorized', 'Public API requires OAuth bearer authentication'));
+}
+
+function hasRawSessionCookie(cookieHeader: Request['headers']['cookie']): boolean {
+  if (typeof cookieHeader !== 'string') {
+    return false;
+  }
+
+  return typeof cookie.parse(cookieHeader).session_id === 'string';
 }
 
 export const publicOpenApiRoute = definePublicRoute({
@@ -44,12 +54,12 @@ export const publicOpenApiRoute = definePublicRoute({
   paginated: false,
 });
 
+router.use(rejectLegacyPublicAuth);
+
 router.get(publicOpenApiRoute.path, (_req, res) => {
   res.setHeader('Content-Type', 'application/json');
   res.send(generatePublicOpenApiDocument(publicRouteRegistry.list()));
 });
-
-router.use(rejectLegacyPublicAuth);
 
 export function publicRouteNotFound(_req: Request, _res: Response, next: NextFunction): void {
   next(new ApiError('not_found', 'Public API route not found'));

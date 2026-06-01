@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { createApp } from '../../app.js';
 import { generatePublicOpenApiDocument } from '../../platform/openapi/generatePublicOpenApi.js';
 import { publicRouteRegistry } from '../../platform/openapi/publicRegistry.js';
+import type { PublicRouteMetadata } from '../../platform/openapi/publicRoute.js';
 import { swaggerSpec } from '../../swagger.js';
 
 const OpenApi31DocumentSchema = z.object({
@@ -37,6 +38,26 @@ describe('public v1 OpenAPI', () => {
     const openApiPaths = Object.keys(document.paths ?? {}).sort();
 
     expect(openApiPaths).toEqual(metadataPaths);
+  });
+
+  it('keeps scoped routes valid for an HTTP bearer security scheme', () => {
+    const scopedRoute: PublicRouteMetadata = {
+      method: 'GET',
+      path: '/scoped-test',
+      operationId: 'get_scoped_test',
+      summary: 'Scoped test route',
+      requiredScope: 'plugins:read',
+      errorResponses: [],
+      paginated: false,
+    };
+    const document = generatePublicOpenApiDocument([scopedRoute]);
+
+    expect(document.components?.securitySchemes?.bearerAuth).toMatchObject({
+      type: 'http',
+      scheme: 'bearer',
+    });
+    expect(document.paths?.['/scoped-test']?.get?.security).toEqual([{ bearerAuth: [] }]);
+    expect(document.paths?.['/scoped-test']?.get?.['x-required-scope']).toBe('plugins:read');
   });
 
   it('keeps the internal OpenAPI spec on 3.0', () => {

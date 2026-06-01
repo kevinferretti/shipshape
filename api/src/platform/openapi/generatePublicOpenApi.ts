@@ -24,7 +24,7 @@ export function generatePublicOpenApiDocument(routes: PublicRouteMetadata[]): Op
   const registry = new OpenAPIRegistry();
 
   registry.register('PublicApiError', PublicApiErrorSchema);
-  registry.registerComponent('securitySchemes', 'oauth2', {
+  registry.registerComponent('securitySchemes', 'bearerAuth', {
     type: 'http',
     scheme: 'bearer',
     bearerFormat: 'OAuth 2.0 access token',
@@ -82,7 +82,7 @@ function toRouteConfig(route: PublicRouteMetadata): RouteConfig {
     description: route.description,
     tags: route.tags,
     security: route.requiredScope
-      ? [{ oauth2: [route.requiredScope] }]
+      ? [{ bearerAuth: [] }]
       : [],
     request: {
       params: route.schemas?.params,
