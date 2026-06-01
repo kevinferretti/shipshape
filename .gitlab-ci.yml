@@ -75,6 +75,15 @@ variables:
   CODEX_ISSUE_MODEL:
     value: ""
     description: "Optional Codex model override for the issue worker. Leave empty to use the Codex CLI default."
+  CODEX_ISSUE_SEQUENCE_ENABLED:
+    value: "false"
+    description: "Set to true to let the merge labeler promote the next blocked Codex issue after a Codex issue MR merges."
+  CODEX_ISSUE_SEQUENCE_LABEL:
+    value: ""
+    description: "Optional label that limits automatic Codex issue sequencing to one ordered issue series."
+  CODEX_ISSUE_SEQUENCE_TRIGGER_PIPELINE:
+    value: "false"
+    description: "Set to true to direct-trigger the next Codex issue worker pipeline after promotion; false relies on the codex:ready label webhook."
   LITE_CD_ENABLED:
     value: "false"
     description: "Deprecated legacy lite CD flag. Use OVH_CD_ENABLED for OVH container CD."
