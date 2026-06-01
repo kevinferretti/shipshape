@@ -81,7 +81,12 @@ CODEX_AUTH_POOL_DIR=/codex-auth-pool
 CODEX_AUTH_POOL_SIZE=3
 CODEX_AUTH_POOL_WAIT_SECONDS=1200
 CODEX_AUTH_POOL_POLL_SECONDS=2
+CODEX_AUTH_POOL_RUNNER_ENABLED=true
 ```
+
+Leave `CODEX_AUTH_POOL_RUNNER_ENABLED=false` until the dedicated
+`shipshape-codex-auth` runner is registered and online. This prevents Codex jobs
+from sitting pending on a tag that GitLab cannot currently schedule.
 
 ## Seeding Slots
 

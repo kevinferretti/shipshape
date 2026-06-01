@@ -51,6 +51,9 @@ variables:
   CODEX_AUTH_POOL_POLL_SECONDS:
     value: "2"
     description: "Seconds between Codex auth pool slot acquisition attempts."
+  CODEX_AUTH_POOL_RUNNER_ENABLED:
+    value: "false"
+    description: "Set to true only after a dedicated runner with the shipshape-codex-auth tag is registered and online."
   CODEX_ISSUE_WORKER_ENABLED:
     value: "false"
     description: "Set to true with WORKFLOW=codex_issue on the default branch to let Codex claim codex:ready issues and open merge requests."
@@ -236,7 +239,7 @@ codex_review:merge_request:
   tags:
     - shipshape-codex-auth
   rules:
-    - if: '$CODEX_REVIEW_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
+    - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $CODEX_REVIEW_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
       when: on_success
     - when: never
   variables:
@@ -266,7 +269,7 @@ codex_review_feedback:merge_request:
     - shipshape-codex-auth
   resource_group: codex-review-feedback
   rules:
-    - if: '$CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^codex\/issue-/'
+    - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^codex\/issue-/'
       changes:
         paths:
           - .gitlab-ci.yml
@@ -276,7 +279,7 @@ codex_review_feedback:merge_request:
           - scripts/codex-mr-feedback-worker.sh
           - scripts/codex-skill-prd-gaps.sh
       when: never
-    - if: '$CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^codex\/issue-/'
+    - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^codex\/issue-/'
       when: on_success
     - when: never
   variables:
@@ -317,11 +320,11 @@ codex_issue_worker:
   variables:
     GIT_DEPTH: "0"
   rules:
-    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule"'
+    - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "schedule"'
       when: on_success
-    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "api"'
+    - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "api"'
       when: on_success
-    - if: '$WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "web"'
+    - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "web"'
       when: on_success
     - when: never
   before_script:
@@ -776,7 +779,7 @@ codex_skill:
   variables:
     CODEX_HOME: "$CI_PROJECT_DIR/.codex-home"
   rules:
-    - if: '$WORKFLOW == "codex_skill" && $CODEX_SKILL == "prd-gaps"'
+    - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $WORKFLOW == "codex_skill" && $CODEX_SKILL == "prd-gaps"'
       when: on_success
     - when: never
   before_script:
