@@ -66,6 +66,9 @@ variables:
   CODEX_ISSUE_DONE_LABEL:
     value: "codex:mr-created"
     description: "Label applied after the Codex issue worker opens a merge request."
+  CODEX_ISSUE_MERGED_LABEL:
+    value: "codex:mr-merged"
+    description: "Label applied to Codex issues after their closing merge request is merged."
   CODEX_ISSUE_BLOCKED_LABEL:
     value: "codex:blocked"
     description: "Label applied if the Codex issue worker cannot complete an issue."
@@ -324,6 +327,8 @@ codex_issue_worker:
       when: on_success
     - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "api"'
       when: on_success
+    - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "trigger"'
+      when: on_success
     - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $WORKFLOW == "codex_issue" && $CODEX_ISSUE_WORKER_ENABLED == "true" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH && $CI_PIPELINE_SOURCE == "web"'
       when: on_success
     - when: never
@@ -342,6 +347,19 @@ codex_issue_worker:
       cp scripts/codex-issue-worker.sh "$trusted_worker"
       chmod 700 "$trusted_worker"
       bash "$trusted_worker"
+
+codex_issue_merge_labeler:
+  stage: audit
+  image: node:20-bookworm
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_success
+    - when: never
+  before_script:
+    - apt-get update
+    - apt-get install -y curl jq
+  script:
+    - bash scripts/codex-merge-labeler.sh
 
 verify:lite:
   stage: verify
