@@ -28,7 +28,18 @@ Concurrency equals `CODEX_AUTH_POOL_SIZE`. Jobs only wait when all slots are bus
 
 ## Runner Setup
 
-On the runner host, create a protected pool directory:
+The OVH runner bootstrap script creates the protected pool directory, pre-creates
+slots, and mounts it into Docker executor containers:
+
+```bash
+GITLAB_RUNNER_TOKEN=... CODEX_AUTH_POOL_SIZE=3 ./scripts/setup-gitlab-runner-ovh.sh
+```
+
+By default it mounts `/var/lib/shipshape-codex-auth-pool` on the host to
+`/codex-auth-pool` in CI containers.
+
+For an existing runner, either re-run the bootstrap script or make the equivalent
+host changes manually. Create a protected pool directory:
 
 ```bash
 sudo mkdir -p /var/lib/shipshape-codex-auth-pool
@@ -57,7 +68,19 @@ CODEX_AUTH_POOL_POLL_SECONDS=2
 
 Seed each slot with a separate ChatGPT Codex login. Do not copy the same `auth.json` into multiple slots, because that duplicates the same rotating refresh token.
 
-One way to seed a slot is to run Codex with `CODEX_HOME` pointed at that slot:
+Use the seeding helper from the runner host:
+
+```bash
+CODEX_AUTH_POOL_HOST_DIR=/var/lib/shipshape-codex-auth-pool \
+CODEX_AUTH_POOL_SIZE=3 \
+./scripts/codex-auth-pool-seed.sh
+```
+
+The helper validates existing `auth.json` files and skips seeded slots. Set
+`CODEX_AUTH_POOL_RESEED=true` to force a fresh login for every slot.
+
+You can also seed a single slot manually by running Codex with `CODEX_HOME`
+pointed at that slot:
 
 ```bash
 sudo mkdir -p /var/lib/shipshape-codex-auth-pool/slot-1
@@ -67,6 +90,11 @@ CODEX_HOME=/var/lib/shipshape-codex-auth-pool/slot-1 codex login
 ```
 
 Repeat for `slot-2`, `slot-3`, and any additional pool slots.
+
+Only set the project-level `CODEX_AUTH_POOL_DIR` CI variable after at least one
+slot has been seeded. If it is enabled before seeding, Codex jobs will correctly
+fail while waiting for a healthy slot instead of falling back to stale static
+auth.
 
 ## Failure Behavior
 
