@@ -34,6 +34,8 @@ import aiRoutes from './routes/ai.js';
 import fleetgraphRoutes from './routes/fleetgraph.js';
 import weeklyPlansRoutes, { weeklyRetrosRouter } from './routes/weekly-plans.js';
 import { documentCommentsRouter, commentsRouter } from './routes/comments.js';
+import oauthRoutes from './routes/oauth.js';
+import publicV1Routes from './routes/v1/index.js';
 import { setupSwagger } from './swagger.js';
 import { initializeCAIA } from './services/caia.js';
 import { withQueryAuditContext } from './db/queryAudit.js';
@@ -192,6 +194,10 @@ export function createApp(corsOrigin: string = 'http://localhost:5173'): express
 
   // API documentation (no auth needed)
   setupSwagger(app);
+
+  // Public platform routes. These are intentionally isolated from legacy /api routes.
+  app.use('/oauth', oauthRoutes);
+  app.use('/api/v1', publicV1Routes);
 
   // Setup routes (CSRF protected - first-time setup only)
   app.use('/api/setup', conditionalCsrf, setupRoutes);
