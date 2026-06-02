@@ -1,4 +1,9 @@
-import { ShipClient } from '@ship/sdk';
+import {
+  ShipApiError,
+  ShipHttpError,
+  ShipNetworkError,
+  ShipClient,
+} from '@ship/sdk';
 import { FileTokenStore } from './tokenStore.js';
 
 type LoginArgs = {
@@ -7,11 +12,33 @@ type LoginArgs = {
   scopes: string[];
 };
 
+type DocsArgs = {
+  baseUrl: string;
+};
+
+type DocsListArgs = DocsArgs & {
+  limit?: number;
+  cursor?: string;
+};
+
+type DocsGetArgs = DocsArgs & {
+  id: string;
+};
+
+type DocsCreateArgs = DocsArgs & {
+  title: string;
+};
+
 export async function runCli(argv: string[]): Promise<void> {
   const [command, ...rest] = argv;
 
   if (command === 'login') {
     await login(parseLoginArgs(rest));
+    return;
+  }
+
+  if (command === 'docs') {
+    await docs(rest);
     return;
   }
 
@@ -36,6 +63,53 @@ async function login(args: LoginArgs): Promise<void> {
 
   const me = await client.me();
   console.log(`Logged in as ${me.user.email}`);
+}
+
+async function docs(argv: string[]): Promise<void> {
+  const [subcommand, ...rest] = argv;
+
+  try {
+    if (subcommand === 'ls') {
+      const args = parseDocsListArgs(rest);
+      const client = await createAuthenticatedClient(args.baseUrl);
+      printJson(await client.documents.list({ limit: args.limit, cursor: args.cursor }));
+      return;
+    }
+
+    if (subcommand === 'get') {
+      const args = parseDocsGetArgs(rest);
+      const client = await createAuthenticatedClient(args.baseUrl);
+      printJson(await client.documents.get(args.id));
+      return;
+    }
+
+    if (subcommand === 'create') {
+      const args = parseDocsCreateArgs(rest);
+      const client = await createAuthenticatedClient(args.baseUrl);
+      printJson(await client.documents.create({ title: args.title }));
+      return;
+    }
+  } catch (error) {
+    throw formatCliError(error);
+  }
+
+  printUsage();
+  if (subcommand && subcommand !== 'help' && subcommand !== '--help' && subcommand !== '-h') {
+    throw new Error(`Unknown docs command: ${subcommand}`);
+  }
+}
+
+async function createAuthenticatedClient(baseUrl: string): Promise<ShipClient> {
+  const tokenStore = new FileTokenStore();
+  const tokens = await tokenStore.load();
+  if (!tokens?.accessToken) {
+    throw new Error('No Ship auth token found. Run `ship login` first.');
+  }
+
+  return new ShipClient({
+    baseUrl,
+    token: tokens.accessToken,
+  });
 }
 
 function parseLoginArgs(argv: string[]): LoginArgs {
@@ -75,6 +149,104 @@ function parseLoginArgs(argv: string[]): LoginArgs {
   return args;
 }
 
+function parseDocsListArgs(argv: string[]): DocsListArgs {
+  const args: DocsListArgs = {
+    baseUrl: process.env.SHIP_BASE_URL ?? 'http://localhost:3000',
+  };
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--base-url') {
+      args.baseUrl = requireValue(argv, index, arg);
+      index += 1;
+      continue;
+    }
+
+    if (arg === '--limit') {
+      args.limit = parsePositiveInteger(requireValue(argv, index, arg), arg);
+      index += 1;
+      continue;
+    }
+
+    if (arg === '--cursor') {
+      args.cursor = requireValue(argv, index, arg);
+      index += 1;
+      continue;
+    }
+
+    throw new Error(`Unknown docs ls option: ${arg ?? ''}`);
+  }
+
+  return args;
+}
+
+function parseDocsGetArgs(argv: string[]): DocsGetArgs {
+  const { positional, baseUrl } = parseDocsCommandArgs(argv, 'docs get');
+  const id = positional[0];
+  if (positional.length !== 1 || !id) {
+    throw new Error('ship docs get requires exactly one document id');
+  }
+
+  return {
+    baseUrl,
+    id,
+  };
+}
+
+function parseDocsCreateArgs(argv: string[]): DocsCreateArgs {
+  const args: DocsCreateArgs = {
+    baseUrl: process.env.SHIP_BASE_URL ?? 'http://localhost:3000',
+    title: '',
+  };
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--base-url') {
+      args.baseUrl = requireValue(argv, index, arg);
+      index += 1;
+      continue;
+    }
+
+    if (arg === '--title') {
+      args.title = requireValue(argv, index, arg);
+      index += 1;
+      continue;
+    }
+
+    throw new Error(`Unknown docs create option: ${arg ?? ''}`);
+  }
+
+  if (!args.title.trim()) {
+    throw new Error('ship docs create requires --title <title>');
+  }
+
+  return args;
+}
+
+function parseDocsCommandArgs(argv: string[], commandName: string): { baseUrl: string; positional: string[] } {
+  const positional: string[] = [];
+  let baseUrl = process.env.SHIP_BASE_URL ?? 'http://localhost:3000';
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--base-url') {
+      baseUrl = requireValue(argv, index, arg);
+      index += 1;
+      continue;
+    }
+
+    if (arg?.startsWith('--')) {
+      throw new Error(`Unknown ${commandName} option: ${arg}`);
+    }
+
+    if (arg) {
+      positional.push(arg);
+    }
+  }
+
+  return { baseUrl, positional };
+}
+
 function requireValue(argv: string[], index: number, flag: string): string {
   const value = argv[index + 1];
   if (!value || value.startsWith('--')) {
@@ -84,6 +256,57 @@ function requireValue(argv: string[], index: number, flag: string): string {
   return value;
 }
 
+function parsePositiveInteger(value: string, flag: string): number {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`${flag} requires a positive integer`);
+  }
+
+  return parsed;
+}
+
+function printJson(value: unknown): void {
+  console.log(JSON.stringify(value, null, 2));
+}
+
+function formatCliError(error: unknown): Error {
+  if (error instanceof ShipApiError) {
+    const requestSuffix = ` (request_id: ${error.requestId})`;
+    if (isAuthApiErrorCode(error.code)) {
+      return new Error(`Authentication failed: ${error.message}. Run \`ship login\` to refresh access.${requestSuffix}`);
+    }
+
+    if (error.code === 'forbidden') {
+      return new Error(`Authorization failed: ${error.message}${requestSuffix}`);
+    }
+
+    return new Error(`Ship API error: ${error.message}${requestSuffix}`);
+  }
+
+  if (error instanceof ShipNetworkError) {
+    return new Error('Unable to reach Ship API. Check SHIP_BASE_URL or --base-url.');
+  }
+
+  if (error instanceof ShipHttpError) {
+    return new Error(error.message);
+  }
+
+  return error instanceof Error ? error : new Error('Ship CLI failed');
+}
+
+function isAuthApiErrorCode(code: ShipApiError['code']): boolean {
+  return code === 'unauthorized'
+    || code === 'missing_bearer'
+    || code === 'malformed_bearer'
+    || code === 'invalid_token'
+    || code === 'token_expired'
+    || code === 'invalid_grant';
+}
+
 function printUsage(): void {
-  console.log('Usage: ship login --client-id <client_id> [--base-url <url>] [--scope <scope>]');
+  console.log('Usage:');
+  console.log('  ship login --client-id <client_id> [--base-url <url>] [--scope <scope>]');
+  console.log('  ship docs ls [--base-url <url>] [--limit <n>] [--cursor <cursor>]');
+  console.log('  ship docs get <id> [--base-url <url>]');
+  console.log('  ship docs create --title <title> [--base-url <url>]');
 }
