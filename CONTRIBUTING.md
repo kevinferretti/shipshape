@@ -46,6 +46,8 @@ git checkout -b skip-codex-review/docs-typo
 
 This only skips the automated Codex review jobs. Normal CI, required approvals, and human review expectations still apply.
 
+For the rest of the agent CI branch names, labels, workflow variables, and runner notes, see [Codex CI Automation Reference](docs/codex-ci-automation.md).
+
 ## Development Setup
 
 ```bash
