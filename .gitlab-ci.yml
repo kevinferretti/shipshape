@@ -97,13 +97,13 @@ variables:
     value: "false"
     description: "Set to true only to enable the legacy AWS lite deployment jobs on the default branch."
   OVH_CD_ENABLED:
-    value: "false"
-    description: "Set to true to deploy the OVH container stack from the default branch."
+    value: "true"
+    description: "Set to false to disable OVH container CD from the default branch."
   OVH_SSH_HOST:
     value: "100.78.38.82"
     description: "OVH deploy SSH host. Defaults to the tailnet address."
   OVH_SSH_USER:
-    value: "ubuntu"
+    value: "codex"
     description: "OVH deploy SSH user."
   OVH_SSH_PORT:
     value: "22"
@@ -716,8 +716,25 @@ smoke:ovh:
   script:
     - test -n "$OVH_APP_URL"
     - test -n "$OVH_AUDIT_URL"
-    - curl --fail --silent --show-error --retry 12 --retry-delay 10 "$OVH_APP_URL/health"
+    - health_json="$(curl --fail --silent --show-error --retry 12 --retry-delay 10 "$OVH_APP_URL/health")"; printf '%s\n' "$health_json"; printf '%s' "$health_json" | grep -F "\"commit\":\"$CI_COMMIT_SHA\""
     - curl --fail --silent --show-error --retry 6 --retry-delay 10 "$OVH_APP_URL/" | grep -i "<html"
+    - curl --fail --silent --show-error --retry 6 --retry-delay 10 "$OVH_APP_URL/api/v1/openapi.json" | grep -F '"openapi":"3.1.0"'
+    - curl --fail --silent --show-error --retry 6 --retry-delay 10 "$OVH_APP_URL/oauth/device/verify" | grep -F '<h1>Device login</h1>'
+    - |
+      developer_webhooks_status="$(
+        curl --silent --show-error --retry 6 --retry-delay 10 \
+          --output /tmp/developer-webhooks.json \
+          --write-out '%{http_code}' \
+          "$OVH_APP_URL/api/developer/webhooks"
+      )"
+      cat /tmp/developer-webhooks.json
+      test "$developer_webhooks_status" = "401"
+      grep -F '"UNAUTHORIZED"' /tmp/developer-webhooks.json
+    - |
+      index_html="$(curl --fail --silent --show-error --retry 6 --retry-delay 10 "$OVH_APP_URL/")"
+      main_js="$(printf '%s' "$index_html" | sed -n 's/.*src="\([^"]*index-[^"]*\.js\)".*/\1/p' | head -n1)"
+      test -n "$main_js"
+      curl --fail --silent --show-error --retry 6 --retry-delay 10 "$OVH_APP_URL$main_js" | grep -F "DeveloperPortalPage"
     - curl --fail --silent --show-error --retry 12 --retry-delay 10 "$OVH_AUDIT_URL/audit-api/health"
 
 audit:manual:
