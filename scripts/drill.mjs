@@ -247,7 +247,6 @@ async function timed(name, fn) {
 
 async function provisionDrillWorkspace() {
   const clientId = `ship_oac_ttfe_${runId}`;
-  const clientSecret = `ship_oas_ttfe_${runId}`;
   const sessionId = crypto.randomBytes(32).toString('hex');
   const email = `ttfe-${runId}@ship.local`;
 
@@ -277,14 +276,13 @@ async function provisionDrillWorkspace() {
   await pool.query(
     `INSERT INTO oauth_apps (
        workspace_id, owner_user_id, name, client_id, client_secret_hash,
-       redirect_uris, requested_scopes
+       client_type, redirect_uris, requested_scopes
      )
-     VALUES ($1, $2, 'TTFE Drill CLI App', $3, $4, $5, $6)`,
+     VALUES ($1, $2, 'TTFE Drill CLI App', $3, NULL, 'public', $4, $5)`,
     [
       currentWorkspaceId,
       currentUserId,
       clientId,
-      sha256Hex(clientSecret),
       ['http://127.0.0.1/callback'],
       ['documents:read', 'documents:write', 'webhooks:manage'],
     ],
@@ -404,10 +402,6 @@ async function cleanupDrillRows({ workspaceId: id, userId: currentUserId, userEm
       [currentUserId, currentUserEmail],
     );
   }
-}
-
-function sha256Hex(value) {
-  return crypto.createHash('sha256').update(value).digest('hex');
 }
 
 async function getFreePort() {
