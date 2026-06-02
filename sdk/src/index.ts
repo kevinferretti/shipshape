@@ -3,6 +3,11 @@ export { DocumentsClient } from './documents/DocumentsClient.js';
 export { IssuesClient } from './issues/IssuesClient.js';
 export { SprintsClient } from './sprints/SprintsClient.js';
 export { WebhooksClient } from './webhooks/WebhooksClient.js';
+export {
+  BrowserLocalStorageTokenStore,
+  FileTokenStore,
+  MemoryTokenStore,
+} from './auth/tokenStores.js';
 export { paginateCursor } from './pagination.js';
 export { verifyWebhook } from './webhooks.js';
 export {
@@ -27,6 +32,7 @@ export type {
   CreateDocumentInput,
   CreateIssueInput,
   CreateWebhookSubscriptionInput,
+  ShipAuthorizationCodeFlow,
   DeviceLoginOptions,
   DeviceLoginPrompt,
   ITokenStore,
@@ -54,11 +60,13 @@ export type {
   ShipTokenSet,
   ShipWebhookDelivery,
   ShipWebhookSubscription,
+  ShipClientAuthorizationCodeFlowOptions,
   UpdateIssueInput,
   UpdateIssueStatusInput,
   WebhookDeliveryStatus,
   WebhookEventType,
 } from './types.js';
+export type { BrowserStorageLike } from './auth/tokenStores.js';
 export type {
   CursorPage,
   CursorPageOptions,

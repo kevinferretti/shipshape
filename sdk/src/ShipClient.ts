@@ -2,6 +2,7 @@ import { DocumentsClient } from './documents/DocumentsClient.js';
 import { IssuesClient } from './issues/IssuesClient.js';
 import { SprintsClient } from './sprints/SprintsClient.js';
 import { WebhooksClient } from './webhooks/WebhooksClient.js';
+import { createPkcePair, randomBase64Url } from './auth/pkce.js';
 import {
   ShipApiError,
   ShipHttpError,
@@ -9,8 +10,10 @@ import {
   isShipApiErrorResponse,
 } from './errors.js';
 import type {
+  ShipAuthorizationCodeFlow,
   DeviceLoginOptions,
   DeviceLoginPrompt,
+  ShipClientAuthorizationCodeFlowOptions,
   ShipClientFromTokenStoreOptions,
   ShipClientOptions,
   ShipMe,
@@ -44,6 +47,77 @@ export class ShipClient {
     this.issues = new IssuesClient(this);
     this.sprints = new SprintsClient(this);
     this.webhooks = new WebhooksClient(this);
+  }
+
+  /**
+   * Starts an OAuth Authorization Code + PKCE flow.
+   *
+   * The helper always uses PKCE S256. It returns the authorization URL plus the
+   * generated code verifier so browser or server redirect handlers can persist
+   * them across the OAuth redirect. Call `exchange(code)` after validating the
+   * returned state to redeem the code, save the token set, and receive an
+   * authenticated `ShipClient`.
+   */
+  static async authorizationCodeFlow(
+    options: ShipClientAuthorizationCodeFlowOptions,
+  ): Promise<ShipAuthorizationCodeFlow> {
+    const baseUrl = normalizeBaseUrl(options.baseUrl ?? 'http://localhost:3000');
+    const fetchImpl = options.fetch ?? globalThis.fetch;
+    if (!fetchImpl) {
+      throw new Error('ShipClient.authorizationCodeFlow requires a fetch implementation');
+    }
+
+    const pkce = await createPkcePair(options.codeVerifier);
+    const state = options.state ?? randomBase64Url(16);
+    const authorizationUrl = new URL('/oauth/authorize', baseUrl);
+    authorizationUrl.searchParams.set('response_type', 'code');
+    authorizationUrl.searchParams.set('client_id', options.clientId);
+    authorizationUrl.searchParams.set('redirect_uri', options.redirectUri);
+    authorizationUrl.searchParams.set('code_challenge', pkce.challenge);
+    authorizationUrl.searchParams.set('code_challenge_method', 'S256');
+    authorizationUrl.searchParams.set('state', state);
+    if (options.scope && options.scope.length > 0) {
+      authorizationUrl.searchParams.set('scope', options.scope.join(' '));
+    }
+
+    return {
+      authorizationUrl: authorizationUrl.toString(),
+      codeVerifier: pkce.verifier,
+      codeChallenge: pkce.challenge,
+      codeChallengeMethod: 'S256',
+      state,
+      exchange: async (code: string) => {
+        const tokenResponse = await oauthFormRequest<AuthorizationCodeTokenResponse>(
+          fetchImpl,
+          baseUrl,
+          '/oauth/token',
+          {
+            grant_type: 'authorization_code',
+            code,
+            redirect_uri: options.redirectUri,
+            client_id: options.clientId,
+            code_verifier: pkce.verifier,
+          },
+        );
+
+        const tokenSet: ShipTokenSet = {
+          accessToken: tokenResponse.access_token,
+          refreshToken: tokenResponse.refresh_token,
+          clientId: options.clientId,
+          tokenType: 'Bearer',
+          expiresAt: new Date(Date.now() + tokenResponse.expires_in * 1000).toISOString(),
+          scope: parseScopeString(tokenResponse.scope),
+          tokenId: tokenResponse.token_id,
+        };
+        await options.tokenStore.save(tokenSet);
+
+        return new ShipClient({
+          baseUrl,
+          token: tokenSet.accessToken,
+          fetch: fetchImpl,
+        });
+      },
+    };
   }
 
   static async deviceLogin(options: DeviceLoginOptions): Promise<ShipClient> {
@@ -281,6 +355,8 @@ type RefreshTokenResponse = {
   refresh_token_expires_in?: number;
   token_id?: string;
 };
+
+type AuthorizationCodeTokenResponse = RefreshTokenResponse;
 
 type DeviceTokenErrorResponse = {
   error: string;

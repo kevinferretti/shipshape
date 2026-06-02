@@ -1,5 +1,11 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
 import {
+  BrowserLocalStorageTokenStore,
+  FileTokenStore,
+  MemoryTokenStore,
   ShipClient,
   ShipApiError,
   ShipHttpError,
@@ -190,6 +196,75 @@ describe('ShipClient', () => {
       ['/api/v1/sprints/sprint%2Fid', 'GET'],
       ['/api/v1/sprints/sprint%2Fid/start', 'POST'],
       ['/api/v1/sprints/sprint%2Fid/complete', 'POST'],
+    ]);
+  });
+
+  it('iterates document, issue, and sprint pages until cursors are exhausted', async () => {
+    const fetchMock = vi.fn(async (input: URL | RequestInfo) => {
+      const url = input instanceof URL ? input : new URL(String(input));
+
+      if (url.pathname === '/api/v1/documents') {
+        return jsonResponse({
+          data: [
+            {
+              id: url.searchParams.get('cursor') === 'next-doc-cursor' ? 'doc-id-2' : 'doc-id-1',
+              document_type: 'wiki',
+              title: 'Doc',
+              content: null,
+              created_at: '2026-01-01T00:00:00.000Z',
+              updated_at: '2026-01-01T00:00:00.000Z',
+            },
+          ],
+          next_cursor: url.searchParams.has('cursor') ? null : 'next-doc-cursor',
+        });
+      }
+
+      if (url.pathname === '/api/v1/issues') {
+        return jsonResponse({
+          data: [shipIssue({ id: url.searchParams.get('cursor') === 'next-issue-cursor' ? 'issue-id-2' : 'issue-id-1' })],
+          next_cursor: url.searchParams.has('cursor') ? null : 'next-issue-cursor',
+        });
+      }
+
+      return jsonResponse({
+        data: [shipSprint({ id: url.searchParams.get('cursor') === 'next-sprint-cursor' ? 'sprint-id-2' : 'sprint-id-1' })],
+        next_cursor: url.searchParams.has('cursor') ? null : 'next-sprint-cursor',
+      });
+    });
+    const client = new ShipClient({
+      baseUrl: 'https://ship.example.com',
+      token: 'pf_at_test',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const documents: Array<{ id: string }> = [];
+    for await (const document of client.documents.iterate({ limit: 1 })) {
+      documents.push(document);
+    }
+
+    const issues: Array<{ id: string }> = [];
+    for await (const issue of client.issues.iterate({ limit: 1, state: 'todo' })) {
+      issues.push(issue);
+    }
+
+    const sprints: Array<{ id: string }> = [];
+    for await (const sprint of client.sprints.iterate({ limit: 1, status: 'planning' })) {
+      sprints.push(sprint);
+    }
+
+    expect(documents.map((document) => document.id)).toEqual(['doc-id-1', 'doc-id-2']);
+    expect(issues.map((issue) => issue.id)).toEqual(['issue-id-1', 'issue-id-2']);
+    expect(sprints.map((sprint) => sprint.id)).toEqual(['sprint-id-1', 'sprint-id-2']);
+    expect(fetchMock.mock.calls.map(([url]) => [
+      (url as URL).pathname,
+      (url as URL).searchParams.get('cursor'),
+    ])).toEqual([
+      ['/api/v1/documents', null],
+      ['/api/v1/documents', 'next-doc-cursor'],
+      ['/api/v1/issues', null],
+      ['/api/v1/issues', 'next-issue-cursor'],
+      ['/api/v1/sprints', null],
+      ['/api/v1/sprints', 'next-sprint-cursor'],
     ]);
   });
 
@@ -496,6 +571,82 @@ describe('ShipClient', () => {
     });
   });
 
+  it('builds an authorization-code PKCE URL and exchanges the callback code', async () => {
+    const fetchMock = vi.fn(async (input: URL | RequestInfo) => {
+      const url = input instanceof URL ? input : new URL(String(input));
+      if (url.pathname === '/oauth/token') {
+        return jsonResponse({
+          access_token: 'pf_at_auth_code',
+          token_type: 'Bearer',
+          expires_in: 900,
+          scope: 'documents:read issues:read',
+          refresh_token: 'pf_rt_auth_code',
+          refresh_token_expires_in: 2592000,
+          token_id: 'auth-code-token-id',
+        });
+      }
+
+      return jsonResponse({
+        app: { id: 'app-id', clientId: 'ship_oac_web', name: 'Web app' },
+        user: { id: 'user-id', email: 'web@example.com', name: 'Web User' },
+        workspace: { id: 'workspace-id', name: 'Workspace', role: 'admin' },
+        scopes: ['documents:read', 'issues:read'],
+        token_id: 'auth-code-token-id',
+        request_id: 'req_sdk_auth_code',
+      });
+    });
+    const tokenStore = new MemoryTokenStore();
+
+    const flow = await ShipClient.authorizationCodeFlow({
+      baseUrl: 'https://ship.example.com',
+      clientId: 'ship_oac_web',
+      redirectUri: 'https://app.example.com/callback',
+      scope: ['documents:read', 'issues:read'],
+      state: 'state-test',
+      codeVerifier: 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHI',
+      fetch: fetchMock as unknown as typeof fetch,
+      tokenStore,
+    });
+
+    const authorizeUrl = new URL(flow.authorizationUrl);
+    expect(authorizeUrl.pathname).toBe('/oauth/authorize');
+    expect(authorizeUrl.searchParams.get('response_type')).toBe('code');
+    expect(authorizeUrl.searchParams.get('client_id')).toBe('ship_oac_web');
+    expect(authorizeUrl.searchParams.get('redirect_uri')).toBe('https://app.example.com/callback');
+    expect(authorizeUrl.searchParams.get('scope')).toBe('documents:read issues:read');
+    expect(authorizeUrl.searchParams.get('code_challenge_method')).toBe('S256');
+    expect(authorizeUrl.searchParams.get('state')).toBe('state-test');
+    expect(flow.codeChallengeMethod).toBe('S256');
+    expect(flow.codeVerifier).toBe('abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHI');
+
+    const client = await flow.exchange('callback-code');
+
+    const tokenRequestBody = fetchMock.mock.calls[0]?.[1]?.body as URLSearchParams;
+    expect([...tokenRequestBody.entries()]).toEqual([
+      ['grant_type', 'authorization_code'],
+      ['code', 'callback-code'],
+      ['redirect_uri', 'https://app.example.com/callback'],
+      ['client_id', 'ship_oac_web'],
+      ['code_verifier', 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHI'],
+    ]);
+    await expect(tokenStore.load()).resolves.toMatchObject({
+      accessToken: 'pf_at_auth_code',
+      refreshToken: 'pf_rt_auth_code',
+      clientId: 'ship_oac_web',
+      tokenType: 'Bearer',
+      scope: ['documents:read', 'issues:read'],
+      tokenId: 'auth-code-token-id',
+    });
+    await expect(client.me()).resolves.toMatchObject({
+      request_id: 'req_sdk_auth_code',
+    });
+    expect(fetchMock.mock.calls.at(-1)?.[1]).toMatchObject({
+      headers: {
+        Authorization: 'Bearer pf_at_auth_code',
+      },
+    });
+  });
+
   it('refreshes an expired stored public-client token without a client secret', async () => {
     const fetchMock = vi.fn(async (input: URL | RequestInfo, init?: RequestInit) => {
       const url = input instanceof URL ? input : new URL(String(input));
@@ -567,6 +718,52 @@ describe('ShipClient', () => {
         Authorization: 'Bearer pf_at_refreshed',
       },
     });
+  });
+
+  it('provides memory, browser localStorage, and file token stores', async () => {
+    const tokens = {
+      accessToken: 'pf_at_store',
+      refreshToken: 'pf_rt_store',
+      clientId: 'ship_oac_store',
+      tokenType: 'Bearer' as const,
+      expiresAt: new Date(Date.now() + 900_000).toISOString(),
+      scope: ['documents:read'],
+      tokenId: 'store-token-id',
+    };
+
+    const memoryStore = new MemoryTokenStore();
+    await memoryStore.save(tokens);
+    await expect(memoryStore.load()).resolves.toEqual(tokens);
+    await memoryStore.clear();
+    await expect(memoryStore.load()).resolves.toBeNull();
+
+    const storage = new Map<string, string>();
+    const browserStore = new BrowserLocalStorageTokenStore('ship.test.tokens', {
+      getItem: (key) => storage.get(key) ?? null,
+      setItem: (key, value) => {
+        storage.set(key, value);
+      },
+      removeItem: (key) => {
+        storage.delete(key);
+      },
+    });
+    await browserStore.save(tokens);
+    await expect(browserStore.load()).resolves.toEqual(tokens);
+    await browserStore.clear();
+    await expect(browserStore.load()).resolves.toBeNull();
+
+    const tempDir = await mkdtemp(join(tmpdir(), 'ship-sdk-token-store-'));
+    const filePath = join(tempDir, 'tokens.json');
+    try {
+      const fileStore = new FileTokenStore(filePath);
+      await fileStore.save(tokens);
+      expect(JSON.parse(await readFile(filePath, 'utf8'))).toEqual(tokens);
+      await expect(fileStore.load()).resolves.toEqual(tokens);
+      await fileStore.clear();
+      await expect(fileStore.load()).resolves.toBeNull();
+    } finally {
+      await rm(tempDir, { recursive: true, force: true });
+    }
   });
 });
 

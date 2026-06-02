@@ -1,4 +1,5 @@
 import { SUPPORTED_WEBHOOK_EVENT_TYPES, type WebhookEventType } from '@ship/shared';
+import type { ShipClient } from './ShipClient.js';
 
 export type JsonValue =
   | null
@@ -19,6 +20,26 @@ export type ShipClientFromTokenStoreOptions = {
   clientId?: string;
   tokenStore: ITokenStore;
   fetch?: typeof fetch;
+};
+
+export type ShipClientAuthorizationCodeFlowOptions = {
+  baseUrl?: string;
+  clientId: string;
+  redirectUri: string;
+  scope?: string[];
+  state?: string;
+  codeVerifier?: string;
+  tokenStore: ITokenStore;
+  fetch?: typeof fetch;
+};
+
+export type ShipAuthorizationCodeFlow = {
+  authorizationUrl: string;
+  codeVerifier: string;
+  codeChallenge: string;
+  codeChallengeMethod: 'S256';
+  state: string;
+  exchange(code: string): Promise<ShipClient>;
 };
 
 export type ShipTokenSet = {
