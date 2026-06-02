@@ -324,10 +324,10 @@ export class WebhookService {
 
     const eventRow = await pool.query<{ id: string }>(
       `INSERT INTO webhook_events (workspace_id, event_type, platform_event_id, idempotency_key, payload)
-       VALUES ($1, $2, $3, $3::text, $4)
+       VALUES ($1, $2, $3::uuid, $4::text, $5::jsonb)
        ON CONFLICT (platform_event_id) DO UPDATE SET payload = EXCLUDED.payload
        RETURNING id`,
-      [workspaceId, event.type, event.id, JSON.stringify(event)]
+      [workspaceId, event.type, event.id, event.id, JSON.stringify(event)]
     );
     const webhookEventId = eventRow.rows[0]?.id;
     if (!webhookEventId) {

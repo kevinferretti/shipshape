@@ -199,7 +199,8 @@ describe('public v1 webhooks API', () => {
     expect(created.status).toBe(201);
     const received = await waitFor(() => receivedDeliveries.find((delivery) => {
       const body = JSON.parse(delivery.rawBody);
-      return body.data?.document?.id === created.body.id;
+      return body.data?.document?.id === created.body.id
+        && delivery.headers['ship-webhook-id'] === subscription.body.id;
     }));
     expect(received).toBeDefined();
     expect(received!.receivedAt - started).toBeLessThan(2000);

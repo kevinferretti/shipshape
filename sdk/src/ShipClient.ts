@@ -1,4 +1,5 @@
 import { DocumentsClient } from './documents/DocumentsClient.js';
+import { WebhooksClient } from './webhooks/WebhooksClient.js';
 import {
   ShipApiError,
   ShipHttpError,
@@ -15,6 +16,7 @@ import type {
 
 export class ShipClient {
   readonly documents: DocumentsClient;
+  readonly webhooks: WebhooksClient;
 
   private readonly baseUrl: string;
   private readonly token: string;
@@ -34,6 +36,7 @@ export class ShipClient {
     }
 
     this.documents = new DocumentsClient(this);
+    this.webhooks = new WebhooksClient(this);
   }
 
   static async deviceLogin(options: DeviceLoginOptions): Promise<ShipClient> {
