@@ -6,6 +6,8 @@ import {
   ACCESS_TOKEN_TTL_SECONDS,
   AUTHORIZATION_CODE_TTL_MS,
   AUTHORIZATION_REQUEST_TTL_MS,
+  DEVICE_CODE_DEFAULT_INTERVAL_SECONDS,
+  DEVICE_CODE_TTL_MS,
   REFRESH_TOKEN_TTL_MS,
   assertRequestedScopesAllowed,
   cleanupExpiredOAuthFlowArtifacts,
@@ -13,6 +15,8 @@ import {
   generateAccessToken,
   generateAuthorizationCode,
   generateCsrfToken,
+  generateDeviceCode,
+  generateUserCode,
   generateRefreshToken,
   getValidSession,
   hashOAuthToken,
@@ -60,15 +64,234 @@ const refreshTokenBodySchema = z.object({
   client_secret: z.string().optional(),
 });
 
+const deviceCodeBodySchema = z.object({
+  client_id: z.string().min(1),
+  scope: z.string().optional().default(''),
+});
+
+const deviceVerifyQuerySchema = z.object({
+  user_code: z.string().optional().default(''),
+});
+
+const deviceVerifyBodySchema = z.object({
+  user_code: z.string().min(1),
+  csrf_token: z.string().optional().default(''),
+  decision: z.enum(['approve', 'deny']).optional().default('approve'),
+});
+
+const deviceTokenBodySchema = z.object({
+  grant_type: z.literal('urn:ietf:params:oauth:grant-type:device_code'),
+  device_code: z.string().min(1),
+  client_id: z.string().min(1),
+});
+
 const tokenBodySchema = z.discriminatedUnion('grant_type', [
   authorizationCodeTokenBodySchema,
   refreshTokenBodySchema,
+  deviceTokenBodySchema,
 ]);
 
 router.use((_req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
   res.setHeader('Content-Security-Policy', "frame-ancestors 'none'");
   next();
+});
+
+router.post('/device/code', async (req, res, next) => {
+  try {
+    const parsed = deviceCodeBodySchema.parse(req.body);
+    const app = await findOAuthApp(parsed.client_id);
+    const scopes = parseScopes(parsed.scope);
+
+    if (!app || app.revoked_at) {
+      res.status(400).json({
+        error: 'invalid_client',
+        error_description: 'OAuth client is invalid',
+      });
+      return;
+    }
+
+    if (!assertRequestedScopesAllowed(app, scopes)) {
+      res.status(400).json({
+        error: 'invalid_scope',
+        error_description: 'Requested scope is not allowed for this OAuth app',
+      });
+      return;
+    }
+
+    await cleanupExpiredOAuthFlowArtifacts();
+
+    const deviceCode = generateDeviceCode();
+    const userCode = await generateUniqueUserCode();
+    await pool.query<never>(
+      `INSERT INTO oauth_device_codes (
+         device_code_hash, user_code_hash, client_id, workspace_id, scopes,
+         poll_interval_seconds, expires_at
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [
+        hashOAuthToken(deviceCode),
+        hashOAuthToken(normalizeUserCode(userCode)),
+        app.client_id,
+        app.workspace_id,
+        scopes,
+        DEVICE_CODE_DEFAULT_INTERVAL_SECONDS,
+        new Date(Date.now() + DEVICE_CODE_TTL_MS),
+      ],
+    );
+
+    const verificationUri = absoluteUrl(req, '/oauth/device/verify');
+    const verificationUriComplete = new URL(verificationUri);
+    verificationUriComplete.searchParams.set('user_code', userCode);
+
+    res.status(200).json({
+      device_code: deviceCode,
+      user_code: userCode,
+      verification_uri: verificationUri,
+      verification_uri_complete: verificationUriComplete.toString(),
+      expires_in: Math.floor(DEVICE_CODE_TTL_MS / 1000),
+      interval: DEVICE_CODE_DEFAULT_INTERVAL_SECONDS,
+    });
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.get('/device/verify', async (req, res, next) => {
+  try {
+    const parsed = deviceVerifyQuerySchema.parse(req.query);
+    const normalizedUserCode = normalizeUserCode(parsed.user_code);
+
+    if (!normalizedUserCode) {
+      renderDeviceCodeEntry(res, '');
+      return;
+    }
+
+    const session = await getValidSession(req);
+    if (!session) {
+      redirectToDeviceLogin(res, parsed.user_code);
+      return;
+    }
+
+    await renderDeviceApprovalOrReject(req, res, normalizedUserCode);
+  } catch (error) {
+    next(error);
+  }
+});
+
+router.post('/device/verify', async (req, res, next) => {
+  try {
+    const parsed = deviceVerifyBodySchema.parse(req.body);
+    const session = await getValidSession(req);
+    const normalizedUserCode = normalizeUserCode(parsed.user_code);
+
+    if (!session) {
+      res.status(401).send('Login required');
+      return;
+    }
+
+    const client = await pool.connect();
+    let transactionOpen = false;
+    try {
+      await client.query<never>('BEGIN');
+      transactionOpen = true;
+      const codeResult = await client.query(
+        `SELECT id, client_id, workspace_id, scopes, csrf_token_hash,
+                verification_session_hash, verification_user_id, expires_at,
+                approved_at, denied_at, consumed_at, verification_attempt_count,
+                verification_locked_until
+         FROM oauth_device_codes
+         WHERE user_code_hash = $1
+         FOR UPDATE`,
+        [hashOAuthToken(normalizedUserCode)],
+      );
+      const deviceCode = codeResult.rows[0];
+
+      if (!deviceCode) {
+        await client.query<never>('ROLLBACK');
+        transactionOpen = false;
+        res.status(400).send('Device code is invalid or expired');
+        return;
+      }
+
+      if (isVerificationLocked(deviceCode.verification_locked_until)) {
+        await client.query<never>('ROLLBACK');
+        transactionOpen = false;
+        res.status(429).send('Too many verification attempts. Please try again later.');
+        return;
+      }
+
+      if (new Date(deviceCode.expires_at).getTime() <= Date.now()) {
+        await incrementDeviceVerificationAttempts(client, deviceCode.id);
+        await client.query<never>('COMMIT');
+        transactionOpen = false;
+        res.status(400).send('Device code is invalid or expired');
+        return;
+      }
+
+      if (deviceCode.approved_at || deviceCode.denied_at || deviceCode.consumed_at) {
+        await client.query<never>('ROLLBACK');
+        transactionOpen = false;
+        res.status(400).send('Device code has already been completed');
+        return;
+      }
+
+      if (
+        deviceCode.csrf_token_hash !== hashOAuthToken(parsed.csrf_token) ||
+        deviceCode.verification_session_hash !== hashOAuthToken(session.sessionId) ||
+        deviceCode.verification_user_id !== session.userId
+      ) {
+        await incrementDeviceVerificationAttempts(client, deviceCode.id);
+        await client.query<never>('COMMIT');
+        transactionOpen = false;
+        res.status(403).send('Invalid device verification CSRF token');
+        return;
+      }
+
+      if (!(await membershipExists(client, session.userId, deviceCode.workspace_id))) {
+        await client.query<never>('ROLLBACK');
+        transactionOpen = false;
+        res.status(403).send('You do not have access to this OAuth app workspace');
+        return;
+      }
+
+      if (parsed.decision === 'deny') {
+        await client.query<never>(
+          `UPDATE oauth_device_codes
+           SET denied_at = NOW(), verification_attempt_count = 0
+           WHERE id = $1`,
+          [deviceCode.id],
+        );
+        await client.query<never>('COMMIT');
+        transactionOpen = false;
+        renderDeviceComplete(res, 'Device login denied.');
+        return;
+      }
+
+      await client.query<never>(
+        `UPDATE oauth_device_codes
+         SET approved_user_id = $1,
+             approved_at = NOW(),
+             verification_attempt_count = 0,
+             verification_locked_until = NULL
+         WHERE id = $2`,
+        [session.userId, deviceCode.id],
+      );
+      await client.query<never>('COMMIT');
+      transactionOpen = false;
+
+      renderDeviceComplete(res, 'Device login approved. You can return to your terminal.');
+    } catch (error) {
+      if (transactionOpen) {
+        await client.query<never>('ROLLBACK');
+      }
+      throw error;
+    } finally {
+      client.release();
+    }
+  } catch (error) {
+    next(error);
+  }
 });
 
 router.get('/authorize', async (req, res, next) => {
@@ -252,6 +475,19 @@ router.post('/token', async (req, res, next) => {
   try {
     const parsed = tokenBodySchema.parse(req.body);
     const app = await findOAuthApp(parsed.client_id);
+
+    if (parsed.grant_type === 'urn:ietf:params:oauth:grant-type:device_code') {
+      if (!app) {
+        throw invalidGrant('OAuth client is invalid');
+      }
+
+      if (app.revoked_at) {
+        throw invalidGrant('OAuth app has been revoked');
+      }
+
+      await exchangeDeviceCode(res, parsed);
+      return;
+    }
 
     if (!app || !validateClientSecret(app, parsed.client_secret)) {
       throw invalidGrant('OAuth client is invalid');
@@ -437,6 +673,137 @@ async function exchangeRefreshToken(
   }
 }
 
+async function exchangeDeviceCode(
+  res: Response,
+  parsed: z.infer<typeof deviceTokenBodySchema>,
+): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query<never>('BEGIN');
+    const deviceResult = await client.query(
+      `SELECT id, client_id, approved_user_id, workspace_id, scopes,
+              poll_interval_seconds, last_poll_at, expires_at, approved_at,
+              denied_at, consumed_at
+       FROM oauth_device_codes
+       WHERE device_code_hash = $1
+       FOR UPDATE`,
+      [hashOAuthToken(parsed.device_code)],
+    );
+    const deviceCode = deviceResult.rows[0];
+
+    if (!deviceCode || deviceCode.client_id !== parsed.client_id) {
+      await client.query<never>('ROLLBACK');
+      sendOAuthTokenError(res, 'invalid_grant', 'Device code is invalid');
+      return;
+    }
+
+    if (deviceCode.consumed_at) {
+      await client.query<never>('ROLLBACK');
+      sendOAuthTokenError(res, 'invalid_grant', 'Device code has already been used');
+      return;
+    }
+
+    if (new Date(deviceCode.expires_at).getTime() <= Date.now()) {
+      await client.query<never>('ROLLBACK');
+      sendOAuthTokenError(res, 'expired_token', 'Device code has expired');
+      return;
+    }
+
+    if (deviceCode.denied_at) {
+      await client.query<never>('ROLLBACK');
+      sendOAuthTokenError(res, 'access_denied', 'Device authorization was denied');
+      return;
+    }
+
+    const now = Date.now();
+    const lastPollAt = deviceCode.last_poll_at
+      ? new Date(deviceCode.last_poll_at).getTime()
+      : null;
+    const pollIntervalMs = Number(deviceCode.poll_interval_seconds) * 1000;
+    if (lastPollAt !== null && now - lastPollAt < pollIntervalMs) {
+      const nextInterval = Number(deviceCode.poll_interval_seconds) + 5;
+      await client.query<never>(
+        `UPDATE oauth_device_codes
+         SET poll_interval_seconds = $1,
+             last_poll_at = NOW()
+         WHERE id = $2`,
+        [nextInterval, deviceCode.id],
+      );
+      await client.query<never>('COMMIT');
+      sendOAuthTokenError(res, 'slow_down', 'Polling interval is too fast', {
+        interval: nextInterval,
+      });
+      return;
+    }
+
+    await client.query<never>(
+      `UPDATE oauth_device_codes
+       SET last_poll_at = NOW()
+       WHERE id = $1`,
+      [deviceCode.id],
+    );
+
+    if (!deviceCode.approved_at || !deviceCode.approved_user_id) {
+      await client.query<never>('COMMIT');
+      sendOAuthTokenError(res, 'authorization_pending', 'Device authorization is pending', {
+        interval: Number(deviceCode.poll_interval_seconds),
+      });
+      return;
+    }
+
+    if (!(await membershipExists(client, deviceCode.approved_user_id, deviceCode.workspace_id))) {
+      await client.query<never>('ROLLBACK');
+      sendOAuthTokenError(res, 'invalid_grant', 'Workspace membership is no longer valid');
+      return;
+    }
+
+    const tokenPair = await issueTokenPair(client, {
+      clientId: parsed.client_id,
+      userId: deviceCode.approved_user_id,
+      workspaceId: deviceCode.workspace_id,
+      scopes: deviceCode.scopes ?? [],
+    });
+
+    await client.query<never>(
+      `UPDATE oauth_device_codes
+       SET consumed_at = NOW()
+       WHERE id = $1`,
+      [deviceCode.id],
+    );
+    await client.query<never>('COMMIT');
+
+    res.json({
+      access_token: tokenPair.accessToken,
+      token_type: 'Bearer',
+      expires_in: ACCESS_TOKEN_TTL_SECONDS,
+      scope: (deviceCode.scopes ?? []).join(' '),
+      refresh_token: tokenPair.refreshToken,
+      refresh_token_expires_in: Math.floor(REFRESH_TOKEN_TTL_MS / 1000),
+      token_id: tokenPair.accessTokenId,
+    });
+  } catch (error) {
+    if (!(error instanceof ApiError)) {
+      await client.query<never>('ROLLBACK');
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+function sendOAuthTokenError(
+  res: Response,
+  error: string,
+  description: string,
+  extra: Record<string, unknown> = {},
+): void {
+  res.status(400).json({
+    error,
+    error_description: description,
+    ...extra,
+  });
+}
+
 router.use(
   (
     error: unknown,
@@ -580,6 +947,11 @@ function redirectToLogin(res: Response, requestId: string): void {
   res.redirect(302, `/login?returnTo=${encodeURIComponent(returnTo)}`);
 }
 
+function redirectToDeviceLogin(res: Response, userCode: string): void {
+  const returnTo = `/oauth/device/verify?user_code=${encodeURIComponent(userCode)}`;
+  res.redirect(302, `/login?returnTo=${encodeURIComponent(returnTo)}`);
+}
+
 function redirectWithOAuthError(
   res: Response,
   redirectUri: string,
@@ -594,6 +966,165 @@ function redirectWithOAuthError(
 
 function invalidGrant(message: string): ApiError {
   return new ApiError('invalid_grant', message);
+}
+
+async function renderDeviceApprovalOrReject(
+  req: Request,
+  res: Response,
+  normalizedUserCode: string,
+): Promise<void> {
+  const session = await getValidSession(req);
+  if (!session) {
+    redirectToDeviceLogin(res, normalizedUserCode);
+    return;
+  }
+
+  const result = await pool.query(
+    `SELECT id, client_id, workspace_id, scopes, expires_at, approved_at, denied_at, consumed_at
+     FROM oauth_device_codes
+     WHERE user_code_hash = $1`,
+    [hashOAuthToken(normalizedUserCode)],
+  );
+  const deviceCode = result.rows[0];
+
+  if (!deviceCode || new Date(deviceCode.expires_at).getTime() <= Date.now()) {
+    renderDeviceCodeEntry(res, normalizedUserCode, 'Device code is invalid or expired.');
+    return;
+  }
+
+  if (deviceCode.approved_at || deviceCode.consumed_at) {
+    renderDeviceComplete(res, 'Device login has already been approved.');
+    return;
+  }
+
+  if (deviceCode.denied_at) {
+    renderDeviceComplete(res, 'Device login has already been denied.');
+    return;
+  }
+
+  const app = await findOAuthApp(deviceCode.client_id);
+  if (!app || app.revoked_at) {
+    renderDeviceCodeEntry(res, normalizedUserCode, 'OAuth app is invalid.');
+    return;
+  }
+
+  if (!(await userHasWorkspaceMembership(session.userId, app.workspace_id))) {
+    res.status(403).send('You do not have access to this OAuth app workspace');
+    return;
+  }
+
+  const csrfToken = generateCsrfToken();
+  await pool.query<never>(
+    `UPDATE oauth_device_codes
+     SET csrf_token_hash = $1,
+         verification_session_hash = $2,
+         verification_user_id = $3
+     WHERE id = $4`,
+    [
+      hashOAuthToken(csrfToken),
+      hashOAuthToken(session.sessionId),
+      session.userId,
+      deviceCode.id,
+    ],
+  );
+
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(
+    renderDeviceApprovalHtml({
+      appName: app.name,
+      scopes: deviceCode.scopes ?? [],
+      userCode: formatUserCode(normalizedUserCode),
+      csrfToken,
+    }),
+  );
+}
+
+function renderDeviceCodeEntry(
+  res: Response,
+  userCode: string,
+  errorMessage = '',
+): void {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(renderDeviceEntryHtml(formatUserCode(userCode), errorMessage));
+}
+
+function renderDeviceComplete(res: Response, message: string): void {
+  res.setHeader('Content-Type', 'text/html; charset=utf-8');
+  res.setHeader('Cache-Control', 'no-store');
+  res.send(`<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Device login</title>
+  </head>
+  <body>
+    <main>
+      <h1>Device login</h1>
+      <p>${escapeHtml(message)}</p>
+    </main>
+  </body>
+</html>`);
+}
+
+function isVerificationLocked(lockedUntil: unknown): boolean {
+  return Boolean(lockedUntil && new Date(String(lockedUntil)).getTime() > Date.now());
+}
+
+async function incrementDeviceVerificationAttempts(
+  client: Pick<typeof pool, 'query'>,
+  deviceCodeId: string,
+): Promise<void> {
+  await client.query<never>(
+    `UPDATE oauth_device_codes
+     SET verification_attempt_count = verification_attempt_count + 1,
+         verification_locked_until = CASE
+           WHEN verification_attempt_count + 1 >= 5
+           THEN NOW() + INTERVAL '15 minutes'
+           ELSE verification_locked_until
+         END
+     WHERE id = $1`,
+    [deviceCodeId],
+  );
+}
+
+async function generateUniqueUserCode(): Promise<string> {
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const userCode = generateUserCode();
+    const existing = await pool.query(
+      `SELECT id
+       FROM oauth_device_codes
+       WHERE user_code_hash = $1 AND expires_at > NOW()`,
+      [hashOAuthToken(normalizeUserCode(userCode))],
+    );
+
+    if (!existing.rows[0]) {
+      return userCode;
+    }
+  }
+
+  throw new Error('Failed to generate unique OAuth user code');
+}
+
+function normalizeUserCode(userCode: string): string {
+  return userCode.toUpperCase().replace(/[^A-Z0-9]/g, '');
+}
+
+function formatUserCode(userCode: string): string {
+  const normalized = normalizeUserCode(userCode);
+  if (normalized.length <= 4) {
+    return normalized;
+  }
+
+  return `${normalized.slice(0, 4)}-${normalized.slice(4)}`;
+}
+
+function absoluteUrl(req: Request, path: string): string {
+  const forwardedProto = req.headers['x-forwarded-proto'];
+  const protocol = typeof forwardedProto === 'string' ? forwardedProto.split(',')[0] : req.protocol;
+  return `${protocol}://${req.get('host')}${path}`;
 }
 
 async function membershipExists(
@@ -709,6 +1240,66 @@ function renderConsentHtml(input: {
       ${scopes}
       <form method="post" action="/oauth/authorize/consent">
         <input type="hidden" name="request_id" value="${escapeHtml(input.requestId)}">
+        <input type="hidden" name="csrf_token" value="${escapeHtml(input.csrfToken)}">
+        <button type="submit" name="decision" value="approve">Authorize</button>
+        <button type="submit" name="decision" value="deny">Deny</button>
+      </form>
+    </main>
+  </body>
+</html>`;
+}
+
+function renderDeviceEntryHtml(userCode: string, errorMessage: string): string {
+  const error = errorMessage
+    ? `<p role="alert">${escapeHtml(errorMessage)}</p>`
+    : '';
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Device login</title>
+  </head>
+  <body>
+    <main>
+      <h1>Device login</h1>
+      ${error}
+      <form method="get" action="/oauth/device/verify">
+        <label for="user_code">Code</label>
+        <input id="user_code" name="user_code" value="${escapeHtml(userCode)}" autocomplete="one-time-code">
+        <button type="submit">Continue</button>
+      </form>
+    </main>
+  </body>
+</html>`;
+}
+
+function renderDeviceApprovalHtml(input: {
+  appName: string;
+  scopes: string[];
+  userCode: string;
+  csrfToken: string;
+}): string {
+  const scopes =
+    input.scopes.length > 0
+      ? `<ul>${input.scopes.map((scope) => `<li>${escapeHtml(scope)}</li>`).join('')}</ul>`
+      : '<p>This app is requesting basic account access.</p>';
+
+  return `<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Authorize ${escapeHtml(input.appName)}</title>
+  </head>
+  <body>
+    <main>
+      <h1>Authorize ${escapeHtml(input.appName)}</h1>
+      <p>Confirm code <strong>${escapeHtml(input.userCode)}</strong>.</p>
+      ${scopes}
+      <form method="post" action="/oauth/device/verify">
+        <input type="hidden" name="user_code" value="${escapeHtml(input.userCode)}">
         <input type="hidden" name="csrf_token" value="${escapeHtml(input.csrfToken)}">
         <button type="submit" name="decision" value="approve">Authorize</button>
         <button type="submit" name="decision" value="deny">Deny</button>

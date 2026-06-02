@@ -17,10 +17,14 @@ export type {
 } from './errors.js';
 export type {
   CreateDocumentInput,
+  DeviceLoginOptions,
+  DeviceLoginPrompt,
+  ITokenStore,
   JsonValue,
   ListDocumentsOptions,
   ListDocumentsResponse,
   ShipClientOptions,
   ShipDocument,
   ShipMe,
+  ShipTokenSet,
 } from './types.js';

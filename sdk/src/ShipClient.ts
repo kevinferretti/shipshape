@@ -5,7 +5,13 @@ import {
   ShipNetworkError,
   isShipApiErrorResponse,
 } from './errors.js';
-import type { ShipClientOptions, ShipMe } from './types.js';
+import type {
+  DeviceLoginOptions,
+  DeviceLoginPrompt,
+  ShipClientOptions,
+  ShipMe,
+  ShipTokenSet,
+} from './types.js';
 
 export class ShipClient {
   readonly documents: DocumentsClient;
@@ -28,6 +34,92 @@ export class ShipClient {
     }
 
     this.documents = new DocumentsClient(this);
+  }
+
+  static async deviceLogin(options: DeviceLoginOptions): Promise<ShipClient> {
+    const baseUrl = normalizeBaseUrl(options.baseUrl ?? 'http://localhost:3000');
+    const fetchImpl = options.fetch ?? globalThis.fetch;
+    if (!fetchImpl) {
+      throw new Error('ShipClient.deviceLogin requires a fetch implementation');
+    }
+
+    const deviceCodeResponse = await oauthFormRequest<DeviceCodeResponse>(
+      fetchImpl,
+      baseUrl,
+      '/oauth/device/code',
+      {
+        client_id: options.clientId,
+        ...(options.scope && options.scope.length > 0 ? { scope: options.scope.join(' ') } : {}),
+      },
+    );
+
+    const prompt: DeviceLoginPrompt = {
+      userCode: deviceCodeResponse.user_code,
+      verificationUri: deviceCodeResponse.verification_uri,
+      verificationUriComplete: deviceCodeResponse.verification_uri_complete,
+      expiresIn: deviceCodeResponse.expires_in,
+      interval: deviceCodeResponse.interval,
+    };
+    await options.onVerificationRequired?.(prompt);
+
+    const sleep = options.sleep ?? defaultSleep;
+    let intervalSeconds = deviceCodeResponse.interval;
+    const expiresAtMs = Date.now() + deviceCodeResponse.expires_in * 1000;
+
+    while (Date.now() < expiresAtMs) {
+      await sleep(intervalSeconds * 1000);
+
+      const tokenResponse = await oauthFormRequest<DeviceTokenResponse>(
+        fetchImpl,
+        baseUrl,
+        '/oauth/token',
+        {
+          grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+          device_code: deviceCodeResponse.device_code,
+          client_id: options.clientId,
+        },
+        { allowOAuthErrors: true },
+      );
+
+      if (isOAuthPollingError(tokenResponse)) {
+        if (tokenResponse.error === 'authorization_pending') {
+          intervalSeconds = numberOrDefault(tokenResponse.interval, intervalSeconds);
+          continue;
+        }
+
+        if (tokenResponse.error === 'slow_down') {
+          intervalSeconds = numberOrDefault(tokenResponse.interval, intervalSeconds + 5);
+          continue;
+        }
+
+        throw new ShipHttpError(
+          tokenResponse.error_description ?? `OAuth device login failed: ${tokenResponse.error}`,
+          400,
+          tokenResponse,
+        );
+      }
+
+      const tokenSet: ShipTokenSet = {
+        accessToken: tokenResponse.access_token,
+        refreshToken: tokenResponse.refresh_token,
+        tokenType: 'Bearer',
+        expiresAt: new Date(Date.now() + tokenResponse.expires_in * 1000).toISOString(),
+        scope: parseScopeString(tokenResponse.scope),
+        tokenId: tokenResponse.token_id,
+      };
+      await options.tokenStore.save(tokenSet);
+
+      return new ShipClient({
+        baseUrl,
+        token: tokenSet.accessToken,
+        fetch: fetchImpl,
+      });
+    }
+
+    throw new ShipHttpError('OAuth device login expired', 400, {
+      error: 'expired_token',
+      error_description: 'Device code has expired',
+    });
   }
 
   async me(): Promise<ShipMe> {
@@ -90,4 +182,72 @@ async function readJsonBody(response: Response): Promise<unknown> {
   } catch (error) {
     throw new ShipHttpError('Ship API returned invalid JSON', response.status, text);
   }
+}
+
+type DeviceCodeResponse = {
+  device_code: string;
+  user_code: string;
+  verification_uri: string;
+  verification_uri_complete: string;
+  expires_in: number;
+  interval: number;
+};
+
+type DeviceTokenSuccessResponse = {
+  access_token: string;
+  token_type: 'Bearer';
+  expires_in: number;
+  scope?: string;
+  refresh_token?: string;
+  refresh_token_expires_in?: number;
+  token_id?: string;
+};
+
+type DeviceTokenErrorResponse = {
+  error: string;
+  error_description?: string;
+  interval?: number;
+};
+
+type DeviceTokenResponse = DeviceTokenSuccessResponse | DeviceTokenErrorResponse;
+
+async function oauthFormRequest<TResponse>(
+  fetchImpl: typeof fetch,
+  baseUrl: string,
+  path: string,
+  body: Record<string, string>,
+  options: { allowOAuthErrors?: boolean } = {},
+): Promise<TResponse> {
+  const response = await fetchImpl(new URL(path, baseUrl), {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams(body),
+  });
+  const responseBody = await readJsonBody(response);
+
+  if (!response.ok && !options.allowOAuthErrors) {
+    throw new ShipHttpError(`Ship OAuth returned HTTP ${response.status}`, response.status, responseBody);
+  }
+
+  return responseBody as TResponse;
+}
+
+function isOAuthPollingError(response: DeviceTokenResponse): response is DeviceTokenErrorResponse {
+  return 'error' in response;
+}
+
+function numberOrDefault(value: unknown, fallback: number): number {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+function parseScopeString(scope: string | undefined): string[] {
+  return scope ? scope.trim().split(/\s+/).filter(Boolean) : [];
+}
+
+async function defaultSleep(milliseconds: number): Promise<void> {
+  await new Promise((resolve) => {
+    setTimeout(resolve, milliseconds);
+  });
 }

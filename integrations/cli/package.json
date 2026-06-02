@@ -1,0 +1,26 @@
+{
+  "name": "@ship/cli",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Ship command-line integration",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "ship": "./dist/cli.js"
+  },
+  "scripts": {
+    "build": "pnpm --filter @ship/sdk build && tsc",
+    "clean": "rm -rf dist",
+    "type-check": "pnpm --filter @ship/sdk build && tsc --noEmit",
+    "test": "pnpm --filter @ship/sdk build && vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@ship/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.3",
+    "typescript": "^5.7.2",
+    "vitest": "^4.0.16"
+  }
+}

@@ -148,6 +148,158 @@ describe('OAuth authorization code + PKCE public API flow', () => {
     });
   });
 
+  it('completes device authorization grant and accesses /api/v1/me', async () => {
+    const device = await request(app)
+      .post('/oauth/device/code')
+      .type('form')
+      .send({
+        client_id: clientId,
+        scope: 'documents:read',
+      });
+
+    expect(device.status).toBe(200);
+    expect(device.body.device_code).toMatch(/^pf_dc_/);
+    expect(device.body.user_code).toMatch(/^[A-Z0-9]{4}-[A-Z0-9]{4}$/);
+    expect(device.body.verification_uri).toMatch(/\/oauth\/device\/verify$/);
+    expect(device.body.verification_uri_complete).toContain(device.body.user_code);
+    expect(device.body.interval).toBe(5);
+
+    const pending = await exchangeDeviceCode(device.body.device_code);
+    expect(pending.status).toBe(400);
+    expect(pending.body).toMatchObject({
+      error: 'authorization_pending',
+      interval: 5,
+    });
+
+    const tooFast = await exchangeDeviceCode(device.body.device_code);
+    expect(tooFast.status).toBe(400);
+    expect(tooFast.body).toMatchObject({
+      error: 'slow_down',
+      interval: 10,
+    });
+
+    const verify = await request(app)
+      .get('/oauth/device/verify')
+      .query({ user_code: device.body.user_code })
+      .set('Cookie', sessionCookie);
+    expect(verify.status).toBe(200);
+    expect(verify.headers['x-frame-options']).toBe('DENY');
+    expect(verify.headers['content-security-policy']).toContain(
+      "frame-ancestors 'none'",
+    );
+    expect(verify.text).toContain('Authorize Test OAuth Client');
+
+    const approval = await request(app)
+      .post('/oauth/device/verify')
+      .set('Cookie', sessionCookie)
+      .type('form')
+      .send({
+        user_code: extractHidden(verify.text, 'user_code'),
+        csrf_token: extractHidden(verify.text, 'csrf_token'),
+        decision: 'approve',
+      });
+    expect(approval.status).toBe(200);
+    expect(approval.text).toContain('Device login approved');
+
+    await pool.query<never>(
+      `UPDATE oauth_device_codes
+       SET last_poll_at = NOW() - (poll_interval_seconds * INTERVAL '1 second')
+       WHERE device_code_hash = $1`,
+      [hashOAuthToken(device.body.device_code)],
+    );
+
+    const tokenResponse = await exchangeDeviceCode(device.body.device_code);
+    expect(tokenResponse.status).toBe(200);
+    expect(tokenResponse.body.access_token).toMatch(/^pf_at_/);
+    expect(tokenResponse.body.refresh_token).toMatch(/^pf_rt_/);
+
+    const me = await request(app)
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${tokenResponse.body.access_token}`)
+      .set('x-request-id', 'req_device_me');
+
+    expect(me.status).toBe(200);
+    expect(me.body.user.id).toBe(userId);
+    expect(me.body.app.clientId).toBe(clientId);
+    expect(me.body.request_id).toBe('req_device_me');
+  });
+
+  it('returns access_denied for denied device authorization', async () => {
+    const device = await createDeviceCode();
+    const verify = await request(app)
+      .get('/oauth/device/verify')
+      .query({ user_code: device.user_code })
+      .set('Cookie', sessionCookie);
+
+    const denial = await request(app)
+      .post('/oauth/device/verify')
+      .set('Cookie', sessionCookie)
+      .type('form')
+      .send({
+        user_code: extractHidden(verify.text, 'user_code'),
+        csrf_token: extractHidden(verify.text, 'csrf_token'),
+        decision: 'deny',
+      });
+    expect(denial.status).toBe(200);
+
+    const tokenResponse = await exchangeDeviceCode(device.device_code);
+    expect(tokenResponse.status).toBe(400);
+    expect(tokenResponse.body).toEqual({
+      error: 'access_denied',
+      error_description: 'Device authorization was denied',
+    });
+  });
+
+  it('returns expired_token for expired device codes', async () => {
+    const device = await createDeviceCode();
+    await pool.query<never>(
+      `UPDATE oauth_device_codes
+       SET expires_at = NOW() - INTERVAL '1 second'
+       WHERE device_code_hash = $1`,
+      [hashOAuthToken(device.device_code)],
+    );
+
+    const tokenResponse = await exchangeDeviceCode(device.device_code);
+    expect(tokenResponse.status).toBe(400);
+    expect(tokenResponse.body).toEqual({
+      error: 'expired_token',
+      error_description: 'Device code has expired',
+    });
+  });
+
+  it('rate-limits repeated invalid device verification attempts for a user code', async () => {
+    const device = await createDeviceCode();
+    const verify = await request(app)
+      .get('/oauth/device/verify')
+      .query({ user_code: device.user_code })
+      .set('Cookie', sessionCookie);
+    const postedUserCode = extractHidden(verify.text, 'user_code');
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const response = await request(app)
+        .post('/oauth/device/verify')
+        .set('Cookie', sessionCookie)
+        .type('form')
+        .send({
+          user_code: postedUserCode,
+          csrf_token: 'wrong-csrf',
+          decision: 'approve',
+        });
+      expect(response.status).toBe(403);
+    }
+
+    const locked = await request(app)
+      .post('/oauth/device/verify')
+      .set('Cookie', sessionCookie)
+      .type('form')
+      .send({
+        user_code: postedUserCode,
+        csrf_token: extractHidden(verify.text, 'csrf_token'),
+        decision: 'approve',
+      });
+    expect(locked.status).toBe(429);
+  });
+
   it('rotates refresh tokens on one-time use', async () => {
     const original = await issueTokenPair('state_refresh_rotation');
 
@@ -695,6 +847,30 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       refresh_token: refreshToken,
       client_id: clientId,
       client_secret: clientSecret,
+    });
+  }
+
+  async function createDeviceCode(): Promise<{ device_code: string; user_code: string }> {
+    const response = await request(app)
+      .post('/oauth/device/code')
+      .type('form')
+      .send({
+        client_id: clientId,
+        scope: 'documents:read',
+      });
+
+    expect(response.status).toBe(200);
+    return {
+      device_code: response.body.device_code,
+      user_code: response.body.user_code,
+    };
+  }
+
+  async function exchangeDeviceCode(deviceCode: string) {
+    return request(app).post('/oauth/token').type('form').send({
+      grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+      device_code: deviceCode,
+      client_id: clientId,
     });
   }
 });
