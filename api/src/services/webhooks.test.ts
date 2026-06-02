@@ -11,6 +11,7 @@ vi.mock('dns/promises', () => ({
 vi.mock('../db/client.js', () => ({
   pool: {
     query: vi.fn(),
+    connect: vi.fn(),
   },
 }));
 
@@ -23,6 +24,7 @@ describe('webhook target validation', () => {
     process.env.NODE_ENV = originalNodeEnv;
     vi.mocked(dns.lookup).mockReset();
     vi.mocked(pool.query).mockReset();
+    vi.mocked(pool.connect).mockReset();
   });
 
   it('blocks IPv4-mapped IPv6 DNS answers in production', async () => {
@@ -49,9 +51,10 @@ describe('webhook target validation', () => {
 describe('webhook retry processing', () => {
   afterEach(() => {
     vi.mocked(pool.query).mockReset();
+    vi.mocked(pool.connect).mockReset();
   });
 
-  it('claims due retries atomically before delivery', async () => {
+  it('selects due retries without mutating before delivery', async () => {
     vi.mocked(pool.query).mockResolvedValueOnce({ rows: [] } as never);
 
     const processed = await WebhookService.processDueRetries({
@@ -61,11 +64,10 @@ describe('webhook retry processing', () => {
 
     expect(processed).toBe(0);
     const query = vi.mocked(pool.query).mock.calls[0]![0] as string;
-    expect(query).toContain('UPDATE webhook_deliveries d');
-    expect(query).toContain('FOR UPDATE SKIP LOCKED');
-    expect(query).toContain("WHERE status = 'failed'");
-    expect(query).toContain("SET status = 'pending'");
-    expect(query).toContain('RETURNING d.*, e.event_type, e.payload, e.platform_event_id');
+    expect(query).toContain('SELECT d.*, e.event_type, e.payload, e.platform_event_id');
+    expect(query).toContain('LIMIT $2\n       FOR UPDATE OF d SKIP LOCKED');
+    expect(query).toContain("d.status = 'failed'");
+    expect(query).not.toContain("SET status = 'pending'");
   });
 
   it('does not replay a delivery that is already pending', async () => {

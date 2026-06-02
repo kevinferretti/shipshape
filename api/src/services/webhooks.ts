@@ -3,6 +3,7 @@ import dns from 'dns/promises';
 import http from 'http';
 import https from 'https';
 import net from 'net';
+import type { PoolClient } from 'pg';
 import { pool } from '../db/client.js';
 import { inProcessEventBus } from '../platform/events/InProcessEventBus.js';
 import type { DocumentCreatedEvent, PlatformEvent } from '../platform/events/EventRegistry.js';
@@ -15,7 +16,6 @@ const DELIVERY_TIMEOUT_MS = 1500;
 const DNS_TIMEOUT_MS = 1000;
 const RESPONSE_EXCERPT_LIMIT = 4096;
 const MAX_WEBHOOK_REDIRECTS = 3;
-const MAX_WEBHOOK_FAILURES = 6;
 const WEBHOOK_RETRY_BATCH_SIZE = 25;
 
 type SupportedWebhookEventType = typeof SUPPORTED_EVENT_TYPES[number];
@@ -62,6 +62,12 @@ type WebhookHttpResponse = {
 };
 
 type WebhookDeliveryStatus = 'pending' | 'success' | 'failed' | 'dlq';
+
+type WebhookDeliveryAttemptOptions = {
+  expectedStatus?: WebhookDeliveryStatus;
+  dueAtOrBefore?: Date;
+  incrementAttemptNumberOnCompletion?: boolean;
+};
 
 type WebhookDeliveryRow = {
   id: string;
@@ -264,67 +270,42 @@ export class WebhookService {
     if (!delivery) return null;
     if (delivery.status === 'pending') return null;
 
-    const nextAttemptNumber = delivery.attempt_number + 1;
-    const attemptedAt = new Date();
-    const result = await pool.query(
-      `UPDATE webhook_deliveries
-       SET status = 'pending',
-           attempt_number = $3,
-           response_status = NULL,
-           response_excerpt = NULL,
-           error_message = NULL,
-           latency_ms = NULL,
-           attempted_at = $4,
-           next_attempt_at = NULL,
-           completed_at = NULL
-       WHERE workspace_id = $1
-         AND id = $2
-         AND status = $5
-       RETURNING *`,
-      [workspaceId, deliveryId, nextAttemptNumber, attemptedAt, delivery.status]
-    );
-    const updated = result.rows[0];
-    if (!updated) return null;
+    const delivered = await deliverToSubscription(toPendingDelivery(delivery), {
+      expectedStatus: delivery.status,
+      incrementAttemptNumberOnCompletion: true,
+    });
+    if (!delivered) return null;
 
-    queueWebhookDelivery(toPendingDelivery(delivery));
-
-    return toDeliveryDto({ ...updated, event_type: delivery.event_type });
+    const updated = await loadDeliveryForAttempt(workspaceId, deliveryId);
+    return updated ? toDeliveryDto(updated) : null;
   }
 
   static async processDueRetries(options: { now?: Date; limit?: number } = {}): Promise<number> {
+    const now = options.now ?? new Date();
     const result = await pool.query<WebhookDeliveryRow>(
-      `WITH claimed AS (
-         SELECT id
-         FROM webhook_deliveries
-         WHERE status = 'failed'
-           AND next_attempt_at IS NOT NULL
-           AND next_attempt_at <= $1
-         ORDER BY next_attempt_at ASC, id ASC
-         FOR UPDATE SKIP LOCKED
-         LIMIT $2
-       )
-       UPDATE webhook_deliveries d
-       SET status = 'pending',
-           attempt_number = d.attempt_number + 1,
-           response_status = NULL,
-           response_excerpt = NULL,
-           error_message = NULL,
-           latency_ms = NULL,
-           attempted_at = $1,
-           next_attempt_at = NULL,
-           completed_at = NULL
-       FROM claimed c, webhook_events e
-       WHERE d.id = c.id
-         AND e.id = d.webhook_event_id
-       RETURNING d.*, e.event_type, e.payload, e.platform_event_id`,
-      [options.now ?? new Date(), options.limit ?? WEBHOOK_RETRY_BATCH_SIZE]
+      `SELECT d.*, e.event_type, e.payload, e.platform_event_id
+       FROM webhook_deliveries d
+       JOIN webhook_events e ON e.id = d.webhook_event_id
+       WHERE d.status = 'failed'
+         AND d.next_attempt_at IS NOT NULL
+         AND d.next_attempt_at <= $1
+       ORDER BY d.next_attempt_at ASC, d.id ASC
+       LIMIT $2
+       FOR UPDATE OF d SKIP LOCKED`,
+      [now, options.limit ?? WEBHOOK_RETRY_BATCH_SIZE]
     );
 
+    let processed = 0;
     for (const delivery of result.rows) {
-      await deliverToSubscription(toPendingDelivery(delivery));
+      const delivered = await deliverToSubscription(toPendingDelivery(delivery), {
+        expectedStatus: 'failed',
+        dueAtOrBefore: now,
+        incrementAttemptNumberOnCompletion: true,
+      });
+      if (delivered) processed += 1;
     }
 
-    return result.rows.length;
+    return processed;
   }
 
   private static async enqueueDocumentCreatedDeliveries(event: DocumentCreatedEvent): Promise<void> {
@@ -423,13 +404,29 @@ function queueWebhookDelivery(
 }
 
 async function deliverToSubscription(
-  pendingDelivery: PendingWebhookDelivery
+  pendingDelivery: PendingWebhookDelivery,
+  options: WebhookDeliveryAttemptOptions = {}
+): Promise<boolean> {
+  return withDeliveryAdvisoryLock(pendingDelivery.deliveryId, async (client) => {
+    const shouldStart = await shouldStartDeliveryAttempt(client, pendingDelivery.deliveryId, options);
+    if (!shouldStart) return false;
+    await deliverToSubscriptionWithLock(pendingDelivery, options);
+    return true;
+  });
+}
+
+async function deliverToSubscriptionWithLock(
+  pendingDelivery: PendingWebhookDelivery,
+  options: WebhookDeliveryAttemptOptions
 ): Promise<void> {
   const { deliveryId, event } = pendingDelivery;
-  const started = Date.now();
+  const attemptedAt = new Date();
+  const started = attemptedAt.getTime();
 
   try {
-    await markDeliveryAttemptStarted(deliveryId);
+    if (!options.incrementAttemptNumberOnCompletion) {
+      await markDeliveryAttemptStarted(deliveryId);
+    }
     const rawBody = JSON.stringify(event);
     const timestamp = Math.floor(Date.now() / 1000);
     const secret = decryptSigningSecret({
@@ -451,7 +448,10 @@ async function deliverToSubscription(
     const completedAt = new Date();
 
     if (response.ok) {
-      await markDeliverySuccess(deliveryId, response, Date.now() - started, completedAt);
+      await markDeliverySuccess(deliveryId, response, Date.now() - started, completedAt, {
+        attemptedAt,
+        incrementAttemptNumber: options.incrementAttemptNumberOnCompletion === true,
+      });
       return;
     }
 
@@ -459,16 +459,73 @@ async function deliverToSubscription(
       response,
       latencyMs: Date.now() - started,
       completedAt,
+      attemptedAt,
       errorMessage: null,
+      incrementAttemptNumber: options.incrementAttemptNumberOnCompletion === true,
     });
   } catch (error) {
     await markDeliveryFailure(deliveryId, {
       response: null,
       latencyMs: Date.now() - started,
       completedAt: new Date(),
+      attemptedAt,
       errorMessage: errorToMessage(error),
+      incrementAttemptNumber: options.incrementAttemptNumberOnCompletion === true,
     });
   }
+}
+
+async function withDeliveryAdvisoryLock<T>(
+  deliveryId: string,
+  callback: (client: PoolClient) => Promise<T | false>
+): Promise<T | false> {
+  const client = await pool.connect();
+  let lockAcquired = false;
+  try {
+    const lock = await client.query<{ acquired: boolean }>(
+      'SELECT pg_try_advisory_lock(hashtext($1)::bigint) AS acquired',
+      [deliveryId]
+    );
+    lockAcquired = lock.rows[0]?.acquired === true;
+    if (!lockAcquired) return false;
+
+    return await callback(client);
+  } finally {
+    if (lockAcquired) {
+      await client.query('SELECT pg_advisory_unlock(hashtext($1)::bigint)', [deliveryId]).catch((error) => {
+        console.error('Webhook delivery lock release failed:', error);
+      });
+    }
+    client.release();
+  }
+}
+
+async function shouldStartDeliveryAttempt(
+  client: PoolClient,
+  deliveryId: string,
+  options: WebhookDeliveryAttemptOptions
+): Promise<boolean> {
+  if (!options.expectedStatus && !options.dueAtOrBefore) return true;
+
+  const current = await client.query<{
+    status: WebhookDeliveryStatus;
+    next_attempt_at: Date | null;
+  }>(
+    `SELECT status, next_attempt_at
+     FROM webhook_deliveries
+     WHERE id = $1`,
+    [deliveryId]
+  );
+  const row = current.rows[0];
+  if (!row) return false;
+
+  if (options.expectedStatus && row.status !== options.expectedStatus) return false;
+  if (options.dueAtOrBefore) {
+    if (row.status !== 'failed') return false;
+    if (!row.next_attempt_at || row.next_attempt_at > options.dueAtOrBefore) return false;
+  }
+
+  return true;
 }
 
 async function loadDeliveryForAttempt(workspaceId: string, deliveryId: string): Promise<WebhookDeliveryRow | null> {
@@ -518,19 +575,30 @@ async function markDeliverySuccess(
   deliveryId: string,
   response: WebhookHttpResponse,
   latencyMs: number,
-  completedAt: Date
+  completedAt: Date,
+  options: { attemptedAt?: Date; incrementAttemptNumber?: boolean } = {}
 ): Promise<void> {
   await pool.query<never>(
     `UPDATE webhook_deliveries
      SET status = 'success',
+         attempt_number = CASE WHEN $6 THEN attempt_number + 1 ELSE attempt_number END,
          response_status = $2,
          response_excerpt = $3,
          error_message = NULL,
          latency_ms = $4,
+         attempted_at = COALESCE($7::timestamptz, attempted_at),
          next_attempt_at = NULL,
          completed_at = $5
      WHERE id = $1`,
-    [deliveryId, response.status, response.excerpt, latencyMs, completedAt]
+    [
+      deliveryId,
+      response.status,
+      response.excerpt,
+      latencyMs,
+      completedAt,
+      options.incrementAttemptNumber === true,
+      options.attemptedAt ?? null,
+    ]
   );
 }
 
@@ -540,7 +608,9 @@ async function markDeliveryFailure(
     response: WebhookHttpResponse | null;
     latencyMs: number;
     completedAt: Date;
+    attemptedAt?: Date;
     errorMessage: string | null;
+    incrementAttemptNumber?: boolean;
   }
 ): Promise<void> {
   const current = await pool.query<{ attempt_number: number }>(
@@ -549,22 +619,25 @@ async function markDeliveryFailure(
      WHERE id = $1`,
     [deliveryId]
   );
-  const attemptNumber = current.rows[0]?.attempt_number ?? 1;
+  const previousAttemptNumber = current.rows[0]?.attempt_number ?? 1;
+  const attemptNumber = previousAttemptNumber + (failure.incrementAttemptNumber ? 1 : 0);
   const retryable = isRetryableWebhookFailure(failure.response);
   const schedule = retryable
     ? new WebhookRetrySchedule().nextDelayForFailure(attemptNumber)
     : null;
-  const shouldDlq = !retryable || attemptNumber >= MAX_WEBHOOK_FAILURES || !schedule;
+  const shouldDlq = !retryable || !schedule;
 
   await pool.query<never>(
     `UPDATE webhook_deliveries
      SET status = $2,
+         attempt_number = $9,
          response_status = $3,
          response_excerpt = $4,
          error_message = $5,
          latency_ms = $6,
          next_attempt_at = $7,
-         completed_at = $8
+         completed_at = $8,
+         attempted_at = COALESCE($10::timestamptz, attempted_at)
      WHERE id = $1`,
     [
       deliveryId,
@@ -575,6 +648,8 @@ async function markDeliveryFailure(
       failure.latencyMs,
       shouldDlq ? null : schedule.nextAttemptAt,
       failure.completedAt,
+      attemptNumber,
+      failure.attemptedAt ?? null,
     ]
   );
 }

@@ -320,7 +320,7 @@ describe('public v1 webhooks API', () => {
     }));
   });
 
-  it('dead-letters after six retryable failures', async () => {
+  it('uses the final 30 minute retry slot before dead-lettering retryable failures', async () => {
     const failingUrl = await startWebhookListener((_req, _rawBody, res) => {
       res.statusCode = 503;
       res.end('still down');
@@ -335,9 +335,19 @@ describe('public v1 webhooks API', () => {
       await WebhookService.processDueRetries({ now: new Date('2999-01-01T00:00:00.000Z') });
     }
 
+    const finalScheduledRetry = await waitForDelivery(subscription.body.id, 'failed');
+    expect(finalScheduledRetry).toEqual(expect.objectContaining({
+      attempt_number: 6,
+      response_status: 503,
+      response_excerpt: 'still down',
+      next_attempt_at: expect.any(String),
+    }));
+
+    await WebhookService.processDueRetries({ now: new Date('2999-01-01T00:00:00.000Z') });
+
     const dlq = await waitForDelivery(subscription.body.id, 'dlq');
     expect(dlq).toEqual(expect.objectContaining({
-      attempt_number: 6,
+      attempt_number: 7,
       response_status: 503,
       response_excerpt: 'still down',
       next_attempt_at: null,
@@ -367,7 +377,7 @@ describe('public v1 webhooks API', () => {
     expect(replay.body).toEqual(expect.objectContaining({
       id: dlq.id,
       attempt_number: 2,
-      status: 'pending',
+      status: 'success',
       next_attempt_at: null,
     }));
 
