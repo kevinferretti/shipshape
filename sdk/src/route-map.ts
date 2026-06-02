@@ -25,4 +25,29 @@ export const SDK_PUBLIC_ROUTE_METHODS = [
     path: '/documents',
     sdkMethod: 'ShipClient.documents.create',
   },
+  {
+    method: 'GET',
+    path: '/webhooks',
+    sdkMethod: 'ShipClient.webhooks.list',
+  },
+  {
+    method: 'POST',
+    path: '/webhooks',
+    sdkMethod: 'ShipClient.webhooks.create',
+  },
+  {
+    method: 'POST',
+    path: '/webhooks/:id/rotate',
+    sdkMethod: 'ShipClient.webhooks.rotate',
+  },
+  {
+    method: 'GET',
+    path: '/webhooks/deliveries',
+    sdkMethod: 'ShipClient.webhooks.listDeliveries',
+  },
+  {
+    method: 'POST',
+    path: '/webhooks/deliveries/:id/replay',
+    sdkMethod: 'ShipClient.webhooks.replayDelivery',
+  },
 ] as const satisfies readonly SdkPublicRouteMethod[];

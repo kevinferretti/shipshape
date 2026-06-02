@@ -74,6 +74,60 @@ describe('ShipClient', () => {
     });
   });
 
+  it('sends webhook management requests through the public API', async () => {
+    const fetchMock = vi.fn(async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = input instanceof URL ? input : new URL(String(input));
+      if (url.pathname === '/api/v1/webhooks/deliveries/delivery-id/replay') {
+        return jsonResponse(webhookDelivery({ status: 'success', attempt_number: 2 }));
+      }
+      if (url.pathname === '/api/v1/webhooks/deliveries') {
+        return jsonResponse({ data: [webhookDelivery()] });
+      }
+      if (url.pathname === '/api/v1/webhooks/subscription-id/rotate') {
+        return jsonResponse(webhookSubscription({ signing_secret: 'whsec_rotated' }));
+      }
+      if (url.pathname === '/api/v1/webhooks' && init?.method === 'POST') {
+        return jsonResponse(webhookSubscription({ signing_secret: 'whsec_created' }), { status: 201 });
+      }
+      return jsonResponse({ data: [webhookSubscription()] });
+    });
+    const client = new ShipClient({
+      baseUrl: 'https://ship.example.com',
+      token: 'pf_at_test',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.webhooks.create({
+      target_url: 'https://hooks.example.com/ship',
+      event_types: ['document.created'],
+    })).resolves.toMatchObject({ signing_secret: 'whsec_created' });
+    await expect(client.webhooks.list()).resolves.toMatchObject({ data: [{ id: 'subscription-id' }] });
+    await expect(client.webhooks.listDeliveries({ limit: 25 })).resolves.toMatchObject({
+      data: [{ id: 'delivery-id' }],
+    });
+    await expect(client.webhooks.rotate('subscription-id')).resolves.toMatchObject({
+      signing_secret: 'whsec_rotated',
+    });
+    await expect(client.webhooks.replayDelivery('delivery-id')).resolves.toMatchObject({
+      status: 'success',
+      attempt_number: 2,
+    });
+
+    const deliveryListUrl = fetchMock.mock.calls[2]?.[0] as URL;
+    expect(deliveryListUrl.pathname).toBe('/api/v1/webhooks/deliveries');
+    expect(deliveryListUrl.searchParams.get('limit')).toBe('25');
+    expect(fetchMock.mock.calls.map(([url, init]) => [
+      (url as URL).pathname,
+      init?.method,
+    ])).toEqual([
+      ['/api/v1/webhooks', 'POST'],
+      ['/api/v1/webhooks', 'GET'],
+      ['/api/v1/webhooks/deliveries', 'GET'],
+      ['/api/v1/webhooks/subscription-id/rotate', 'POST'],
+      ['/api/v1/webhooks/deliveries/delivery-id/replay', 'POST'],
+    ]);
+  });
+
   it('maps public ApiError responses to typed SDK errors', async () => {
     const fetchMock = vi.fn(async () => jsonResponse({
       code: 'forbidden',
@@ -208,4 +262,39 @@ function jsonResponse(body: unknown, init: { status?: number } = {}): Response {
       'Content-Type': 'application/json',
     },
   });
+}
+
+function webhookSubscription(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'subscription-id',
+    target_url: 'https://hooks.example.com/ship',
+    event_types: ['document.created'],
+    active: true,
+    signing_secret_fingerprint: 'fp_123',
+    signing_secret_version: 1,
+    created_at: '2026-01-01T00:00:00.000Z',
+    updated_at: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function webhookDelivery(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'delivery-id',
+    webhook_subscription_id: 'subscription-id',
+    webhook_event_id: 'event-id',
+    event_type: 'document.created',
+    signing_secret_version: 1,
+    attempt_number: 1,
+    status: 'failed',
+    request_url: 'https://hooks.example.com/ship',
+    response_status: 500,
+    response_excerpt: 'retry me',
+    error_message: null,
+    latency_ms: 12,
+    attempted_at: '2026-01-01T00:00:00.000Z',
+    next_attempt_at: '2026-01-01T00:05:00.000Z',
+    completed_at: null,
+    ...overrides,
+  };
 }

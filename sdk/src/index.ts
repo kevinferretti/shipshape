@@ -1,5 +1,6 @@
 export { ShipClient } from './ShipClient.js';
 export { DocumentsClient } from './documents/DocumentsClient.js';
+export { WebhooksClient } from './webhooks/WebhooksClient.js';
 export { verifyWebhook } from './webhooks.js';
 export {
   SHIP_API_ERROR_CODES,
@@ -17,16 +18,25 @@ export type {
   ShipSdkError,
 } from './errors.js';
 export type {
+  CreatedShipWebhookSubscription,
   CreateDocumentInput,
+  CreateWebhookSubscriptionInput,
   DeviceLoginOptions,
   DeviceLoginPrompt,
   ITokenStore,
   JsonValue,
   ListDocumentsOptions,
   ListDocumentsResponse,
+  ListWebhookDeliveriesOptions,
+  ListWebhookDeliveriesResponse,
+  ListWebhookSubscriptionsResponse,
   ShipClientOptions,
   ShipDocument,
   ShipMe,
   ShipTokenSet,
+  ShipWebhookDelivery,
+  ShipWebhookSubscription,
+  WebhookDeliveryStatus,
+  WebhookEventType,
 } from './types.js';
 export type { VerifyWebhookOptions } from './webhooks.js';

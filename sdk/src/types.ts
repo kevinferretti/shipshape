@@ -89,3 +89,57 @@ export type CreateDocumentInput = {
   title?: string;
   content?: unknown;
 };
+
+export type WebhookEventType = 'document.created';
+
+export type ShipWebhookSubscription = {
+  id: string;
+  target_url: string;
+  event_types: WebhookEventType[];
+  active: boolean;
+  signing_secret_fingerprint: string;
+  signing_secret_version: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CreatedShipWebhookSubscription = ShipWebhookSubscription & {
+  signing_secret: string;
+};
+
+export type CreateWebhookSubscriptionInput = {
+  target_url: string;
+  event_types: WebhookEventType[];
+};
+
+export type ListWebhookSubscriptionsResponse = {
+  data: ShipWebhookSubscription[];
+};
+
+export type WebhookDeliveryStatus = 'pending' | 'success' | 'failed' | 'dlq';
+
+export type ShipWebhookDelivery = {
+  id: string;
+  webhook_subscription_id: string;
+  webhook_event_id: string;
+  event_type: WebhookEventType;
+  signing_secret_version: number;
+  attempt_number: number;
+  status: WebhookDeliveryStatus;
+  request_url: string;
+  response_status: number | null;
+  response_excerpt: string | null;
+  error_message: string | null;
+  latency_ms: number | null;
+  attempted_at: string;
+  next_attempt_at: string | null;
+  completed_at: string | null;
+};
+
+export type ListWebhookDeliveriesOptions = {
+  limit?: number;
+};
+
+export type ListWebhookDeliveriesResponse = {
+  data: ShipWebhookDelivery[];
+};
