@@ -33,7 +33,16 @@ function isStableDocumentCursor(value: unknown): value is StableDocumentCursor {
 
   const candidate = value as Partial<StableDocumentCursor>;
   return typeof candidate.id === 'string'
-    && candidate.id.length > 0
+    && isUuid(candidate.id)
     && typeof candidate.timestamp === 'string'
-    && !Number.isNaN(Date.parse(candidate.timestamp));
+    && isStrictIsoTimestamp(candidate.timestamp);
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+}
+
+function isStrictIsoTimestamp(value: string): boolean {
+  const timestamp = Date.parse(value);
+  return !Number.isNaN(timestamp) && new Date(timestamp).toISOString() === value;
 }

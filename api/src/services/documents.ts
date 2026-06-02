@@ -149,7 +149,7 @@ export class DocumentService {
     const limitParam = `$${params.length}`;
 
     const result = await pool.query(
-      `SELECT id, document_type, title, parent_id, content, created_at, updated_at
+      `SELECT id, document_type, title, content, created_at, updated_at
        FROM documents
        WHERE workspace_id = $1
          AND document_type = 'wiki'

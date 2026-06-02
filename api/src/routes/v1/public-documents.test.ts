@@ -125,7 +125,6 @@ describe('public v1 documents API', () => {
       id: firstDocId,
       document_type: 'wiki',
       title: 'Public newer',
-      parent_id: null,
       content: { type: 'doc', content: [{ type: 'paragraph' }] },
       created_at: '2026-01-02T00:00:00.000Z',
       updated_at: '2026-01-02T00:00:00.000Z',
@@ -170,11 +169,11 @@ describe('public v1 documents API', () => {
       id: expect.any(String),
       document_type: 'wiki',
       title: 'Created by public API',
-      parent_id: null,
       content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hello' }] }] },
     }));
     expect(response.body).not.toHaveProperty('properties');
     expect(response.body).not.toHaveProperty('visibility');
+    expect(response.body).not.toHaveProperty('parent_id');
 
     const internal = await request(app)
       .get('/api/documents')
@@ -204,6 +203,34 @@ describe('public v1 documents API', () => {
     expect(response.status).toBe(403);
     expect(response.body.message).toBe('Missing required scope: documents:write');
     expect(response.body.details).toEqual({ required_scope: 'documents:write' });
+  });
+
+  it('rejects parent_id on public create', async () => {
+    const response = await request(app)
+      .post('/api/v1/documents')
+      .set('Authorization', `Bearer ${readWriteToken}`)
+      .send({
+        title: 'Invalid public child',
+        parent_id: firstDocId,
+      });
+
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe('validation_failed');
+  });
+
+  it('rejects decoded cursors with invalid UUID ids', async () => {
+    const invalidCursor = Buffer.from(JSON.stringify({
+      id: 'not-a-uuid',
+      timestamp: '2026-01-01T00:00:00.000Z',
+    }), 'utf8').toString('base64url');
+
+    const response = await request(app)
+      .get('/api/v1/documents')
+      .query({ cursor: invalidCursor })
+      .set('Authorization', `Bearer ${readToken}`);
+
+    expect(response.status).toBe(400);
+    expect(response.body.code).toBe('validation_failed');
   });
 
   it('paginates with an opaque cursor and remains stable when rows are deleted', async () => {

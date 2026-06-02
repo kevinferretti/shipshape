@@ -174,7 +174,6 @@ export const PublicDocumentSchema = z.object({
   id: z.string().uuid(),
   document_type: z.literal('wiki'),
   title: z.string(),
-  parent_id: z.string().uuid().nullable(),
   content: PublicDocumentContentSchema,
   created_at: z.string().datetime(),
   updated_at: z.string().datetime(),
@@ -187,9 +186,8 @@ export const PublicDocumentsListResponseSchema = z.object({
 
 export const CreatePublicDocumentBodySchema = z.object({
   title: z.string().min(1).max(255).optional().default('Untitled'),
-  parent_id: z.string().uuid().nullable().optional(),
   content: z.unknown().optional(),
-});
+}).strict();
 
 export const publicDocumentsListRoute = definePublicRoute({
   method: 'GET',
@@ -373,7 +371,6 @@ router.post(
         userId: publicAuth.user.id,
         workspaceId: publicAuth.workspace.id,
         title: body.title,
-        parentId: body.parent_id,
         visibility: 'workspace',
         content: body.content,
       });
@@ -410,7 +407,6 @@ function toPublicDocumentDto(doc: any): z.infer<typeof PublicDocumentSchema> {
     id: doc.id,
     document_type: 'wiki',
     title: doc.title,
-    parent_id: doc.parent_id ?? null,
     content: doc.content ?? null,
     created_at: new Date(doc.created_at).toISOString(),
     updated_at: new Date(doc.updated_at).toISOString(),
