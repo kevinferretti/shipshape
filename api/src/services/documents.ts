@@ -1,0 +1,234 @@
+import type { PoolClient } from 'pg';
+import { pool } from '../db/client.js';
+import { isWorkspaceAdmin } from '../middleware/visibility.js';
+
+export type DocumentVisibility = 'private' | 'workspace';
+
+export type DocumentType =
+  | 'wiki'
+  | 'issue'
+  | 'program'
+  | 'project'
+  | 'sprint'
+  | 'person'
+  | 'weekly_plan'
+  | 'weekly_retro';
+
+export type DocumentAssociationInput = {
+  id: string;
+  type: 'program' | 'project' | 'sprint' | 'parent';
+};
+
+export type CreateDocumentInput = {
+  userId: string;
+  workspaceId: string;
+  title: string;
+  documentType: DocumentType;
+  parentId?: string | null;
+  programId?: string | null;
+  sprintId?: string | null;
+  properties?: Record<string, unknown>;
+  visibility?: DocumentVisibility;
+  content?: unknown;
+  belongsTo?: DocumentAssociationInput[];
+};
+
+export type ListVisibleDocumentsInput = {
+  userId: string;
+  workspaceId: string;
+  type?: string;
+  parentId?: string | null;
+  parentIdProvided?: boolean;
+};
+
+export type GetVisibleDocumentInput = {
+  id: string;
+  userId: string;
+  workspaceId: string;
+  includeArchived?: boolean;
+};
+
+export type DocumentAccessResult = {
+  canAccess: boolean;
+  doc: any | null;
+};
+
+export class DocumentService {
+  static async createWikiDocument(input: Omit<CreateDocumentInput, 'documentType'>): Promise<any> {
+    return this.createDocument({
+      ...input,
+      documentType: 'wiki',
+    });
+  }
+
+  static async createDocument(input: CreateDocumentInput): Promise<any> {
+    const client = await pool.connect();
+
+    try {
+      await client.query<never>('BEGIN');
+      const document = await this.createDocumentWithClient(client, input);
+      await client.query<never>('COMMIT');
+      return document;
+    } catch (err) {
+      await client.query<never>('ROLLBACK');
+      throw err;
+    } finally {
+      client.release();
+    }
+  }
+
+  static async listVisibleDocuments(input: ListVisibleDocumentsInput): Promise<any[]> {
+    const isAdmin = await isWorkspaceAdmin(input.userId, input.workspaceId);
+
+    let query = `
+      SELECT id, workspace_id, document_type, title, parent_id, position,
+             ticket_number, properties,
+             created_at, updated_at, created_by, visibility
+      FROM documents
+      WHERE workspace_id = $1
+        AND archived_at IS NULL
+        AND deleted_at IS NULL
+        AND (visibility = 'workspace' OR created_by = $2 OR $3 = TRUE)
+    `;
+    const params: (string | boolean | null)[] = [input.workspaceId, input.userId, isAdmin];
+
+    if (input.type) {
+      query += ` AND document_type = $${params.length + 1}`;
+      params.push(input.type);
+    }
+
+    if (input.parentIdProvided) {
+      if (input.parentId === null) {
+        query += ` AND parent_id IS NULL`;
+      } else {
+        query += ` AND parent_id = $${params.length + 1}`;
+        params.push(input.parentId ?? null);
+      }
+    }
+
+    query += ` ORDER BY position ASC, created_at DESC`;
+
+    const result = await pool.query(query, params);
+    return result.rows.map(flattenListDocumentProperties);
+  }
+
+  static async getVisibleDocument(input: GetVisibleDocumentInput): Promise<any | null> {
+    const { doc, canAccess } = await this.getDocumentAccess(input);
+    return canAccess ? doc : null;
+  }
+
+  static async getDocumentAccess(input: GetVisibleDocumentInput): Promise<DocumentAccessResult> {
+    const archivedFilter = input.includeArchived ? '' : ' AND d.archived_at IS NULL';
+    const result = await pool.query(
+      `SELECT d.*,
+              (d.visibility = 'workspace' OR d.created_by = $2 OR
+               (SELECT role FROM workspace_memberships WHERE workspace_id = $3 AND user_id = $2) = 'admin') as can_access
+       FROM documents d
+       WHERE d.id = $1 AND d.workspace_id = $3${archivedFilter} AND d.deleted_at IS NULL`,
+      [input.id, input.userId, input.workspaceId]
+    );
+
+    if (result.rows.length === 0) {
+      return { canAccess: false, doc: null };
+    }
+
+    return {
+      canAccess: Boolean(result.rows[0].can_access),
+      doc: result.rows[0],
+    };
+  }
+
+  private static async createDocumentWithClient(
+    client: PoolClient,
+    input: CreateDocumentInput
+  ): Promise<any> {
+    const visibility = await resolveCreateVisibility(client, input);
+
+    const result = await client.query(
+      `INSERT INTO documents (workspace_id, document_type, title, parent_id, properties, created_by, visibility, content)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING *`,
+      [
+        input.workspaceId,
+        input.documentType,
+        input.title,
+        input.parentId || null,
+        JSON.stringify(input.properties || {}),
+        input.userId,
+        visibility,
+        input.content ? JSON.stringify(input.content) : null,
+      ]
+    );
+
+    const newDoc = result.rows[0];
+    await createDocumentAssociations(client, newDoc.id, input);
+
+    return newDoc;
+  }
+}
+
+function flattenListDocumentProperties(row: any): any {
+  const props = row.properties || {};
+  return {
+    ...row,
+    state: props.state,
+    priority: props.priority,
+    estimate: props.estimate,
+    assignee_id: props.assignee_id,
+    source: props.source,
+    prefix: props.prefix,
+    color: props.color,
+  };
+}
+
+async function resolveCreateVisibility(
+  client: PoolClient,
+  input: CreateDocumentInput & { workspaceId: string }
+): Promise<DocumentVisibility> {
+  if (input.parentId && !input.visibility) {
+    const parentResult = await client.query(
+      'SELECT visibility FROM documents WHERE id = $1 AND workspace_id = $2',
+      [input.parentId, input.workspaceId]
+    );
+    if (parentResult.rows[0]?.visibility) {
+      return parentResult.rows[0].visibility;
+    }
+  }
+
+  return input.visibility || 'workspace';
+}
+
+async function createDocumentAssociations(
+  client: PoolClient,
+  documentId: string,
+  input: Pick<CreateDocumentInput, 'belongsTo' | 'sprintId' | 'programId'>
+): Promise<void> {
+  if (input.belongsTo && input.belongsTo.length > 0) {
+    for (const assoc of input.belongsTo) {
+      await client.query<never>(
+        `INSERT INTO document_associations (document_id, related_id, relationship_type)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
+        [documentId, assoc.id, assoc.type]
+      );
+    }
+  }
+
+  if (input.sprintId) {
+    await client.query<never>(
+      `INSERT INTO document_associations (document_id, related_id, relationship_type)
+       VALUES ($1, $2, 'sprint')
+       ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
+      [documentId, input.sprintId]
+    );
+  }
+
+  if (input.programId) {
+    await client.query<never>(
+      `INSERT INTO document_associations (document_id, related_id, relationship_type)
+       VALUES ($1, $2, 'program')
+       ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
+      [documentId, input.programId]
+    );
+  }
+}

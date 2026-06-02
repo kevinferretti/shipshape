@@ -1,0 +1,138 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('../db/client.js', () => ({
+  pool: {
+    query: vi.fn(),
+    connect: vi.fn(),
+  },
+}));
+
+vi.mock('../middleware/visibility.js', () => ({
+  isWorkspaceAdmin: vi.fn(),
+}));
+
+import { pool } from '../db/client.js';
+import { isWorkspaceAdmin } from '../middleware/visibility.js';
+import { DocumentService } from './documents.js';
+
+describe('DocumentService', () => {
+  const workspaceId = '00000000-0000-4000-8000-000000000001';
+  const userId = '00000000-0000-4000-8000-000000000002';
+  const parentId = '00000000-0000-4000-8000-000000000003';
+  const documentId = '00000000-0000-4000-8000-000000000004';
+
+  beforeEach(() => {
+    vi.mocked(pool.query).mockReset();
+    vi.mocked(pool.connect).mockReset();
+    vi.mocked(isWorkspaceAdmin).mockReset();
+  });
+
+  it('lists only documents visible in the workspace scope and flattens compatibility fields', async () => {
+    vi.mocked(isWorkspaceAdmin).mockResolvedValue(false);
+    vi.mocked(pool.query).mockResolvedValueOnce({
+      rows: [{
+        id: documentId,
+        properties: {
+          state: 'backlog',
+          priority: 'high',
+          estimate: 3,
+          assignee_id: userId,
+          source: 'internal',
+          prefix: 'ABC',
+          color: '#123456',
+        },
+      }],
+    } as never);
+
+    const documents = await DocumentService.listVisibleDocuments({
+      userId,
+      workspaceId,
+      type: 'wiki',
+      parentId: null,
+      parentIdProvided: true,
+    });
+
+    expect(documents).toEqual([
+      expect.objectContaining({
+        id: documentId,
+        state: 'backlog',
+        priority: 'high',
+        estimate: 3,
+        assignee_id: userId,
+        source: 'internal',
+        prefix: 'ABC',
+        color: '#123456',
+      }),
+    ]);
+    expect(isWorkspaceAdmin).toHaveBeenCalledWith(userId, workspaceId);
+    expect(pool.query).toHaveBeenCalledWith(
+      expect.stringContaining("AND (visibility = 'workspace' OR created_by = $2 OR $3 = TRUE)"),
+      [workspaceId, userId, false, 'wiki']
+    );
+    expect(String(vi.mocked(pool.query).mock.calls[0]?.[0])).toContain('AND parent_id IS NULL');
+  });
+
+  it('returns a document only when the centralized visibility check allows access', async () => {
+    vi.mocked(pool.query).mockResolvedValueOnce({
+      rows: [{
+        id: documentId,
+        title: 'Private doc',
+        can_access: false,
+      }],
+    } as never);
+
+    await expect(DocumentService.getVisibleDocument({ id: documentId, userId, workspaceId }))
+      .resolves.toBeNull();
+
+    expect(pool.query).toHaveBeenCalledWith(
+      expect.stringContaining("(d.visibility = 'workspace' OR d.created_by = $2 OR"),
+      [documentId, userId, workspaceId]
+    );
+  });
+
+  it('creates wiki documents in one transaction with inherited visibility and associations', async () => {
+    const newDoc = { id: documentId, title: 'Child wiki', visibility: 'private' };
+    const client = mockClient([
+      { rows: [] },
+      { rows: [{ visibility: 'private' }] },
+      { rows: [newDoc] },
+      { rows: [] },
+      { rows: [] },
+    ]);
+    vi.mocked(pool.connect).mockResolvedValue(client as never);
+
+    const result = await DocumentService.createWikiDocument({
+      userId,
+      workspaceId,
+      title: 'Child wiki',
+      parentId,
+      sprintId: '00000000-0000-4000-8000-000000000005',
+      belongsTo: [{ id: parentId, type: 'parent' }],
+    });
+
+    expect(result).toEqual(newDoc);
+    expect(client.query).toHaveBeenCalledWith('BEGIN');
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO documents'),
+      [
+        workspaceId,
+        'wiki',
+        'Child wiki',
+        parentId,
+        JSON.stringify({}),
+        userId,
+        'private',
+        null,
+      ]
+    );
+    expect(client.query).toHaveBeenCalledWith('COMMIT');
+    expect(client.release).toHaveBeenCalled();
+  });
+});
+
+function mockClient(results: Array<{ rows: unknown[] }>) {
+  return {
+    query: vi.fn().mockImplementation(() => Promise.resolve(results.shift() ?? { rows: [] })),
+    release: vi.fn(),
+  };
+}
