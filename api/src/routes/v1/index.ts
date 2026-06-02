@@ -369,6 +369,18 @@ const PublicWebhookDeliverySchema = z.object({
   attempted_at: z.string().datetime(),
   next_attempt_at: z.string().datetime().nullable(),
   completed_at: z.string().datetime().nullable(),
+  attempts: z.array(z.object({
+    id: z.string().uuid(),
+    attempt_number: z.number().int().positive(),
+    status: z.enum(['pending', 'success', 'failed', 'dlq']),
+    request_url: z.string().url(),
+    response_status: z.number().int().min(100).max(599).nullable(),
+    response_excerpt: z.string().nullable(),
+    error_message: z.string().nullable(),
+    latency_ms: z.number().int().nonnegative().nullable(),
+    attempted_at: z.string().datetime(),
+    completed_at: z.string().datetime().nullable(),
+  })),
 });
 
 const PublicWebhookDeliveriesListResponseSchema = z.object({

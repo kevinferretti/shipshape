@@ -300,6 +300,19 @@ export interface DeveloperWebhookSubscriptionWithSecret extends DeveloperWebhook
 
 export type DeveloperWebhookDeliveryStatus = 'pending' | 'success' | 'failed' | 'dlq';
 
+export interface DeveloperWebhookDeliveryAttempt {
+  id: string;
+  attempt_number: number;
+  status: DeveloperWebhookDeliveryStatus;
+  request_url: string;
+  response_status: number | null;
+  response_excerpt: string | null;
+  error_message: string | null;
+  latency_ms: number | null;
+  attempted_at: string;
+  completed_at: string | null;
+}
+
 export interface DeveloperWebhookDelivery {
   id: string;
   webhook_subscription_id: string;
@@ -316,6 +329,7 @@ export interface DeveloperWebhookDelivery {
   attempted_at: string;
   next_attempt_at: string | null;
   completed_at: string | null;
+  attempts: DeveloperWebhookDeliveryAttempt[];
 }
 
 export interface AuditLog {

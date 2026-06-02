@@ -98,6 +98,7 @@ type WebhookDeliveryRow = {
   event_type: string;
   payload: PlatformEvent;
   platform_event_id: string;
+  attempts?: WebhookDeliveryAttemptDto[];
 };
 
 export type CreateWebhookSubscriptionInput = {
@@ -138,6 +139,20 @@ export type WebhookDeliveryDto = {
   latency_ms: number | null;
   attempted_at: string;
   next_attempt_at: string | null;
+  completed_at: string | null;
+  attempts: WebhookDeliveryAttemptDto[];
+};
+
+export type WebhookDeliveryAttemptDto = {
+  id: string;
+  attempt_number: number;
+  status: WebhookDeliveryStatus;
+  request_url: string;
+  response_status: number | null;
+  response_excerpt: string | null;
+  error_message: string | null;
+  latency_ms: number | null;
+  attempted_at: string;
   completed_at: string | null;
 };
 
@@ -271,16 +286,41 @@ export class WebhookService {
     statuses: WebhookDeliveryStatus[] = [],
     scope: WebhookAppScope = {}
   ): Promise<WebhookDeliveryDto[]> {
-    const result = await pool.query(
-      `SELECT d.*, e.event_type
-       FROM webhook_deliveries d
-       JOIN webhook_events e ON e.id = d.webhook_event_id
-       JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id
-       WHERE d.workspace_id = $1
-         AND (cardinality($3::text[]) = 0 OR d.status = ANY($3::text[]))
-         AND ($4::uuid IS NULL OR s.oauth_app_id = $4)
-       ORDER BY d.attempted_at DESC, d.id DESC
-       LIMIT $2`,
+    const result = await pool.query<WebhookDeliveryRow>(
+      `WITH limited_deliveries AS (
+         SELECT d.*, e.event_type
+         FROM webhook_deliveries d
+         JOIN webhook_events e ON e.id = d.webhook_event_id
+         JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id
+         WHERE d.workspace_id = $1
+           AND (cardinality($3::text[]) = 0 OR d.status = ANY($3::text[]))
+           AND ($4::uuid IS NULL OR s.oauth_app_id = $4)
+         ORDER BY d.attempted_at DESC, d.id DESC
+         LIMIT $2
+       )
+       SELECT d.*,
+              COALESCE(a.attempts, '[]'::jsonb) AS attempts
+       FROM limited_deliveries d
+       LEFT JOIN LATERAL (
+         SELECT jsonb_agg(
+                  jsonb_build_object(
+                    'id', a.id,
+                    'attempt_number', a.attempt_number,
+                    'status', a.status,
+                    'request_url', a.request_url,
+                    'response_status', a.response_status,
+                    'response_excerpt', a.response_excerpt,
+                    'error_message', a.error_message,
+                    'latency_ms', a.latency_ms,
+                    'attempted_at', a.attempted_at,
+                    'completed_at', a.completed_at
+                  )
+                  ORDER BY a.attempt_number ASC
+                ) AS attempts
+         FROM webhook_delivery_attempts a
+         WHERE a.webhook_delivery_id = d.id
+       ) a ON true
+       ORDER BY d.attempted_at DESC, d.id DESC`,
       [workspaceId, limit, statuses, scope.oauthAppId ?? null]
     );
 
@@ -448,6 +488,7 @@ async function deliverToSubscriptionWithLock(
   const { deliveryId, event } = pendingDelivery;
   const attemptedAt = new Date();
   const started = attemptedAt.getTime();
+  let response: WebhookHttpResponse;
 
   try {
     if (!options.incrementAttemptNumberOnCompletion) {
@@ -461,7 +502,7 @@ async function deliverToSubscriptionWithLock(
     });
     const signature = signWebhookPayload(secret, timestamp, rawBody);
 
-    const response = await sendSignedWebhookRequest(pendingDelivery.targetUrl, {
+    response = await sendSignedWebhookRequest(pendingDelivery.targetUrl, {
       headers: {
         'Content-Type': 'application/json',
         'Ship-Event': event.type,
@@ -470,24 +511,6 @@ async function deliverToSubscriptionWithLock(
         [SIGNATURE_HEADER]: signature,
       },
       rawBody,
-    });
-    const completedAt = new Date();
-
-    if (response.ok) {
-      await markDeliverySuccess(deliveryId, response, Date.now() - started, completedAt, {
-        attemptedAt,
-        incrementAttemptNumber: options.incrementAttemptNumberOnCompletion === true,
-      });
-      return;
-    }
-
-    await markDeliveryFailure(deliveryId, {
-      response,
-      latencyMs: Date.now() - started,
-      completedAt,
-      attemptedAt,
-      errorMessage: null,
-      incrementAttemptNumber: options.incrementAttemptNumberOnCompletion === true,
     });
   } catch (error) {
     await markDeliveryFailure(deliveryId, {
@@ -498,7 +521,26 @@ async function deliverToSubscriptionWithLock(
       errorMessage: errorToMessage(error),
       incrementAttemptNumber: options.incrementAttemptNumberOnCompletion === true,
     });
+    return;
   }
+
+  const completedAt = new Date();
+  if (response.ok) {
+    await markDeliverySuccess(deliveryId, response, Date.now() - started, completedAt, {
+      attemptedAt,
+      incrementAttemptNumber: options.incrementAttemptNumberOnCompletion === true,
+    });
+    return;
+  }
+
+  await markDeliveryFailure(deliveryId, {
+    response,
+    latencyMs: Date.now() - started,
+    completedAt,
+    attemptedAt,
+    errorMessage: null,
+    incrementAttemptNumber: options.incrementAttemptNumberOnCompletion === true,
+  });
 }
 
 async function withDeliveryAdvisoryLock<T>(
@@ -560,13 +602,33 @@ async function loadDeliveryForAttempt(
   scope: WebhookAppScope = {}
 ): Promise<WebhookDeliveryRow | null> {
   const result = await pool.query<WebhookDeliveryRow>(
-    `SELECT d.*, e.event_type, e.payload, e.platform_event_id
+    `SELECT d.*, e.event_type, e.payload, e.platform_event_id,
+            COALESCE(
+              jsonb_agg(
+                jsonb_build_object(
+                  'id', a.id,
+                  'attempt_number', a.attempt_number,
+                  'status', a.status,
+                  'request_url', a.request_url,
+                  'response_status', a.response_status,
+                  'response_excerpt', a.response_excerpt,
+                  'error_message', a.error_message,
+                  'latency_ms', a.latency_ms,
+                  'attempted_at', a.attempted_at,
+                  'completed_at', a.completed_at
+                )
+                ORDER BY a.attempt_number ASC
+              ) FILTER (WHERE a.id IS NOT NULL),
+              '[]'::jsonb
+            ) AS attempts
      FROM webhook_deliveries d
      JOIN webhook_events e ON e.id = d.webhook_event_id
      JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id
+     LEFT JOIN webhook_delivery_attempts a ON a.webhook_delivery_id = d.id
      WHERE d.workspace_id = $1
        AND d.id = $2
-       AND ($3::uuid IS NULL OR s.oauth_app_id = $3)`,
+       AND ($3::uuid IS NULL OR s.oauth_app_id = $3)
+     GROUP BY d.id, e.id`,
     [workspaceId, deliveryId, scope.oauthAppId ?? null]
   );
   return result.rows[0] ?? null;
@@ -610,28 +672,67 @@ async function markDeliverySuccess(
   completedAt: Date,
   options: { attemptedAt?: Date; incrementAttemptNumber?: boolean } = {}
 ): Promise<void> {
-  await pool.query<never>(
-    `UPDATE webhook_deliveries
-     SET status = 'success',
-         attempt_number = CASE WHEN $6 THEN attempt_number + 1 ELSE attempt_number END,
-         response_status = $2,
-         response_excerpt = $3,
-         error_message = NULL,
-         latency_ms = $4,
-         attempted_at = COALESCE($7::timestamptz, attempted_at),
-         next_attempt_at = NULL,
-         completed_at = $5
-     WHERE id = $1`,
-    [
-      deliveryId,
-      response.status,
-      response.excerpt,
-      latencyMs,
-      completedAt,
-      options.incrementAttemptNumber === true,
-      options.attemptedAt ?? null,
-    ]
-  );
+  const client = await pool.connect();
+  try {
+    await client.query<never>('BEGIN');
+    const result = await client.query<{
+      workspace_id: string;
+      webhook_subscription_id: string;
+      webhook_event_id: string;
+      attempt_number: number;
+      request_url: string;
+      attempted_at: Date;
+    }>(
+      `UPDATE webhook_deliveries
+       SET status = 'success',
+           attempt_number = CASE WHEN $6 THEN attempt_number + 1 ELSE attempt_number END,
+           response_status = $2,
+           response_excerpt = $3,
+           error_message = NULL,
+           latency_ms = $4,
+           attempted_at = COALESCE($7::timestamptz, attempted_at),
+           next_attempt_at = NULL,
+           completed_at = $5
+       WHERE id = $1
+       RETURNING workspace_id, webhook_subscription_id, webhook_event_id,
+                 attempt_number, request_url, attempted_at`,
+      [
+        deliveryId,
+        response.status,
+        response.excerpt,
+        latencyMs,
+        completedAt,
+        options.incrementAttemptNumber === true,
+        options.attemptedAt ?? null,
+      ]
+    );
+    const delivery = result.rows[0];
+    if (delivery) {
+      await recordDeliveryAttempt(client, {
+        deliveryId,
+        workspaceId: delivery.workspace_id,
+        webhookSubscriptionId: delivery.webhook_subscription_id,
+        webhookEventId: delivery.webhook_event_id,
+        attemptNumber: delivery.attempt_number,
+        status: 'success',
+        requestUrl: delivery.request_url,
+        responseStatus: response.status,
+        responseExcerpt: response.excerpt,
+        errorMessage: null,
+        latencyMs,
+        attemptedAt: delivery.attempted_at,
+        completedAt,
+      });
+    }
+    await client.query<never>('COMMIT');
+  } catch (error) {
+    await client.query<never>('ROLLBACK').catch((rollbackError) => {
+      console.error('Webhook delivery success rollback failed:', rollbackError);
+    });
+    throw error;
+  } finally {
+    client.release();
+  }
 }
 
 async function markDeliveryFailure(
@@ -645,43 +746,123 @@ async function markDeliveryFailure(
     incrementAttemptNumber?: boolean;
   }
 ): Promise<void> {
-  const current = await pool.query<{ attempt_number: number }>(
-    `SELECT attempt_number
-     FROM webhook_deliveries
-     WHERE id = $1`,
-    [deliveryId]
-  );
-  const previousAttemptNumber = current.rows[0]?.attempt_number ?? 1;
-  const attemptNumber = previousAttemptNumber + (failure.incrementAttemptNumber ? 1 : 0);
-  const retryable = isRetryableWebhookFailure(failure.response);
-  const schedule = retryable
-    ? new WebhookRetrySchedule().nextDelayForFailure(attemptNumber)
-    : null;
-  const shouldDlq = !retryable || !schedule;
+  const client = await pool.connect();
+  try {
+    await client.query<never>('BEGIN');
+    const current = await client.query<{ attempt_number: number }>(
+      `SELECT attempt_number
+       FROM webhook_deliveries
+       WHERE id = $1`,
+      [deliveryId]
+    );
+    const previousAttemptNumber = current.rows[0]?.attempt_number ?? 1;
+    const attemptNumber = previousAttemptNumber + (failure.incrementAttemptNumber ? 1 : 0);
+    const retryable = isRetryableWebhookFailure(failure.response);
+    const schedule = retryable
+      ? new WebhookRetrySchedule().nextDelayForFailure(attemptNumber)
+      : null;
+    const shouldDlq = !retryable || !schedule;
 
-  await pool.query<never>(
-    `UPDATE webhook_deliveries
-     SET status = $2,
-         attempt_number = $9,
-         response_status = $3,
-         response_excerpt = $4,
-         error_message = $5,
-         latency_ms = $6,
-         next_attempt_at = $7,
-         completed_at = $8,
-         attempted_at = COALESCE($10::timestamptz, attempted_at)
-     WHERE id = $1`,
+    const result = await client.query<{
+      workspace_id: string;
+      webhook_subscription_id: string;
+      webhook_event_id: string;
+      attempt_number: number;
+      request_url: string;
+      attempted_at: Date;
+    }>(
+      `UPDATE webhook_deliveries
+       SET status = $2,
+           attempt_number = $9,
+           response_status = $3,
+           response_excerpt = $4,
+           error_message = $5,
+           latency_ms = $6,
+           next_attempt_at = $7,
+           completed_at = $8,
+           attempted_at = COALESCE($10::timestamptz, attempted_at)
+       WHERE id = $1
+       RETURNING workspace_id, webhook_subscription_id, webhook_event_id,
+                 attempt_number, request_url, attempted_at`,
+      [
+        deliveryId,
+        shouldDlq ? 'dlq' : 'failed',
+        failure.response?.status ?? null,
+        failure.response?.excerpt ?? null,
+        failure.errorMessage,
+        failure.latencyMs,
+        shouldDlq ? null : schedule.nextAttemptAt,
+        failure.completedAt,
+        attemptNumber,
+        failure.attemptedAt ?? null,
+      ]
+    );
+    const delivery = result.rows[0];
+    if (delivery) {
+      await recordDeliveryAttempt(client, {
+        deliveryId,
+        workspaceId: delivery.workspace_id,
+        webhookSubscriptionId: delivery.webhook_subscription_id,
+        webhookEventId: delivery.webhook_event_id,
+        attemptNumber: delivery.attempt_number,
+        status: shouldDlq ? 'dlq' : 'failed',
+        requestUrl: delivery.request_url,
+        responseStatus: failure.response?.status ?? null,
+        responseExcerpt: failure.response?.excerpt ?? null,
+        errorMessage: failure.errorMessage,
+        latencyMs: failure.latencyMs,
+        attemptedAt: delivery.attempted_at,
+        completedAt: failure.completedAt,
+      });
+    }
+    await client.query<never>('COMMIT');
+  } catch (error) {
+    await client.query<never>('ROLLBACK').catch((rollbackError) => {
+      console.error('Webhook delivery failure rollback failed:', rollbackError);
+    });
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function recordDeliveryAttempt(client: PoolClient, attempt: {
+  deliveryId: string;
+  workspaceId: string;
+  webhookSubscriptionId: string;
+  webhookEventId: string;
+  attemptNumber: number;
+  status: WebhookDeliveryStatus;
+  requestUrl: string;
+  responseStatus: number | null;
+  responseExcerpt: string | null;
+  errorMessage: string | null;
+  latencyMs: number | null;
+  attemptedAt: Date;
+  completedAt: Date | null;
+}): Promise<void> {
+  await client.query<never>(
+    `INSERT INTO webhook_delivery_attempts (
+       workspace_id, webhook_delivery_id, webhook_subscription_id, webhook_event_id,
+       attempt_number, status, request_url, response_status, response_excerpt,
+       error_message, latency_ms, attempted_at, completed_at
+     )
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)
+     ON CONFLICT (webhook_delivery_id, attempt_number) DO NOTHING`,
     [
-      deliveryId,
-      shouldDlq ? 'dlq' : 'failed',
-      failure.response?.status ?? null,
-      failure.response?.excerpt ?? null,
-      failure.errorMessage,
-      failure.latencyMs,
-      shouldDlq ? null : schedule.nextAttemptAt,
-      failure.completedAt,
-      attemptNumber,
-      failure.attemptedAt ?? null,
+      attempt.workspaceId,
+      attempt.deliveryId,
+      attempt.webhookSubscriptionId,
+      attempt.webhookEventId,
+      attempt.attemptNumber,
+      attempt.status,
+      attempt.requestUrl,
+      attempt.responseStatus,
+      attempt.responseExcerpt,
+      attempt.errorMessage,
+      attempt.latencyMs,
+      attempt.attemptedAt,
+      attempt.completedAt,
     ]
   );
 }
@@ -1099,5 +1280,40 @@ function toDeliveryDto(row: any): WebhookDeliveryDto {
     attempted_at: row.attempted_at.toISOString(),
     next_attempt_at: row.next_attempt_at ? row.next_attempt_at.toISOString() : null,
     completed_at: row.completed_at ? row.completed_at.toISOString() : null,
+    attempts: normalizeDeliveryAttempts(row.attempts),
   };
+}
+
+function normalizeDeliveryAttempts(value: unknown): WebhookDeliveryAttemptDto[] {
+  const attempts = Array.isArray(value) ? value : [];
+  return attempts.map((attempt) => {
+    const row = attempt as {
+      id: string;
+      attempt_number: number;
+      status: WebhookDeliveryStatus;
+      request_url: string;
+      response_status: number | null;
+      response_excerpt: string | null;
+      error_message: string | null;
+      latency_ms: number | null;
+      attempted_at: string | Date;
+      completed_at: string | Date | null;
+    };
+    return {
+      id: row.id,
+      attempt_number: row.attempt_number,
+      status: row.status,
+      request_url: row.request_url,
+      response_status: row.response_status ?? null,
+      response_excerpt: row.response_excerpt ?? null,
+      error_message: row.error_message ?? null,
+      latency_ms: row.latency_ms ?? null,
+      attempted_at: toIsoString(row.attempted_at),
+      completed_at: row.completed_at ? toIsoString(row.completed_at) : null,
+    };
+  });
+}
+
+function toIsoString(value: string | Date): string {
+  return value instanceof Date ? value.toISOString() : new Date(value).toISOString();
 }

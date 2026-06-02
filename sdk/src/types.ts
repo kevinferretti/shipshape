@@ -248,6 +248,19 @@ export type ListWebhookSubscriptionsResponse = {
 
 export type WebhookDeliveryStatus = 'pending' | 'success' | 'failed' | 'dlq';
 
+export type ShipWebhookDeliveryAttempt = {
+  id: string;
+  attempt_number: number;
+  status: WebhookDeliveryStatus;
+  request_url: string;
+  response_status: number | null;
+  response_excerpt: string | null;
+  error_message: string | null;
+  latency_ms: number | null;
+  attempted_at: string;
+  completed_at: string | null;
+};
+
 export type ShipWebhookDelivery = {
   id: string;
   webhook_subscription_id: string;
@@ -264,6 +277,7 @@ export type ShipWebhookDelivery = {
   attempted_at: string;
   next_attempt_at: string | null;
   completed_at: string | null;
+  attempts: ShipWebhookDeliveryAttempt[];
 };
 
 export type ListWebhookDeliveriesOptions = {

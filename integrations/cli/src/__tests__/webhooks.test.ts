@@ -258,6 +258,20 @@ function deliveryDto(overrides: { id: string; status: 'pending' | 'success' | 'f
     attempted_at: overrides.attempted_at ?? '2026-01-01T00:00:00.000Z',
     next_attempt_at: null,
     completed_at: overrides.status === 'pending' ? null : '2026-01-01T00:00:00.100Z',
+    attempts: overrides.status === 'pending' ? [] : [
+      {
+        id: `${overrides.id}-attempt-1`,
+        attempt_number: 1,
+        status: overrides.status,
+        request_url: 'https://listener.example.com/ship',
+        response_status: 202,
+        response_excerpt: 'accepted',
+        error_message: null,
+        latency_ms: 12,
+        attempted_at: overrides.attempted_at ?? '2026-01-01T00:00:00.000Z',
+        completed_at: '2026-01-01T00:00:00.100Z',
+      },
+    ],
   };
 }
 

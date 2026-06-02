@@ -428,6 +428,27 @@ CREATE TABLE IF NOT EXISTS webhook_deliveries (
   CONSTRAINT webhook_deliveries_attempt_positive CHECK (attempt_number > 0)
 );
 
+CREATE TABLE IF NOT EXISTS webhook_delivery_attempts (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  webhook_delivery_id UUID NOT NULL REFERENCES webhook_deliveries(id) ON DELETE CASCADE,
+  webhook_subscription_id UUID NOT NULL REFERENCES webhook_subscriptions(id) ON DELETE CASCADE,
+  webhook_event_id UUID NOT NULL REFERENCES webhook_events(id) ON DELETE CASCADE,
+  attempt_number INTEGER NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending', 'success', 'failed', 'dlq')),
+  request_url TEXT NOT NULL,
+  response_status INTEGER,
+  response_excerpt TEXT,
+  error_message TEXT,
+  latency_ms INTEGER,
+  attempted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  completed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+  CONSTRAINT webhook_delivery_attempts_attempt_positive CHECK (attempt_number > 0),
+  CONSTRAINT webhook_delivery_attempts_delivery_attempt_unique UNIQUE (webhook_delivery_id, attempt_number)
+);
+
 CREATE TABLE IF NOT EXISTS oauth_refresh_tokens (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   token_hash TEXT NOT NULL UNIQUE,
@@ -721,6 +742,10 @@ CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_subscription_attempted ON webh
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_due_retry
   ON webhook_deliveries(next_attempt_at ASC)
   WHERE status = 'failed' AND next_attempt_at IS NOT NULL;
+CREATE INDEX IF NOT EXISTS idx_webhook_delivery_attempts_delivery
+  ON webhook_delivery_attempts(webhook_delivery_id, attempt_number ASC);
+CREATE INDEX IF NOT EXISTS idx_webhook_delivery_attempts_workspace_attempted
+  ON webhook_delivery_attempts(workspace_id, attempted_at DESC);
 CREATE INDEX IF NOT EXISTS idx_oauth_refresh_tokens_token_hash ON oauth_refresh_tokens(token_hash);
 CREATE INDEX IF NOT EXISTS idx_oauth_refresh_tokens_family_id ON oauth_refresh_tokens(family_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_refresh_tokens_user_workspace ON oauth_refresh_tokens(user_id, workspace_id);

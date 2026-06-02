@@ -536,6 +536,20 @@ function webhookDelivery(overrides: Record<string, unknown> = {}): Record<string
     attempted_at: '2026-01-01T00:00:00.000Z',
     next_attempt_at: '2026-01-01T00:05:00.000Z',
     completed_at: null,
+    attempts: [
+      {
+        id: 'attempt-id',
+        attempt_number: 1,
+        status: 'failed',
+        request_url: 'https://hooks.example.com/ship',
+        response_status: 500,
+        response_excerpt: 'retry me',
+        error_message: null,
+        latency_ms: 12,
+        attempted_at: '2026-01-01T00:00:00.000Z',
+        completed_at: '2026-01-01T00:00:00.012Z',
+      },
+    ],
     ...overrides,
   };
 }
