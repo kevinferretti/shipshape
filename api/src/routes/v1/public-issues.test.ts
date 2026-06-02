@@ -159,7 +159,7 @@ describe('public v1 issues API', () => {
     expect(response.status).toBe(404);
     expect(response.body).toMatchObject({
       code: 'not_found',
-      message: 'Issue was not found',
+      message: 'Issue not found',
     });
 
     const issue = await pool.query(
