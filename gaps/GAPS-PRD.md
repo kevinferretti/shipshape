@@ -78,11 +78,11 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **PRD expectation:** After 6 failed attempts, deliveries land in the DLQ.
 
-**Current evidence:** `api/src/routes/v1/public-webhooks.test.ts` explicitly expects a final scheduled retry at `attempt_number: 6` and DLQ at `attempt_number: 7`.
+**Current evidence:** Addressed. `api/src/routes/v1/public-webhooks.test.ts` now expects retryable failures to become terminal DLQ at `attempt_number: 6`.
 
-**Gap:** The implementation allows six scheduled failed attempts plus a seventh failed attempt before DLQ, which is stricter/longer than the PRD.
+**Gap:** Closed for the retryable-failure terminal count.
 
-**Needed:** Treat the sixth failed attempt as terminal DLQ, or update the PRD/evidence if the intended contract is six retry delays plus seven total attempts.
+**Needed:** Keep regression coverage for the sixth-attempt DLQ contract and the documented `429` retry exception.
 
 ### 7. List endpoints are not consistently cursor-paginated
 

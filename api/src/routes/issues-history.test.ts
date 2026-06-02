@@ -238,6 +238,8 @@ describe('Issues History API', () => {
         title: 'Test Issue',
         properties: { state: 'todo', priority: 'medium' },
         sprint_id: null,
+        created_at: new Date(),
+        updated_at: new Date(),
       };
       const updatedRow = {
         ...existingIssue,
@@ -302,6 +304,8 @@ describe('Issues History API', () => {
         title: 'Test Issue',
         properties: { state: 'todo', priority: 'medium' },
         sprint_id: null,
+        created_at: new Date(),
+        updated_at: new Date(),
       };
       const updatedRow = {
         ...existingIssue,

@@ -476,12 +476,13 @@ async function deliverToSubscription(
   return withDeliveryAdvisoryLock(pendingDelivery.deliveryId, async (client) => {
     const shouldStart = await shouldStartDeliveryAttempt(client, pendingDelivery.deliveryId, options);
     if (!shouldStart) return false;
-    await deliverToSubscriptionWithLock(pendingDelivery, options);
+    await deliverToSubscriptionWithLock(client, pendingDelivery, options);
     return true;
   });
 }
 
 async function deliverToSubscriptionWithLock(
+  client: PoolClient,
   pendingDelivery: PendingWebhookDelivery,
   options: WebhookDeliveryAttemptOptions
 ): Promise<void> {
@@ -492,7 +493,7 @@ async function deliverToSubscriptionWithLock(
 
   try {
     if (!options.incrementAttemptNumberOnCompletion) {
-      await markDeliveryAttemptStarted(deliveryId);
+      await markDeliveryAttemptStarted(client, deliveryId);
     }
     const rawBody = JSON.stringify(event);
     const timestamp = Math.floor(Date.now() / 1000);
@@ -513,7 +514,7 @@ async function deliverToSubscriptionWithLock(
       rawBody,
     });
   } catch (error) {
-    await markDeliveryFailure(deliveryId, {
+    await markDeliveryFailure(client, deliveryId, {
       response: null,
       latencyMs: Date.now() - started,
       completedAt: new Date(),
@@ -526,14 +527,14 @@ async function deliverToSubscriptionWithLock(
 
   const completedAt = new Date();
   if (response.ok) {
-    await markDeliverySuccess(deliveryId, response, Date.now() - started, completedAt, {
+    await markDeliverySuccess(client, deliveryId, response, Date.now() - started, completedAt, {
       attemptedAt,
       incrementAttemptNumber: options.incrementAttemptNumberOnCompletion === true,
     });
     return;
   }
 
-  await markDeliveryFailure(deliveryId, {
+  await markDeliveryFailure(client, deliveryId, {
     response,
     latencyMs: Date.now() - started,
     completedAt,
@@ -645,8 +646,8 @@ function toPendingDelivery(delivery: WebhookDeliveryRow): PendingWebhookDelivery
   };
 }
 
-async function markDeliveryAttemptStarted(deliveryId: string): Promise<void> {
-  await pool.query<never>(
+async function markDeliveryAttemptStarted(client: PoolClient, deliveryId: string): Promise<void> {
+  await client.query<never>(
     `UPDATE webhook_deliveries
      SET attempt_number = CASE
            WHEN status = 'failed' THEN attempt_number + 1
@@ -666,13 +667,13 @@ async function markDeliveryAttemptStarted(deliveryId: string): Promise<void> {
 }
 
 async function markDeliverySuccess(
+  client: PoolClient,
   deliveryId: string,
   response: WebhookHttpResponse,
   latencyMs: number,
   completedAt: Date,
   options: { attemptedAt?: Date; incrementAttemptNumber?: boolean } = {}
 ): Promise<void> {
-  const client = await pool.connect();
   try {
     await client.query<never>('BEGIN');
     const result = await client.query<{
@@ -730,12 +731,11 @@ async function markDeliverySuccess(
       console.error('Webhook delivery success rollback failed:', rollbackError);
     });
     throw error;
-  } finally {
-    client.release();
   }
 }
 
 async function markDeliveryFailure(
+  client: PoolClient,
   deliveryId: string,
   failure: {
     response: WebhookHttpResponse | null;
@@ -746,7 +746,6 @@ async function markDeliveryFailure(
     incrementAttemptNumber?: boolean;
   }
 ): Promise<void> {
-  const client = await pool.connect();
   try {
     await client.query<never>('BEGIN');
     const current = await client.query<{ attempt_number: number }>(
@@ -758,7 +757,7 @@ async function markDeliveryFailure(
     const previousAttemptNumber = current.rows[0]?.attempt_number ?? 1;
     const attemptNumber = previousAttemptNumber + (failure.incrementAttemptNumber ? 1 : 0);
     const retryable = isRetryableWebhookFailure(failure.response);
-    const schedule = retryable
+    const schedule = retryable && attemptNumber < 6
       ? new WebhookRetrySchedule().nextDelayForFailure(attemptNumber)
       : null;
     const shouldDlq = !retryable || !schedule;
@@ -821,8 +820,6 @@ async function markDeliveryFailure(
       console.error('Webhook delivery failure rollback failed:', rollbackError);
     });
     throw error;
-  } finally {
-    client.release();
   }
 }
 

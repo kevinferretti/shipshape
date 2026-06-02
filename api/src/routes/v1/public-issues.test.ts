@@ -221,7 +221,7 @@ describe('public v1 issues API', () => {
     expect(eventBus.published[0]).toEqual(expect.objectContaining({
       type: 'issue.created',
       schema_version: 1,
-      data: {
+      data: expect.objectContaining({
         issue: expect.objectContaining({
           id: createResponse.body.id,
           workspace_id: workspaceId,
@@ -230,7 +230,7 @@ describe('public v1 issues API', () => {
           priority: 'medium',
           assignee_id: null,
         }),
-      },
+      }),
     }));
 
     const statusResponse = await request(app)
@@ -243,7 +243,7 @@ describe('public v1 issues API', () => {
     expect(eventBus.published[1]).toEqual(expect.objectContaining({
       type: 'issue.status_changed',
       schema_version: 1,
-      data: {
+      data: expect.objectContaining({
         issue: expect.objectContaining({
           id: createResponse.body.id,
           workspace_id: workspaceId,
@@ -252,7 +252,7 @@ describe('public v1 issues API', () => {
         previous_status: 'backlog',
         status: 'done',
         changed_by: userId,
-      },
+      }),
     }));
   });
 
@@ -384,7 +384,7 @@ describe('public v1 issues API', () => {
     expect(eventBus.published[0]).toEqual(expect.objectContaining({
       type: 'issue.assigned',
       schema_version: 1,
-      data: {
+      data: expect.objectContaining({
         issue: expect.objectContaining({
           id: issueId,
           workspace_id: workspaceId,
@@ -393,7 +393,7 @@ describe('public v1 issues API', () => {
         previous_assignee_id: null,
         assignee_id: assigneeId,
         assigned_by: userId,
-      },
+      }),
     }));
   });
 

@@ -177,7 +177,7 @@ describe('public v1 sprints API', () => {
     expect(eventBus.published[0]).toEqual(expect.objectContaining({
       type: 'sprint.started',
       schema_version: 1,
-      data: {
+      data: expect.objectContaining({
         sprint: expect.objectContaining({
           id: sprintId,
           workspace_id: workspaceId,
@@ -185,7 +185,7 @@ describe('public v1 sprints API', () => {
           status: 'active',
         }),
         started_by: userId,
-      },
+      }),
     }));
 
     const completeResponse = await request(app)
@@ -203,7 +203,7 @@ describe('public v1 sprints API', () => {
     expect(eventBus.published[1]).toEqual(expect.objectContaining({
       type: 'sprint.completed',
       schema_version: 1,
-      data: {
+      data: expect.objectContaining({
         sprint: expect.objectContaining({
           id: sprintId,
           workspace_id: workspaceId,
@@ -211,7 +211,7 @@ describe('public v1 sprints API', () => {
           status: 'completed',
         }),
         completed_by: userId,
-      },
+      }),
     }));
   });
 

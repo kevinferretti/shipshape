@@ -589,9 +589,9 @@ Retry:
 
 - The proof loop can deliver in-process immediately for first attempt.
 - Add deterministic scheduler abstraction for retries.
-- Schedule: `1s, 4s, 16s, 1m, 5m, 30m` with jitter.
+- Schedule retryable failures with jitter from the PRD sequence, but cap terminal state at six failed attempts: failures 1-5 can schedule another attempt; failure 6 goes directly to DLQ.
 - 5xx and timeout retry.
-- 4xx dead-letter immediately, except a documented decision on `429` must be made before final submission.
+- 4xx dead-letter immediately, except `429 Too Many Requests` is intentionally retryable because the subscriber is explicitly asking Ship to back off rather than declaring the payload permanently invalid.
 - Six failures go to DLQ.
 
 Done when:

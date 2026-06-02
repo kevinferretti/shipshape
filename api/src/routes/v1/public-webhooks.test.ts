@@ -427,7 +427,50 @@ describe('public v1 webhooks API', () => {
     }));
   });
 
-  it('uses the final 30 minute retry slot before dead-lettering retryable failures', async () => {
+  it('treats 429 responses as retryable subscriber backoff signals', async () => {
+    let responseStatus = 429;
+    const throttledUrl = await startWebhookListener((_req, _rawBody, res) => {
+      res.statusCode = responseStatus;
+      res.end(responseStatus === 429 ? 'slow down' : 'accepted after throttling');
+    });
+
+    const subscription = await createSubscription(throttledUrl);
+    const created = await createDocument('Webhook 429 retry document');
+    expect(created.status).toBe(201);
+
+    const failed = await waitForDelivery(subscription.body.id, 'failed');
+    expect(failed).toEqual(expect.objectContaining({
+      attempt_number: 1,
+      response_status: 429,
+      response_excerpt: 'slow down',
+      next_attempt_at: expect.any(String),
+    }));
+
+    responseStatus = 202;
+    await WebhookService.processDueRetries({ now: new Date('2999-01-01T00:00:00.000Z') });
+
+    const success = await waitForDelivery(subscription.body.id, 'success');
+    expect(success).toEqual(expect.objectContaining({
+      attempt_number: 2,
+      response_status: 202,
+      response_excerpt: 'accepted after throttling',
+      next_attempt_at: null,
+      attempts: [
+        expect.objectContaining({
+          attempt_number: 1,
+          status: 'failed',
+          response_status: 429,
+        }),
+        expect.objectContaining({
+          attempt_number: 2,
+          status: 'success',
+          response_status: 202,
+        }),
+      ],
+    }));
+  });
+
+  it('dead-letters retryable failures on the sixth failed attempt', async () => {
     const failingUrl = await startWebhookListener((_req, _rawBody, res) => {
       res.statusCode = 503;
       res.end('still down');
@@ -442,26 +485,16 @@ describe('public v1 webhooks API', () => {
       await WebhookService.processDueRetries({ now: new Date('2999-01-01T00:00:00.000Z') });
     }
 
-    const finalScheduledRetry = await waitForDelivery(subscription.body.id, 'failed');
-    expect(finalScheduledRetry).toEqual(expect.objectContaining({
-      attempt_number: 6,
-      response_status: 503,
-      response_excerpt: 'still down',
-      next_attempt_at: expect.any(String),
-    }));
-
-    await WebhookService.processDueRetries({ now: new Date('2999-01-01T00:00:00.000Z') });
-
     const dlq = await waitForDelivery(subscription.body.id, 'dlq');
     expect(dlq).toEqual(expect.objectContaining({
-      attempt_number: 7,
+      attempt_number: 6,
       response_status: 503,
       response_excerpt: 'still down',
       next_attempt_at: null,
     }));
-    expect(dlq.attempts).toHaveLength(7);
+    expect(dlq.attempts).toHaveLength(6);
     expect(dlq.attempts.map((attempt: { attempt_number: number }) => attempt.attempt_number))
-      .toEqual([1, 2, 3, 4, 5, 6, 7]);
+      .toEqual([1, 2, 3, 4, 5, 6]);
     expect(dlq.attempts.every((attempt: { status: string; response_status: number }) => (
       (attempt.status === 'failed' || attempt.status === 'dlq') && attempt.response_status === 503
     ))).toBe(true);
