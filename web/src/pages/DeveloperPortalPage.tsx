@@ -152,6 +152,40 @@ export function DeveloperPortalPage() {
     showToast('Webhook signing secret rotated');
   }
 
+  async function handleUpdateWebhook(subscription: DeveloperWebhookSubscription, data: { targetUrl?: string; events?: string[]; active?: boolean }) {
+    const response = await api.developer.webhooks.update(subscription.id, {
+      ...(data.targetUrl !== undefined ? { target_url: data.targetUrl } : {}),
+      ...(data.events !== undefined ? { event_types: data.events } : {}),
+      ...(data.active !== undefined ? { active: data.active } : {}),
+    });
+
+    if (!response.success || !response.data) {
+      showToast(response.error?.message || 'Failed to update webhook', 'error');
+      return;
+    }
+
+    setSubscriptions((current) => current.map((row) => (
+      row.id === subscription.id ? response.data!.subscription : row
+    )));
+    showToast('Webhook subscription updated');
+  }
+
+  async function handleDeleteWebhook(subscription: DeveloperWebhookSubscription) {
+    if (!confirm('Delete this webhook subscription and its delivery log?')) {
+      return;
+    }
+
+    const response = await api.developer.webhooks.delete(subscription.id);
+    if (!response.success) {
+      showToast(response.error?.message || 'Failed to delete webhook', 'error');
+      return;
+    }
+
+    setSubscriptions((current) => current.filter((row) => row.id !== subscription.id));
+    setDeliveries((current) => current.filter((row) => row.webhook_subscription_id !== subscription.id));
+    showToast('Webhook subscription deleted');
+  }
+
   async function handleReplay(delivery: DeveloperWebhookDelivery) {
     if (!isReplayableDelivery(delivery)) return;
 
@@ -226,6 +260,8 @@ export function DeveloperPortalPage() {
                 subscriptions={subscriptions}
                 onCreate={handleCreateWebhook}
                 onRotateSecret={handleRotateWebhookSecret}
+                onUpdate={handleUpdateWebhook}
+                onDelete={handleDeleteWebhook}
               />
             )}
             {activeTab === 'deliveries' && (
@@ -296,11 +332,15 @@ function WebhooksTab({
   subscriptions,
   onCreate,
   onRotateSecret,
+  onUpdate,
+  onDelete,
 }: {
   apps: DeveloperOAuthApp[];
   subscriptions: DeveloperWebhookSubscription[];
   onCreate: (data: { oauthAppId: string; targetUrl: string; events: string[] }) => Promise<void>;
   onRotateSecret: (subscription: DeveloperWebhookSubscription) => Promise<void>;
+  onUpdate: (subscription: DeveloperWebhookSubscription, data: { targetUrl?: string; events?: string[]; active?: boolean }) => Promise<void>;
+  onDelete: (subscription: DeveloperWebhookSubscription) => Promise<void>;
 }) {
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(20rem,24rem)_1fr]">
@@ -319,22 +359,13 @@ function WebhooksTab({
             </thead>
             <tbody>
               {subscriptions.map((subscription) => (
-                <tr key={subscription.id} className="border-b border-border last:border-0">
-                  <td className="max-w-md truncate px-4 py-3 font-mono text-xs">{subscription.target_url}</td>
-                  <td className="px-4 py-3"><PillList values={subscription.event_types} /></td>
-                  <td className="px-4 py-3 text-xs text-muted">
-                    v{subscription.signing_secret_version} · {subscription.signing_secret_fingerprint}
-                  </td>
-                  <td className="px-4 py-3">
-                    <button
-                      type="button"
-                      onClick={() => onRotateSecret(subscription)}
-                      className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30"
-                    >
-                      Rotate Secret
-                    </button>
-                  </td>
-                </tr>
+                <WebhookSubscriptionRow
+                  key={subscription.id}
+                  subscription={subscription}
+                  onRotateSecret={onRotateSecret}
+                  onUpdate={onUpdate}
+                  onDelete={onDelete}
+                />
               ))}
               {subscriptions.length === 0 && <EmptyRow colSpan={4} message="No webhook subscriptions" />}
             </tbody>
@@ -342,6 +373,125 @@ function WebhooksTab({
         </div>
       </section>
     </div>
+  );
+}
+
+function WebhookSubscriptionRow({
+  subscription,
+  onRotateSecret,
+  onUpdate,
+  onDelete,
+}: {
+  subscription: DeveloperWebhookSubscription;
+  onRotateSecret: (subscription: DeveloperWebhookSubscription) => Promise<void>;
+  onUpdate: (subscription: DeveloperWebhookSubscription, data: { targetUrl?: string; events?: string[]; active?: boolean }) => Promise<void>;
+  onDelete: (subscription: DeveloperWebhookSubscription) => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [targetUrl, setTargetUrl] = useState(subscription.target_url);
+  const [events, setEvents] = useState<string[]>(subscription.event_types);
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (editing) return;
+    setTargetUrl(subscription.target_url);
+    setEvents(subscription.event_types);
+  }, [editing, subscription.target_url, subscription.event_types]);
+
+  async function handleSave() {
+    setSubmitting(true);
+    await onUpdate(subscription, {
+      targetUrl: targetUrl.trim(),
+      events,
+    });
+    setSubmitting(false);
+    setEditing(false);
+  }
+
+  return (
+    <tr className="border-b border-border last:border-0">
+      <td className="max-w-md px-4 py-3">
+        {editing ? (
+          <input
+            aria-label="Webhook target URL"
+            required
+            value={targetUrl}
+            onChange={(event) => setTargetUrl(event.target.value)}
+            className={inputClassName}
+          />
+        ) : (
+          <span className="block truncate font-mono text-xs">{subscription.target_url}</span>
+        )}
+      </td>
+      <td className="px-4 py-3">
+        {editing ? (
+          <CheckboxGroup label="Event Types" values={WEBHOOK_EVENTS} selected={events} onChange={setEvents} />
+        ) : (
+          <PillList values={subscription.event_types} />
+        )}
+      </td>
+      <td className="px-4 py-3">
+        <StatusBadge status={subscription.active ? 'success' : 'pending'} label={subscription.active ? 'active' : 'inactive'} />
+        <div className="mt-1 text-xs text-muted">
+          v{subscription.signing_secret_version} · {subscription.signing_secret_fingerprint}
+        </div>
+      </td>
+      <td className="px-4 py-3">
+        <div className="flex flex-wrap gap-2">
+          {editing ? (
+            <>
+              <button
+                type="button"
+                disabled={submitting || events.length === 0}
+                onClick={handleSave}
+                className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Save
+              </button>
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => setEditing(false)}
+                className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30 disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                Cancel
+              </button>
+            </>
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setEditing(true)}
+                className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30"
+              >
+                Edit
+              </button>
+              <button
+                type="button"
+                onClick={() => onUpdate(subscription, { active: !subscription.active })}
+                className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30"
+              >
+                {subscription.active ? 'Deactivate' : 'Reactivate'}
+              </button>
+              <button
+                type="button"
+                onClick={() => onRotateSecret(subscription)}
+                className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30"
+              >
+                Rotate Secret
+              </button>
+              <button
+                type="button"
+                onClick={() => onDelete(subscription)}
+                className="rounded-md border border-red-500/40 px-2.5 py-1 text-xs text-red-700 hover:bg-red-500/10"
+              >
+                Delete
+              </button>
+            </>
+          )}
+        </div>
+      </td>
+    </tr>
   );
 }
 
@@ -650,7 +800,7 @@ function PillList({ values }: { values: string[] }) {
   );
 }
 
-function StatusBadge({ status }: { status: DeveloperWebhookDelivery['status'] }) {
+function StatusBadge({ status, label }: { status: DeveloperWebhookDelivery['status']; label?: string }) {
   return (
     <span className={cn(
       'rounded-full px-2 py-0.5 text-xs font-medium',
@@ -659,7 +809,7 @@ function StatusBadge({ status }: { status: DeveloperWebhookDelivery['status'] })
       status === 'dlq' && 'bg-red-500/15 text-red-700',
       status === 'pending' && 'bg-border text-muted'
     )}>
-      {status}
+      {label ?? status}
     </span>
   );
 }

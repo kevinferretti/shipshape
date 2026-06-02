@@ -327,6 +327,15 @@ const CreatePublicWebhookSubscriptionBodySchema = z.object({
   event_types: z.array(PublicWebhookEventTypeSchema).min(1).max(10),
 }).strict();
 
+const UpdatePublicWebhookSubscriptionBodySchema = z.object({
+  target_url: z.string().url().max(2048).optional(),
+  event_types: z.array(PublicWebhookEventTypeSchema).min(1).max(10).optional(),
+  active: z.boolean().optional(),
+}).strict().refine(
+  (body) => body.target_url !== undefined || body.event_types !== undefined || body.active !== undefined,
+  { message: 'At least one webhook subscription field is required' }
+);
+
 const CreatedPublicWebhookSubscriptionSchema = PublicWebhookSubscriptionSchema.extend({
   signing_secret: z.string(),
 });
@@ -812,6 +821,83 @@ export const publicWebhooksListRoute = definePublicRoute({
     },
   ],
   paginated: true,
+});
+
+export const publicWebhookUpdateRoute = definePublicRoute({
+  method: 'PATCH',
+  path: '/webhooks/:id',
+  operationId: 'update_public_webhook',
+  summary: 'Update webhook subscription',
+  description: 'Updates a webhook subscription target URL, event types, or active flag for the authenticated OAuth app.',
+  tags: ['Webhooks'],
+  requiredScope: 'webhooks:manage',
+  authRequired: true,
+  schemas: {
+    params: PublicWebhookIdParamsSchema,
+    body: UpdatePublicWebhookSubscriptionBodySchema,
+    response: PublicWebhookSubscriptionSchema,
+  },
+  errorResponses: [
+    {
+      status: 401,
+      code: 'missing_bearer',
+      description: 'OAuth bearer token is missing',
+    },
+    {
+      status: 403,
+      code: 'forbidden',
+      description: 'OAuth token is missing webhooks:manage',
+    },
+    {
+      status: 404,
+      code: 'not_found',
+      description: 'Webhook subscription was not found',
+    },
+    {
+      status: 400,
+      code: 'validation_failed',
+      description: 'Request body, route parameters, or webhook target is invalid',
+    },
+  ],
+  paginated: false,
+});
+
+export const publicWebhookDeleteRoute = definePublicRoute({
+  method: 'DELETE',
+  path: '/webhooks/:id',
+  operationId: 'delete_public_webhook',
+  summary: 'Delete webhook subscription',
+  description: 'Deletes a webhook subscription for the authenticated OAuth app.',
+  tags: ['Webhooks'],
+  requiredScope: 'webhooks:manage',
+  authRequired: true,
+  successStatus: 204,
+  schemas: {
+    params: PublicWebhookIdParamsSchema,
+  },
+  errorResponses: [
+    {
+      status: 401,
+      code: 'missing_bearer',
+      description: 'OAuth bearer token is missing',
+    },
+    {
+      status: 403,
+      code: 'forbidden',
+      description: 'OAuth token is missing webhooks:manage',
+    },
+    {
+      status: 404,
+      code: 'not_found',
+      description: 'Webhook subscription was not found',
+    },
+    {
+      status: 400,
+      code: 'validation_failed',
+      description: 'Route parameters are invalid',
+    },
+  ],
+  paginated: false,
 });
 
 export const publicWebhookRotateRoute = definePublicRoute({
@@ -1358,6 +1444,68 @@ router.get(
         data: page.subscriptions,
         next_cursor: page.nextCursorSource ? encodeStableDocumentCursor(page.nextCursorSource) : null,
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.patch(
+  publicWebhookUpdateRoute.path,
+  oauthBearerMiddleware,
+  requireScope('webhooks:manage'),
+  validatePublicRequest(publicWebhookUpdateRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const body = req.body as z.infer<typeof UpdatePublicWebhookSubscriptionBodySchema>;
+      const subscription = await WebhookService.updateSubscription({
+        workspaceId: publicAuth.workspace.id,
+        subscriptionId: String(req.params.id),
+        targetUrl: body.target_url,
+        eventTypes: body.event_types,
+        active: body.active,
+        scope: { oauthAppId: publicAuth.app.id },
+      });
+      if (!subscription) {
+        next(new ApiError('not_found', 'Webhook subscription not found'));
+        return;
+      }
+
+      res.json(subscription);
+    } catch (error) {
+      next(toWebhookValidationError(error));
+    }
+  }
+);
+
+router.delete(
+  publicWebhookDeleteRoute.path,
+  oauthBearerMiddleware,
+  requireScope('webhooks:manage'),
+  validatePublicRequest(publicWebhookDeleteRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const deleted = await WebhookService.deleteSubscription(
+        publicAuth.workspace.id,
+        String(req.params.id),
+        { oauthAppId: publicAuth.app.id }
+      );
+      if (!deleted) {
+        next(new ApiError('not_found', 'Webhook subscription not found'));
+        return;
+      }
+
+      res.status(204).end();
     } catch (error) {
       next(error);
     }

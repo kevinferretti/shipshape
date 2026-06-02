@@ -118,6 +118,15 @@ export type CreateWebhookSubscriptionInput = {
   eventTypes: string[];
 };
 
+export type UpdateWebhookSubscriptionInput = {
+  workspaceId: string;
+  subscriptionId: string;
+  targetUrl?: string;
+  eventTypes?: string[];
+  active?: boolean;
+  scope?: WebhookAppScope;
+};
+
 export type WebhookSubscriptionDto = {
   id: string;
   target_url: string;
@@ -332,6 +341,59 @@ export class WebhookService {
       ...toSubscriptionDto(subscription),
       signing_secret: secret,
     };
+  }
+
+  static async updateSubscription(
+    input: UpdateWebhookSubscriptionInput
+  ): Promise<WebhookSubscriptionDto | null> {
+    if (input.targetUrl === undefined && input.eventTypes === undefined && input.active === undefined) {
+      throw new Error('At least one webhook subscription field is required');
+    }
+
+    const targetUrl = input.targetUrl?.trim();
+    if (targetUrl !== undefined) {
+      await validateWebhookTarget(targetUrl);
+    }
+
+    const eventTypes = input.eventTypes === undefined ? undefined : normalizeEventTypes(input.eventTypes);
+    const result = await pool.query<WebhookSubscriptionRow>(
+      `UPDATE webhook_subscriptions
+       SET target_url = COALESCE($4::text, target_url),
+           event_types = COALESCE($5::text[], event_types),
+           active = COALESCE($6::boolean, active),
+           updated_at = now()
+       WHERE workspace_id = $1
+         AND id = $2
+         AND ($3::uuid IS NULL OR oauth_app_id = $3)
+       RETURNING *`,
+      [
+        input.workspaceId,
+        input.subscriptionId,
+        input.scope?.oauthAppId ?? null,
+        targetUrl ?? null,
+        eventTypes ?? null,
+        input.active ?? null,
+      ]
+    );
+
+    const subscription = result.rows[0];
+    return subscription ? toSubscriptionDto(subscription) : null;
+  }
+
+  static async deleteSubscription(
+    workspaceId: string,
+    subscriptionId: string,
+    scope: WebhookAppScope = {}
+  ): Promise<boolean> {
+    const result = await pool.query(
+      `DELETE FROM webhook_subscriptions
+       WHERE workspace_id = $1
+         AND id = $2
+         AND ($3::uuid IS NULL OR oauth_app_id = $3)`,
+      [workspaceId, subscriptionId, scope.oauthAppId ?? null]
+    );
+
+    return (result.rowCount ?? 0) > 0;
   }
 
   static async listDeliveries(

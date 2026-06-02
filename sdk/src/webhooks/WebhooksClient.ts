@@ -9,6 +9,7 @@ import type {
   ListWebhookSubscriptionsResponse,
   ShipWebhookDelivery,
   ShipWebhookSubscription,
+  UpdateWebhookSubscriptionInput,
 } from '../types.js';
 
 export class WebhooksClient {
@@ -34,6 +35,26 @@ export class WebhooksClient {
 
   async create(input: CreateWebhookSubscriptionInput): Promise<CreatedShipWebhookSubscription> {
     return this.client.request<CreatedShipWebhookSubscription>('POST', '/webhooks', { body: input });
+  }
+
+  async update(id: string, input: UpdateWebhookSubscriptionInput): Promise<ShipWebhookSubscription> {
+    return this.client.request<ShipWebhookSubscription>(
+      'PATCH',
+      `/webhooks/${encodeURIComponent(id)}`,
+      { body: input },
+    );
+  }
+
+  async deactivate(id: string): Promise<ShipWebhookSubscription> {
+    return this.update(id, { active: false });
+  }
+
+  async reactivate(id: string): Promise<ShipWebhookSubscription> {
+    return this.update(id, { active: true });
+  }
+
+  async delete(id: string): Promise<void> {
+    await this.client.request<void>('DELETE', `/webhooks/${encodeURIComponent(id)}`);
   }
 
   async rotate(id: string): Promise<CreatedShipWebhookSubscription> {

@@ -242,6 +242,12 @@ export type CreateWebhookSubscriptionInput = {
   event_types: WebhookEventType[];
 };
 
+export type UpdateWebhookSubscriptionInput = {
+  target_url?: string;
+  event_types?: WebhookEventType[];
+  active?: boolean;
+};
+
 export type ListWebhookSubscriptionsOptions = {
   limit?: number;
   cursor?: string;

@@ -205,6 +205,12 @@ describe('ShipClient', () => {
       if (url.pathname === '/api/v1/webhooks/subscription-id/rotate') {
         return jsonResponse(webhookSubscription({ signing_secret: 'whsec_rotated' }));
       }
+      if (url.pathname === '/api/v1/webhooks/subscription-id' && init?.method === 'PATCH') {
+        return jsonResponse(webhookSubscription({ active: false }));
+      }
+      if (url.pathname === '/api/v1/webhooks/subscription-id' && init?.method === 'DELETE') {
+        return new Response(null, { status: 204 });
+      }
       if (url.pathname === '/api/v1/webhooks' && init?.method === 'POST') {
         return jsonResponse(webhookSubscription({ signing_secret: 'whsec_created' }), { status: 201 });
       }
@@ -231,6 +237,14 @@ describe('ShipClient', () => {
     await expect(client.webhooks.rotate('subscription-id')).resolves.toMatchObject({
       signing_secret: 'whsec_rotated',
     });
+    await expect(client.webhooks.update('subscription-id', {
+      target_url: 'https://hooks.example.com/updated',
+      event_types: ['issue.assigned'],
+      active: false,
+    })).resolves.toMatchObject({ active: false });
+    await expect(client.webhooks.deactivate('subscription-id')).resolves.toMatchObject({ active: false });
+    await expect(client.webhooks.reactivate('subscription-id')).resolves.toMatchObject({ active: false });
+    await expect(client.webhooks.delete('subscription-id')).resolves.toBeUndefined();
     await expect(client.webhooks.replayDelivery('delivery-id')).resolves.toMatchObject({
       status: 'success',
       attempt_number: 2,
@@ -252,12 +266,23 @@ describe('ShipClient', () => {
       ['/api/v1/webhooks', 'GET'],
       ['/api/v1/webhooks/deliveries', 'GET'],
       ['/api/v1/webhooks/subscription-id/rotate', 'POST'],
+      ['/api/v1/webhooks/subscription-id', 'PATCH'],
+      ['/api/v1/webhooks/subscription-id', 'PATCH'],
+      ['/api/v1/webhooks/subscription-id', 'PATCH'],
+      ['/api/v1/webhooks/subscription-id', 'DELETE'],
       ['/api/v1/webhooks/deliveries/delivery-id/replay', 'POST'],
     ]);
     expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({
       target_url: 'https://hooks.example.com/ship',
       event_types: SUPPORTED_WEBHOOK_EVENT_TYPES,
     }));
+    expect(fetchMock.mock.calls[4]?.[1]?.body).toBe(JSON.stringify({
+      target_url: 'https://hooks.example.com/updated',
+      event_types: ['issue.assigned'],
+      active: false,
+    }));
+    expect(fetchMock.mock.calls[5]?.[1]?.body).toBe(JSON.stringify({ active: false }));
+    expect(fetchMock.mock.calls[6]?.[1]?.body).toBe(JSON.stringify({ active: true }));
   });
 
   it('iterates webhook subscription pages until the cursor is exhausted', async () => {

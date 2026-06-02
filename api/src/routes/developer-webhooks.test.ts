@@ -211,6 +211,49 @@ describe('Developer webhooks API', () => {
     expect(tokenResponse.body.error.message).toBe('Webhook management requires session authentication');
   });
 
+  it('allows a workspace admin to update and delete a subscription', async () => {
+    const subscription = await request(app)
+      .post('/api/developer/webhooks')
+      .set('Cookie', adminSessionCookie)
+      .set('x-csrf-token', adminCsrfToken)
+      .send({
+        oauth_app_id: oauthAppId,
+        target_url: listenerUrl,
+        event_types: ['document.created'],
+      });
+    expect(subscription.status).toBe(201);
+
+    const updated = await request(app)
+      .patch(`/api/developer/webhooks/${subscription.body.data.subscription.id}`)
+      .set('Cookie', adminSessionCookie)
+      .set('x-csrf-token', adminCsrfToken)
+      .send({
+        event_types: ['issue.assigned'],
+        active: false,
+      });
+    expect(updated.status).toBe(200);
+    expect(updated.body.data.subscription).toEqual(expect.objectContaining({
+      id: subscription.body.data.subscription.id,
+      event_types: ['issue.assigned'],
+      active: false,
+    }));
+    expect(updated.body.data.subscription).not.toHaveProperty('signing_secret');
+
+    const deleted = await request(app)
+      .delete(`/api/developer/webhooks/${subscription.body.data.subscription.id}`)
+      .set('Cookie', adminSessionCookie)
+      .set('x-csrf-token', adminCsrfToken);
+    expect(deleted.status).toBe(200);
+    expect(deleted.body.success).toBe(true);
+
+    const list = await request(app)
+      .get('/api/developer/webhooks')
+      .set('Cookie', adminSessionCookie);
+    expect(list.status).toBe(200);
+    expect(list.body.data.subscriptions.map((row: { id: string }) => row.id))
+      .not.toContain(subscription.body.data.subscription.id);
+  });
+
   it('can filter delivery logs to replayable failed and DLQ deliveries', async () => {
     const subscription = await request(app)
       .post('/api/developer/webhooks')
