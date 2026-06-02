@@ -6,12 +6,14 @@ import {
   ACCESS_TOKEN_TTL_SECONDS,
   AUTHORIZATION_CODE_TTL_MS,
   AUTHORIZATION_REQUEST_TTL_MS,
+  REFRESH_TOKEN_TTL_MS,
   assertRequestedScopesAllowed,
   cleanupExpiredOAuthFlowArtifacts,
   findOAuthApp,
   generateAccessToken,
   generateAuthorizationCode,
   generateCsrfToken,
+  generateRefreshToken,
   getValidSession,
   hashOAuthToken,
   parseScopes,
@@ -42,7 +44,7 @@ const consentBodySchema = z.object({
   decision: z.enum(['approve', 'deny']).optional().default('approve'),
 });
 
-const tokenBodySchema = z.object({
+const authorizationCodeTokenBodySchema = z.object({
   grant_type: z.literal('authorization_code'),
   code: z.string().min(1),
   redirect_uri: z.string().url(),
@@ -50,6 +52,18 @@ const tokenBodySchema = z.object({
   client_secret: z.string().optional(),
   code_verifier: z.string().min(43).max(128),
 });
+
+const refreshTokenBodySchema = z.object({
+  grant_type: z.literal('refresh_token'),
+  refresh_token: z.string().min(1),
+  client_id: z.string().min(1),
+  client_secret: z.string().optional(),
+});
+
+const tokenBodySchema = z.discriminatedUnion('grant_type', [
+  authorizationCodeTokenBodySchema,
+  refreshTokenBodySchema,
+]);
 
 router.use((_req, res, next) => {
   res.setHeader('X-Frame-Options', 'DENY');
@@ -139,18 +153,27 @@ router.post('/authorize/consent', async (req, res, next) => {
       authRequest.consent_session_hash !== hashOAuthToken(session.sessionId) ||
       authRequest.consent_user_id !== session.userId
     ) {
-      res.status(403).send('Consent session does not match this authorization request');
+      res
+        .status(403)
+        .send('Consent session does not match this authorization request');
       return;
     }
 
     const app = await findOAuthApp(authRequest.client_id);
     if (!app || app.revoked_at) {
-      redirectWithOAuthError(res, authRequest.redirect_uri, 'invalid_request', authRequest.state);
+      redirectWithOAuthError(
+        res,
+        authRequest.redirect_uri,
+        'invalid_request',
+        authRequest.state,
+      );
       return;
     }
 
     if (!(await userHasWorkspaceMembership(session.userId, app.workspace_id))) {
-      res.status(403).send('You do not have access to this OAuth app workspace');
+      res
+        .status(403)
+        .send('You do not have access to this OAuth app workspace');
       return;
     }
 
@@ -164,7 +187,7 @@ router.post('/authorize/consent', async (req, res, next) => {
          SET consumed_at = NOW()
          WHERE id = $1 AND expires_at > NOW() AND consumed_at IS NULL
          RETURNING id`,
-        [parsed.request_id]
+        [parsed.request_id],
       );
 
       if (!consumeResult.rows[0]) {
@@ -177,7 +200,12 @@ router.post('/authorize/consent', async (req, res, next) => {
       if (parsed.decision === 'deny') {
         await client.query<never>('COMMIT');
         transactionOpen = false;
-        redirectWithOAuthError(res, authRequest.redirect_uri, 'access_denied', authRequest.state);
+        redirectWithOAuthError(
+          res,
+          authRequest.redirect_uri,
+          'access_denied',
+          authRequest.state,
+        );
         return;
       }
 
@@ -198,7 +226,7 @@ router.post('/authorize/consent', async (req, res, next) => {
           authRequest.scopes,
           authRequest.code_challenge,
           new Date(Date.now() + AUTHORIZATION_CODE_TTL_MS),
-        ]
+        ],
       );
       await client.query<never>('COMMIT');
       transactionOpen = false;
@@ -233,6 +261,11 @@ router.post('/token', async (req, res, next) => {
       throw invalidGrant('OAuth app has been revoked');
     }
 
+    if (parsed.grant_type === 'refresh_token') {
+      await exchangeRefreshToken(res, parsed);
+      return;
+    }
+
     const client = await pool.connect();
     try {
       await client.query<never>('BEGIN');
@@ -242,11 +275,15 @@ router.post('/token', async (req, res, next) => {
          FROM oauth_authorization_codes
          WHERE code_hash = $1
          FOR UPDATE`,
-        [hashOAuthToken(parsed.code)]
+        [hashOAuthToken(parsed.code)],
       );
       const code = codeResult.rows[0];
 
-      if (!code || code.client_id !== parsed.client_id || code.redirect_uri !== parsed.redirect_uri) {
+      if (
+        !code ||
+        code.client_id !== parsed.client_id ||
+        code.redirect_uri !== parsed.redirect_uri
+      ) {
         await client.query<never>('ROLLBACK');
         throw invalidGrant('Authorization code is invalid');
       }
@@ -267,7 +304,7 @@ router.post('/token', async (req, res, next) => {
           `UPDATE oauth_authorization_codes
            SET consumed_at = NOW()
            WHERE id = $1`,
-          [code.id]
+          [code.id],
         );
         await client.query<never>('COMMIT');
         throw invalidGrant('PKCE verifier is invalid');
@@ -278,37 +315,29 @@ router.post('/token', async (req, res, next) => {
         throw invalidGrant('Workspace membership is no longer valid');
       }
 
-      const accessToken = generateAccessToken();
-      const tokenResult = await client.query(
-        `INSERT INTO oauth_access_tokens (
-           token_hash, client_id, user_id, workspace_id, scopes, expires_at
-         )
-         VALUES ($1, $2, $3, $4, $5, $6)
-         RETURNING id`,
-        [
-          hashOAuthToken(accessToken),
-          parsed.client_id,
-          code.user_id,
-          code.workspace_id,
-          code.scopes,
-          new Date(Date.now() + ACCESS_TOKEN_TTL_SECONDS * 1000),
-        ]
-      );
+      const tokenPair = await issueTokenPair(client, {
+        clientId: parsed.client_id,
+        userId: code.user_id,
+        workspaceId: code.workspace_id,
+        scopes: code.scopes ?? [],
+      });
 
       await client.query<never>(
         `UPDATE oauth_authorization_codes
          SET consumed_at = NOW()
          WHERE id = $1`,
-        [code.id]
+        [code.id],
       );
       await client.query<never>('COMMIT');
 
       res.json({
-        access_token: accessToken,
+        access_token: tokenPair.accessToken,
         token_type: 'Bearer',
         expires_in: ACCESS_TOKEN_TTL_SECONDS,
         scope: (code.scopes ?? []).join(' '),
-        token_id: tokenResult.rows[0].id,
+        refresh_token: tokenPair.refreshToken,
+        refresh_token_expires_in: Math.floor(REFRESH_TOKEN_TTL_MS / 1000),
+        token_id: tokenPair.accessTokenId,
       });
     } catch (error) {
       if (!(error instanceof ApiError)) {
@@ -323,29 +352,121 @@ router.post('/token', async (req, res, next) => {
   }
 });
 
-router.use((error: unknown, _req: Request, res: Response, _next: (error?: unknown) => void) => {
-  if (error instanceof ApiError) {
-    res.status(error.status).json({
-      error: error.code,
-      error_description: error.message,
-    });
-    return;
-  }
+async function exchangeRefreshToken(
+  res: Response,
+  parsed: z.infer<typeof refreshTokenBodySchema>,
+): Promise<void> {
+  const client = await pool.connect();
+  try {
+    await client.query<never>('BEGIN');
+    const refreshResult = await client.query(
+      `SELECT id, family_id, client_id, user_id, workspace_id, scopes,
+              expires_at, consumed_at, revoked_at
+       FROM oauth_refresh_tokens
+       WHERE token_hash = $1
+       FOR UPDATE`,
+      [hashOAuthToken(parsed.refresh_token)],
+    );
+    const refreshToken = refreshResult.rows[0];
 
-  if (error instanceof z.ZodError) {
-    res.status(400).json({
-      error: 'invalid_request',
-      error_description: 'OAuth request is invalid',
-    });
-    return;
-  }
+    if (!refreshToken || refreshToken.client_id !== parsed.client_id) {
+      await client.query<never>('ROLLBACK');
+      throw invalidGrant('Refresh token is invalid');
+    }
 
-  console.error('OAuth route error:', error);
-  res.status(500).json({
-    error: 'server_error',
-    error_description: 'OAuth request failed',
-  });
-});
+    if (refreshToken.consumed_at) {
+      await revokeRefreshTokenFamily(client, refreshToken.family_id);
+      await client.query<never>('COMMIT');
+      throw invalidGrant('Refresh token has already been used');
+    }
+
+    if (refreshToken.revoked_at) {
+      await client.query<never>('ROLLBACK');
+      throw invalidGrant('Refresh token has been revoked');
+    }
+
+    if (new Date(refreshToken.expires_at).getTime() <= Date.now()) {
+      await client.query<never>('ROLLBACK');
+      throw invalidGrant('Refresh token has expired');
+    }
+
+    if (
+      !(await membershipExists(
+        client,
+        refreshToken.user_id,
+        refreshToken.workspace_id,
+      ))
+    ) {
+      await client.query<never>('ROLLBACK');
+      throw invalidGrant('Workspace membership is no longer valid');
+    }
+
+    const tokenPair = await issueTokenPair(client, {
+      clientId: parsed.client_id,
+      userId: refreshToken.user_id,
+      workspaceId: refreshToken.workspace_id,
+      scopes: refreshToken.scopes ?? [],
+      refreshFamilyId: refreshToken.family_id,
+      parentRefreshTokenId: refreshToken.id,
+    });
+
+    await client.query<never>(
+      `UPDATE oauth_refresh_tokens
+       SET consumed_at = NOW()
+       WHERE id = $1`,
+      [refreshToken.id],
+    );
+    await client.query<never>('COMMIT');
+
+    res.json({
+      access_token: tokenPair.accessToken,
+      token_type: 'Bearer',
+      expires_in: ACCESS_TOKEN_TTL_SECONDS,
+      scope: (refreshToken.scopes ?? []).join(' '),
+      refresh_token: tokenPair.refreshToken,
+      refresh_token_expires_in: Math.floor(REFRESH_TOKEN_TTL_MS / 1000),
+      token_id: tokenPair.accessTokenId,
+    });
+  } catch (error) {
+    if (!(error instanceof ApiError)) {
+      await client.query<never>('ROLLBACK');
+    }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+router.use(
+  (
+    error: unknown,
+    _req: Request,
+    res: Response,
+    _next: (error?: unknown) => void,
+  ) => {
+    if (error instanceof ApiError) {
+      res.status(error.status).json({
+        error: error.code,
+        error_description: error.message,
+      });
+      return;
+    }
+
+    if (error instanceof z.ZodError) {
+      res.status(400).json({
+        error: 'invalid_request',
+        error_description: 'OAuth request is invalid',
+      });
+      return;
+    }
+
+    console.error('OAuth route error:', error);
+    res.status(500).json({
+      error: 'server_error',
+      error_description: 'OAuth request failed',
+    });
+  },
+);
 
 type AuthorizationRequestInput = {
   clientId: string;
@@ -356,7 +477,9 @@ type AuthorizationRequestInput = {
   csrfToken: string;
 };
 
-async function persistAuthorizationRequest(input: AuthorizationRequestInput): Promise<string> {
+async function persistAuthorizationRequest(
+  input: AuthorizationRequestInput,
+): Promise<string> {
   await cleanupExpiredOAuthFlowArtifacts();
   const result = await pool.query<{ id: string }>(
     `INSERT INTO oauth_authorization_requests (
@@ -373,7 +496,7 @@ async function persistAuthorizationRequest(input: AuthorizationRequestInput): Pr
       input.codeChallenge,
       hashOAuthToken(input.csrfToken),
       new Date(Date.now() + AUTHORIZATION_REQUEST_TTL_MS),
-    ]
+    ],
   );
 
   const row = result.rows[0];
@@ -390,13 +513,17 @@ async function loadAuthorizationRequest(requestId: string) {
             csrf_token_hash, consent_session_hash, consent_user_id, expires_at, consumed_at
      FROM oauth_authorization_requests
      WHERE id = $1 AND expires_at > NOW() AND consumed_at IS NULL`,
-    [requestId]
+    [requestId],
   );
 
   return result.rows[0] ?? null;
 }
 
-async function renderConsentOrReject(req: Request, res: Response, requestId: string): Promise<void> {
+async function renderConsentOrReject(
+  req: Request,
+  res: Response,
+  requestId: string,
+): Promise<void> {
   const session = await getValidSession(req);
   const authRequest = await loadAuthorizationRequest(requestId);
 
@@ -428,17 +555,24 @@ async function renderConsentOrReject(req: Request, res: Response, requestId: str
          consent_session_hash = $2,
          consent_user_id = $3
      WHERE id = $4`,
-    [hashOAuthToken(csrfToken), hashOAuthToken(session.sessionId), session.userId, requestId]
+    [
+      hashOAuthToken(csrfToken),
+      hashOAuthToken(session.sessionId),
+      session.userId,
+      requestId,
+    ],
   );
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
-  res.send(renderConsentHtml({
-    appName: app.name,
-    scopes: authRequest.scopes ?? [],
-    requestId,
-    csrfToken,
-  }));
+  res.send(
+    renderConsentHtml({
+      appName: app.name,
+      scopes: authRequest.scopes ?? [],
+      requestId,
+      csrfToken,
+    }),
+  );
 }
 
 function redirectToLogin(res: Response, requestId: string): void {
@@ -450,7 +584,7 @@ function redirectWithOAuthError(
   res: Response,
   redirectUri: string,
   error: string,
-  state: string
+  state: string,
 ): void {
   const redirectUrl = new URL(redirectUri);
   redirectUrl.searchParams.set('error', error);
@@ -465,16 +599,89 @@ function invalidGrant(message: string): ApiError {
 async function membershipExists(
   client: Pick<typeof pool, 'query'>,
   userId: string,
-  workspaceId: string
+  workspaceId: string,
 ): Promise<boolean> {
   const result = await client.query(
     `SELECT id
      FROM workspace_memberships
      WHERE user_id = $1 AND workspace_id = $2`,
-    [userId, workspaceId]
+    [userId, workspaceId],
   );
 
   return Boolean(result.rows[0]);
+}
+
+type IssueTokenPairInput = {
+  clientId: string;
+  userId: string;
+  workspaceId: string;
+  scopes: string[];
+  refreshFamilyId?: string;
+  parentRefreshTokenId?: string;
+};
+
+async function issueTokenPair(
+  client: Pick<typeof pool, 'query'>,
+  input: IssueTokenPairInput,
+): Promise<{
+  accessToken: string;
+  refreshToken: string;
+  accessTokenId: string;
+}> {
+  const accessToken = generateAccessToken();
+  const refreshToken = generateRefreshToken();
+  const accessResult = await client.query<{ id: string }>(
+    `INSERT INTO oauth_access_tokens (
+       token_hash, client_id, user_id, workspace_id, scopes, expires_at
+     )
+     VALUES ($1, $2, $3, $4, $5, $6)
+     RETURNING id`,
+    [
+      hashOAuthToken(accessToken),
+      input.clientId,
+      input.userId,
+      input.workspaceId,
+      input.scopes,
+      new Date(Date.now() + ACCESS_TOKEN_TTL_SECONDS * 1000),
+    ],
+  );
+
+  await client.query<never>(
+    `INSERT INTO oauth_refresh_tokens (
+       token_hash, family_id, parent_token_id, client_id, user_id, workspace_id,
+       scopes, expires_at
+     )
+     VALUES ($1, COALESCE($2::uuid, gen_random_uuid()), $3, $4, $5, $6, $7, $8)`,
+    [
+      hashOAuthToken(refreshToken),
+      input.refreshFamilyId ?? null,
+      input.parentRefreshTokenId ?? null,
+      input.clientId,
+      input.userId,
+      input.workspaceId,
+      input.scopes,
+      new Date(Date.now() + REFRESH_TOKEN_TTL_MS),
+    ],
+  );
+
+  const accessTokenId = accessResult.rows[0]?.id;
+  if (!accessTokenId) {
+    throw new Error('Failed to issue OAuth access token');
+  }
+
+  return { accessToken, refreshToken, accessTokenId };
+}
+
+async function revokeRefreshTokenFamily(
+  client: Pick<typeof pool, 'query'>,
+  familyId: string,
+): Promise<void> {
+  await client.query<never>(
+    `UPDATE oauth_refresh_tokens
+     SET revoked_at = COALESCE(revoked_at, NOW())
+     WHERE family_id = $1`,
+    [familyId],
+  );
 }
 
 function renderConsentHtml(input: {
@@ -483,9 +690,10 @@ function renderConsentHtml(input: {
   requestId: string;
   csrfToken: string;
 }): string {
-  const scopes = input.scopes.length > 0
-    ? `<ul>${input.scopes.map(scope => `<li>${escapeHtml(scope)}</li>`).join('')}</ul>`
-    : '<p>This app is requesting basic account access.</p>';
+  const scopes =
+    input.scopes.length > 0
+      ? `<ul>${input.scopes.map((scope) => `<li>${escapeHtml(scope)}</li>`).join('')}</ul>`
+      : '<p>This app is requesting basic account access.</p>';
 
   return `<!doctype html>
 <html lang="en">
@@ -511,7 +719,7 @@ function renderConsentHtml(input: {
 }
 
 function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, char => {
+  return value.replace(/[&<>"']/g, (char) => {
     switch (char) {
       case '&':
         return '&amp;';
