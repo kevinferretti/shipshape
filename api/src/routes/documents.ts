@@ -6,30 +6,17 @@ import { isWorkspaceAdmin } from '../middleware/visibility.js';
 import { handleVisibilityChange, handleDocumentConversion, invalidateDocumentCache, broadcastToUser } from '../collaboration/index.js';
 import { extractHypothesisFromContent, extractSuccessCriteriaFromContent, extractVisionFromContent, extractGoalsFromContent, checkDocumentCompleteness } from '../utils/extractHypothesis.js';
 import { loadContentFromYjsState } from '../utils/yjsConverter.js';
+import { DocumentService } from '../services/documents.js';
 
 type RouterType = ReturnType<typeof Router>;
 const router: RouterType = Router();
 
-// Check if user can access a document (visibility check)
 async function canAccessDocument(
   docId: string,
   userId: string,
   workspaceId: string
 ): Promise<{ canAccess: boolean; doc: any | null }> {
-  const result = await pool.query(
-    `SELECT d.*,
-            (d.visibility = 'workspace' OR d.created_by = $2 OR
-             (SELECT role FROM workspace_memberships WHERE workspace_id = $3 AND user_id = $2) = 'admin') as can_access
-     FROM documents d
-     WHERE d.id = $1 AND d.workspace_id = $3 AND d.deleted_at IS NULL`,
-    [docId, userId, workspaceId]
-  );
-
-  if (result.rows.length === 0) {
-    return { canAccess: false, doc: null };
-  }
-
-  return { canAccess: result.rows[0].can_access, doc: result.rows[0] };
+  return DocumentService.getDocumentAccess({ id: docId, userId, workspaceId, includeArchived: true });
 }
 
 // Validation schemas
@@ -109,53 +96,12 @@ router.get('/', authMiddleware, async (req: Request, res: Response) => {
     const userId = req.userId;
     const workspaceId = req.workspaceId;
 
-    // Check if user is admin (admins can see all documents)
-    const isAdmin = await isWorkspaceAdmin(userId, workspaceId);
-
-    let query = `
-      SELECT id, workspace_id, document_type, title, parent_id, position,
-             ticket_number, properties,
-             created_at, updated_at, created_by, visibility
-      FROM documents
-      WHERE workspace_id = $1
-        AND archived_at IS NULL
-        AND deleted_at IS NULL
-        AND (visibility = 'workspace' OR created_by = $2 OR $3 = TRUE)
-    `;
-    const params: (string | boolean | null)[] = [workspaceId, userId, isAdmin];
-
-    if (type) {
-      query += ` AND document_type = $${params.length + 1}`;
-      params.push(type as string);
-    }
-
-    if (parent_id !== undefined) {
-      if (parent_id === 'null' || parent_id === '') {
-        query += ` AND parent_id IS NULL`;
-      } else {
-        query += ` AND parent_id = $${params.length + 1}`;
-        params.push(parent_id as string);
-      }
-    }
-
-    query += ` ORDER BY position ASC, created_at DESC`;
-
-    const result = await pool.query(query, params);
-
-    // Extract properties into flat fields for backwards compatibility
-    const documents = result.rows.map(row => {
-      const props = row.properties || {};
-      return {
-        ...row,
-        // Flatten common properties for backwards compatibility
-        state: props.state,
-        priority: props.priority,
-        estimate: props.estimate,
-        assignee_id: props.assignee_id,
-        source: props.source,
-        prefix: props.prefix,
-        color: props.color,
-      };
+    const documents = await DocumentService.listVisibleDocuments({
+      userId,
+      workspaceId,
+      type: typeof type === 'string' ? type : undefined,
+      parentIdProvided: parent_id !== undefined,
+      parentId: parent_id === 'null' || parent_id === '' ? null : parent_id as string | undefined,
     });
 
     res.json(documents);
@@ -236,15 +182,9 @@ router.get('/:id', authMiddleware, validateDocumentIdParam, async (req: Request,
     const userId = String(req.userId);
     const workspaceId = String(req.workspaceId);
 
-    const { canAccess, doc } = await canAccessDocument(id, userId, workspaceId);
+    const doc = await DocumentService.getVisibleDocument({ id, userId, workspaceId, includeArchived: true });
 
     if (!doc) {
-      res.status(404).json({ error: 'Document not found' });
-      return;
-    }
-
-    if (!canAccess) {
-      // Return 404 for private docs user can't access (to not reveal existence)
       res.status(404).json({ error: 'Document not found' });
       return;
     }
@@ -515,7 +455,6 @@ router.patch('/:id/content', authMiddleware, validateDocumentIdParam, async (req
 
 // Create document
 router.post('/', authMiddleware, async (req: Request, res: Response) => {
-  const client = await pool.connect();
   try {
     assertUserContext(req);
     const parsed = createDocumentSchema.safeParse(req.body);
@@ -524,67 +463,22 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
       return;
     }
 
-    const { title, document_type, parent_id, program_id, sprint_id, properties, content, belongs_to } = parsed.data;
-    let { visibility } = parsed.data;
-
-    // If parent_id is provided and visibility is not specified, inherit from parent
-    if (parent_id && !visibility) {
-      const parentResult = await client.query(
-        'SELECT visibility FROM documents WHERE id = $1 AND workspace_id = $2',
-        [parent_id, req.workspaceId]
-      );
-      if (parentResult.rows[0]) {
-        visibility = parentResult.rows[0].visibility;
-      }
-    }
-
-    // Default to 'workspace' visibility if not specified
-    visibility = visibility || 'workspace';
-
-    await client.query<never>('BEGIN');
-
-    const result = await client.query(
-      `INSERT INTO documents (workspace_id, document_type, title, parent_id, properties, created_by, visibility, content)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-       RETURNING *`,
-      [req.workspaceId, document_type, title, parent_id || null, JSON.stringify(properties || {}), req.userId, visibility, content ? JSON.stringify(content) : null]
-    );
-
-    const newDoc = result.rows[0];
-
-    // Handle belongs_to associations (creates document_associations records)
-    if (belongs_to && belongs_to.length > 0) {
-      for (const assoc of belongs_to) {
-        await client.query<never>(
-          `INSERT INTO document_associations (document_id, related_id, relationship_type)
-           VALUES ($1, $2, $3)
-           ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
-          [newDoc.id, assoc.id, assoc.type]
-        );
-      }
-    }
-
-    // Handle sprint_id via document_associations (backward compatibility)
-    if (sprint_id) {
-      await client.query<never>(
-        `INSERT INTO document_associations (document_id, related_id, relationship_type)
-         VALUES ($1, $2, 'sprint')
-         ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
-        [newDoc.id, sprint_id]
-      );
-    }
-
-    // Handle program_id via document_associations (mirrors column for junction table queries)
-    if (program_id) {
-      await client.query<never>(
-        `INSERT INTO document_associations (document_id, related_id, relationship_type)
-         VALUES ($1, $2, 'program')
-         ON CONFLICT (document_id, related_id, relationship_type) DO NOTHING`,
-        [newDoc.id, program_id]
-      );
-    }
-
-    await client.query<never>('COMMIT');
+    const { title, document_type, parent_id, program_id, sprint_id, properties, visibility, content, belongs_to } = parsed.data;
+    const createInput = {
+      userId: String(req.userId),
+      workspaceId: String(req.workspaceId),
+      title,
+      parentId: parent_id,
+      programId: program_id,
+      sprintId: sprint_id,
+      properties,
+      visibility,
+      content,
+      belongsTo: belongs_to,
+    };
+    const newDoc = document_type === 'wiki'
+      ? await DocumentService.createWikiDocument(createInput)
+      : await DocumentService.createDocument({ ...createInput, documentType: document_type });
 
     // Broadcast accountability update for document types that affect action items
     // Sprint plans clear the "write sprint plan" action item
@@ -595,11 +489,8 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
 
     res.status(201).json(newDoc);
   } catch (err) {
-    await client.query<never>('ROLLBACK');
     console.error('Create document error:', err);
     res.status(500).json({ error: 'Internal server error' });
-  } finally {
-    client.release();
   }
 });
 
