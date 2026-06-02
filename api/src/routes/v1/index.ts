@@ -1316,7 +1316,9 @@ router.get(
       }
 
       res.json({
-        data: await WebhookService.listSubscriptions(publicAuth.workspace.id),
+        data: await WebhookService.listSubscriptions(publicAuth.workspace.id, {
+          oauthAppId: publicAuth.app.id,
+        }),
       });
     } catch (error) {
       next(error);
@@ -1338,7 +1340,8 @@ router.post(
 
       const rotated = await WebhookService.rotateSigningSecret(
         publicAuth.workspace.id,
-        String(req.params.id)
+        String(req.params.id),
+        { oauthAppId: publicAuth.app.id }
       );
       if (!rotated) {
         next(new ApiError('not_found', 'Webhook subscription not found'));
@@ -1366,7 +1369,12 @@ router.get(
 
       const query = req.query as unknown as z.infer<typeof PublicWebhookDeliveriesQuerySchema>;
       res.json({
-        data: await WebhookService.listDeliveries(publicAuth.workspace.id, query.limit),
+        data: await WebhookService.listDeliveries(
+          publicAuth.workspace.id,
+          query.limit,
+          [],
+          { oauthAppId: publicAuth.app.id }
+        ),
       });
     } catch (error) {
       next(error);
@@ -1388,7 +1396,8 @@ router.post(
 
       const replayed = await WebhookService.replayDelivery(
         publicAuth.workspace.id,
-        String(req.params.id)
+        String(req.params.id),
+        { oauthAppId: publicAuth.app.id }
       );
       if (!replayed) {
         next(new ApiError('not_found', 'Webhook delivery not found'));

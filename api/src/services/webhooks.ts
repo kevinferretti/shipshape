@@ -72,6 +72,10 @@ type WebhookDeliveryAttemptOptions = {
   incrementAttemptNumberOnCompletion?: boolean;
 };
 
+type WebhookAppScope = {
+  oauthAppId?: string;
+};
+
 type WebhookDeliveryRow = {
   id: string;
   workspace_id: string;
@@ -206,13 +210,17 @@ export class WebhookService {
     };
   }
 
-  static async listSubscriptions(workspaceId: string): Promise<WebhookSubscriptionDto[]> {
+  static async listSubscriptions(
+    workspaceId: string,
+    scope: WebhookAppScope = {}
+  ): Promise<WebhookSubscriptionDto[]> {
     const result = await pool.query<WebhookSubscriptionRow>(
       `SELECT *
        FROM webhook_subscriptions
        WHERE workspace_id = $1
+         AND ($2::uuid IS NULL OR oauth_app_id = $2)
        ORDER BY created_at DESC, id DESC`,
-      [workspaceId]
+      [workspaceId, scope.oauthAppId ?? null]
     );
 
     return result.rows.map(toSubscriptionDto);
@@ -220,24 +228,27 @@ export class WebhookService {
 
   static async rotateSigningSecret(
     workspaceId: string,
-    subscriptionId: string
+    subscriptionId: string,
+    scope: WebhookAppScope = {}
   ): Promise<CreatedWebhookSubscriptionDto | null> {
     const secret = generateSigningSecret();
     const encrypted = encryptSigningSecret(secret);
     const result = await pool.query<WebhookSubscriptionRow>(
       `UPDATE webhook_subscriptions
-       SET signing_secret_ciphertext = $3,
-           signing_secret_key_id = $4,
+       SET signing_secret_ciphertext = $4,
+           signing_secret_key_id = $5,
            signing_secret_version = signing_secret_version + 1,
-           signing_secret_fingerprint = $5,
-           signing_secret_hash = $6,
+           signing_secret_fingerprint = $6,
+           signing_secret_hash = $7,
            updated_at = now()
        WHERE workspace_id = $1
          AND id = $2
+         AND ($3::uuid IS NULL OR oauth_app_id = $3)
        RETURNING *`,
       [
         workspaceId,
         subscriptionId,
+        scope.oauthAppId ?? null,
         encrypted.ciphertext,
         encrypted.keyId,
         fingerprintSecret(secret),
@@ -257,24 +268,31 @@ export class WebhookService {
   static async listDeliveries(
     workspaceId: string,
     limit = 50,
-    statuses: WebhookDeliveryStatus[] = []
+    statuses: WebhookDeliveryStatus[] = [],
+    scope: WebhookAppScope = {}
   ): Promise<WebhookDeliveryDto[]> {
     const result = await pool.query(
       `SELECT d.*, e.event_type
        FROM webhook_deliveries d
        JOIN webhook_events e ON e.id = d.webhook_event_id
+       JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id
        WHERE d.workspace_id = $1
          AND (cardinality($3::text[]) = 0 OR d.status = ANY($3::text[]))
+         AND ($4::uuid IS NULL OR s.oauth_app_id = $4)
        ORDER BY d.attempted_at DESC, d.id DESC
        LIMIT $2`,
-      [workspaceId, limit, statuses]
+      [workspaceId, limit, statuses, scope.oauthAppId ?? null]
     );
 
     return result.rows.map(toDeliveryDto);
   }
 
-  static async replayDelivery(workspaceId: string, deliveryId: string): Promise<WebhookDeliveryDto | null> {
-    const delivery = await loadDeliveryForAttempt(workspaceId, deliveryId);
+  static async replayDelivery(
+    workspaceId: string,
+    deliveryId: string,
+    scope: WebhookAppScope = {}
+  ): Promise<WebhookDeliveryDto | null> {
+    const delivery = await loadDeliveryForAttempt(workspaceId, deliveryId, scope);
     if (!delivery) return null;
     if (delivery.status === 'pending') return null;
 
@@ -284,7 +302,7 @@ export class WebhookService {
     });
     if (!delivered) return null;
 
-    const updated = await loadDeliveryForAttempt(workspaceId, deliveryId);
+    const updated = await loadDeliveryForAttempt(workspaceId, deliveryId, scope);
     return updated ? toDeliveryDto(updated) : null;
   }
 
@@ -536,14 +554,20 @@ async function shouldStartDeliveryAttempt(
   return true;
 }
 
-async function loadDeliveryForAttempt(workspaceId: string, deliveryId: string): Promise<WebhookDeliveryRow | null> {
+async function loadDeliveryForAttempt(
+  workspaceId: string,
+  deliveryId: string,
+  scope: WebhookAppScope = {}
+): Promise<WebhookDeliveryRow | null> {
   const result = await pool.query<WebhookDeliveryRow>(
     `SELECT d.*, e.event_type, e.payload, e.platform_event_id
      FROM webhook_deliveries d
      JOIN webhook_events e ON e.id = d.webhook_event_id
+     JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id
      WHERE d.workspace_id = $1
-       AND d.id = $2`,
-    [workspaceId, deliveryId]
+       AND d.id = $2
+       AND ($3::uuid IS NULL OR s.oauth_app_id = $3)`,
+    [workspaceId, deliveryId, scope.oauthAppId ?? null]
   );
   return result.rows[0] ?? null;
 }
