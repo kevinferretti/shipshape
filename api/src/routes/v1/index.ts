@@ -73,6 +73,7 @@ export const publicMeRoute = definePublicRoute({
   description: 'Returns the app, user, workspace, token, request, and granted scope context for the current OAuth access token.',
   tags: ['Identity'],
   requiredScope: null,
+  authRequired: true,
   schemas: {},
   errorResponses: [
     {

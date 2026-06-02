@@ -134,6 +134,14 @@ router.post('/authorize/consent', async (req, res, next) => {
       return;
     }
 
+    if (
+      authRequest.consent_session_hash !== hashOAuthToken(session.sessionId) ||
+      authRequest.consent_user_id !== session.userId
+    ) {
+      res.status(403).send('Consent session does not match this authorization request');
+      return;
+    }
+
     const app = await findOAuthApp(authRequest.client_id);
     if (!app || app.revoked_at) {
       redirectWithOAuthError(res, authRequest.redirect_uri, 'invalid_request', authRequest.state);
@@ -351,7 +359,7 @@ async function persistAuthorizationRequest(input: AuthorizationRequestInput): Pr
 async function loadAuthorizationRequest(requestId: string) {
   const result = await pool.query(
     `SELECT id, client_id, redirect_uri, state, scopes, code_challenge,
-            csrf_token_hash, expires_at, consumed_at
+            csrf_token_hash, consent_session_hash, consent_user_id, expires_at, consumed_at
      FROM oauth_authorization_requests
      WHERE id = $1 AND expires_at > NOW() AND consumed_at IS NULL`,
     [requestId]
@@ -388,9 +396,11 @@ async function renderConsentOrReject(req: Request, res: Response, requestId: str
   const csrfToken = generateCsrfToken();
   await pool.query<never>(
     `UPDATE oauth_authorization_requests
-     SET csrf_token_hash = $1
-     WHERE id = $2`,
-    [hashOAuthToken(csrfToken), requestId]
+     SET csrf_token_hash = $1,
+         consent_session_hash = $2,
+         consent_user_id = $3
+     WHERE id = $4`,
+    [hashOAuthToken(csrfToken), hashOAuthToken(session.sessionId), session.userId, requestId]
   );
 
   res.setHeader('Content-Type', 'text/html; charset=utf-8');

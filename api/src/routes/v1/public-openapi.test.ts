@@ -33,6 +33,8 @@ describe('public v1 OpenAPI', () => {
     expect(() => OpenApi31DocumentSchema.parse(document)).not.toThrow();
     expect(document.openapi).toBe('3.1.0');
     expect(document.paths?.['/openapi.json']?.get?.operationId).toBe('get_public_openapi');
+    expect(document.paths?.['/openapi.json']?.get?.security).toEqual([]);
+    expect(document.paths?.['/me']?.get?.security).toEqual([{ bearerAuth: [] }]);
   });
 
   it('generates paths from public route metadata without drift', () => {
@@ -115,6 +117,23 @@ describe('public v1 OpenAPI', () => {
     });
     expect(document.paths?.['/scoped-test']?.get?.security).toEqual([{ bearerAuth: [] }]);
     expect(document.paths?.['/scoped-test']?.get?.['x-required-scope']).toBe('plugins:read');
+  });
+
+  it('represents OAuth-required routes that do not require a specific scope', () => {
+    const authOnlyRoute: PublicRouteMetadata = {
+      method: 'GET',
+      path: '/auth-only-test',
+      operationId: 'get_auth_only_test',
+      summary: 'Auth-only test route',
+      requiredScope: null,
+      authRequired: true,
+      errorResponses: [],
+      paginated: false,
+    };
+    const document = generatePublicOpenApiDocument([authOnlyRoute]);
+
+    expect(document.paths?.['/auth-only-test']?.get?.security).toEqual([{ bearerAuth: [] }]);
+    expect(document.paths?.['/auth-only-test']?.get?.['x-required-scope']).toBeNull();
   });
 
   it('keeps the internal OpenAPI spec on 3.0', () => {

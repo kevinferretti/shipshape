@@ -58,7 +58,7 @@ export async function findOAuthApp(clientId: string): Promise<OAuthApp | null> {
 
 export function validateClientSecret(app: OAuthApp, clientSecret: string | undefined): boolean {
   if (!clientSecret) {
-    return true;
+    return false;
   }
 
   return hashOAuthClientSecret(clientSecret) === app.client_secret_hash;

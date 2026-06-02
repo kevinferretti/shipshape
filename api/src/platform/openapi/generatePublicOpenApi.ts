@@ -81,7 +81,7 @@ function toRouteConfig(route: PublicRouteMetadata): RouteConfig {
     summary: route.summary,
     description: route.description,
     tags: route.tags,
-    security: route.requiredScope
+    security: route.authRequired || route.requiredScope
       ? [{ bearerAuth: [] }]
       : [],
     request: {

@@ -10,6 +10,7 @@ describe('OAuth authorization code + PKCE public API flow', () => {
   const app = createApp();
   const testRunId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const email = `oauth-flow-${testRunId}@ship.local`;
+  const otherEmail = `oauth-flow-other-${testRunId}@ship.local`;
   const password = 'correct horse battery staple';
   const clientId = `ship_oac_test_${testRunId}`;
   const clientSecret = `ship_oas_test_${testRunId}`;
@@ -20,6 +21,7 @@ describe('OAuth authorization code + PKCE public API flow', () => {
   let workspaceId: string;
   let userId: string;
   let sessionCookie: string;
+  let otherSessionCookie: string;
 
   beforeAll(async () => {
     const workspaceResult = await pool.query(
@@ -38,10 +40,18 @@ describe('OAuth authorization code + PKCE public API flow', () => {
     );
     userId = userResult.rows[0].id;
 
+    const otherUserResult = await pool.query(
+      `INSERT INTO users (email, password_hash, name)
+       VALUES ($1, $2, 'Other OAuth User')
+       RETURNING id`,
+      [otherEmail, await bcrypt.hash(password, 10)]
+    );
+    const otherUserId = otherUserResult.rows[0].id;
+
     await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
-       VALUES ($1, $2, 'admin')`,
-      [workspaceId, userId]
+       VALUES ($1, $2, 'admin'), ($1, $3, 'member')`,
+      [workspaceId, userId, otherUserId]
     );
 
     await pool.query<never>(
@@ -61,6 +71,7 @@ describe('OAuth authorization code + PKCE public API flow', () => {
     );
 
     sessionCookie = await createSessionCookie(userId, workspaceId);
+    otherSessionCookie = await createSessionCookie(otherUserId, workspaceId);
   });
 
   it('completes authorize, consent, token, and /api/v1/me', async () => {
@@ -188,6 +199,69 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       });
 
     expect(response.status).toBe(403);
+  });
+
+  it('rejects consent POST when CSRF material is replayed from a different session', async () => {
+    const consent = await getConsentPage(sessionCookie, 'state_session_bound_csrf');
+    const response = await request(app)
+      .post('/oauth/authorize/consent')
+      .set('Cookie', otherSessionCookie)
+      .type('form')
+      .send({
+        request_id: extractHidden(consent.text, 'request_id'),
+        csrf_token: extractHidden(consent.text, 'csrf_token'),
+        decision: 'approve',
+      });
+
+    expect(response.status).toBe(403);
+    expect(response.text).toContain('Consent session does not match');
+  });
+
+  it('returns 400 invalid_grant when client_secret is missing', async () => {
+    const consent = await getConsentPage(sessionCookie, 'state_missing_client_secret');
+    const approval = await approveConsent(consent.text);
+    const authorizationCode = getAuthorizationCode(approval.headers.location);
+
+    const tokenResponse = await request(app)
+      .post('/oauth/token')
+      .type('form')
+      .send({
+        grant_type: 'authorization_code',
+        code: authorizationCode,
+        redirect_uri: redirectUri,
+        client_id: clientId,
+        code_verifier: verifier,
+      });
+
+    expect(tokenResponse.status).toBe(400);
+    expect(tokenResponse.body).toEqual({
+      error: 'invalid_grant',
+      error_description: 'OAuth client is invalid',
+    });
+  });
+
+  it('returns 400 invalid_grant when client_secret is wrong', async () => {
+    const consent = await getConsentPage(sessionCookie, 'state_wrong_client_secret');
+    const approval = await approveConsent(consent.text);
+    const authorizationCode = getAuthorizationCode(approval.headers.location);
+
+    const tokenResponse = await request(app)
+      .post('/oauth/token')
+      .type('form')
+      .send({
+        grant_type: 'authorization_code',
+        code: authorizationCode,
+        redirect_uri: redirectUri,
+        client_id: clientId,
+        client_secret: 'wrong-client-secret',
+        code_verifier: verifier,
+      });
+
+    expect(tokenResponse.status).toBe(400);
+    expect(tokenResponse.body).toEqual({
+      error: 'invalid_grant',
+      error_description: 'OAuth client is invalid',
+    });
   });
 
   it('returns distinct public auth failures for expired, legacy, session-only, missing, and malformed tokens', async () => {

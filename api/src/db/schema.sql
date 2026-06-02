@@ -302,6 +302,8 @@ CREATE TABLE IF NOT EXISTS oauth_authorization_requests (
   code_challenge TEXT NOT NULL,
   code_challenge_method TEXT NOT NULL,
   csrf_token_hash TEXT NOT NULL,
+  consent_session_hash TEXT,
+  consent_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   expires_at TIMESTAMPTZ NOT NULL,
   consumed_at TIMESTAMPTZ,
@@ -555,6 +557,7 @@ CREATE INDEX IF NOT EXISTS idx_oauth_apps_client_id ON oauth_apps(client_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_apps_owner_user_id ON oauth_apps(owner_user_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_app_secret_rotations_app_id ON oauth_app_secret_rotations(oauth_app_id, rotated_at DESC);
 CREATE INDEX IF NOT EXISTS idx_oauth_authorization_requests_expires_at ON oauth_authorization_requests(expires_at);
+CREATE INDEX IF NOT EXISTS idx_oauth_authorization_requests_consent_user ON oauth_authorization_requests(consent_user_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_authorization_codes_code_hash ON oauth_authorization_codes(code_hash);
 CREATE INDEX IF NOT EXISTS idx_oauth_authorization_codes_expires_at ON oauth_authorization_codes(expires_at);
 CREATE INDEX IF NOT EXISTS idx_oauth_access_tokens_token_hash ON oauth_access_tokens(token_hash);
