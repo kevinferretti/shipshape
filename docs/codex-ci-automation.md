@@ -114,7 +114,7 @@ The MR description includes a signed provenance marker. The review feedback work
 
 ## Issue Sequencing
 
-`codex_issue_merge_labeler` runs on pushes to the default branch. It marks issues as `codex:mr-merged` when their closing MR has landed.
+`codex_issue_merge_labeler` runs on pushes to the default branch, even when post-merge verification fails. It marks issues as `codex:mr-merged` when their closing MR has landed.
 
 When `CODEX_ISSUE_SEQUENCE_ENABLED=true`, the labeler can also promote the next blocked issue by removing `codex:blocked` and adding `codex:ready`. See [Codex Issue Sequencing](./codex-issue-sequencing.md) for the ordering rules and optional `CODEX_ISSUE_SEQUENCE_LABEL`.
 
