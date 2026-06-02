@@ -473,6 +473,51 @@ function CreateWebhookForm({
   );
 }
 
+async function copyTextToClipboard(value: string): Promise<boolean> {
+  if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(value);
+      return true;
+    } catch {
+      // Fall back for browsers that expose Clipboard API but deny this call.
+    }
+  }
+
+  return copyTextWithHiddenTextarea(value);
+}
+
+function copyTextWithHiddenTextarea(value: string): boolean {
+  if (typeof document === 'undefined' || !document.body || typeof document.execCommand !== 'function') {
+    return false;
+  }
+
+  const previousActiveElement = document.activeElement;
+  const textarea = document.createElement('textarea');
+  textarea.value = value;
+  textarea.readOnly = true;
+  textarea.setAttribute('aria-hidden', 'true');
+  textarea.style.position = 'fixed';
+  textarea.style.left = '-9999px';
+  textarea.style.top = '0';
+  textarea.style.opacity = '0';
+
+  document.body.appendChild(textarea);
+  textarea.focus();
+  textarea.select();
+  textarea.setSelectionRange(0, textarea.value.length);
+
+  try {
+    return document.execCommand('copy');
+  } catch {
+    return false;
+  } finally {
+    textarea.remove();
+    if (typeof HTMLElement !== 'undefined' && previousActiveElement instanceof HTMLElement) {
+      previousActiveElement.focus();
+    }
+  }
+}
+
 function SecretPanel({ secret, onDismiss }: { secret: RevealedSecret; onDismiss: () => void }) {
   const { showToast } = useToast();
 
@@ -491,9 +536,13 @@ function SecretPanel({ secret, onDismiss }: { secret: RevealedSecret; onDismiss:
         <code className="break-all font-mono text-sm text-foreground">{secret.value}</code>
         <button
           type="button"
-          onClick={() => {
-            navigator.clipboard?.writeText(secret.value);
-            showToast('Secret copied');
+          onClick={async () => {
+            const copied = await copyTextToClipboard(secret.value);
+            if (copied) {
+              showToast('Secret copied');
+            } else {
+              showToast('Unable to copy secret', 'error');
+            }
           }}
           className="ml-auto rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30"
         >
