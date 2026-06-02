@@ -12,7 +12,7 @@ beforeAll(async () => {
   // Use TRUNCATE CASCADE which is faster and bypasses row-level triggers
   // (audit_logs has AU-9 compliance triggers preventing DELETE)
   await pool.query<never>(`TRUNCATE TABLE
-    workspace_invites, sessions, files, document_links, document_history,
+    oauth_app_secret_rotations, oauth_apps, workspace_invites, sessions, files, document_links, document_history,
     comments, document_associations, document_snapshots, sprint_iterations,
     issue_iterations, documents, audit_logs, workspace_memberships,
     users, workspaces
