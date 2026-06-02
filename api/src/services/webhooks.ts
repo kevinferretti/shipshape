@@ -1,0 +1,527 @@
+import crypto from 'crypto';
+import dns from 'dns/promises';
+import net from 'net';
+import { pool } from '../db/client.js';
+import { inProcessEventBus } from '../platform/events/InProcessEventBus.js';
+import type { DocumentCreatedEvent, PlatformEvent } from '../platform/events/EventRegistry.js';
+
+const SUPPORTED_EVENT_TYPES = ['document.created'] as const;
+const SECRET_PREFIX = 'whsec_';
+const SIGNATURE_HEADER = 'Ship-Signature';
+const DELIVERY_TIMEOUT_MS = 1500;
+const RESPONSE_EXCERPT_LIMIT = 4096;
+
+type SupportedWebhookEventType = typeof SUPPORTED_EVENT_TYPES[number];
+
+type EncryptedSecret = {
+  ciphertext: string;
+  keyId: string;
+};
+
+type WebhookSubscriptionRow = {
+  id: string;
+  workspace_id: string;
+  oauth_app_id: string | null;
+  target_url: string;
+  event_types: string[];
+  signing_secret_ciphertext: string;
+  signing_secret_key_id: string;
+  signing_secret_version: number;
+  signing_secret_fingerprint: string;
+  signing_secret_hash: string;
+  active: boolean;
+  created_at: Date;
+  updated_at: Date;
+};
+
+export type CreateWebhookSubscriptionInput = {
+  workspaceId: string;
+  oauthAppId: string;
+  userId: string;
+  targetUrl: string;
+  eventTypes: string[];
+};
+
+export type WebhookSubscriptionDto = {
+  id: string;
+  target_url: string;
+  event_types: string[];
+  active: boolean;
+  signing_secret_fingerprint: string;
+  signing_secret_version: number;
+  created_at: string;
+  updated_at: string;
+};
+
+export type CreatedWebhookSubscriptionDto = WebhookSubscriptionDto & {
+  signing_secret: string;
+};
+
+export type WebhookDeliveryDto = {
+  id: string;
+  webhook_subscription_id: string;
+  webhook_event_id: string;
+  event_type: string;
+  signing_secret_version: number;
+  attempt_number: number;
+  status: 'pending' | 'success' | 'failed';
+  request_url: string;
+  response_status: number | null;
+  response_excerpt: string | null;
+  error_message: string | null;
+  latency_ms: number | null;
+  attempted_at: string;
+  completed_at: string | null;
+};
+
+let subscribed = false;
+
+export class WebhookService {
+  static initializeEventDelivery(): void {
+    if (subscribed) return;
+    inProcessEventBus.subscribe<DocumentCreatedEvent>('document.created', async (event) => {
+      await WebhookService.deliverDocumentCreated(event);
+    });
+    subscribed = true;
+  }
+
+  static async createSubscription(
+    input: CreateWebhookSubscriptionInput
+  ): Promise<CreatedWebhookSubscriptionDto> {
+    const eventTypes = normalizeEventTypes(input.eventTypes);
+    await validateWebhookTarget(input.targetUrl);
+
+    const secret = generateSigningSecret();
+    const encrypted = encryptSigningSecret(secret);
+    const result = await pool.query<WebhookSubscriptionRow>(
+      `INSERT INTO webhook_subscriptions (
+         workspace_id, oauth_app_id, created_by_user_id, target_url, event_types,
+         signing_secret_ciphertext, signing_secret_key_id, signing_secret_version,
+         signing_secret_fingerprint, signing_secret_hash
+       )
+       VALUES ($1, $2, $3, $4, $5, $6, $7, 1, $8, $9)
+       RETURNING *`,
+      [
+        input.workspaceId,
+        input.oauthAppId,
+        input.userId,
+        input.targetUrl,
+        eventTypes,
+        encrypted.ciphertext,
+        encrypted.keyId,
+        fingerprintSecret(secret),
+        hashSecret(secret),
+      ]
+    );
+
+    const subscription = result.rows[0];
+    if (!subscription) {
+      throw new Error('Webhook subscription creation did not return a row');
+    }
+
+    return {
+      ...toSubscriptionDto(subscription),
+      signing_secret: secret,
+    };
+  }
+
+  static async listSubscriptions(workspaceId: string): Promise<WebhookSubscriptionDto[]> {
+    const result = await pool.query<WebhookSubscriptionRow>(
+      `SELECT *
+       FROM webhook_subscriptions
+       WHERE workspace_id = $1
+       ORDER BY created_at DESC, id DESC`,
+      [workspaceId]
+    );
+
+    return result.rows.map(toSubscriptionDto);
+  }
+
+  static async rotateSigningSecret(
+    workspaceId: string,
+    subscriptionId: string
+  ): Promise<CreatedWebhookSubscriptionDto | null> {
+    const secret = generateSigningSecret();
+    const encrypted = encryptSigningSecret(secret);
+    const result = await pool.query<WebhookSubscriptionRow>(
+      `UPDATE webhook_subscriptions
+       SET signing_secret_ciphertext = $3,
+           signing_secret_key_id = $4,
+           signing_secret_version = signing_secret_version + 1,
+           signing_secret_fingerprint = $5,
+           signing_secret_hash = $6,
+           updated_at = now()
+       WHERE workspace_id = $1
+         AND id = $2
+       RETURNING *`,
+      [
+        workspaceId,
+        subscriptionId,
+        encrypted.ciphertext,
+        encrypted.keyId,
+        fingerprintSecret(secret),
+        hashSecret(secret),
+      ]
+    );
+
+    const subscription = result.rows[0];
+    if (!subscription) return null;
+
+    return {
+      ...toSubscriptionDto(subscription),
+      signing_secret: secret,
+    };
+  }
+
+  static async listDeliveries(workspaceId: string, limit = 50): Promise<WebhookDeliveryDto[]> {
+    const result = await pool.query(
+      `SELECT d.*, e.event_type
+       FROM webhook_deliveries d
+       JOIN webhook_events e ON e.id = d.webhook_event_id
+       WHERE d.workspace_id = $1
+       ORDER BY d.attempted_at DESC, d.id DESC
+       LIMIT $2`,
+      [workspaceId, limit]
+    );
+
+    return result.rows.map(toDeliveryDto);
+  }
+
+  private static async deliverDocumentCreated(event: DocumentCreatedEvent): Promise<void> {
+    const workspaceId = event.data.document.workspace_id;
+    const subscriptions = await pool.query<WebhookSubscriptionRow>(
+      `SELECT *
+       FROM webhook_subscriptions
+       WHERE workspace_id = $1
+         AND active = TRUE
+         AND $2 = ANY(event_types)
+       ORDER BY created_at ASC`,
+      [workspaceId, event.type]
+    );
+
+    if (subscriptions.rows.length === 0) return;
+
+    const eventRow = await pool.query<{ id: string }>(
+      `INSERT INTO webhook_events (workspace_id, event_type, platform_event_id, payload)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (platform_event_id) DO UPDATE SET payload = EXCLUDED.payload
+       RETURNING id`,
+      [workspaceId, event.type, event.id, JSON.stringify(event)]
+    );
+    const webhookEventId = eventRow.rows[0]?.id;
+    if (!webhookEventId) {
+      throw new Error('Webhook event creation did not return a row');
+    }
+
+    await Promise.all(subscriptions.rows.map((subscription) => (
+      deliverToSubscription(subscription, webhookEventId, event)
+    )));
+  }
+}
+
+async function deliverToSubscription(
+  subscription: WebhookSubscriptionRow,
+  webhookEventId: string,
+  event: PlatformEvent
+): Promise<void> {
+  const attemptedAt = new Date();
+  const delivery = await pool.query<{ id: string }>(
+    `INSERT INTO webhook_deliveries (
+       workspace_id, webhook_subscription_id, webhook_event_id,
+       signing_secret_version, attempt_number, status, request_url, attempted_at
+     )
+     VALUES ($1, $2, $3, $4, 1, 'pending', $5, $6)
+     RETURNING id`,
+    [
+      subscription.workspace_id,
+      subscription.id,
+      webhookEventId,
+      subscription.signing_secret_version,
+      subscription.target_url,
+      attemptedAt,
+    ]
+  );
+
+  const deliveryId = delivery.rows[0]?.id;
+  if (!deliveryId) {
+    throw new Error('Webhook delivery creation did not return a row');
+  }
+  const started = Date.now();
+
+  try {
+    await validateWebhookTarget(subscription.target_url);
+    const rawBody = JSON.stringify(event);
+    const timestamp = Math.floor(Date.now() / 1000);
+    const secret = decryptSigningSecret({
+      ciphertext: subscription.signing_secret_ciphertext,
+      keyId: subscription.signing_secret_key_id,
+    });
+    const signature = signWebhookPayload(secret, timestamp, rawBody);
+
+    const response = await fetch(subscription.target_url, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Ship-Event': event.type,
+        'Ship-Webhook-Id': subscription.id,
+        [SIGNATURE_HEADER]: signature,
+      },
+      body: rawBody,
+      signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
+    });
+    const excerpt = capResponseExcerpt(await response.text());
+    const completedAt = new Date();
+
+    await pool.query<never>(
+      `UPDATE webhook_deliveries
+       SET status = $2,
+           response_status = $3,
+           response_excerpt = $4,
+           latency_ms = $5,
+           completed_at = $6
+       WHERE id = $1`,
+      [
+        deliveryId,
+        response.ok ? 'success' : 'failed',
+        response.status,
+        excerpt,
+        Date.now() - started,
+        completedAt,
+      ]
+    );
+  } catch (error) {
+    await pool.query<never>(
+      `UPDATE webhook_deliveries
+       SET status = 'failed',
+           error_message = $2,
+           latency_ms = $3,
+           completed_at = $4
+       WHERE id = $1`,
+      [deliveryId, errorToMessage(error), Date.now() - started, new Date()]
+    );
+  }
+}
+
+export async function validateWebhookTarget(rawUrl: string): Promise<void> {
+  let url: URL;
+  try {
+    url = new URL(rawUrl);
+  } catch {
+    throw new Error('Webhook target_url must be a valid URL');
+  }
+
+  if (!['http:', 'https:'].includes(url.protocol)) {
+    throw new Error('Webhook target_url must use http or https');
+  }
+
+  const isProduction = process.env.NODE_ENV === 'production';
+  if (isProduction && url.protocol !== 'https:') {
+    throw new Error('Webhook target_url must use https in production');
+  }
+
+  if (url.username || url.password) {
+    throw new Error('Webhook target_url must not contain credentials');
+  }
+
+  const host = url.hostname;
+  const addresses = await resolveHostAddresses(host);
+  const allowLocalhost = !isProduction && (
+    isLocalhostName(host) || addresses.every(isLoopbackAddress)
+  );
+
+  for (const address of addresses) {
+    if (isBlockedAddress(address) && !(allowLocalhost && isLoopbackAddress(address))) {
+      throw new Error('Webhook target_url resolves to a blocked private or metadata address');
+    }
+  }
+}
+
+export function signWebhookPayload(secret: string, timestamp: number, rawBody: string): string {
+  const mac = crypto
+    .createHmac('sha256', secret)
+    .update(`${timestamp}.${rawBody}`)
+    .digest('hex');
+  return `t=${timestamp},v1=${mac}`;
+}
+
+function normalizeEventTypes(eventTypes: string[]): SupportedWebhookEventType[] {
+  const unique = [...new Set(eventTypes)];
+  if (unique.length === 0) {
+    throw new Error('At least one webhook event type is required');
+  }
+  for (const eventType of unique) {
+    if (!(SUPPORTED_EVENT_TYPES as readonly string[]).includes(eventType)) {
+      throw new Error(`Unsupported webhook event type: ${eventType}`);
+    }
+  }
+  return unique as SupportedWebhookEventType[];
+}
+
+function generateSigningSecret(): string {
+  return `${SECRET_PREFIX}${crypto.randomBytes(32).toString('base64url')}`;
+}
+
+function encryptSigningSecret(secret: string): EncryptedSecret {
+  const key = getEncryptionKey();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key.value, iv);
+  const ciphertext = Buffer.concat([cipher.update(secret, 'utf8'), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return {
+    keyId: key.id,
+    ciphertext: Buffer.concat([iv, tag, ciphertext]).toString('base64url'),
+  };
+}
+
+function decryptSigningSecret(encrypted: EncryptedSecret): string {
+  const key = getEncryptionKey();
+  if (encrypted.keyId !== key.id) {
+    throw new Error('Webhook signing secret encryption key is unavailable');
+  }
+  const packed = Buffer.from(encrypted.ciphertext, 'base64url');
+  const iv = packed.subarray(0, 12);
+  const tag = packed.subarray(12, 28);
+  const ciphertext = packed.subarray(28);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key.value, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]).toString('utf8');
+}
+
+function getEncryptionKey(): { id: string; value: Buffer } {
+  const configured = process.env.WEBHOOK_SIGNING_SECRET_ENCRYPTION_KEY;
+  if (configured) {
+    const key = parseConfiguredKey(configured);
+    return { id: 'env:WEBHOOK_SIGNING_SECRET_ENCRYPTION_KEY:v1', value: key };
+  }
+
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('WEBHOOK_SIGNING_SECRET_ENCRYPTION_KEY is required in production');
+  }
+
+  return {
+    id: 'dev:session-secret-derived:v1',
+    value: crypto
+      .createHash('sha256')
+      .update(process.env.SESSION_SECRET || 'dev-only-secret-do-not-use-in-production')
+      .digest(),
+  };
+}
+
+function parseConfiguredKey(value: string): Buffer {
+  const trimmed = value.trim();
+  const base64 = Buffer.from(trimmed, 'base64');
+  if (base64.length === 32) return base64;
+  const hex = Buffer.from(trimmed, 'hex');
+  if (hex.length === 32) return hex;
+  throw new Error('WEBHOOK_SIGNING_SECRET_ENCRYPTION_KEY must decode to 32 bytes');
+}
+
+function fingerprintSecret(secret: string): string {
+  return crypto.createHash('sha256').update(secret).digest('hex').slice(0, 16);
+}
+
+function hashSecret(secret: string): string {
+  return crypto.createHash('sha256').update(secret).digest('hex');
+}
+
+async function resolveHostAddresses(host: string): Promise<string[]> {
+  const ipVersion = net.isIP(host);
+  if (ipVersion !== 0) return [host];
+
+  const records = await dns.lookup(host, { all: true, verbatim: true });
+  if (records.length === 0) {
+    throw new Error('Webhook target_url host did not resolve');
+  }
+  return records.map((record) => record.address);
+}
+
+function isBlockedAddress(address: string): boolean {
+  return isLoopbackAddress(address)
+    || isPrivateAddress(address)
+    || isLinkLocalAddress(address)
+    || isMetadataAddress(address)
+    || isUnspecifiedAddress(address);
+}
+
+function isLoopbackAddress(address: string): boolean {
+  if (address === '::1') return true;
+  const bytes = ipv4Bytes(address);
+  return Boolean(bytes && bytes[0] === 127);
+}
+
+function isPrivateAddress(address: string): boolean {
+  const bytes = ipv4Bytes(address);
+  if (bytes) {
+    return bytes[0] === 10
+      || (bytes[0] === 172 && bytes[1] >= 16 && bytes[1] <= 31)
+      || (bytes[0] === 192 && bytes[1] === 168);
+  }
+  const normalized = address.toLowerCase();
+  return normalized.startsWith('fc') || normalized.startsWith('fd');
+}
+
+function isLinkLocalAddress(address: string): boolean {
+  const bytes = ipv4Bytes(address);
+  if (bytes) return bytes[0] === 169 && bytes[1] === 254;
+  return address.toLowerCase().startsWith('fe80');
+}
+
+function isMetadataAddress(address: string): boolean {
+  return address === '169.254.169.254';
+}
+
+function isUnspecifiedAddress(address: string): boolean {
+  return address === '0.0.0.0' || address === '::';
+}
+
+function isLocalhostName(host: string): boolean {
+  const normalized = host.toLowerCase();
+  return normalized === 'localhost' || normalized.endsWith('.localhost');
+}
+
+function ipv4Bytes(address: string): [number, number, number, number] | null {
+  if (net.isIP(address) !== 4) return null;
+  const parts = address.split('.').map((part) => Number(part));
+  if (parts.length !== 4) return null;
+  return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 0];
+}
+
+function capResponseExcerpt(text: string): string {
+  return text.length > RESPONSE_EXCERPT_LIMIT ? text.slice(0, RESPONSE_EXCERPT_LIMIT) : text;
+}
+
+function errorToMessage(error: unknown): string {
+  return error instanceof Error ? error.message : 'Webhook delivery failed';
+}
+
+function toSubscriptionDto(row: WebhookSubscriptionRow): WebhookSubscriptionDto {
+  return {
+    id: row.id,
+    target_url: row.target_url,
+    event_types: row.event_types,
+    active: row.active,
+    signing_secret_fingerprint: row.signing_secret_fingerprint,
+    signing_secret_version: row.signing_secret_version,
+    created_at: row.created_at.toISOString(),
+    updated_at: row.updated_at.toISOString(),
+  };
+}
+
+function toDeliveryDto(row: any): WebhookDeliveryDto {
+  return {
+    id: row.id,
+    webhook_subscription_id: row.webhook_subscription_id,
+    webhook_event_id: row.webhook_event_id,
+    event_type: row.event_type,
+    signing_secret_version: row.signing_secret_version,
+    attempt_number: row.attempt_number,
+    status: row.status,
+    request_url: row.request_url,
+    response_status: row.response_status ?? null,
+    response_excerpt: row.response_excerpt ?? null,
+    error_message: row.error_message ?? null,
+    latency_ms: row.latency_ms ?? null,
+    attempted_at: row.attempted_at.toISOString(),
+    completed_at: row.completed_at ? row.completed_at.toISOString() : null,
+  };
+}

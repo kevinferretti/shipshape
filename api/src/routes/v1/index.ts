@@ -17,6 +17,7 @@ import { validatePublicRequest } from '../../platform/api-errors/validatePublicR
 import { requireScope } from '../../platform/scopes/requireScope.js';
 import { decodeStableDocumentCursor, encodeStableDocumentCursor } from '../../platform/pagination/cursor.js';
 import { DocumentService } from '../../services/documents.js';
+import { WebhookService } from '../../services/webhooks.js';
 
 const router = express.Router();
 
@@ -159,6 +160,7 @@ router.get(publicMeRoute.path, oauthBearerMiddleware, (req, res) => {
 const PublicDocumentIdParamsSchema = z.object({
   id: z.string().uuid(),
 });
+const PublicWebhookIdParamsSchema = PublicDocumentIdParamsSchema;
 
 const PublicDocumentsQuerySchema = z.object({
   limit: z.preprocess(
@@ -169,6 +171,7 @@ const PublicDocumentsQuerySchema = z.object({
 });
 
 const PublicDocumentContentSchema = z.unknown().nullable();
+const PublicWebhookEventTypeSchema = z.enum(['document.created']);
 
 export const PublicDocumentSchema = z.object({
   id: z.string().uuid(),
@@ -188,6 +191,58 @@ export const CreatePublicDocumentBodySchema = z.object({
   title: z.string().min(1).max(255).optional().default('Untitled'),
   content: z.unknown().optional(),
 }).strict();
+
+const PublicWebhookSubscriptionSchema = z.object({
+  id: z.string().uuid(),
+  target_url: z.string().url(),
+  event_types: z.array(PublicWebhookEventTypeSchema),
+  active: z.boolean(),
+  signing_secret_fingerprint: z.string(),
+  signing_secret_version: z.number().int().positive(),
+  created_at: z.string().datetime(),
+  updated_at: z.string().datetime(),
+});
+
+const CreatePublicWebhookSubscriptionBodySchema = z.object({
+  target_url: z.string().url().max(2048),
+  event_types: z.array(PublicWebhookEventTypeSchema).min(1).max(10),
+}).strict();
+
+const CreatedPublicWebhookSubscriptionSchema = PublicWebhookSubscriptionSchema.extend({
+  signing_secret: z.string(),
+});
+
+const PublicWebhookSubscriptionsListResponseSchema = z.object({
+  data: z.array(PublicWebhookSubscriptionSchema),
+});
+
+const PublicWebhookDeliveriesQuerySchema = z.object({
+  limit: z.preprocess(
+    (value) => value === undefined ? undefined : Number(value),
+    z.number().int().min(1).max(100).optional().default(50)
+  ),
+});
+
+const PublicWebhookDeliverySchema = z.object({
+  id: z.string().uuid(),
+  webhook_subscription_id: z.string().uuid(),
+  webhook_event_id: z.string().uuid(),
+  event_type: PublicWebhookEventTypeSchema,
+  signing_secret_version: z.number().int().positive(),
+  attempt_number: z.number().int().positive(),
+  status: z.enum(['pending', 'success', 'failed']),
+  request_url: z.string().url(),
+  response_status: z.number().int().min(100).max(599).nullable(),
+  response_excerpt: z.string().nullable(),
+  error_message: z.string().nullable(),
+  latency_ms: z.number().int().nonnegative().nullable(),
+  attempted_at: z.string().datetime(),
+  completed_at: z.string().datetime().nullable(),
+});
+
+const PublicWebhookDeliveriesListResponseSchema = z.object({
+  data: z.array(PublicWebhookDeliverySchema),
+});
 
 export const publicDocumentsListRoute = definePublicRoute({
   method: 'GET',
@@ -294,6 +349,138 @@ export const publicDocumentCreateRoute = definePublicRoute({
   paginated: false,
 });
 
+export const publicWebhookCreateRoute = definePublicRoute({
+  method: 'POST',
+  path: '/webhooks',
+  operationId: 'create_public_webhook',
+  summary: 'Create webhook subscription',
+  description: 'Creates a webhook subscription and returns the raw signing secret exactly once.',
+  tags: ['Webhooks'],
+  requiredScope: 'webhooks:manage',
+  authRequired: true,
+  successStatus: 201,
+  schemas: {
+    body: CreatePublicWebhookSubscriptionBodySchema,
+    response: CreatedPublicWebhookSubscriptionSchema,
+  },
+  errorResponses: [
+    {
+      status: 401,
+      code: 'missing_bearer',
+      description: 'OAuth bearer token is missing',
+    },
+    {
+      status: 403,
+      code: 'forbidden',
+      description: 'OAuth token is missing webhooks:manage',
+    },
+    {
+      status: 400,
+      code: 'validation_failed',
+      description: 'Request body or webhook target is invalid',
+    },
+  ],
+  paginated: false,
+});
+
+export const publicWebhooksListRoute = definePublicRoute({
+  method: 'GET',
+  path: '/webhooks',
+  operationId: 'list_public_webhooks',
+  summary: 'List webhook subscriptions',
+  description: 'Lists webhook subscriptions for the authenticated workspace.',
+  tags: ['Webhooks'],
+  requiredScope: 'webhooks:manage',
+  authRequired: true,
+  schemas: {
+    response: PublicWebhookSubscriptionsListResponseSchema,
+  },
+  errorResponses: [
+    {
+      status: 401,
+      code: 'missing_bearer',
+      description: 'OAuth bearer token is missing',
+    },
+    {
+      status: 403,
+      code: 'forbidden',
+      description: 'OAuth token is missing webhooks:manage',
+    },
+  ],
+  paginated: false,
+});
+
+export const publicWebhookRotateRoute = definePublicRoute({
+  method: 'POST',
+  path: '/webhooks/:id/rotate',
+  operationId: 'rotate_public_webhook_signing_secret',
+  summary: 'Rotate webhook signing secret',
+  description: 'Rotates a webhook subscription signing secret and returns the raw new secret exactly once.',
+  tags: ['Webhooks'],
+  requiredScope: 'webhooks:manage',
+  authRequired: true,
+  schemas: {
+    params: PublicWebhookIdParamsSchema,
+    response: CreatedPublicWebhookSubscriptionSchema,
+  },
+  errorResponses: [
+    {
+      status: 401,
+      code: 'missing_bearer',
+      description: 'OAuth bearer token is missing',
+    },
+    {
+      status: 403,
+      code: 'forbidden',
+      description: 'OAuth token is missing webhooks:manage',
+    },
+    {
+      status: 404,
+      code: 'not_found',
+      description: 'Webhook subscription was not found',
+    },
+    {
+      status: 400,
+      code: 'validation_failed',
+      description: 'Route parameters are invalid',
+    },
+  ],
+  paginated: false,
+});
+
+export const publicWebhookDeliveriesListRoute = definePublicRoute({
+  method: 'GET',
+  path: '/webhooks/deliveries',
+  operationId: 'list_public_webhook_deliveries',
+  summary: 'List webhook deliveries',
+  description: 'Lists webhook delivery attempts for the authenticated workspace.',
+  tags: ['Webhooks'],
+  requiredScope: 'webhooks:manage',
+  authRequired: true,
+  schemas: {
+    query: PublicWebhookDeliveriesQuerySchema,
+    response: PublicWebhookDeliveriesListResponseSchema,
+  },
+  errorResponses: [
+    {
+      status: 401,
+      code: 'missing_bearer',
+      description: 'OAuth bearer token is missing',
+    },
+    {
+      status: 403,
+      code: 'forbidden',
+      description: 'OAuth token is missing webhooks:manage',
+    },
+    {
+      status: 400,
+      code: 'validation_failed',
+      description: 'Query parameters are invalid',
+    },
+  ],
+  paginated: false,
+});
+
 router.get(
   publicDocumentsListRoute.path,
   oauthBearerMiddleware,
@@ -382,6 +569,104 @@ router.post(
   }
 );
 
+router.post(
+  publicWebhookCreateRoute.path,
+  oauthBearerMiddleware,
+  requireScope('webhooks:manage'),
+  validatePublicRequest(publicWebhookCreateRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const body = req.body as z.infer<typeof CreatePublicWebhookSubscriptionBodySchema>;
+      const subscription = await WebhookService.createSubscription({
+        workspaceId: publicAuth.workspace.id,
+        oauthAppId: publicAuth.app.id,
+        userId: publicAuth.user.id,
+        targetUrl: body.target_url,
+        eventTypes: body.event_types,
+      });
+
+      res.status(201).json(subscription);
+    } catch (error) {
+      next(toWebhookValidationError(error));
+    }
+  }
+);
+
+router.get(
+  publicWebhooksListRoute.path,
+  oauthBearerMiddleware,
+  requireScope('webhooks:manage'),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      res.json({
+        data: await WebhookService.listSubscriptions(publicAuth.workspace.id),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.post(
+  publicWebhookRotateRoute.path,
+  oauthBearerMiddleware,
+  requireScope('webhooks:manage'),
+  validatePublicRequest(publicWebhookRotateRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const rotated = await WebhookService.rotateSigningSecret(
+        publicAuth.workspace.id,
+        String(req.params.id)
+      );
+      if (!rotated) {
+        next(new ApiError('not_found', 'Webhook subscription not found'));
+        return;
+      }
+
+      res.json(rotated);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.get(
+  publicWebhookDeliveriesListRoute.path,
+  oauthBearerMiddleware,
+  requireScope('webhooks:manage'),
+  validatePublicRequest(publicWebhookDeliveriesListRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const query = req.query as unknown as z.infer<typeof PublicWebhookDeliveriesQuerySchema>;
+      res.json({
+        data: await WebhookService.listDeliveries(publicAuth.workspace.id, query.limit),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
 export function publicRouteNotFound(_req: Request, _res: Response, next: NextFunction): void {
   next(new ApiError('not_found', 'Public API route not found'));
 }
@@ -411,4 +696,15 @@ function toPublicDocumentDto(doc: any): z.infer<typeof PublicDocumentSchema> {
     created_at: new Date(doc.created_at).toISOString(),
     updated_at: new Date(doc.updated_at).toISOString(),
   };
+}
+
+function toWebhookValidationError(error: unknown): unknown {
+  if (error instanceof Error && (
+    error.message.startsWith('Webhook target_url')
+    || error.message.startsWith('Unsupported webhook event type')
+    || error.message.startsWith('At least one webhook event type')
+  )) {
+    return new ApiError('validation_failed', error.message);
+  }
+  return error;
 }
