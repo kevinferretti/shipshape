@@ -658,10 +658,36 @@ function isLocalhostName(host: string): boolean {
 }
 
 function ipv4Bytes(address: string): [number, number, number, number] | null {
-  if (net.isIP(address) !== 4) return null;
-  const parts = address.split('.').map((part) => Number(part));
+  const normalizedAddress = normalizeIpv4MappedAddress(address);
+  if (net.isIP(normalizedAddress) !== 4) return null;
+  const parts = normalizedAddress.split('.').map((part) => Number(part));
   if (parts.length !== 4) return null;
   return [parts[0] ?? 0, parts[1] ?? 0, parts[2] ?? 0, parts[3] ?? 0];
+}
+
+function normalizeIpv4MappedAddress(address: string): string {
+  const normalized = address.toLowerCase();
+  if (!normalized.startsWith('::ffff:')) return address;
+
+  const mappedAddress = normalized.slice('::ffff:'.length);
+  if (net.isIP(mappedAddress) === 4) return mappedAddress;
+
+  const parts = mappedAddress.split(':');
+  if (parts.length !== 2) return address;
+  if (!parts.every((part) => /^[0-9a-f]{1,4}$/.test(part))) return address;
+
+  const high = Number.parseInt(parts[0] ?? '', 16);
+  const low = Number.parseInt(parts[1] ?? '', 16);
+  if (!Number.isInteger(high) || !Number.isInteger(low) || high < 0 || high > 0xffff || low < 0 || low > 0xffff) {
+    return address;
+  }
+
+  return [
+    (high >> 8) & 0xff,
+    high & 0xff,
+    (low >> 8) & 0xff,
+    low & 0xff,
+  ].join('.');
 }
 
 function capResponseExcerpt(text: string): string {

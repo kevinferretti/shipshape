@@ -8,6 +8,10 @@ beforeAll(async () => {
   // Ensure test environment
   process.env.NODE_ENV = 'test';
 
+  if (process.env.SKIP_API_TEST_DB_SETUP === '1') {
+    return;
+  }
+
   // Clean up test data from previous runs to prevent duplicate key errors
   // Use TRUNCATE CASCADE which is faster and bypasses row-level triggers
   // (audit_logs has AU-9 compliance triggers preventing DELETE)
