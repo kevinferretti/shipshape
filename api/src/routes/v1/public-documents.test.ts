@@ -1,10 +1,13 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { createApp } from '../../app.js';
 import { pool } from '../../db/client.js';
 import { hashOAuthClientSecret } from '../../services/oauth-apps.js';
 import { hashOAuthToken } from '../../services/oauth-flow.js';
+import { DocumentService } from '../../services/documents.js';
+import type { IEventBus } from '../../platform/events/IEventBus.js';
+import type { PlatformEvent } from '../../platform/events/EventRegistry.js';
 
 describe('public v1 documents API', () => {
   const app = createApp();
@@ -21,6 +24,10 @@ describe('public v1 documents API', () => {
   let userId: string;
   let firstDocId: string;
   let secondDocId: string;
+
+  afterEach(() => {
+    DocumentService.resetEventBusForTesting();
+  });
 
   beforeAll(async () => {
     const workspace = await pool.query(
@@ -156,6 +163,9 @@ describe('public v1 documents API', () => {
   });
 
   it('creates workspace-visible wiki documents through the shared document service path', async () => {
+    const eventBus = new CapturingEventBus();
+    DocumentService.setEventBusForTesting(eventBus);
+
     const response = await request(app)
       .post('/api/v1/documents')
       .set('Authorization', `Bearer ${readWriteToken}`)
@@ -174,6 +184,21 @@ describe('public v1 documents API', () => {
     expect(response.body).not.toHaveProperty('properties');
     expect(response.body).not.toHaveProperty('visibility');
     expect(response.body).not.toHaveProperty('parent_id');
+    expect(eventBus.published).toHaveLength(1);
+    expect(eventBus.published[0]).toEqual(expect.objectContaining({
+      type: 'document.created',
+      schema_version: 1,
+      data: {
+        document: expect.objectContaining({
+          id: response.body.id,
+          workspace_id: workspaceId,
+          document_type: 'wiki',
+          title: 'Created by public API',
+          visibility: 'workspace',
+          created_by: userId,
+        }),
+      },
+    }));
 
     const internal = await request(app)
       .get('/api/documents')
@@ -268,3 +293,19 @@ describe('public v1 documents API', () => {
     );
   }
 });
+
+class CapturingEventBus implements IEventBus {
+  published: PlatformEvent[] = [];
+
+  async publish<TEvent extends PlatformEvent>(event: TEvent): Promise<void> {
+    this.published.push(event);
+  }
+
+  subscribe() {
+    return { unsubscribe: vi.fn() };
+  }
+
+  subscribeAll() {
+    return { unsubscribe: vi.fn() };
+  }
+}

@@ -1,6 +1,10 @@
 import type { PoolClient } from 'pg';
+import { v4 as uuidv4 } from 'uuid';
 import { pool } from '../db/client.js';
 import { isWorkspaceAdmin } from '../middleware/visibility.js';
+import { inProcessEventBus } from '../platform/events/InProcessEventBus.js';
+import type { IEventBus } from '../platform/events/IEventBus.js';
+import type { DocumentCreatedEvent } from '../platform/events/EventRegistry.js';
 
 export type DocumentVisibility = 'private' | 'workspace';
 
@@ -70,7 +74,17 @@ export type DocumentAccessResult = {
   doc: any | null;
 };
 
+let eventBus: IEventBus = inProcessEventBus;
+
 export class DocumentService {
+  static setEventBusForTesting(bus: IEventBus): void {
+    eventBus = bus;
+  }
+
+  static resetEventBusForTesting(): void {
+    eventBus = inProcessEventBus;
+  }
+
   static async createWikiDocument(input: Omit<CreateDocumentInput, 'documentType'>): Promise<any> {
     return this.createDocument({
       ...input,
@@ -80,18 +94,25 @@ export class DocumentService {
 
   static async createDocument(input: CreateDocumentInput): Promise<any> {
     const client = await pool.connect();
+    let committed = false;
+    let document: any;
 
     try {
       await client.query<never>('BEGIN');
-      const document = await this.createDocumentWithClient(client, input);
+      document = await this.createDocumentWithClient(client, input);
       await client.query<never>('COMMIT');
-      return document;
+      committed = true;
     } catch (err) {
-      await client.query<never>('ROLLBACK');
+      if (!committed) {
+        await client.query<never>('ROLLBACK');
+      }
       throw err;
     } finally {
       client.release();
     }
+
+    await publishDocumentCreatedEvent(document);
+    return document;
   }
 
   static async listVisibleDocuments(input: ListVisibleDocumentsInput): Promise<any[]> {
@@ -226,6 +247,46 @@ export class DocumentService {
 
     return newDoc;
   }
+}
+
+function buildDocumentCreatedEvent(document: any): DocumentCreatedEvent {
+  const occurredAt = toEventTimestamp(document.created_at ?? new Date());
+  return {
+    id: uuidv4(),
+    type: 'document.created',
+    schema_version: 1,
+    occurred_at: occurredAt,
+    data: {
+      document: {
+        id: document.id,
+        workspace_id: document.workspace_id,
+        document_type: document.document_type,
+        title: document.title,
+        visibility: document.visibility,
+        created_by: document.created_by ?? null,
+        created_at: toEventTimestamp(document.created_at),
+        updated_at: toEventTimestamp(document.updated_at),
+      },
+    },
+  };
+}
+
+async function publishDocumentCreatedEvent(document: any): Promise<void> {
+  try {
+    await eventBus.publish(buildDocumentCreatedEvent(document));
+  } catch (err) {
+    console.error('Failed to publish document.created event after document commit:', err);
+  }
+}
+
+function toEventTimestamp(value: unknown): string {
+  if (value instanceof Date) {
+    return value.toISOString();
+  }
+  if (typeof value === 'string' || typeof value === 'number') {
+    return new Date(value).toISOString();
+  }
+  return new Date().toISOString();
 }
 
 function flattenListDocumentProperties(row: any): any {

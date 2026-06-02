@@ -14,6 +14,8 @@ vi.mock('../middleware/visibility.js', () => ({
 import { pool } from '../db/client.js';
 import { isWorkspaceAdmin } from '../middleware/visibility.js';
 import { DocumentService } from './documents.js';
+import type { IEventBus } from '../platform/events/IEventBus.js';
+import type { PlatformEvent } from '../platform/events/EventRegistry.js';
 
 describe('DocumentService', () => {
   const workspaceId = '00000000-0000-4000-8000-000000000001';
@@ -25,6 +27,7 @@ describe('DocumentService', () => {
     vi.mocked(pool.query).mockReset();
     vi.mocked(pool.connect).mockReset();
     vi.mocked(isWorkspaceAdmin).mockReset();
+    DocumentService.resetEventBusForTesting();
   });
 
   it('lists only documents visible in the workspace scope and flattens compatibility fields', async () => {
@@ -139,7 +142,18 @@ describe('DocumentService', () => {
   });
 
   it('creates wiki documents in one transaction with inherited visibility and associations', async () => {
-    const newDoc = { id: documentId, title: 'Child wiki', visibility: 'private' };
+    const newDoc = {
+      id: documentId,
+      workspace_id: workspaceId,
+      document_type: 'wiki',
+      title: 'Child wiki',
+      visibility: 'private',
+      created_by: userId,
+      created_at: new Date('2026-01-01T00:00:00.000Z'),
+      updated_at: new Date('2026-01-01T00:00:00.000Z'),
+    };
+    const eventBus = new CapturingEventBus();
+    DocumentService.setEventBusForTesting(eventBus);
     const client = mockClient([
       { rows: [] },
       { rows: [{ visibility: 'private' }] },
@@ -175,6 +189,129 @@ describe('DocumentService', () => {
     );
     expect(client.query).toHaveBeenCalledWith('COMMIT');
     expect(client.release).toHaveBeenCalled();
+    expect(eventBus.published).toHaveLength(1);
+    expect(eventBus.published[0]).toEqual(expect.objectContaining({
+      type: 'document.created',
+      schema_version: 1,
+      data: {
+        document: {
+          id: documentId,
+          workspace_id: workspaceId,
+          document_type: 'wiki',
+          title: 'Child wiki',
+          visibility: 'private',
+          created_by: userId,
+          created_at: '2026-01-01T00:00:00.000Z',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        },
+      },
+    }));
+  });
+
+  it('publishes the same document.created shape for generic document creation', async () => {
+    const newDoc = {
+      id: documentId,
+      workspace_id: workspaceId,
+      document_type: 'issue',
+      title: 'Created issue',
+      visibility: 'workspace',
+      created_by: userId,
+      created_at: '2026-01-02T00:00:00.000Z',
+      updated_at: '2026-01-02T00:00:00.000Z',
+    };
+    const eventBus = new CapturingEventBus();
+    DocumentService.setEventBusForTesting(eventBus);
+    const client = mockClient([
+      { rows: [] },
+      { rows: [newDoc] },
+    ]);
+    vi.mocked(pool.connect).mockResolvedValue(client as never);
+
+    await DocumentService.createDocument({
+      userId,
+      workspaceId,
+      title: 'Created issue',
+      documentType: 'issue',
+      properties: { state: 'backlog' },
+    });
+
+    expect(client.query).toHaveBeenCalledWith('COMMIT');
+    expect(eventBus.published).toHaveLength(1);
+    expect(eventBus.published[0]).toEqual(expect.objectContaining({
+      type: 'document.created',
+      schema_version: 1,
+      data: {
+        document: {
+          id: documentId,
+          workspace_id: workspaceId,
+          document_type: 'issue',
+          title: 'Created issue',
+          visibility: 'workspace',
+          created_by: userId,
+          created_at: '2026-01-02T00:00:00.000Z',
+          updated_at: '2026-01-02T00:00:00.000Z',
+        },
+      },
+    }));
+  });
+
+  it('returns the committed document when post-commit event publishing fails', async () => {
+    const newDoc = {
+      id: documentId,
+      workspace_id: workspaceId,
+      document_type: 'wiki',
+      title: 'Created wiki',
+      visibility: 'workspace',
+      created_by: userId,
+      created_at: '2026-01-03T00:00:00.000Z',
+      updated_at: '2026-01-03T00:00:00.000Z',
+    };
+    const eventBus = new ThrowingEventBus();
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    DocumentService.setEventBusForTesting(eventBus);
+    const client = mockClient([
+      { rows: [] },
+      { rows: [newDoc] },
+    ]);
+    vi.mocked(pool.connect).mockResolvedValue(client as never);
+
+    await expect(DocumentService.createWikiDocument({
+      userId,
+      workspaceId,
+      title: 'Created wiki',
+    })).resolves.toEqual(newDoc);
+
+    expect(client.query).toHaveBeenCalledWith('COMMIT');
+    expect(client.query).not.toHaveBeenCalledWith('ROLLBACK');
+    expect(client.release).toHaveBeenCalled();
+    expect(eventBus.published).toHaveLength(1);
+    expect(consoleError).toHaveBeenCalledWith(
+      'Failed to publish document.created event after document commit:',
+      expect.any(Error)
+    );
+    consoleError.mockRestore();
+  });
+
+  it('does not publish document.created when the write rolls back', async () => {
+    const eventBus = new CapturingEventBus();
+    DocumentService.setEventBusForTesting(eventBus);
+    const client = {
+      query: vi.fn()
+        .mockResolvedValueOnce({ rows: [] })
+        .mockRejectedValueOnce(new Error('insert failed'))
+        .mockResolvedValueOnce({ rows: [] }),
+      release: vi.fn(),
+    };
+    vi.mocked(pool.connect).mockResolvedValue(client as never);
+
+    await expect(DocumentService.createWikiDocument({
+      userId,
+      workspaceId,
+      title: 'Failed wiki',
+    })).rejects.toThrow('insert failed');
+
+    expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(eventBus.published).toEqual([]);
   });
 });
 
@@ -183,4 +320,27 @@ function mockClient(results: Array<{ rows: unknown[] }>) {
     query: vi.fn().mockImplementation(() => Promise.resolve(results.shift() ?? { rows: [] })),
     release: vi.fn(),
   };
+}
+
+class CapturingEventBus implements IEventBus {
+  published: PlatformEvent[] = [];
+
+  async publish<TEvent extends PlatformEvent>(event: TEvent): Promise<void> {
+    this.published.push(event);
+  }
+
+  subscribe() {
+    return { unsubscribe: vi.fn() };
+  }
+
+  subscribeAll() {
+    return { unsubscribe: vi.fn() };
+  }
+}
+
+class ThrowingEventBus extends CapturingEventBus {
+  async publish<TEvent extends PlatformEvent>(event: TEvent): Promise<void> {
+    await super.publish(event);
+    throw new Error('subscriber failed');
+  }
 }
