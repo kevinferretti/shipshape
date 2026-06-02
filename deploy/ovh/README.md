@@ -84,12 +84,15 @@ export GRADER_OAUTH_WORKSPACE_NAME="Ship Workspace"
 export GRADER_OAUTH_OWNER_EMAIL=dev@ship.local
 export GRADER_OAUTH_OUTPUT_PATH=/tmp/ship-grader-oauth.json
 pnpm plugforge:grader-app
+stat -c '%a %n' "$GRADER_OAUTH_OUTPUT_PATH"
 ```
 
 The command creates or rotates the read-only `Plugforge Grader Read-Only` OAuth
-app and writes the one-time client secret to the operator-controlled output path.
-Use the safe handoff process in `docs/plugforge-mvp-review.md`; do not copy the
-secret into logs, commits, issues, or MR text.
+app and writes the one-time client secret to the required operator-controlled
+output path. Stdout contains only non-secret metadata, and the credential file is
+forced to mode `0600`. Use the safe handoff process in
+`docs/plugforge-mvp-review.md`; do not copy the secret into logs, commits,
+issues, or MR text.
 
 FleetGraph deployment evidence:
 

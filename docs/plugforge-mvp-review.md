@@ -2,8 +2,10 @@
 
 This runbook packages the MVP hard gate for a reviewer using a real deployment.
 It covers the public OpenAPI document, the read-only grader OAuth app, smoke
-tests, and regression evidence. Do not commit OAuth client secrets or access
-tokens; hand them off through an approved secret channel only.
+tests, and regression evidence. The current evidence ledger is
+[docs/plugforge-mvp-evidence.md](./plugforge-mvp-evidence.md). Do not commit
+OAuth client secrets or access tokens; hand them off through an approved secret
+channel only.
 
 ## Public Deployment
 
@@ -73,12 +75,15 @@ export GRADER_OAUTH_WORKSPACE_NAME="Ship Workspace"
 export GRADER_OAUTH_OWNER_EMAIL=dev@ship.local
 export GRADER_OAUTH_OUTPUT_PATH=/tmp/ship-grader-oauth.json
 pnpm plugforge:grader-app
+stat -c '%a %n' "$GRADER_OAUTH_OUTPUT_PATH"
 ```
 
 The command creates `Plugforge Grader Read-Only` if missing, or rotates its
-secret if it already exists. The output JSON contains the only display of the raw
-client secret. Send the following fields to the reviewer through the approved
-secret channel:
+secret if it already exists. `GRADER_OAUTH_OUTPUT_PATH` is required because the
+output JSON contains the only display of the raw client secret. The command
+prints only non-secret metadata to stdout and forces the credential file to mode
+`0600`. Send the following fields to the reviewer through the approved secret
+channel:
 
 - `client_id`
 - `client_secret`
@@ -136,8 +141,9 @@ curl -fsS "$SHIP_URL/api/v1/openapi.json"
 
 For OVH deployments, also run the FleetGraph deployment evidence command in
 [deploy/ovh/README.md](../deploy/ovh/README.md). Store generated JSON artifacts
-under `artifacts/` or attach them to the MR. Tokens and OAuth secrets must not be
-written to those artifacts.
+under `artifacts/`, attach them to the MR, or append their redacted paths and
+summary results to [docs/plugforge-mvp-evidence.md](./plugforge-mvp-evidence.md).
+Tokens and OAuth secrets must not be written to those artifacts.
 
 No proof-loop or final/core-PRD work should be used to mark this hard gate as
 passing. If a hard-gate command fails, record the failure and fix the deployed

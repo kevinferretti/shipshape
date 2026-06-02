@@ -1,4 +1,4 @@
-import { writeFileSync } from 'node:fs';
+import { chmodSync, writeFileSync } from 'node:fs';
 import pg from 'pg';
 import { config } from 'dotenv';
 import { join, dirname } from 'node:path';
@@ -49,14 +49,8 @@ async function main(): Promise<void> {
       ownerUserId,
     });
 
-    const json = `${JSON.stringify(result, null, 2)}\n`;
-    if (config.outputPath) {
-      writeFileSync(config.outputPath, json, { encoding: 'utf8', mode: 0o600 });
-      console.log(`Grader OAuth app credentials written to ${config.outputPath}`);
-      console.log(`Client ID: ${result.client_id}`);
-    } else {
-      process.stdout.write(json);
-    }
+    writeSecretOutput(config.outputPath, result);
+    process.stdout.write(`${JSON.stringify(toSafeSummary(result, config.outputPath), null, 2)}\n`);
   } finally {
     await pool.end();
   }
@@ -65,7 +59,7 @@ async function main(): Promise<void> {
 function parseConfig(): {
   appName: string;
   ownerEmail?: string;
-  outputPath?: string;
+  outputPath: string;
   redirectUris: string[];
   requestedScopes: string[];
   workspaceId?: string;
@@ -88,14 +82,42 @@ function parseConfig(): {
     throw new Error('The grader OAuth app must remain read-only; remove write or manage scopes');
   }
 
+  const outputPath = process.env.GRADER_OAUTH_OUTPUT_PATH;
+  if (!outputPath) {
+    throw new Error('Set GRADER_OAUTH_OUTPUT_PATH to an operator-controlled secret file; raw client secrets are never written to stdout');
+  }
+
   return {
     appName,
     ownerEmail: process.env.GRADER_OAUTH_OWNER_EMAIL,
-    outputPath: process.env.GRADER_OAUTH_OUTPUT_PATH,
+    outputPath,
     redirectUris,
     requestedScopes,
     workspaceId: process.env.GRADER_OAUTH_WORKSPACE_ID,
     workspaceName: process.env.GRADER_OAUTH_WORKSPACE_NAME,
+  };
+}
+
+function writeSecretOutput(outputPath: string, result: GraderAppOutput): void {
+  writeFileSync(outputPath, `${JSON.stringify(result, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+  chmodSync(outputPath, 0o600);
+}
+
+function toSafeSummary(result: GraderAppOutput, outputPath: string): Omit<GraderAppOutput, 'client_secret'> & {
+  credentials_output_path: string;
+} {
+  return {
+    app_id: result.app_id,
+    client_id: result.client_id,
+    name: result.name,
+    redirect_uris: result.redirect_uris,
+    requested_scopes: result.requested_scopes,
+    workspace_id: result.workspace_id,
+    owner_user_id: result.owner_user_id,
+    rotated_existing_secret: result.rotated_existing_secret,
+    created_at: result.created_at,
+    updated_at: result.updated_at,
+    credentials_output_path: outputPath,
   };
 }
 
