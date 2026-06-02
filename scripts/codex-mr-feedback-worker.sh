@@ -185,7 +185,7 @@ scrub_git_credentials() {
   done
 }
 
-validate_same_project_source() {
+skip_untrusted_source() {
   local mr_source_project_id
   local mr_target_project_id
   local mr_source_branch
@@ -195,9 +195,8 @@ validate_same_project_source() {
   mr_source_branch="$(jq -r '.source_branch // ""' "$mr_file")"
 
   if [ "$mr_source_project_id" != "$ci_project_id" ] || [ "$mr_target_project_id" != "$ci_project_id" ]; then
-    mr_note "Codex review feedback worker stopped because this merge request is not from the same project. A human needs to inspect and merge this one."
-    echo "Merge request is not from the same project; refusing automated fixup or completion."
-    exit 1
+    echo "Merge request is not from the same project; skipping Codex review feedback worker."
+    exit 0
   fi
 
   if [ "$mr_source_branch" != "$source_branch" ]; then
@@ -514,6 +513,7 @@ fi
 review_has_findings="${CODEX_REVIEW_HAS_FINDINGS:-true}"
 
 git fetch --no-tags origin "+refs/heads/${target_branch}:refs/remotes/origin/${target_branch}"
+skip_untrusted_source
 git fetch --no-tags origin "+refs/heads/${source_branch}:refs/remotes/origin/${source_branch}"
 starting_source_sha="$(git rev-parse "origin/${source_branch}")"
 if [ "$starting_source_sha" != "$source_head_sha" ]; then
@@ -522,7 +522,6 @@ if [ "$starting_source_sha" != "$source_head_sha" ]; then
   exit 1
 fi
 refuse_protected_automation_changes "origin/${source_branch}"
-validate_same_project_source
 if [[ "$source_branch" =~ ^codex/issue- ]]; then
   validate_issue_worker_provenance
 fi
