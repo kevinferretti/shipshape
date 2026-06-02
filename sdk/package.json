@@ -13,10 +13,13 @@
     }
   },
   "scripts": {
-    "build": "tsc",
+    "build": "pnpm --filter @ship/shared build && tsc",
     "clean": "rm -rf dist",
-    "type-check": "tsc --noEmit",
+    "type-check": "pnpm --filter @ship/shared build && tsc --noEmit",
     "test": "vitest run"
+  },
+  "dependencies": {
+    "@ship/shared": "workspace:*"
   },
   "devDependencies": {
     "@types/node": "^22.19.3",

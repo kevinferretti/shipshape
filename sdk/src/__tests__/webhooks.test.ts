@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { describe, expect, it } from 'vitest';
-import { SUPPORTED_WEBHOOK_EVENT_TYPES, verifyWebhook } from '../index.js';
+import { SUPPORTED_WEBHOOK_EVENT_TYPES as SHARED_WEBHOOK_EVENT_TYPES } from '@ship/shared';
+import { SUPPORTED_WEBHOOK_EVENT_TYPES as SDK_WEBHOOK_EVENT_TYPES, verifyWebhook } from '../index.js';
 
 const secret = 'whsec_test_secret';
 
@@ -29,17 +30,8 @@ describe('verifyWebhook', () => {
 });
 
 describe('SUPPORTED_WEBHOOK_EVENT_TYPES', () => {
-  it('exposes every PRD webhook event type', () => {
-    expect(SUPPORTED_WEBHOOK_EVENT_TYPES).toEqual([
-      'document.created',
-      'document.updated',
-      'document.deleted',
-      'issue.created',
-      'issue.assigned',
-      'issue.status_changed',
-      'sprint.started',
-      'sprint.completed',
-    ]);
+  it('exposes the shared public webhook event contract', () => {
+    expect(SDK_WEBHOOK_EVENT_TYPES).toBe(SHARED_WEBHOOK_EVENT_TYPES);
   });
 });
 

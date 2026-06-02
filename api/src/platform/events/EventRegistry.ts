@@ -1,17 +1,9 @@
 import { z } from 'zod';
+import { SUPPORTED_WEBHOOK_EVENT_TYPES, type WebhookEventType } from '@ship/shared';
 
-export const REQUIRED_EVENT_TYPES = [
-  'document.created',
-  'document.updated',
-  'document.deleted',
-  'issue.created',
-  'issue.assigned',
-  'issue.status_changed',
-  'sprint.started',
-  'sprint.completed',
-] as const;
+export const REQUIRED_EVENT_TYPES = SUPPORTED_WEBHOOK_EVENT_TYPES;
 
-export type PlatformEventType = typeof REQUIRED_EVENT_TYPES[number];
+export type PlatformEventType = WebhookEventType;
 
 const EventEnvelopeBaseSchema = z.object({
   id: z.string().uuid(),

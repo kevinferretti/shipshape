@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { SUPPORTED_WEBHOOK_EVENT_TYPES } from '@ship/shared';
 
 const mocks = vi.hoisted(() => ({
   showToast: vi.fn(),
@@ -169,9 +170,9 @@ describe('DeveloperPortalPage', () => {
     render(<DeveloperPortalPage />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Webhooks' }));
-    expect(screen.getByLabelText('document.updated')).toBeInTheDocument();
-    expect(screen.getByLabelText('issue.assigned')).toBeInTheDocument();
-    expect(screen.getByLabelText('sprint.completed')).toBeInTheDocument();
+    for (const eventType of SUPPORTED_WEBHOOK_EVENT_TYPES) {
+      expect(screen.getByLabelText(eventType)).toBeInTheDocument();
+    }
     fireEvent.change(screen.getByLabelText('Target URL'), {
       target: { value: 'https://hooks.example.com/ship' },
     });

@@ -440,6 +440,10 @@ importers:
         version: 5.9.3
 
   sdk:
+    dependencies:
+      '@ship/shared':
+        specifier: workspace:*
+        version: link:../shared
     devDependencies:
       '@types/node':
         specifier: ^22.19.3

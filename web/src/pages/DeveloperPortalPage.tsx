@@ -3,6 +3,7 @@ import { api, DeveloperOAuthApp, DeveloperWebhookDelivery, DeveloperWebhookSubsc
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { useToast } from '@/components/ui/Toast';
 import { cn } from '@/lib/cn';
+import { SUPPORTED_WEBHOOK_EVENT_TYPES } from '@ship/shared';
 
 type PortalTab = 'apps' | 'webhooks' | 'deliveries';
 type RevealedSecret =
@@ -10,16 +11,7 @@ type RevealedSecret =
   | { kind: 'webhook'; label: string; value: string; warning: string };
 
 const PUBLIC_SCOPES = ['documents:read', 'documents:write', 'webhooks:manage'];
-const WEBHOOK_EVENTS = [
-  'document.created',
-  'document.updated',
-  'document.deleted',
-  'issue.created',
-  'issue.assigned',
-  'issue.status_changed',
-  'sprint.started',
-  'sprint.completed',
-];
+const WEBHOOK_EVENTS = [...SUPPORTED_WEBHOOK_EVENT_TYPES];
 const REPLAYABLE_DELIVERY_STATUSES: DeveloperWebhookDelivery['status'][] = ['failed', 'dlq'];
 const inputClassName = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-accent';
 
