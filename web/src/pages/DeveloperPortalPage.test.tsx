@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   webhooksList: vi.fn(),
   webhooksCreate: vi.fn(),
   webhooksRotateSecret: vi.fn(),
+  webhooksUpdate: vi.fn(),
+  webhooksDelete: vi.fn(),
   webhooksListDeliveries: vi.fn(),
   webhooksReplayDelivery: vi.fn(),
 }));
@@ -37,6 +39,8 @@ vi.mock('@/lib/api', () => ({
         list: mocks.webhooksList,
         create: mocks.webhooksCreate,
         rotateSecret: mocks.webhooksRotateSecret,
+        update: mocks.webhooksUpdate,
+        delete: mocks.webhooksDelete,
         listDeliveries: mocks.webhooksListDeliveries,
         replayDelivery: mocks.webhooksReplayDelivery,
       },
@@ -57,6 +61,7 @@ describe('DeveloperPortalPage', () => {
       configurable: true,
       value: undefined,
     });
+    vi.spyOn(window, 'confirm').mockReturnValue(true);
     mocks.oauthAppsList.mockResolvedValue({
       success: true,
       data: {
@@ -76,6 +81,25 @@ describe('DeveloperPortalPage', () => {
     mocks.webhooksList.mockResolvedValue({
       success: true,
       data: { subscriptions: [] },
+    });
+    mocks.webhooksUpdate.mockResolvedValue({
+      success: true,
+      data: {
+        subscription: {
+          id: 'subscription-1',
+          target_url: 'https://hooks.example.com/updated',
+          event_types: ['issue.assigned'],
+          active: false,
+          signing_secret_fingerprint: 'fp_123',
+          signing_secret_version: 1,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      },
+    });
+    mocks.webhooksDelete.mockResolvedValue({
+      success: true,
+      data: {},
     });
     mocks.webhooksListDeliveries.mockResolvedValue({
       success: true,
@@ -299,6 +323,69 @@ describe('DeveloperPortalPage', () => {
       event_types: ['document.created', 'issue.assigned'],
     });
     expect(screen.getByText(/fp_123/)).toBeInTheDocument();
+  });
+
+  it('updates active state, edits details, and deletes webhook subscriptions', async () => {
+    mocks.webhooksList.mockResolvedValue({
+      success: true,
+      data: {
+        subscriptions: [{
+          id: 'subscription-1',
+          target_url: 'https://hooks.example.com/ship',
+          event_types: ['document.created'],
+          active: true,
+          signing_secret_fingerprint: 'fp_123',
+          signing_secret_version: 1,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        }],
+      },
+    });
+
+    render(<DeveloperPortalPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Webhooks' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Deactivate' }));
+    await waitFor(() => expect(mocks.webhooksUpdate).toHaveBeenCalledWith('subscription-1', {
+      active: false,
+    }));
+    await screen.findByText('inactive');
+
+    mocks.webhooksUpdate.mockResolvedValueOnce({
+      success: true,
+      data: {
+        subscription: {
+          id: 'subscription-1',
+          target_url: 'https://hooks.example.com/updated',
+          event_types: ['issue.assigned'],
+          active: true,
+          signing_secret_fingerprint: 'fp_123',
+          signing_secret_version: 1,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
+    await waitFor(() => expect(mocks.webhooksUpdate).toHaveBeenLastCalledWith('subscription-1', {
+      active: true,
+    }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+    fireEvent.change(screen.getByLabelText('Webhook target URL'), {
+      target: { value: 'https://hooks.example.com/updated' },
+    });
+    fireEvent.click(screen.getAllByLabelText('document.created').at(-1)!);
+    fireEvent.click(screen.getAllByLabelText('issue.assigned').at(-1)!);
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(mocks.webhooksUpdate).toHaveBeenLastCalledWith('subscription-1', {
+      target_url: 'https://hooks.example.com/updated',
+      event_types: ['document.created'],
+    }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+    await waitFor(() => expect(mocks.webhooksDelete).toHaveBeenCalledWith('subscription-1'));
+    await screen.findByText('No webhook subscriptions');
   });
 
   it('replays failed deliveries', async () => {

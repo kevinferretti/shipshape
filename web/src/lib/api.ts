@@ -299,6 +299,12 @@ export interface DeveloperWebhookSubscriptionWithSecret extends DeveloperWebhook
   warning: string;
 }
 
+export interface DeveloperWebhookSubscriptionUpdate {
+  target_url?: string;
+  event_types?: string[];
+  active?: boolean;
+}
+
 export type DeveloperWebhookDeliveryStatus = 'pending' | 'success' | 'failed' | 'dlq';
 
 export interface DeveloperWebhookDeliveryAttempt {
@@ -658,6 +664,17 @@ export const api = {
           `/api/developer/webhooks/${subscriptionId}/rotate-secret`,
           { method: 'POST' }
         ),
+
+      update: (subscriptionId: string, data: DeveloperWebhookSubscriptionUpdate) =>
+        request<{ subscription: DeveloperWebhookSubscription }>(`/api/developer/webhooks/${subscriptionId}`, {
+          method: 'PATCH',
+          body: JSON.stringify(data),
+        }),
+
+      delete: (subscriptionId: string) =>
+        request<void>(`/api/developer/webhooks/${subscriptionId}`, {
+          method: 'DELETE',
+        }),
 
       listDeliveries: (options: { limit?: number; statuses?: DeveloperWebhookDeliveryStatus[] } = {}) => {
         const params = new URLSearchParams({ limit: String(options.limit ?? 50) });

@@ -288,6 +288,121 @@ describe('public v1 webhooks API', () => {
     expect(listed).not.toHaveProperty('signing_secret');
   });
 
+  it('updates subscription target URL, event types, and active state', async () => {
+    const received: Array<{ headers: http.IncomingHttpHeaders; rawBody: string }> = [];
+    const updatedUrl = await startWebhookListener((req, rawBody, res) => {
+      received.push({ headers: req.headers, rawBody });
+      res.statusCode = 202;
+      res.end('updated');
+    });
+    const subscription = await createSubscription(listenerUrl);
+    expect(subscription.status).toBe(201);
+
+    const deactivated = await request(app)
+      .patch(`/api/v1/webhooks/${subscription.body.id}`)
+      .set('Authorization', `Bearer ${manageToken}`)
+      .send({
+        target_url: updatedUrl,
+        event_types: ['issue.assigned'],
+        active: false,
+      });
+
+    expect(deactivated.status).toBe(200);
+    expect(deactivated.body).toEqual(expect.objectContaining({
+      id: subscription.body.id,
+      target_url: updatedUrl,
+      event_types: ['issue.assigned'],
+      active: false,
+      signing_secret_version: 1,
+    }));
+    expect(deactivated.body).not.toHaveProperty('signing_secret');
+
+    await inProcessEventBus.publish(platformEvent('issue.assigned', workspaceId, userId));
+    const noInactiveDelivery = await request(app)
+      .get('/api/v1/webhooks/deliveries')
+      .query({ limit: 100 })
+      .set('Authorization', `Bearer ${manageToken}`);
+    expect(noInactiveDelivery.status).toBe(200);
+    expect(noInactiveDelivery.body.data.some((row: { webhook_subscription_id: string }) => (
+      row.webhook_subscription_id === subscription.body.id
+    ))).toBe(false);
+    expect(received).toHaveLength(0);
+
+    const reactivated = await request(app)
+      .patch(`/api/v1/webhooks/${subscription.body.id}`)
+      .set('Authorization', `Bearer ${manageToken}`)
+      .send({
+        event_types: ['document.created'],
+        active: true,
+      });
+    expect(reactivated.status).toBe(200);
+    expect(reactivated.body).toEqual(expect.objectContaining({
+      event_types: ['document.created'],
+      active: true,
+    }));
+
+    const created = await createDocument('Webhook reactivated subscription document');
+    expect(created.status).toBe(201);
+    await waitFor(() => received.find((delivery) => {
+      const body = JSON.parse(delivery.rawBody);
+      return body.data?.document?.id === created.body.id
+        && delivery.headers['ship-webhook-id'] === subscription.body.id;
+    }));
+  });
+
+  it('rejects invalid subscription updates', async () => {
+    const subscription = await createSubscription(listenerUrl);
+    expect(subscription.status).toBe(201);
+
+    const empty = await request(app)
+      .patch(`/api/v1/webhooks/${subscription.body.id}`)
+      .set('Authorization', `Bearer ${manageToken}`)
+      .send({});
+    expect(empty.status).toBe(400);
+    expect(empty.body.code).toBe('validation_failed');
+
+    const invalidTarget = await request(app)
+      .patch(`/api/v1/webhooks/${subscription.body.id}`)
+      .set('Authorization', `Bearer ${manageToken}`)
+      .send({ target_url: 'not a url' });
+    expect(invalidTarget.status).toBe(400);
+    expect(invalidTarget.body.code).toBe('validation_failed');
+
+    const invalidEventTypes = await request(app)
+      .patch(`/api/v1/webhooks/${subscription.body.id}`)
+      .set('Authorization', `Bearer ${manageToken}`)
+      .send({ event_types: [] });
+    expect(invalidEventTypes.status).toBe(400);
+    expect(invalidEventTypes.body.code).toBe('validation_failed');
+  });
+
+  it('deletes subscriptions and hides them from future lifecycle operations', async () => {
+    const subscription = await createSubscription(listenerUrl);
+    expect(subscription.status).toBe(201);
+
+    const deleted = await request(app)
+      .delete(`/api/v1/webhooks/${subscription.body.id}`)
+      .set('Authorization', `Bearer ${manageToken}`);
+    expect(deleted.status).toBe(204);
+
+    const list = await request(app)
+      .get('/api/v1/webhooks')
+      .set('Authorization', `Bearer ${manageToken}`);
+    expect(list.status).toBe(200);
+    expect(list.body.data.map((row: { id: string }) => row.id)).not.toContain(subscription.body.id);
+
+    const updateDeleted = await request(app)
+      .patch(`/api/v1/webhooks/${subscription.body.id}`)
+      .set('Authorization', `Bearer ${manageToken}`)
+      .send({ active: false });
+    expect(updateDeleted.status).toBe(404);
+
+    const rotateDeleted = await request(app)
+      .post(`/api/v1/webhooks/${subscription.body.id}/rotate`)
+      .set('Authorization', `Bearer ${manageToken}`);
+    expect(rotateDeleted.status).toBe(404);
+  });
+
   it('delivers signed document.created webhooks and records delivery attempts', async () => {
     const subscription = await request(app)
       .post('/api/v1/webhooks')
@@ -678,6 +793,17 @@ describe('public v1 webhooks API', () => {
       .post(`/api/v1/webhooks/${firstSubscription.body.id}/rotate`)
       .set('Authorization', `Bearer ${otherManageToken}`);
     expect(wrongAppRotate.status).toBe(404);
+
+    const wrongAppUpdate = await request(app)
+      .patch(`/api/v1/webhooks/${firstSubscription.body.id}`)
+      .set('Authorization', `Bearer ${otherManageToken}`)
+      .send({ active: false });
+    expect(wrongAppUpdate.status).toBe(404);
+
+    const wrongAppDelete = await request(app)
+      .delete(`/api/v1/webhooks/${firstSubscription.body.id}`)
+      .set('Authorization', `Bearer ${otherManageToken}`);
+    expect(wrongAppDelete.status).toBe(404);
 
     const created = await createDocument('Webhook cross-app isolation document');
     expect(created.status).toBe(201);

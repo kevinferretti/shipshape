@@ -86,6 +86,16 @@ export const SDK_PUBLIC_ROUTE_METHODS = [
     sdkMethod: 'ShipClient.webhooks.create',
   },
   {
+    method: 'PATCH',
+    path: '/webhooks/:id',
+    sdkMethod: 'ShipClient.webhooks.update',
+  },
+  {
+    method: 'DELETE',
+    path: '/webhooks/:id',
+    sdkMethod: 'ShipClient.webhooks.delete',
+  },
+  {
     method: 'POST',
     path: '/webhooks/:id/rotate',
     sdkMethod: 'ShipClient.webhooks.rotate',

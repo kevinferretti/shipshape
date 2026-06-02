@@ -23,6 +23,15 @@ const createWebhookSubscriptionSchema = z.object({
   event_types: z.array(webhookEventTypeSchema).min(1).max(10),
 });
 
+const updateWebhookSubscriptionSchema = z.object({
+  target_url: z.string().url().max(2048).optional(),
+  event_types: z.array(webhookEventTypeSchema).min(1).max(10).optional(),
+  active: z.boolean().optional(),
+}).strict().refine(
+  (body) => body.target_url !== undefined || body.event_types !== undefined || body.active !== undefined,
+  { message: 'At least one webhook subscription field is required' }
+);
+
 const deliveriesQuerySchema = z.object({
   limit: z.preprocess(
     (value) => value === undefined ? undefined : Number(value),
@@ -195,6 +204,117 @@ router.post('/:id/rotate-secret', async (req: Request, res: Response): Promise<v
   } catch (error) {
     console.error('Rotate developer webhook secret error:', error);
     sendInternalError(res, 'Failed to rotate webhook signing secret');
+  }
+});
+
+router.patch('/:id', async (req: Request, res: Response): Promise<void> => {
+  const parseResult = updateWebhookSubscriptionSchema.safeParse(req.body);
+  if (!parseResult.success) {
+    res.status(HTTP_STATUS.BAD_REQUEST).json({
+      success: false,
+      error: {
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'Invalid request',
+        details: parseResult.error.flatten(),
+      },
+    });
+    return;
+  }
+
+  try {
+    assertAuthContext(req);
+    const subscription = await WebhookService.updateSubscription({
+      workspaceId: req.workspaceId,
+      subscriptionId: String(req.params.id),
+      targetUrl: parseResult.data.target_url,
+      eventTypes: parseResult.data.event_types,
+      active: parseResult.data.active,
+    });
+
+    if (!subscription) {
+      res.status(HTTP_STATUS.NOT_FOUND).json({
+        success: false,
+        error: {
+          code: ERROR_CODES.NOT_FOUND,
+          message: 'Webhook subscription not found',
+        },
+      });
+      return;
+    }
+
+    await logAuditEvent({
+      workspaceId: req.workspaceId,
+      actorUserId: req.userId,
+      action: 'webhook_subscription.updated',
+      resourceType: 'webhook_subscription',
+      resourceId: subscription.id,
+      details: {
+        target_url: subscription.target_url,
+        event_types: subscription.event_types,
+        active: subscription.active,
+      },
+      req,
+    });
+
+    res.json({
+      success: true,
+      data: { subscription },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : 'Failed to update webhook subscription';
+    if (
+      message.includes('Webhook target_url')
+      || message.includes('Unsupported webhook event type')
+      || message.includes('At least one webhook event type')
+    ) {
+      res.status(HTTP_STATUS.BAD_REQUEST).json({
+        success: false,
+        error: {
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message,
+        },
+      });
+      return;
+    }
+
+    console.error('Update developer webhook error:', error);
+    sendInternalError(res, 'Failed to update webhook subscription');
+  }
+});
+
+router.delete('/:id', async (req: Request, res: Response): Promise<void> => {
+  try {
+    assertAuthContext(req);
+    const deleted = await WebhookService.deleteSubscription(req.workspaceId, String(req.params.id));
+
+    if (!deleted) {
+      res.status(HTTP_STATUS.NOT_FOUND).json({
+        success: false,
+        error: {
+          code: ERROR_CODES.NOT_FOUND,
+          message: 'Webhook subscription not found',
+        },
+      });
+      return;
+    }
+
+    await logAuditEvent({
+      workspaceId: req.workspaceId,
+      actorUserId: req.userId,
+      action: 'webhook_subscription.deleted',
+      resourceType: 'webhook_subscription',
+      resourceId: String(req.params.id),
+      details: {},
+      req,
+    });
+
+    res.json({
+      success: true,
+      data: {},
+    });
+  } catch (error) {
+    console.error('Delete developer webhook error:', error);
+    sendInternalError(res, 'Failed to delete webhook subscription');
   }
 });
 
