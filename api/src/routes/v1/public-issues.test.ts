@@ -11,6 +11,7 @@ describe('public v1 issues API', () => {
   const testRunId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const clientId = `ship_oac_issues_${testRunId}`;
   const clientSecret = `ship_oas_issues_${testRunId}`;
+  const readToken = `pf_at_issues_read_${testRunId}`;
   const writeToken = `pf_at_issues_write_${testRunId}`;
   const noScopeToken = `pf_at_issues_none_${testRunId}`;
 
@@ -61,9 +62,10 @@ describe('public v1 issues API', () => {
         clientId,
         hashOAuthClientSecret(clientSecret),
         ['https://client.example.com/callback'],
-        ['issues:write'],
+        ['issues:read', 'issues:write'],
       ]
     );
+    await issueToken(readToken, ['issues:read']);
     await issueToken(writeToken, ['issues:write']);
     await issueToken(noScopeToken, []);
 
@@ -101,6 +103,89 @@ describe('public v1 issues API', () => {
       message: 'Missing required scope: issues:write',
       details: { required_scope: 'issues:write' },
       request_id: 'req_public_issues_missing_write',
+    });
+  });
+
+  it('lists and gets only workspace-visible issues with issues:read', async () => {
+    const listResponse = await request(app)
+      .get('/api/v1/issues?limit=10&priority=high')
+      .set('Authorization', `Bearer ${readToken}`);
+
+    expect(listResponse.status).toBe(200);
+    expect(listResponse.body.next_cursor).toBeNull();
+    expect(listResponse.body.data.map((issue: { id: string }) => issue.id)).toEqual(
+      expect.arrayContaining([issueId, assignedIssueId])
+    );
+    expect(listResponse.body.data.map((issue: { id: string }) => issue.id)).not.toContain(privateIssueId);
+
+    const getResponse = await request(app)
+      .get(`/api/v1/issues/${issueId}`)
+      .set('Authorization', `Bearer ${readToken}`);
+
+    expect(getResponse.status).toBe(200);
+    expect(getResponse.body).toMatchObject({
+      id: issueId,
+      title: 'Unowned public issue',
+      priority: 'high',
+      assignee_id: null,
+    });
+  });
+
+  it('creates, updates, and changes status on public issues with ApiError-shaped failures', async () => {
+    const createResponse = await request(app)
+      .post('/api/v1/issues')
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({
+        title: 'External issue',
+        priority: 'medium',
+        assignee_id: assigneeId,
+        estimate: 2,
+      });
+
+    expect(createResponse.status).toBe(201);
+    expect(createResponse.body).toMatchObject({
+      title: 'External issue',
+      state: 'backlog',
+      priority: 'medium',
+      source: 'external',
+      assignee_id: assigneeId,
+      estimate: 2,
+    });
+
+    const updateResponse = await request(app)
+      .patch(`/api/v1/issues/${createResponse.body.id}`)
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({ title: 'External issue updated', priority: 'urgent' });
+
+    expect(updateResponse.status).toBe(200);
+    expect(updateResponse.body).toMatchObject({
+      id: createResponse.body.id,
+      title: 'External issue updated',
+      priority: 'urgent',
+    });
+
+    const statusResponse = await request(app)
+      .patch(`/api/v1/issues/${createResponse.body.id}/status`)
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({ state: 'done' });
+
+    expect(statusResponse.status).toBe(200);
+    expect(statusResponse.body).toMatchObject({
+      id: createResponse.body.id,
+      state: 'done',
+    });
+    expect(statusResponse.body.completed_at).toEqual(expect.any(String));
+
+    const noFieldsResponse = await request(app)
+      .patch(`/api/v1/issues/${createResponse.body.id}`)
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({});
+
+    expect(noFieldsResponse.status).toBe(400);
+    expect(noFieldsResponse.body).toMatchObject({
+      code: 'validation_failed',
+      message: 'No fields to update',
+      details: { service_code: 'NO_FIELDS_TO_UPDATE' },
     });
   });
 

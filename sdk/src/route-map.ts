@@ -26,9 +26,54 @@ export const SDK_PUBLIC_ROUTE_METHODS = [
     sdkMethod: 'ShipClient.documents.create',
   },
   {
+    method: 'GET',
+    path: '/issues',
+    sdkMethod: 'ShipClient.issues.list',
+  },
+  {
+    method: 'GET',
+    path: '/issues/:id',
+    sdkMethod: 'ShipClient.issues.get',
+  },
+  {
+    method: 'POST',
+    path: '/issues',
+    sdkMethod: 'ShipClient.issues.create',
+  },
+  {
+    method: 'PATCH',
+    path: '/issues/:id',
+    sdkMethod: 'ShipClient.issues.update',
+  },
+  {
+    method: 'PATCH',
+    path: '/issues/:id/status',
+    sdkMethod: 'ShipClient.issues.updateStatus',
+  },
+  {
     method: 'POST',
     path: '/issues/:id/assign',
     sdkMethod: 'ShipClient.issues.assign',
+  },
+  {
+    method: 'GET',
+    path: '/sprints',
+    sdkMethod: 'ShipClient.sprints.list',
+  },
+  {
+    method: 'GET',
+    path: '/sprints/:id',
+    sdkMethod: 'ShipClient.sprints.get',
+  },
+  {
+    method: 'POST',
+    path: '/sprints/:id/start',
+    sdkMethod: 'ShipClient.sprints.start',
+  },
+  {
+    method: 'POST',
+    path: '/sprints/:id/complete',
+    sdkMethod: 'ShipClient.sprints.complete',
   },
   {
     method: 'GET',
