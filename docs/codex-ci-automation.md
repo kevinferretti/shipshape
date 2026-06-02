@@ -73,10 +73,10 @@ The review job is `allow_failure: true`, so it should not block the MR by itself
 - `CODEX_REVIEW_ENABLED=true`
 - `CODEX_REVIEW_FIXUP_ENABLED=true`
 - MR target branch is `main`
-- Source and target project IDs match
+- Source project ID matches the current project ID
 - Source branch does not start with `skip-codex-review/`
 
-The feedback worker reads the Codex review artifacts, requires a same-project source branch it can safely push back to, and refuses to run when the MR changes protected automation files:
+The feedback worker reads the Codex review artifacts and requires a same-project source branch it can safely push back to. The job is still created for protected automation changes, but it exits cleanly before running Codex fixups so the MR stays in the human-review path:
 
 - `.gitlab-ci.yml`
 - `scripts/codex-auth-pool.sh`
