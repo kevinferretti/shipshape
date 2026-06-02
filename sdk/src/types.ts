@@ -18,6 +18,7 @@ export type ShipClientOptions = {
 export type ShipClientFromTokenStoreOptions = {
   baseUrl?: string;
   clientId?: string;
+  clientSecret?: string;
   tokenStore: ITokenStore;
   fetch?: typeof fetch;
 };
@@ -25,6 +26,7 @@ export type ShipClientFromTokenStoreOptions = {
 export type ShipClientAuthorizationCodeFlowOptions = {
   baseUrl?: string;
   clientId: string;
+  clientSecret?: string;
   redirectUri: string;
   scope?: string[];
   state?: string;

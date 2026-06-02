@@ -647,6 +647,40 @@ describe('ShipClient', () => {
     });
   });
 
+  it('sends client_secret when exchanging a confidential authorization-code callback', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({
+      access_token: 'pf_at_confidential_auth_code',
+      token_type: 'Bearer',
+      expires_in: 900,
+      scope: 'documents:read',
+      refresh_token: 'pf_rt_confidential_auth_code',
+      refresh_token_expires_in: 2592000,
+      token_id: 'confidential-auth-code-token-id',
+    }));
+
+    const flow = await ShipClient.authorizationCodeFlow({
+      baseUrl: 'https://ship.example.com',
+      clientId: 'ship_oac_web',
+      clientSecret: 'ship_oas_web_secret',
+      redirectUri: 'https://app.example.com/callback',
+      codeVerifier: 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHI',
+      fetch: fetchMock as unknown as typeof fetch,
+      tokenStore: new MemoryTokenStore(),
+    });
+
+    await flow.exchange('callback-code');
+
+    const tokenRequestBody = fetchMock.mock.calls[0]?.[1]?.body as URLSearchParams;
+    expect([...tokenRequestBody.entries()]).toEqual([
+      ['grant_type', 'authorization_code'],
+      ['code', 'callback-code'],
+      ['redirect_uri', 'https://app.example.com/callback'],
+      ['client_id', 'ship_oac_web'],
+      ['code_verifier', 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHI'],
+      ['client_secret', 'ship_oas_web_secret'],
+    ]);
+  });
+
   it('refreshes an expired stored public-client token without a client secret', async () => {
     const fetchMock = vi.fn(async (input: URL | RequestInfo, init?: RequestInit) => {
       const url = input instanceof URL ? input : new URL(String(input));
@@ -718,6 +752,46 @@ describe('ShipClient', () => {
         Authorization: 'Bearer pf_at_refreshed',
       },
     });
+  });
+
+  it('sends client_secret when refreshing an expired confidential-client token', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({
+      access_token: 'pf_at_confidential_refreshed',
+      token_type: 'Bearer',
+      expires_in: 900,
+      scope: 'documents:read',
+      refresh_token: 'pf_rt_confidential_rotated',
+      refresh_token_expires_in: 2592000,
+      token_id: 'confidential-refreshed-token-id',
+    }));
+
+    await ShipClient.fromTokenStore({
+      baseUrl: 'https://ship.example.com',
+      clientSecret: 'ship_oas_web_secret',
+      fetch: fetchMock as unknown as typeof fetch,
+      tokenStore: {
+        async load() {
+          return {
+            accessToken: 'pf_at_expired',
+            refreshToken: 'pf_rt_stored',
+            clientId: 'ship_oac_web',
+            tokenType: 'Bearer',
+            expiresAt: new Date(Date.now() - 1000).toISOString(),
+            scope: ['documents:read'],
+            tokenId: 'expired-token-id',
+          };
+        },
+        async save() {},
+      },
+    });
+
+    const tokenRequestBody = fetchMock.mock.calls[0]?.[1]?.body as URLSearchParams;
+    expect([...tokenRequestBody.entries()]).toEqual([
+      ['grant_type', 'refresh_token'],
+      ['refresh_token', 'pf_rt_stored'],
+      ['client_id', 'ship_oac_web'],
+      ['client_secret', 'ship_oas_web_secret'],
+    ]);
   });
 
   it('provides memory, browser localStorage, and file token stores', async () => {

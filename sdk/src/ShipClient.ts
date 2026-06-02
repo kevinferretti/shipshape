@@ -97,6 +97,7 @@ export class ShipClient {
             redirect_uri: options.redirectUri,
             client_id: options.clientId,
             code_verifier: pkce.verifier,
+            ...(options.clientSecret ? { client_secret: options.clientSecret } : {}),
           },
         );
 
@@ -244,6 +245,7 @@ export class ShipClient {
         grant_type: 'refresh_token',
         refresh_token: tokens.refreshToken,
         client_id: clientId,
+        ...(options.clientSecret ? { client_secret: options.clientSecret } : {}),
       },
     );
 
