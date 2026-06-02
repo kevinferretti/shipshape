@@ -14,7 +14,8 @@ This workflow turns the Plugforge PRD gaps into an ordered GitLab issue queue wh
 
 Use one ordered queue for PRD completion work.
 
-- Title format: `Plugforge PRD 01/NN: <outcome>`
+- Title format: `Plugforge PRD 01/42: <outcome>`
+- Use decimal digits for both sides of the sequence marker before creating issues. Do not use placeholders such as `NN`, because the Codex sequencer parses only numeric `number/total` title markers.
 - Initial labels: `codex:blocked`, `plugforge-prd`, and one domain label such as `public-api`, `webhooks`, `sdk`, `portal`, `agent`, `ci`, or `submission`
 - Promote only the first open issue to `codex:ready`
 - Keep later issues blocked until sequencing promotes them
