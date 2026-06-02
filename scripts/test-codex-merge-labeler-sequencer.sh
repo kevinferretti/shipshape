@@ -51,19 +51,33 @@ case "$url" in
     printf '%s\n' '[{"iid":100,"state":"merged","target_branch":"main","reference":"!100"}]'
     ;;
   */merge_requests/100/closes_issues*)
-    printf '%s\n' '[{"iid":5,"project_id":123,"title":"Plugforge 02/19: Active done","labels":["codex:mr-created"]}]'
+    if [ "$CODEX_SEQUENCE_TEST_SCENARIO" = "recovery" ]; then
+      printf '%s\n' '[{"iid":5,"project_id":123,"title":"Plugforge 02/19: Already merged","labels":["codex:mr-merged"]}]'
+    else
+      printf '%s\n' '[{"iid":5,"project_id":123,"title":"Plugforge 02/19: Active done","labels":["codex:mr-created"]}]'
+    fi
     ;;
   */issues\?state=opened*)
     case "$CODEX_SEQUENCE_TEST_SCENARIO" in
       active)
         printf '%s\n' '[{"iid":5,"state":"opened","confidential":false,"title":"Plugforge 02/19: Active done","labels":["codex:mr-created"],"weight":0},{"iid":6,"state":"opened","confidential":false,"title":"Plugforge 03/19: Next blocked","labels":["codex:blocked"],"weight":0}]'
         ;;
-      no_active | direct_trigger)
+      no_active | direct_trigger | recovery)
         printf '%s\n' '[{"iid":6,"state":"opened","confidential":false,"title":"Plugforge 03/19: Next blocked","labels":["codex:blocked"],"weight":0},{"iid":7,"state":"opened","confidential":false,"title":"Plugforge 04/19: Later blocked","labels":["codex:blocked"],"weight":0}]'
         ;;
       *)
         printf 'Unknown test scenario: %s\n' "$CODEX_SEQUENCE_TEST_SCENARIO" >&2
         exit 1
+        ;;
+      esac
+    ;;
+  */issues\?state=closed*labels=codex%3Amr-merged*)
+    case "$CODEX_SEQUENCE_TEST_SCENARIO" in
+      recovery)
+        printf '%s\n' '[{"iid":5,"state":"closed","confidential":false,"title":"Plugforge 02/19: Already merged","labels":["codex:mr-merged"],"weight":0}]'
+        ;;
+      *)
+        printf '%s\n' '[]'
         ;;
     esac
     ;;
@@ -148,5 +162,15 @@ assert_contains "$trigger_log" "URL=https://gitlab.example/api/v4/projects/123/p
 assert_contains "$trigger_log" "ARG=variables[WORKFLOW]=codex_issue"
 assert_contains "$trigger_log" "ARG=variables[CODEX_ISSUE_WORKER_ENABLED]=true"
 assert_contains "$trigger_log" "ARG=variables[CODEX_ISSUE_IID]=6"
+
+recovery_log="${test_tmp}/recovery-curl.log"
+recovery_output="${test_tmp}/recovery-output.txt"
+run_labeler recovery false "$recovery_log" "$recovery_output"
+assert_contains "$recovery_output" "No closing issues still had codex:mr-created; nothing to update."
+assert_contains "$recovery_output" "Recovering Codex issue sequencing from latest codex:mr-merged issue #5"
+assert_contains "$recovery_output" "Promoted issue #6 from codex:blocked to codex:ready"
+assert_contains "$recovery_log" "URL=https://gitlab.example/api/v4/projects/123/issues/6"
+assert_contains "$recovery_log" "ARG=add_labels=codex:ready"
+assert_contains "$recovery_log" "ARG=remove_labels=codex:blocked"
 
 echo "codex merge-labeler sequencer tests passed"
