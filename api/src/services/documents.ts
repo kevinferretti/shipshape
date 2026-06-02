@@ -95,14 +95,13 @@ export class DocumentService {
   static async createDocument(input: CreateDocumentInput): Promise<any> {
     const client = await pool.connect();
     let committed = false;
+    let document: any;
 
     try {
       await client.query<never>('BEGIN');
-      const document = await this.createDocumentWithClient(client, input);
+      document = await this.createDocumentWithClient(client, input);
       await client.query<never>('COMMIT');
       committed = true;
-      await eventBus.publish(buildDocumentCreatedEvent(document));
-      return document;
     } catch (err) {
       if (!committed) {
         await client.query<never>('ROLLBACK');
@@ -111,6 +110,9 @@ export class DocumentService {
     } finally {
       client.release();
     }
+
+    await publishDocumentCreatedEvent(document);
+    return document;
   }
 
   static async listVisibleDocuments(input: ListVisibleDocumentsInput): Promise<any[]> {
@@ -267,6 +269,14 @@ function buildDocumentCreatedEvent(document: any): DocumentCreatedEvent {
       },
     },
   };
+}
+
+async function publishDocumentCreatedEvent(document: any): Promise<void> {
+  try {
+    await eventBus.publish(buildDocumentCreatedEvent(document));
+  } catch (err) {
+    console.error('Failed to publish document.created event after document commit:', err);
+  }
 }
 
 function toEventTimestamp(value: unknown): string {
