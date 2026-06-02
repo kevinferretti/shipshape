@@ -20,7 +20,8 @@ describe('OAuth authorization code + PKCE public API flow', () => {
   const clientId = `ship_oac_test_${testRunId}`;
   const clientSecret = `ship_oas_test_${testRunId}`;
   const redirectUri = 'https://client.example.com/oauth/callback';
-  const verifier = 'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~123';
+  const verifier =
+    'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~123';
   const challenge = sha256Base64Url(verifier);
 
   let workspaceId: string;
@@ -33,7 +34,7 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       `INSERT INTO workspaces (name)
        VALUES ($1)
        RETURNING id`,
-      [`OAuth Flow ${testRunId}`]
+      [`OAuth Flow ${testRunId}`],
     );
     workspaceId = workspaceResult.rows[0].id;
 
@@ -41,7 +42,7 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       `INSERT INTO users (email, password_hash, name)
        VALUES ($1, $2, 'OAuth User')
        RETURNING id`,
-      [email, await bcrypt.hash(password, 10)]
+      [email, await bcrypt.hash(password, 10)],
     );
     userId = userResult.rows[0].id;
 
@@ -49,14 +50,14 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       `INSERT INTO users (email, password_hash, name)
        VALUES ($1, $2, 'Other OAuth User')
        RETURNING id`,
-      [otherEmail, await bcrypt.hash(password, 10)]
+      [otherEmail, await bcrypt.hash(password, 10)],
     );
     const otherUserId = otherUserResult.rows[0].id;
 
     await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
        VALUES ($1, $2, 'admin'), ($1, $3, 'member')`,
-      [workspaceId, userId, otherUserId]
+      [workspaceId, userId, otherUserId],
     );
 
     await pool.query<never>(
@@ -72,7 +73,7 @@ describe('OAuth authorization code + PKCE public API flow', () => {
         hashOAuthClientSecret(clientSecret),
         [redirectUri],
         ['documents:read'],
-      ]
+      ],
     );
 
     sessionCookie = await createSessionCookie(userId, workspaceId);
@@ -83,7 +84,9 @@ describe('OAuth authorization code + PKCE public API flow', () => {
     const consent = await getConsentPage(sessionCookie, 'state_full_flow');
     expect(consent.status).toBe(200);
     expect(consent.headers['x-frame-options']).toBe('DENY');
-    expect(consent.headers['content-security-policy']).toContain("frame-ancestors 'none'");
+    expect(consent.headers['content-security-policy']).toContain(
+      "frame-ancestors 'none'",
+    );
 
     const approval = await request(app)
       .post('/oauth/authorize/consent')
@@ -113,6 +116,9 @@ describe('OAuth authorization code + PKCE public API flow', () => {
 
     expect(tokenResponse.status).toBe(200);
     expect(tokenResponse.body.access_token).toMatch(/^pf_at_/);
+    expect(tokenResponse.body.refresh_token).toMatch(/^pf_rt_/);
+    expect(tokenResponse.body.expires_in).toBe(900);
+    expect(tokenResponse.body.refresh_token_expires_in).toBe(30 * 24 * 60 * 60);
 
     const me = await request(app)
       .get('/api/v1/me')
@@ -142,13 +148,189 @@ describe('OAuth authorization code + PKCE public API flow', () => {
     });
   });
 
+  it('rotates refresh tokens on one-time use', async () => {
+    const original = await issueTokenPair('state_refresh_rotation');
+
+    const refreshResponse = await exchangeRefreshToken(original.refreshToken);
+    expect(refreshResponse.status).toBe(200);
+    expect(refreshResponse.body.access_token).toMatch(/^pf_at_/);
+    expect(refreshResponse.body.refresh_token).toMatch(/^pf_rt_/);
+    expect(refreshResponse.body.refresh_token).not.toBe(original.refreshToken);
+    expect(refreshResponse.body.expires_in).toBe(900);
+    expect(refreshResponse.body.refresh_token_expires_in).toBe(
+      30 * 24 * 60 * 60,
+    );
+
+    const oldRefresh = await pool.query(
+      `SELECT consumed_at
+       FROM oauth_refresh_tokens
+       WHERE token_hash = $1`,
+      [hashOAuthToken(original.refreshToken)],
+    );
+    expect(oldRefresh.rows[0]?.consumed_at).toBeTruthy();
+
+    const me = await request(app)
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${refreshResponse.body.access_token}`)
+      .set('x-request-id', 'req_refresh_rotation');
+    expect(me.status).toBe(200);
+    expect(me.body.user.id).toBe(userId);
+  });
+
+  it('invalidates a refresh-token family when an old token is reused', async () => {
+    const original = await issueTokenPair('state_refresh_reuse_detection');
+    const firstRefresh = await exchangeRefreshToken(original.refreshToken);
+    expect(firstRefresh.status).toBe(200);
+
+    const reuse = await exchangeRefreshToken(original.refreshToken);
+    expect(reuse.status).toBe(400);
+    expect(reuse.body).toEqual({
+      error: 'invalid_grant',
+      error_description: 'Refresh token has already been used',
+    });
+
+    const familyRows = await pool.query(
+      `SELECT revoked_at
+       FROM oauth_refresh_tokens
+       WHERE family_id = (
+         SELECT family_id FROM oauth_refresh_tokens WHERE token_hash = $1
+       )`,
+      [hashOAuthToken(original.refreshToken)],
+    );
+    expect(familyRows.rows.length).toBeGreaterThanOrEqual(2);
+    expect(familyRows.rows.every((row) => row.revoked_at)).toBe(true);
+
+    const childAfterFamilyRevocation = await exchangeRefreshToken(
+      firstRefresh.body.refresh_token,
+    );
+    expect(childAfterFamilyRevocation.status).toBe(400);
+    expect(childAfterFamilyRevocation.body).toEqual({
+      error: 'invalid_grant',
+      error_description: 'Refresh token has been revoked',
+    });
+  });
+
+  it('returns public OAuth errors for invalid, expired, and revoked refresh tokens', async () => {
+    const invalid = await exchangeRefreshToken('pf_rt_invalid');
+    expect(invalid.status).toBe(400);
+    expect(invalid.body).toEqual({
+      error: 'invalid_grant',
+      error_description: 'Refresh token is invalid',
+    });
+
+    const expiredPair = await issueTokenPair('state_expired_refresh');
+    await pool.query<never>(
+      `UPDATE oauth_refresh_tokens
+       SET expires_at = NOW() - INTERVAL '1 minute'
+       WHERE token_hash = $1`,
+      [hashOAuthToken(expiredPair.refreshToken)],
+    );
+    const expired = await exchangeRefreshToken(expiredPair.refreshToken);
+    expect(expired.status).toBe(400);
+    expect(expired.body).toEqual({
+      error: 'invalid_grant',
+      error_description: 'Refresh token has expired',
+    });
+
+    const revokedPair = await issueTokenPair('state_revoked_refresh');
+    await pool.query<never>(
+      `UPDATE oauth_refresh_tokens
+       SET revoked_at = NOW()
+       WHERE token_hash = $1`,
+      [hashOAuthToken(revokedPair.refreshToken)],
+    );
+    const revoked = await exchangeRefreshToken(revokedPair.refreshToken);
+    expect(revoked.status).toBe(400);
+    expect(revoked.body).toEqual({
+      error: 'invalid_grant',
+      error_description: 'Refresh token has been revoked',
+    });
+  });
+
+  it('blocks refresh and derived access after OAuth app revocation', async () => {
+    const tokenPair = await issueTokenPair('state_app_revocation_refresh');
+    const refreshResponse = await exchangeRefreshToken(tokenPair.refreshToken);
+    expect(refreshResponse.status).toBe(200);
+
+    await pool.query<never>(
+      `UPDATE oauth_apps
+       SET revoked_at = NOW()
+       WHERE client_id = $1`,
+      [clientId],
+    );
+
+    try {
+      const refreshAfterRevocation = await exchangeRefreshToken(
+        refreshResponse.body.refresh_token,
+      );
+      expect(refreshAfterRevocation.status).toBe(400);
+      expect(refreshAfterRevocation.body).toEqual({
+        error: 'invalid_grant',
+        error_description: 'OAuth app has been revoked',
+      });
+
+      const me = await request(app)
+        .get('/api/v1/me')
+        .set('Authorization', `Bearer ${refreshResponse.body.access_token}`)
+        .set('x-request-id', 'req_revoked_app_access');
+      expect(me.status).toBe(401);
+      expect(me.body.code).toBe('revoked_app');
+    } finally {
+      await pool.query<never>(
+        `UPDATE oauth_apps
+         SET revoked_at = NULL
+         WHERE client_id = $1`,
+        [clientId],
+      );
+    }
+  });
+
+  it('blocks refresh and derived access after workspace membership removal', async () => {
+    const tokenPair = await issueTokenPair('state_membership_removed_refresh');
+    const refreshResponse = await exchangeRefreshToken(tokenPair.refreshToken);
+    expect(refreshResponse.status).toBe(200);
+
+    await pool.query<never>(
+      `DELETE FROM workspace_memberships
+       WHERE workspace_id = $1 AND user_id = $2`,
+      [workspaceId, userId],
+    );
+
+    try {
+      const refreshAfterMembershipRemoval = await exchangeRefreshToken(
+        refreshResponse.body.refresh_token,
+      );
+      expect(refreshAfterMembershipRemoval.status).toBe(400);
+      expect(refreshAfterMembershipRemoval.body).toEqual({
+        error: 'invalid_grant',
+        error_description: 'Workspace membership is no longer valid',
+      });
+
+      const me = await request(app)
+        .get('/api/v1/me')
+        .set('Authorization', `Bearer ${refreshResponse.body.access_token}`)
+        .set('x-request-id', 'req_removed_membership_access');
+      expect(me.status).toBe(401);
+      expect(me.body.code).toBe('membership_invalid');
+    } finally {
+      await pool.query<never>(
+        `INSERT INTO workspace_memberships (workspace_id, user_id, role)
+         VALUES ($1, $2, 'admin')
+         ON CONFLICT (workspace_id, user_id) DO UPDATE SET role = EXCLUDED.role`,
+        [workspaceId, userId],
+      );
+    }
+  });
+
   it('preserves a third-party-origin authorization request through login continuation', async () => {
     const start = await getConsentPage(undefined, 'state_login_continue');
 
     expect(start.status).toBe(302);
     expect(start.headers.location).toMatch(/^\/login\?returnTo=/);
 
-    const returnTo = new URL(`https://ship.local${start.headers.location}`).searchParams.get('returnTo');
+    const returnTo = new URL(
+      `https://ship.local${start.headers.location}`,
+    ).searchParams.get('returnTo');
     expect(returnTo).toMatch(/^\/oauth\/authorize\/resume\?request_id=/);
 
     const csrf = await request(app).get('/api/csrf-token');
@@ -159,7 +341,10 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       .send({ email, password });
     expect(login.status).toBe(200);
 
-    const loginSession = getCookieByName(login.headers['set-cookie'], 'session_id');
+    const loginSession = getCookieByName(
+      login.headers['set-cookie'],
+      'session_id',
+    );
     const resumed = await request(app)
       .get(returnTo as string)
       .set('Cookie', loginSession);
@@ -182,7 +367,8 @@ describe('OAuth authorization code + PKCE public API flow', () => {
         redirect_uri: redirectUri,
         client_id: clientId,
         client_secret: clientSecret,
-        code_verifier: 'wrongabcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~123',
+        code_verifier:
+          'wrongabcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~123',
       });
 
     expect(tokenResponse.status).toBe(400);
@@ -214,25 +400,31 @@ describe('OAuth authorization code + PKCE public API flow', () => {
        )
        VALUES ($1, $2, 'expired_state', '{}', $3, 'S256', $4, NOW() - INTERVAL '1 minute')
        RETURNING id`,
-      [clientId, redirectUri, challenge, hashOAuthToken('expired-csrf')]
+      [clientId, redirectUri, challenge, hashOAuthToken('expired-csrf')],
     );
     const expiredRequestId = expiredResult.rows[0]?.id;
     expect(expiredRequestId).toBeTruthy();
 
-    const consent = await getConsentPage(sessionCookie, 'state_cleanup_authorize');
+    const consent = await getConsentPage(
+      sessionCookie,
+      'state_cleanup_authorize',
+    );
     expect(consent.status).toBe(200);
 
     const expired = await pool.query(
       `SELECT id
        FROM oauth_authorization_requests
        WHERE id = $1`,
-      [expiredRequestId]
+      [expiredRequestId],
     );
     expect(expired.rows).toHaveLength(0);
   });
 
   it('rejects consent POST when CSRF material is replayed from a different session', async () => {
-    const consent = await getConsentPage(sessionCookie, 'state_session_bound_csrf');
+    const consent = await getConsentPage(
+      sessionCookie,
+      'state_session_bound_csrf',
+    );
     const response = await request(app)
       .post('/oauth/authorize/consent')
       .set('Cookie', otherSessionCookie)
@@ -248,7 +440,10 @@ describe('OAuth authorization code + PKCE public API flow', () => {
   });
 
   it('rejects replayed consent approval after the authorization request is consumed', async () => {
-    const consent = await getConsentPage(sessionCookie, 'state_replayed_consent');
+    const consent = await getConsentPage(
+      sessionCookie,
+      'state_replayed_consent',
+    );
     const requestId = extractHidden(consent.text, 'request_id');
     const csrfToken = extractHidden(consent.text, 'csrf_token');
     const approval = await request(app)
@@ -262,7 +457,9 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       });
 
     expect(approval.status).toBe(302);
-    expect(getAuthorizationCode(approval.headers.location)).toMatch(/^pf_code_/);
+    expect(getAuthorizationCode(approval.headers.location)).toMatch(
+      /^pf_code_/,
+    );
 
     const replay = await request(app)
       .post('/oauth/authorize/consent')
@@ -275,11 +472,16 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       });
 
     expect(replay.status).toBe(400);
-    expect(replay.text).toContain('Authorization request is invalid or expired');
+    expect(replay.text).toContain(
+      'Authorization request is invalid or expired',
+    );
   });
 
   it('returns 400 invalid_grant when client_secret is missing', async () => {
-    const consent = await getConsentPage(sessionCookie, 'state_missing_client_secret');
+    const consent = await getConsentPage(
+      sessionCookie,
+      'state_missing_client_secret',
+    );
     const approval = await approveConsent(consent.text);
     const authorizationCode = getAuthorizationCode(approval.headers.location);
 
@@ -302,7 +504,10 @@ describe('OAuth authorization code + PKCE public API flow', () => {
   });
 
   it('returns 400 invalid_grant when client_secret is wrong', async () => {
-    const consent = await getConsentPage(sessionCookie, 'state_wrong_client_secret');
+    const consent = await getConsentPage(
+      sessionCookie,
+      'state_wrong_client_secret',
+    );
     const approval = await approveConsent(consent.text);
     const authorizationCode = getAuthorizationCode(approval.headers.location);
 
@@ -332,7 +537,7 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       `UPDATE oauth_access_tokens
        SET expires_at = NOW() - INTERVAL '1 minute'
        WHERE token_hash = $1`,
-      [hashOAuthToken(token)]
+      [hashOAuthToken(token)],
     );
 
     const expired = await request(app)
@@ -403,7 +608,7 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       requireScope('documents:write'),
       (_req, res) => {
         res.json({ ok: true });
-      }
+      },
     );
     scopedApp.use(publicErrorMiddleware);
 
@@ -422,17 +627,15 @@ describe('OAuth authorization code + PKCE public API flow', () => {
   });
 
   async function getConsentPage(cookie: string | undefined, state: string) {
-    const req = request(app)
-      .get('/oauth/authorize')
-      .query({
-        response_type: 'code',
-        client_id: clientId,
-        redirect_uri: redirectUri,
-        scope: 'documents:read',
-        state,
-        code_challenge: challenge,
-        code_challenge_method: 'S256',
-      });
+    const req = request(app).get('/oauth/authorize').query({
+      response_type: 'code',
+      client_id: clientId,
+      redirect_uri: redirectUri,
+      scope: 'documents:read',
+      state,
+      code_challenge: challenge,
+      code_challenge_method: 'S256',
+    });
 
     if (cookie) {
       req.set('Cookie', cookie);
@@ -453,7 +656,9 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       });
   }
 
-  async function issueAccessToken(state: string): Promise<string> {
+  async function issueTokenPair(
+    state: string,
+  ): Promise<{ accessToken: string; refreshToken: string }> {
     const consent = await getConsentPage(sessionCookie, state);
     const approval = await approveConsent(consent.text);
     const authorizationCode = getAuthorizationCode(approval.headers.location);
@@ -471,16 +676,38 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       });
 
     expect(tokenResponse.status).toBe(200);
-    return tokenResponse.body.access_token;
+    expect(tokenResponse.body.access_token).toMatch(/^pf_at_/);
+    expect(tokenResponse.body.refresh_token).toMatch(/^pf_rt_/);
+    return {
+      accessToken: tokenResponse.body.access_token,
+      refreshToken: tokenResponse.body.refresh_token,
+    };
+  }
+
+  async function issueAccessToken(state: string): Promise<string> {
+    const tokenPair = await issueTokenPair(state);
+    return tokenPair.accessToken;
+  }
+
+  async function exchangeRefreshToken(refreshToken: string) {
+    return request(app).post('/oauth/token').type('form').send({
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+      client_id: clientId,
+      client_secret: clientSecret,
+    });
   }
 });
 
-async function createSessionCookie(userId: string, workspaceId: string): Promise<string> {
+async function createSessionCookie(
+  userId: string,
+  workspaceId: string,
+): Promise<string> {
   const sessionId = `oauth-test-${cryptoSafeId()}`;
   await pool.query<never>(
     `INSERT INTO sessions (id, user_id, workspace_id, expires_at, last_activity, user_agent, ip_address)
      VALUES ($1, $2, $3, NOW() + INTERVAL '15 minutes', NOW(), 'test', '127.0.0.1')`,
-    [sessionId, userId, workspaceId]
+    [sessionId, userId, workspaceId],
   );
 
   return `session_id=${sessionId}`;
@@ -495,9 +722,16 @@ function extractHidden(html: string, name: string): string {
   return match[1];
 }
 
-function getCookieByName(setCookie: string[] | string | undefined, name: string): string {
-  const cookies = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
-  const cookie = cookies.find(value => value.startsWith(`${name}=`));
+function getCookieByName(
+  setCookie: string[] | string | undefined,
+  name: string,
+): string {
+  const cookies = Array.isArray(setCookie)
+    ? setCookie
+    : setCookie
+      ? [setCookie]
+      : [];
+  const cookie = cookies.find((value) => value.startsWith(`${name}=`));
   if (!cookie) {
     throw new Error(`Missing cookie ${name}`);
   }
@@ -511,7 +745,11 @@ function getCookieByName(setCookie: string[] | string | undefined, name: string)
 }
 
 function firstCookie(setCookie: string[] | string | undefined): string {
-  const cookies = Array.isArray(setCookie) ? setCookie : setCookie ? [setCookie] : [];
+  const cookies = Array.isArray(setCookie)
+    ? setCookie
+    : setCookie
+      ? [setCookie]
+      : [];
   return cookies[0]?.split(';')[0] ?? '';
 }
 

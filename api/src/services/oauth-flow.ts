@@ -7,7 +7,8 @@ import { scopeRegistry } from '../platform/scopes/ScopeRegistry.js';
 
 export const AUTHORIZATION_REQUEST_TTL_MS = 10 * 60 * 1000;
 export const AUTHORIZATION_CODE_TTL_MS = 10 * 60 * 1000;
-export const ACCESS_TOKEN_TTL_SECONDS = 60 * 60;
+export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
+export const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
 export type OAuthApp = {
   id: string;
@@ -42,6 +43,10 @@ export function generateAccessToken(): string {
   return `pf_at_${crypto.randomBytes(32).toString('base64url')}`;
 }
 
+export function generateRefreshToken(): string {
+  return `pf_rt_${crypto.randomBytes(32).toString('base64url')}`;
+}
+
 export function generateCsrfToken(): string {
   return crypto.randomBytes(32).toString('base64url');
 }
@@ -51,13 +56,16 @@ export async function findOAuthApp(clientId: string): Promise<OAuthApp | null> {
     `SELECT id, workspace_id, name, client_id, client_secret_hash, redirect_uris, requested_scopes, revoked_at
      FROM oauth_apps
      WHERE client_id = $1`,
-    [clientId]
+    [clientId],
   );
 
   return result.rows[0] ?? null;
 }
 
-export function validateClientSecret(app: OAuthApp, clientSecret: string | undefined): boolean {
+export function validateClientSecret(
+  app: OAuthApp,
+  clientSecret: string | undefined,
+): boolean {
   if (!clientSecret) {
     return false;
   }
@@ -73,16 +81,21 @@ export function parseScopes(scope: unknown): string[] {
   return [...new Set(scope.trim().split(/\s+/).filter(Boolean))];
 }
 
-export function assertRequestedScopesAllowed(app: OAuthApp, scopes: string[]): boolean {
+export function assertRequestedScopesAllowed(
+  app: OAuthApp,
+  scopes: string[],
+): boolean {
   if (scopeRegistry.unregistered(scopes).length > 0) {
     return false;
   }
 
   const allowedScopes = new Set(app.requested_scopes ?? []);
-  return scopes.every(scope => allowedScopes.has(scope));
+  return scopes.every((scope) => allowedScopes.has(scope));
 }
 
-export async function getValidSession(req: Request): Promise<SessionAuth | null> {
+export async function getValidSession(
+  req: Request,
+): Promise<SessionAuth | null> {
   const sessionId = req.cookies?.session_id;
   if (!sessionId) {
     return null;
@@ -92,7 +105,7 @@ export async function getValidSession(req: Request): Promise<SessionAuth | null>
     `SELECT id, user_id, workspace_id, expires_at, last_activity, created_at
      FROM sessions
      WHERE id = $1`,
-    [sessionId]
+    [sessionId],
   );
   const session = result.rows[0];
   if (!session) {
@@ -105,7 +118,10 @@ export async function getValidSession(req: Request): Promise<SessionAuth | null>
   const inactivityMs = now.getTime() - lastActivity.getTime();
   const sessionAgeMs = now.getTime() - createdAt.getTime();
 
-  if (sessionAgeMs > ABSOLUTE_SESSION_TIMEOUT_MS || inactivityMs > SESSION_TIMEOUT_MS) {
+  if (
+    sessionAgeMs > ABSOLUTE_SESSION_TIMEOUT_MS ||
+    inactivityMs > SESSION_TIMEOUT_MS
+  ) {
     await pool.query<never>('DELETE FROM sessions WHERE id = $1', [sessionId]);
     return null;
   }
@@ -117,29 +133,38 @@ export async function getValidSession(req: Request): Promise<SessionAuth | null>
   };
 }
 
-export async function userHasWorkspaceMembership(userId: string, workspaceId: string): Promise<boolean> {
+export async function userHasWorkspaceMembership(
+  userId: string,
+  workspaceId: string,
+): Promise<boolean> {
   const result = await pool.query(
     `SELECT id
      FROM workspace_memberships
      WHERE user_id = $1 AND workspace_id = $2`,
-    [userId, workspaceId]
+    [userId, workspaceId],
   );
 
   return Boolean(result.rows[0]);
 }
 
 export async function cleanupExpiredOAuthFlowArtifacts(
-  queryable: Pick<typeof pool, 'query'> = pool
+  queryable: Pick<typeof pool, 'query'> = pool,
 ): Promise<void> {
   await queryable.query<never>(
     `DELETE FROM oauth_authorization_requests
      WHERE expires_at <= NOW()
-        OR consumed_at <= NOW() - INTERVAL '1 day'`
+        OR consumed_at <= NOW() - INTERVAL '1 day'`,
   );
 
   await queryable.query<never>(
     `DELETE FROM oauth_authorization_codes
      WHERE expires_at <= NOW()
-        OR consumed_at <= NOW() - INTERVAL '1 day'`
+        OR consumed_at <= NOW() - INTERVAL '1 day'`,
+  );
+
+  await queryable.query<never>(
+    `DELETE FROM oauth_refresh_tokens
+     WHERE expires_at <= NOW()
+        OR revoked_at <= NOW() - INTERVAL '30 days'`,
   );
 }
