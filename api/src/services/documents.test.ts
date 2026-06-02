@@ -313,6 +313,116 @@ describe('DocumentService', () => {
     expect(client.query).toHaveBeenCalledWith('ROLLBACK');
     expect(eventBus.published).toEqual([]);
   });
+
+  it('publishes document.updated after update commits', async () => {
+    const updatedDoc = {
+      id: documentId,
+      workspace_id: workspaceId,
+      document_type: 'wiki',
+      title: 'Updated wiki',
+      visibility: 'workspace',
+      created_by: userId,
+      created_at: '2026-01-01T00:00:00.000Z',
+      updated_at: '2026-01-04T00:00:00.000Z',
+    };
+    const eventBus = new CapturingEventBus();
+    DocumentService.setEventBusForTesting(eventBus);
+    const client = mockClient([
+      { rows: [] },
+      { rows: [{ id: documentId }] },
+      { rows: [updatedDoc] },
+      { rows: [] },
+    ]);
+    vi.mocked(pool.connect).mockResolvedValue(client as never);
+
+    await expect(DocumentService.updateDocument({
+      id: documentId,
+      userId,
+      workspaceId,
+      title: 'Updated wiki',
+    })).resolves.toEqual(updatedDoc);
+
+    expect(client.query).toHaveBeenCalledWith('COMMIT');
+    expect(eventBus.published).toHaveLength(1);
+    expect(eventBus.published[0]).toEqual(expect.objectContaining({
+      type: 'document.updated',
+      schema_version: 1,
+      data: {
+        document: {
+          id: documentId,
+          workspace_id: workspaceId,
+          document_type: 'wiki',
+          title: 'Updated wiki',
+          visibility: 'workspace',
+          created_by: userId,
+          created_at: '2026-01-01T00:00:00.000Z',
+          updated_at: '2026-01-04T00:00:00.000Z',
+        },
+        changed_fields: ['title'],
+        updated_by: userId,
+      },
+    }));
+  });
+
+  it('publishes document.deleted after delete commits', async () => {
+    const deletedAt = '2026-01-05T00:00:00.000Z';
+    const eventBus = new CapturingEventBus();
+    DocumentService.setEventBusForTesting(eventBus);
+    const client = mockClient([
+      { rows: [] },
+      { rows: [{ id: documentId, workspace_id: workspaceId, document_type: 'wiki', title: 'Deleted wiki' }] },
+      { rows: [{ id: documentId, workspace_id: workspaceId, document_type: 'wiki', title: 'Deleted wiki', deleted_at: deletedAt }] },
+      { rows: [] },
+    ]);
+    vi.mocked(pool.connect).mockResolvedValue(client as never);
+
+    await expect(DocumentService.deleteDocument({
+      id: documentId,
+      userId,
+      workspaceId,
+    })).resolves.toBe(true);
+
+    expect(client.query).toHaveBeenCalledWith('COMMIT');
+    expect(eventBus.published).toHaveLength(1);
+    expect(eventBus.published[0]).toEqual(expect.objectContaining({
+      type: 'document.deleted',
+      schema_version: 1,
+      data: {
+        document: {
+          id: documentId,
+          workspace_id: workspaceId,
+          document_type: 'wiki',
+          title: 'Deleted wiki',
+        },
+        deleted_by: userId,
+        deleted_at: deletedAt,
+      },
+    }));
+  });
+
+  it('does not publish document.updated when update rolls back', async () => {
+    const eventBus = new CapturingEventBus();
+    DocumentService.setEventBusForTesting(eventBus);
+    const client = {
+      query: vi.fn()
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ id: documentId }] })
+        .mockRejectedValueOnce(new Error('update failed'))
+        .mockResolvedValueOnce({ rows: [] }),
+      release: vi.fn(),
+    };
+    vi.mocked(pool.connect).mockResolvedValue(client as never);
+
+    await expect(DocumentService.updateDocument({
+      id: documentId,
+      userId,
+      workspaceId,
+      title: 'Failed update',
+    })).rejects.toThrow('update failed');
+
+    expect(client.query).toHaveBeenCalledWith('ROLLBACK');
+    expect(eventBus.published).toEqual([]);
+  });
 });
 
 function mockClient(results: Array<{ rows: unknown[] }>) {

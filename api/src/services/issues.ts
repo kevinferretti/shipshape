@@ -1,5 +1,9 @@
 import type { PoolClient } from 'pg';
+import { v4 as uuidv4 } from 'uuid';
 import { pool } from '../db/client.js';
+import { inProcessEventBus } from '../platform/events/InProcessEventBus.js';
+import type { IEventBus } from '../platform/events/IEventBus.js';
+import type { PlatformEvent } from '../platform/events/EventRegistry.js';
 import {
   getBelongsToAssociations,
   getBelongsToAssociationsBatch,
@@ -36,6 +40,8 @@ export type AssignIssueInput = {
 export type AssignedIssue = {
   id: string;
   title: string;
+  workspace_id?: string;
+  ticket_number?: number | null;
   assignee_id: string;
   updated_at: string;
 };
@@ -67,6 +73,8 @@ type IncompleteChildIssue = {
   ticket_number: number | null;
   state: string | null;
 };
+
+let eventBus: IEventBus = inProcessEventBus;
 
 export type PublicIssue = {
   id: string;
@@ -137,7 +145,24 @@ export type UpdatePublicIssueStatusInput = {
   state: PublicIssueState;
 };
 
+export type CommittedIssueEventsInput = {
+  workspaceId: string;
+  actorUserId: string | null;
+  row: any;
+  belongsTo?: BelongsToEntry[];
+  previousState?: PublicIssueState | string | null;
+  previousAssigneeId?: string | null;
+};
+
 export class PublicIssueService {
+  static setEventBusForTesting(bus: IEventBus): void {
+    eventBus = bus;
+  }
+
+  static resetEventBusForTesting(): void {
+    eventBus = inProcessEventBus;
+  }
+
   static async list(input: ListPublicIssuesInput): Promise<ListPublicIssuesResult> {
     const params: unknown[] = [input.workspaceId];
     let query = publicIssueSelectSql(`
@@ -209,6 +234,7 @@ export class PublicIssueService {
 
   static async create(input: CreatePublicIssueInput): Promise<PublicIssue> {
     const client = await pool.connect();
+    let issue: PublicIssue | null = null;
     try {
       await client.query<never>('BEGIN');
       await validateAssignee(client, input.workspaceId, input.assigneeId);
@@ -244,7 +270,9 @@ export class PublicIssueService {
       await replaceAssociations(client, issueId, input.belongsTo ?? []);
       await client.query<never>('COMMIT');
 
-      return toPublicIssue(created.rows[0], await getBelongsToAssociations(issueId));
+      issue = toPublicIssue(created.rows[0], await getBelongsToAssociations(issueId));
+      await publishEvent(buildIssueCreatedEvent(input.workspaceId, issue));
+      return issue;
     } catch (error) {
       await client.query<never>('ROLLBACK').catch(() => {});
       throw error;
@@ -266,6 +294,40 @@ export class PublicIssueService {
       state: input.state,
     });
   }
+
+  static async publishCommittedCreate(input: {
+    workspaceId: string;
+    row: any;
+    belongsTo?: BelongsToEntry[];
+  }): Promise<void> {
+    const issue = toPublicIssue(input.row, input.belongsTo ?? []);
+    await publishEvent(buildIssueCreatedEvent(input.workspaceId, issue));
+  }
+
+  static async publishCommittedEvents(input: CommittedIssueEventsInput): Promise<void> {
+    const belongsTo = input.belongsTo ?? await getBelongsToAssociations(input.row.id);
+    const issue = toPublicIssue(input.row, belongsTo);
+    const currentState = issue.state;
+    const previousState = normalizeIssueState(input.previousState);
+    if (previousState && previousState !== currentState) {
+      await publishEvent(buildIssueStatusChangedEvent(
+        { workspaceId: input.workspaceId, actorUserId: input.actorUserId },
+        issue,
+        { previousStatus: previousState, status: currentState }
+      ));
+    }
+
+    const currentAssigneeId = issue.assignee_id ?? null;
+    const previousAssigneeId = input.previousAssigneeId ?? null;
+    if (input.previousAssigneeId !== undefined && previousAssigneeId !== currentAssigneeId) {
+      await publishEvent(buildIssueAssignedEvent(
+        { workspaceId: input.workspaceId, actorUserId: input.actorUserId },
+        issue,
+        previousAssigneeId,
+        currentAssigneeId
+      ));
+    }
+  }
 }
 
 export async function assignIssueAssignee(input: AssignIssueInput): Promise<AssignedIssue> {
@@ -274,10 +336,12 @@ export async function assignIssueAssignee(input: AssignIssueInput): Promise<Assi
   }
 
   const client = await pool.connect();
+  let issue: AssignedIssue | null = null;
   try {
     await client.query<never>('BEGIN');
-    const issue = await assignIssueAssigneeWithClient(client, input);
+    issue = await assignIssueAssigneeWithClient(client, input);
     await client.query<never>('COMMIT');
+    await publishEvent(buildIssueAssignedEvent(input, issue));
     return issue;
   } catch (error) {
     await client.query<never>('ROLLBACK').catch(() => {});
@@ -340,7 +404,7 @@ async function assignIssueAssigneeWithClient(
          updated_at = now()
      WHERE id = $1
        AND workspace_id = $2
-     RETURNING id, title, properties->>'assignee_id' AS assignee_id, updated_at`,
+     RETURNING id, workspace_id, title, ticket_number, properties->>'assignee_id' AS assignee_id, updated_at`,
     [input.issueId, input.workspaceId, JSON.stringify(newProps)]
   );
 
@@ -358,6 +422,8 @@ async function assignIssueAssigneeWithClient(
   return {
     id: updated.id,
     title: updated.title,
+    workspace_id: updated.workspace_id,
+    ticket_number: typeof updated.ticket_number === 'number' ? updated.ticket_number : null,
     assignee_id: updated.assignee_id,
     updated_at: updated.updated_at instanceof Date ? updated.updated_at.toISOString() : String(updated.updated_at),
   };
@@ -365,6 +431,8 @@ async function assignIssueAssigneeWithClient(
 
 async function updatePublicIssue(input: UpdatePublicIssueInput): Promise<PublicIssue> {
   const client = await pool.connect();
+  let statusChange: { previousStatus: PublicIssueState; status: PublicIssueState } | null = null;
+  let assigneeChange: { previousAssigneeId: string | null; assigneeId: string | null } | null = null;
   try {
     await client.query<never>('BEGIN');
 
@@ -422,6 +490,10 @@ async function updatePublicIssue(input: UpdatePublicIssueInput): Promise<PublicI
     }
 
     if (input.state !== undefined && input.state !== (currentProps.state ?? 'backlog')) {
+      statusChange = {
+        previousStatus: currentProps.state || 'backlog',
+        status: input.state,
+      };
       for (const [column, expression] of Object.entries(getTimestampUpdates(currentProps.state || null, input.state))) {
         updates.push(`${column} = ${expression}`);
       }
@@ -437,6 +509,10 @@ async function updatePublicIssue(input: UpdatePublicIssueInput): Promise<PublicI
     }
 
     if (input.assigneeId !== undefined && input.assigneeId !== (currentProps.assignee_id ?? null)) {
+      assigneeChange = {
+        previousAssigneeId: currentProps.assignee_id || null,
+        assigneeId: input.assigneeId,
+      };
       newProps.assignee_id = input.assigneeId;
       propsChanged = true;
       changes.push({
@@ -516,7 +592,18 @@ async function updatePublicIssue(input: UpdatePublicIssueInput): Promise<PublicI
     );
 
     await client.query<never>('COMMIT');
-    return toPublicIssue(updated.rows[0], await getBelongsToAssociations(input.issueId));
+    const issue = toPublicIssue(updated.rows[0], await getBelongsToAssociations(input.issueId));
+    if (assigneeChange) {
+      await publishEvent(buildIssueAssignedEvent({
+        workspaceId: input.workspaceId,
+        actorUserId: input.actorUserId,
+        automatedBy: input.automatedBy,
+      }, issue, assigneeChange.previousAssigneeId, assigneeChange.assigneeId));
+    }
+    if (statusChange) {
+      await publishEvent(buildIssueStatusChangedEvent(input, issue, statusChange));
+    }
+    return issue;
   } catch (error) {
     await client.query<never>('ROLLBACK').catch(() => {});
     throw error;
@@ -687,4 +774,101 @@ function toCursor(row: any): StableDocumentCursor {
 
 function toIso(value: unknown): string {
   return value instanceof Date ? value.toISOString() : new Date(String(value)).toISOString();
+}
+
+function normalizeIssueState(value: PublicIssueState | string | null | undefined): PublicIssueState | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  return PUBLIC_ISSUE_STATES.includes(value as PublicIssueState) ? value as PublicIssueState : null;
+}
+
+function buildIssueCreatedEvent(workspaceId: string, issue: PublicIssue): PlatformEvent {
+  const occurredAt = issue.created_at;
+  return {
+    id: uuidv4(),
+    type: 'issue.created',
+    schema_version: 1,
+    occurred_at: occurredAt,
+    data: {
+      issue: toIssueReference(workspaceId, issue),
+    },
+  };
+}
+
+function buildIssueAssignedEvent(
+  input: { workspaceId: string; actorUserId: string | null; automatedBy?: string | null },
+  issue: AssignedIssue | PublicIssue,
+  previousAssigneeId: string | null = null,
+  assigneeId: string | null = 'assignee_id' in issue ? issue.assignee_id : null
+): PlatformEvent {
+  const assignedAt = 'updated_at' in issue ? toIso(issue.updated_at) : new Date().toISOString();
+  return {
+    id: uuidv4(),
+    type: 'issue.assigned',
+    schema_version: 1,
+    occurred_at: assignedAt,
+    data: {
+      issue: {
+        id: issue.id,
+        workspace_id: input.workspaceId,
+        title: issue.title,
+        ticket_number: typeof issue.ticket_number === 'number' ? issue.ticket_number : null,
+      },
+      previous_assignee_id: previousAssigneeId,
+      assignee_id: assigneeId,
+      assigned_by: input.actorUserId,
+      assigned_at: assignedAt,
+    },
+  };
+}
+
+function buildIssueStatusChangedEvent(
+  input: { workspaceId: string; actorUserId: string | null },
+  issue: PublicIssue,
+  change: { previousStatus: PublicIssueState; status: PublicIssueState }
+): PlatformEvent {
+  const changedAt = issue.updated_at;
+  return {
+    id: uuidv4(),
+    type: 'issue.status_changed',
+    schema_version: 1,
+    occurred_at: changedAt,
+    data: {
+      issue: {
+        id: issue.id,
+        workspace_id: input.workspaceId,
+        title: issue.title,
+        ticket_number: issue.ticket_number,
+      },
+      previous_status: change.previousStatus,
+      status: change.status,
+      changed_by: input.actorUserId,
+      changed_at: changedAt,
+    },
+  };
+}
+
+function toIssueReference(workspaceId: string, issue: PublicIssue) {
+  return {
+    id: issue.id,
+    workspace_id: workspaceId,
+    title: issue.title,
+    ticket_number: issue.ticket_number,
+    state: issue.state,
+    priority: issue.priority === 'none' ? null : issue.priority,
+    assignee_id: issue.assignee_id,
+    sprint_id: issue.belongs_to.find((association) => association.type === 'sprint')?.id ?? null,
+    project_id: issue.belongs_to.find((association) => association.type === 'project')?.id ?? null,
+    created_at: issue.created_at,
+    updated_at: issue.updated_at,
+  };
+}
+
+async function publishEvent(event: PlatformEvent): Promise<void> {
+  try {
+    await eventBus.publish(event);
+  } catch (err) {
+    console.error(`Failed to publish ${event.type} event after issue commit:`, err);
+  }
 }

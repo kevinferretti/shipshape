@@ -1213,6 +1213,7 @@ router.post(
       const result = await SprintService.start({
         workspaceId: publicAuth.workspace.id,
         sprintId: String(req.params.id),
+        actorUserId: publicAuth.user.id,
       });
 
       res.json({ ...result.sprint, snapshot_issue_count: result.snapshot_issue_count });
@@ -1237,6 +1238,7 @@ router.post(
       const result = await SprintService.complete({
         workspaceId: publicAuth.workspace.id,
         sprintId: String(req.params.id),
+        actorUserId: publicAuth.user.id,
       });
 
       res.json(result.sprint);

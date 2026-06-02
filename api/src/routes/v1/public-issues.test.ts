@@ -1,10 +1,13 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { createApp } from '../../app.js';
 import { pool } from '../../db/client.js';
 import { hashOAuthClientSecret } from '../../services/oauth-apps.js';
 import { hashOAuthToken } from '../../services/oauth-flow.js';
+import { PublicIssueService } from '../../services/issues.js';
+import type { IEventBus } from '../../platform/events/IEventBus.js';
+import type { PlatformEvent } from '../../platform/events/EventRegistry.js';
 
 describe('public v1 issues API', () => {
   const app = createApp();
@@ -21,6 +24,10 @@ describe('public v1 issues API', () => {
   let issueId: string;
   let assignedIssueId: string;
   let privateIssueId: string;
+
+  afterEach(() => {
+    PublicIssueService.resetEventBusForTesting();
+  });
 
   beforeAll(async () => {
     const workspace = await pool.query(
@@ -196,6 +203,59 @@ describe('public v1 issues API', () => {
     });
   });
 
+  it('publishes issue.created and issue.status_changed events from public issue service writes', async () => {
+    const eventBus = new CapturingEventBus();
+    PublicIssueService.setEventBusForTesting(eventBus);
+
+    const createResponse = await request(app)
+      .post('/api/v1/issues')
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({
+        title: 'External event issue',
+        priority: 'medium',
+        content: { type: 'doc', content: [{ type: 'paragraph' }] },
+      });
+
+    expect(createResponse.status).toBe(201);
+    expect(eventBus.published).toHaveLength(1);
+    expect(eventBus.published[0]).toEqual(expect.objectContaining({
+      type: 'issue.created',
+      schema_version: 1,
+      data: {
+        issue: expect.objectContaining({
+          id: createResponse.body.id,
+          workspace_id: workspaceId,
+          title: 'External event issue',
+          state: 'backlog',
+          priority: 'medium',
+          assignee_id: null,
+        }),
+      },
+    }));
+
+    const statusResponse = await request(app)
+      .patch(`/api/v1/issues/${createResponse.body.id}/status`)
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({ state: 'done' });
+
+    expect(statusResponse.status).toBe(200);
+    expect(eventBus.published).toHaveLength(2);
+    expect(eventBus.published[1]).toEqual(expect.objectContaining({
+      type: 'issue.status_changed',
+      schema_version: 1,
+      data: {
+        issue: expect.objectContaining({
+          id: createResponse.body.id,
+          workspace_id: workspaceId,
+          title: 'External event issue',
+        }),
+        previous_status: 'backlog',
+        status: 'done',
+        changed_by: userId,
+      },
+    }));
+  });
+
   it('rejects public issue status closure when the parent has incomplete children', async () => {
     const { parentIssueId, childIssueId, cleanup } = await createParentWithIncompleteChild();
 
@@ -289,6 +349,8 @@ describe('public v1 issues API', () => {
   });
 
   it('assigns an unowned workspace issue and records history attribution to the OAuth app', async () => {
+    const eventBus = new CapturingEventBus();
+    PublicIssueService.setEventBusForTesting(eventBus);
     const response = await request(app)
       .post(`/api/v1/issues/${issueId}/assign`)
       .set('Authorization', `Bearer ${writeToken}`)
@@ -318,9 +380,26 @@ describe('public v1 issues API', () => {
       [issueId]
     );
     expect(history.rows[0].automated_by).toBe(clientId);
+    expect(eventBus.published).toHaveLength(1);
+    expect(eventBus.published[0]).toEqual(expect.objectContaining({
+      type: 'issue.assigned',
+      schema_version: 1,
+      data: {
+        issue: expect.objectContaining({
+          id: issueId,
+          workspace_id: workspaceId,
+          title: 'Unowned public issue',
+        }),
+        previous_assignee_id: null,
+        assignee_id: assigneeId,
+        assigned_by: userId,
+      },
+    }));
   });
 
   it('returns a public conflict error when the issue is already assigned', async () => {
+    const eventBus = new CapturingEventBus();
+    PublicIssueService.setEventBusForTesting(eventBus);
     const response = await request(app)
       .post(`/api/v1/issues/${assignedIssueId}/assign`)
       .set('Authorization', `Bearer ${writeToken}`)
@@ -332,6 +411,7 @@ describe('public v1 issues API', () => {
       message: 'Issue already has an assignee',
       details: { service_code: 'PRECONDITION_FAILED' },
     });
+    expect(eventBus.published).toEqual([]);
   });
 
   it('does not assign private issues through the public API', async () => {
@@ -407,3 +487,19 @@ describe('public v1 issues API', () => {
     );
   }
 });
+
+class CapturingEventBus implements IEventBus {
+  published: PlatformEvent[] = [];
+
+  async publish<TEvent extends PlatformEvent>(event: TEvent): Promise<void> {
+    this.published.push(event);
+  }
+
+  subscribe() {
+    return { unsubscribe: vi.fn() };
+  }
+
+  subscribeAll() {
+    return { unsubscribe: vi.fn() };
+  }
+}

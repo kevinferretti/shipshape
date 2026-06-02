@@ -11,6 +11,7 @@ import {
 import { logDocumentChange, getLatestDocumentFieldHistory } from '../utils/document-crud.js';
 import { broadcastToUser } from '../collaboration/index.js';
 import { extractText } from '../utils/document-content.js';
+import { SprintService } from '../services/sprints.js';
 
 type RouterType = ReturnType<typeof Router>;
 type ApiRequest = Request<
@@ -1066,6 +1067,7 @@ router.patch('/:id', authMiddleware, async (req: ApiRequest, res: ApiResponse) =
 
     const currentProps = existing.rows[0].properties || {};
     const programId = existing.rows[0].program_id;
+    const previousStatus = currentProps.status || 'planning';
     const updates: string[] = [];
     const values: any[] = [];
     let paramIndex = 1;
@@ -1149,6 +1151,12 @@ router.patch('/:id', authMiddleware, async (req: ApiRequest, res: ApiResponse) =
     // Handle status update
     if (data.status !== undefined) {
       newProps.status = data.status;
+      if (data.status === 'active') {
+        updates.push('started_at = COALESCE(started_at, now())');
+      }
+      if (data.status === 'completed') {
+        updates.push('completed_at = COALESCE(completed_at, now())');
+      }
       propsChanged = true;
     }
 
@@ -1205,6 +1213,18 @@ router.patch('/:id', authMiddleware, async (req: ApiRequest, res: ApiResponse) =
        WHERE d.id = $1 AND d.document_type = 'sprint'`,
       [id]
     );
+
+    if (data.status && data.status !== previousStatus && (data.status === 'active' || data.status === 'completed')) {
+      const sprint = await SprintService.getCommitted({ workspaceId, sprintId: id as string });
+      if (sprint) {
+        await SprintService.publishCommittedTransition({
+          workspaceId,
+          sprint,
+          nextStatus: data.status,
+          actorUserId: userId,
+        });
+      }
+    }
 
     res.json(extractSprintFromRow(result.rows[0]));
   } catch (err) {
@@ -1266,7 +1286,11 @@ router.post('/:id/start', authMiddleware, async (req: ApiRequest, res: ApiRespon
     };
 
     await pool.query<never>(
-      `UPDATE documents SET properties = $1, updated_at = now() WHERE id = $2`,
+      `UPDATE documents
+       SET properties = $1,
+           updated_at = now(),
+           started_at = COALESCE(started_at, now())
+       WHERE id = $2`,
       [JSON.stringify(newProps), id]
     );
 
@@ -1310,6 +1334,15 @@ router.post('/:id/start', authMiddleware, async (req: ApiRequest, res: ApiRespon
     );
 
     const sprint = extractSprintFromRow(result.rows[0]);
+    const publicSprint = await SprintService.getCommitted({ workspaceId, sprintId });
+    if (publicSprint) {
+      await SprintService.publishCommittedTransition({
+        workspaceId,
+        sprint: publicSprint,
+        nextStatus: 'active',
+        actorUserId: userId,
+      });
+    }
 
     res.json({
       ...sprint,
