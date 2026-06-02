@@ -12,12 +12,14 @@ import type { StableDocumentCursor } from '../platform/pagination/cursor.js';
 export class IssueServiceError extends Error {
   statusCode: number;
   code: string;
+  details: Record<string, unknown>;
 
-  constructor(statusCode: number, code: string, message: string) {
+  constructor(statusCode: number, code: string, message: string, details: Record<string, unknown> = {}) {
     super(message);
     this.name = 'IssueServiceError';
     this.statusCode = statusCode;
     this.code = code;
+    this.details = details;
   }
 }
 
@@ -58,6 +60,13 @@ export const PUBLIC_ISSUE_PRIORITIES = [
 
 export type PublicIssueState = typeof PUBLIC_ISSUE_STATES[number];
 export type PublicIssuePriority = typeof PUBLIC_ISSUE_PRIORITIES[number];
+
+type IncompleteChildIssue = {
+  id: string;
+  title: string;
+  ticket_number: number | null;
+  state: string | null;
+};
 
 export type PublicIssue = {
   id: string;
@@ -383,6 +392,12 @@ async function updatePublicIssue(input: UpdatePublicIssueInput): Promise<PublicI
 
     const row = existing.rows[0];
     const currentProps = row.properties || {};
+    const isClosingIssue = input.state === 'done' || input.state === 'cancelled';
+    const wasNotClosed = currentProps.state !== 'done' && currentProps.state !== 'cancelled';
+    if (isClosingIssue && wasNotClosed) {
+      await assertNoIncompleteChildren(client, input.issueId, input.workspaceId);
+    }
+
     const newProps = { ...currentProps };
     const updates: string[] = [];
     const values: unknown[] = [];
@@ -541,6 +556,45 @@ async function validateAssignee(
   if (result.rows.length === 0) {
     throw new IssueServiceError(400, 'ASSIGNEE_NOT_MEMBER', 'Assignee is not a member of this workspace');
   }
+}
+
+async function assertNoIncompleteChildren(
+  client: PoolClient,
+  issueId: string,
+  workspaceId: string
+): Promise<void> {
+  const childrenResult = await client.query<IncompleteChildIssue>(
+    `SELECT d.id, d.title, d.ticket_number, d.properties->>'state' AS state
+     FROM documents d
+     JOIN document_associations da ON da.document_id = d.id
+     WHERE da.related_id = $1
+       AND da.relationship_type = 'parent'
+       AND d.workspace_id = $2
+       AND d.document_type = 'issue'`,
+    [issueId, workspaceId]
+  );
+
+  const incompleteChildren = childrenResult.rows.filter(
+    child => child.state !== 'done' && child.state !== 'cancelled'
+  );
+
+  if (incompleteChildren.length === 0) {
+    return;
+  }
+
+  throw new IssueServiceError(
+    409,
+    'incomplete_children',
+    `This issue has ${incompleteChildren.length} incomplete sub-issue(s). Close or orphan child issues before closing the parent issue.`,
+    {
+      incomplete_children: incompleteChildren.map(child => ({
+        id: child.id,
+        title: child.title,
+        ticket_number: child.ticket_number,
+        state: child.state,
+      })),
+    }
+  );
 }
 
 async function validateAssociations(

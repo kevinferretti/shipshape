@@ -562,6 +562,7 @@ export const publicIssueUpdateRoute = definePublicRoute({
     { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
     { status: 403, code: 'forbidden', description: 'OAuth token is missing issues:write' },
     { status: 404, code: 'not_found', description: 'Issue is not available through the public API' },
+    { status: 409, code: 'validation_failed', description: 'Issue workflow precondition failed' },
     { status: 400, code: 'validation_failed', description: 'Route parameters or request body are invalid' },
   ],
   paginated: false,
@@ -585,6 +586,7 @@ export const publicIssueStatusRoute = definePublicRoute({
     { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
     { status: 403, code: 'forbidden', description: 'OAuth token is missing issues:write' },
     { status: 404, code: 'not_found', description: 'Issue is not available through the public API' },
+    { status: 409, code: 'validation_failed', description: 'Issue workflow precondition failed' },
     { status: 400, code: 'validation_failed', description: 'Route parameters or request body are invalid' },
   ],
   paginated: false,
@@ -1443,20 +1445,20 @@ function toPublicIssueError(error: unknown): unknown {
   if (error instanceof IssueServiceError) {
     if (error.statusCode === 404) {
       return new ApiError('not_found', 'Issue not found', {
-        details: { service_code: error.code },
+        details: { service_code: error.code, ...error.details },
       });
     }
 
     if (error.statusCode === 409) {
       return new ApiError('validation_failed', error.message, {
         status: 409,
-        details: { service_code: error.code },
+        details: { service_code: error.code, ...error.details },
       });
     }
 
     if (error.statusCode === 400) {
       return new ApiError('validation_failed', error.message, {
-        details: { service_code: error.code },
+        details: { service_code: error.code, ...error.details },
       });
     }
   }
