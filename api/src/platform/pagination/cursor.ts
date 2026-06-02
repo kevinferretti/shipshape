@@ -43,6 +43,32 @@ function isUuid(value: string): boolean {
 }
 
 function isStrictIsoTimestamp(value: string): boolean {
-  const timestamp = Date.parse(value);
-  return !Number.isNaN(timestamp) && new Date(timestamp).toISOString() === value;
+  const match = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2}):(\d{2})\.(\d{3}|\d{6})Z$/.exec(value);
+  if (!match) {
+    return false;
+  }
+
+  const yearText = match[1]!;
+  const monthText = match[2]!;
+  const dayText = match[3]!;
+  const hourText = match[4]!;
+  const minuteText = match[5]!;
+  const secondText = match[6]!;
+  const fractionalText = match[7]!;
+  const year = Number(yearText);
+  const month = Number(monthText);
+  const day = Number(dayText);
+  const hour = Number(hourText);
+  const minute = Number(minuteText);
+  const second = Number(secondText);
+  const millisecond = Number(fractionalText.slice(0, 3));
+  const timestamp = new Date(Date.UTC(year, month - 1, day, hour, minute, second, millisecond));
+
+  return timestamp.getUTCFullYear() === year
+    && timestamp.getUTCMonth() === month - 1
+    && timestamp.getUTCDate() === day
+    && timestamp.getUTCHours() === hour
+    && timestamp.getUTCMinutes() === minute
+    && timestamp.getUTCSeconds() === second
+    && timestamp.getUTCMilliseconds() === millisecond;
 }

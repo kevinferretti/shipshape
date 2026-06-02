@@ -76,8 +76,8 @@ describe('public v1 documents API', () => {
          created_by, created_at, updated_at
        )
        VALUES
-         ($1, 'wiki', 'Public older', $2, $3, 'workspace', $4, '2026-01-01T00:00:00.000Z', '2026-01-01T00:00:00.000Z'),
-         ($1, 'wiki', 'Public newer', $2, $3, 'workspace', $4, '2026-01-02T00:00:00.000Z', '2026-01-02T00:00:00.000Z'),
+         ($1, 'wiki', 'Public older', $2, $3, 'workspace', $4, '2026-01-02T00:00:00.123400Z', '2026-01-02T00:00:00.123400Z'),
+         ($1, 'wiki', 'Public newer', $2, $3, 'workspace', $4, '2026-01-02T00:00:00.123456Z', '2026-01-02T00:00:00.123456Z'),
          ($1, 'wiki', 'Private document', $2, $3, 'private', $4, '2026-01-03T00:00:00.000Z', '2026-01-03T00:00:00.000Z'),
          ($1, 'issue', 'Workspace issue', $2, $3, 'workspace', $4, '2026-01-04T00:00:00.000Z', '2026-01-04T00:00:00.000Z')
        RETURNING id, title`,
@@ -126,8 +126,8 @@ describe('public v1 documents API', () => {
       document_type: 'wiki',
       title: 'Public newer',
       content: { type: 'doc', content: [{ type: 'paragraph' }] },
-      created_at: '2026-01-02T00:00:00.000Z',
-      updated_at: '2026-01-02T00:00:00.000Z',
+      created_at: '2026-01-02T00:00:00.123Z',
+      updated_at: '2026-01-02T00:00:00.123Z',
     });
     expect(response.body.data[0]).not.toHaveProperty('properties');
     expect(response.body.data[0]).not.toHaveProperty('visibility');
@@ -243,6 +243,10 @@ describe('public v1 documents API', () => {
     expect(firstPage.body.data).toHaveLength(1);
     expect(firstPage.body.data[0].id).toBe(firstDocId);
     expect(firstPage.body.next_cursor).toEqual(expect.any(String));
+    expect(JSON.parse(Buffer.from(firstPage.body.next_cursor, 'base64url').toString('utf8'))).toEqual({
+      id: firstDocId,
+      timestamp: '2026-01-02T00:00:00.123456Z',
+    });
 
     await pool.query<never>('DELETE FROM documents WHERE id = $1', [firstDocId]);
 

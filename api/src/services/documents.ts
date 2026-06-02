@@ -149,7 +149,8 @@ export class DocumentService {
     const limitParam = `$${params.length}`;
 
     const result = await pool.query(
-      `SELECT id, document_type, title, content, created_at, updated_at
+      `SELECT id, document_type, title, content, created_at, updated_at,
+              to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
        FROM documents
        WHERE workspace_id = $1
          AND document_type = 'wiki'
@@ -171,7 +172,7 @@ export class DocumentService {
       nextCursorSource: rows.length > input.limit && lastDocument
         ? {
             id: lastDocument.id,
-            timestamp: new Date(lastDocument.created_at).toISOString(),
+            timestamp: lastDocument.created_at_cursor,
           }
         : null,
     };
