@@ -1,0 +1,192 @@
+# Codex CI Automation Reference
+
+This is the quick reference for Shipshape's GitLab CI automation around Codex agents, merge request reviews, issue workers, and agent-only workflows.
+
+## Cheat Sheet
+
+| Thing | Name or value | What it does |
+| --- | --- | --- |
+| Skip automated Codex MR review | `skip-codex-review/<name>` | Source branch prefix that prevents the Codex MR review and Codex review feedback jobs from running. Normal CI and human review still apply. |
+| Codex issue branch | `codex/issue-<issue-iid>-<pipeline-id>-<slug>` | Branch format created by `codex_issue_worker` when it claims a GitLab issue. |
+| Ready issue label | `codex:ready` | Issues with this label are eligible for the issue worker. |
+| Claimed issue label | `codex:working` | Temporary label while the issue worker is implementing an issue. |
+| MR-created issue label | `codex:mr-created` | Label applied after the issue worker opens or updates an MR. |
+| Merged issue label | `codex:mr-merged` | Label applied by the merge labeler after the closing MR lands on `main`. |
+| Blocked issue label | `codex:blocked` | Label applied when Codex cannot complete an issue or when queued sequencing should hold it. |
+| Issue-worker workflow | `WORKFLOW=codex_issue` | Runs the issue worker on the default branch when the worker is enabled. |
+| Skill workflow | `WORKFLOW=codex_skill` | Runs a Codex skill job, currently `CODEX_SKILL=prd-gaps`. |
+| Codex runner tag | `shipshape-codex-auth` | Dedicated runner tag for jobs that can access the Codex auth pool. |
+
+## Branch Names
+
+Use `skip-codex-review/<short-name>` when an MR is intentionally low risk and the automated Codex review would add noise:
+
+```bash
+git checkout -b skip-codex-review/docs-typo
+```
+
+This branch prefix only skips:
+
+- `codex_review:merge_request`
+- `codex_review_feedback:merge_request`
+
+It does not skip required GitLab checks, approvals, regular tests, deployment rules, or human review expectations.
+
+Codex-created issue branches use this generated shape:
+
+```text
+codex/issue-<issue-iid>-<pipeline-id>-<issue-title-slug>
+```
+
+Example:
+
+```text
+codex/issue-42-123456-fix-login-timeout
+```
+
+Do not hand-create `codex/issue-...` branches unless you are deliberately testing the issue-worker path. The review feedback worker treats that prefix as an automation-owned branch and applies extra provenance checks.
+
+## Automatic MR Review
+
+`codex_review:merge_request` runs in the `verify` stage when all of these are true:
+
+- `CODEX_AUTH_POOL_RUNNER_ENABLED=true`
+- `CODEX_REVIEW_ENABLED=true`
+- The pipeline source is `merge_request_event`
+- The MR targets `main`
+- The source branch does not start with `skip-codex-review/`
+
+The job installs the Codex CLI, uses the dedicated `shipshape-codex-auth` runner, reviews the diff against the MR target branch, and posts or updates one GitLab MR note. It also writes:
+
+- `codex-review.md`
+- `codex-review.env`
+
+The review job is `allow_failure: true`, so it should not block the MR by itself. The review output is still consumed by the feedback worker for Codex-created issue MRs.
+
+## Review Feedback Worker
+
+`codex_review_feedback:merge_request` runs only for Codex issue-worker MRs:
+
+```text
+codex/issue-...
+```
+
+It is additionally gated by:
+
+- `CODEX_AUTH_POOL_RUNNER_ENABLED=true`
+- `CODEX_REVIEW_ENABLED=true`
+- `CODEX_REVIEW_FIXUP_ENABLED=true`
+- MR target branch is `main`
+- Source branch does not start with `skip-codex-review/`
+
+The feedback worker reads the Codex review artifacts, validates the issue-worker provenance marker in the MR description, and refuses to run when the MR changes protected automation files:
+
+- `.gitlab-ci.yml`
+- `scripts/codex-auth-pool.sh`
+- `scripts/codex-issue-worker.sh`
+- `scripts/codex-mr-review.sh`
+- `scripts/codex-mr-feedback-worker.sh`
+- `scripts/codex-skill-prd-gaps.sh`
+
+If the review has no findings, it arms auto-merge. If the review has findings, the worker lets Codex apply a scoped fixup commit and pushes it back to the same branch. It repeats up to `CODEX_REVIEW_FIXUP_MAX_LOOPS` before allowing the MR to proceed.
+
+## Issue Worker
+
+`codex_issue_worker` runs from the default branch when:
+
+- `CODEX_AUTH_POOL_RUNNER_ENABLED=true`
+- `WORKFLOW=codex_issue`
+- `CODEX_ISSUE_WORKER_ENABLED=true`
+- The pipeline source is `schedule`, `api`, `trigger`, or `web`
+- The pipeline branch is the default branch
+
+The worker:
+
+1. Finds an open issue labeled `codex:ready`.
+2. Moves it to `codex:working`.
+3. Creates a branch named `codex/issue-<issue-iid>-<pipeline-id>-<slug>`.
+4. Runs Codex with workspace write access.
+5. Commits the result as `codex: address issue #<iid>`.
+6. Pushes the branch.
+7. Opens or updates a merge request targeting the configured issue target branch.
+8. Moves the issue to `codex:mr-created`.
+
+The MR description includes a signed provenance marker. The review feedback worker uses that marker to make sure it only edits branches created by the trusted issue worker.
+
+## Issue Sequencing
+
+`codex_issue_merge_labeler` runs on pushes to the default branch. It marks issues as `codex:mr-merged` when their closing MR has landed.
+
+When `CODEX_ISSUE_SEQUENCE_ENABLED=true`, the labeler can also promote the next blocked issue by removing `codex:blocked` and adding `codex:ready`. See [Codex Issue Sequencing](./codex-issue-sequencing.md) for the ordering rules and optional `CODEX_ISSUE_SEQUENCE_LABEL`.
+
+## Codex Skill Jobs
+
+`codex_skill` runs when:
+
+- `CODEX_AUTH_POOL_RUNNER_ENABLED=true`
+- `WORKFLOW=codex_skill`
+- `CODEX_SKILL=prd-gaps`
+
+The current skill reads `PRD_PATH` and writes the artifact configured by `SKILL_OUTPUT_ARTIFACT`. The default values are:
+
+```text
+PRD_PATH=reqs/PRD.md
+SKILL_OUTPUT_ARTIFACT=gaps/GAPS-PRD.md
+```
+
+## Auth Pool And Runners
+
+Agent jobs use the dedicated `shipshape-codex-auth` runner tag. Keep this runner separate from general-purpose runners because it mounts the Codex auth pool into job containers.
+
+The main safety switch is:
+
+```text
+CODEX_AUTH_POOL_RUNNER_ENABLED=true
+```
+
+Leave it `false` until the dedicated runner is registered, online, locked down, and seeded with healthy auth slots. See [Codex ChatGPT Auth Pool](./codex-auth-pool.md) for runner setup, slot seeding, and failure behavior.
+
+## Deployment And Audit Interaction
+
+Agent workflows are intentionally kept away from deployment paths:
+
+- Lite and OVH deployment rules skip pipelines where `WORKFLOW` is `codex_issue` or `codex_skill`.
+- Manual audit jobs also skip those agent workflows.
+- Regular production deploy is controlled separately by `OVH_CD_ENABLED=true` on the default branch.
+
+This means issue-worker and skill pipelines can run agent automation without accidentally deploying application changes.
+
+## Common Actions
+
+Run a simple MR without automated Codex review:
+
+```bash
+git checkout -b skip-codex-review/my-small-change
+git push -u origin skip-codex-review/my-small-change
+```
+
+Queue an issue for the worker:
+
+```text
+Add the `codex:ready` label to the GitLab issue.
+```
+
+Run the issue worker manually from GitLab CI:
+
+```text
+Branch: main
+Variables:
+  WORKFLOW=codex_issue
+  CODEX_ISSUE_WORKER_ENABLED=true
+```
+
+Run the PRD gaps skill manually from GitLab CI:
+
+```text
+Branch: main
+Variables:
+  WORKFLOW=codex_skill
+  CODEX_SKILL=prd-gaps
+  PRD_PATH=reqs/PRD.md
+  SKILL_OUTPUT_ARTIFACT=gaps/GAPS-PRD.md
+```
