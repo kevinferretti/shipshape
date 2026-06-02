@@ -25,6 +25,7 @@ import { filesRouter } from './routes/files.js';
 import caiaAuthRoutes from './routes/caia-auth.js';
 import apiTokensRoutes from './routes/api-tokens.js';
 import developerOAuthAppsRoutes from './routes/developer-oauth-apps.js';
+import developerWebhooksRoutes from './routes/developer-webhooks.js';
 import adminCredentialsRoutes from './routes/admin-credentials.js';
 import claudeRoutes from './routes/claude.js';
 import activityRoutes from './routes/activity.js';
@@ -300,6 +301,7 @@ export function createApp(corsOrigin: string = 'http://localhost:5173'): express
   app.use('/api/invites', conditionalCsrf, invitesRoutes);
   app.use('/api/api-tokens', conditionalCsrf, apiTokensRoutes);
   app.use('/api/developer/oauth-apps', conditionalCsrf, developerOAuthAppsRoutes);
+  app.use('/api/developer/webhooks', conditionalCsrf, developerWebhooksRoutes);
 
   // Claude context routes - read-only GET endpoints for Claude skills
   app.use('/api/claude', claudeRoutes);

@@ -39,6 +39,7 @@ const AdminDashboardPage = React.lazy(() => import('@/pages/AdminDashboard').the
 const AdminWorkspaceDetailPage = React.lazy(() => import('@/pages/AdminWorkspaceDetail').then((module) => ({ default: module.AdminWorkspaceDetailPage })));
 const WorkspaceSettingsPage = React.lazy(() => import('@/pages/WorkspaceSettings').then((module) => ({ default: module.WorkspaceSettingsPage })));
 const ConvertedDocumentsPage = React.lazy(() => import('@/pages/ConvertedDocuments').then((module) => ({ default: module.ConvertedDocumentsPage })));
+const DeveloperPortalPage = React.lazy(() => import('@/pages/DeveloperPortalPage').then((module) => ({ default: module.DeveloperPortalPage })));
 const UnifiedDocumentPage = React.lazy(() => import('@/pages/UnifiedDocumentPage').then((module) => ({ default: module.UnifiedDocumentPage })));
 const StatusOverviewPage = React.lazy(() => import('@/pages/StatusOverviewPage').then((module) => ({ default: module.StatusOverviewPage })));
 const ReviewsPage = React.lazy(() => import('@/pages/ReviewsPage').then((module) => ({ default: module.ReviewsPage })));
@@ -265,6 +266,7 @@ function AppRoutes() {
         <Route path="feedback/:id" element={lazyRoute(<FeedbackEditorPage />)} />
         <Route path="settings" element={lazyRoute(<WorkspaceSettingsPage />)} />
         <Route path="settings/conversions" element={lazyRoute(<ConvertedDocumentsPage />)} />
+        <Route path="developer" element={lazyRoute(<DeveloperPortalPage />)} />
       </Route>
     </Routes>
   );
