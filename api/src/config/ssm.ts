@@ -7,6 +7,7 @@
  * ─────────────────
  * SSM Parameter Store (/ship/{env}/):
  *   - DATABASE_URL, SESSION_SECRET, CORS_ORIGIN, CDN_DOMAIN, APP_BASE_URL
+ *   - WEBHOOK_SIGNING_SECRET_ENCRYPTION_KEY
  *   - S3_UPLOADS_BUCKET
  *   - OPENAI_API_KEY and FleetGraph/LangSmith configuration
  *   - Application config that changes per environment
@@ -55,6 +56,7 @@ const requiredProductionConfigNames = [
   'CORS_ORIGIN',
   'CDN_DOMAIN',
   'APP_BASE_URL',
+  'WEBHOOK_SIGNING_SECRET_ENCRYPTION_KEY',
 ] as const;
 
 const optionalProductionConfigNames = [

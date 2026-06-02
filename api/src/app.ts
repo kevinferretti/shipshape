@@ -46,6 +46,7 @@ import {
 import { publicApiAuditMiddleware } from './platform/public-api/audit.js';
 import { setupSwagger } from './swagger.js';
 import { initializeCAIA } from './services/caia.js';
+import { WebhookService } from './services/webhooks.js';
 import { withQueryAuditContext } from './db/queryAudit.js';
 import { useSecureCookies } from './config/cookies.js';
 
@@ -149,6 +150,7 @@ const oauthDeviceVerifyLimiter = rateLimit({
 
 export function createApp(corsOrigin: string = 'http://localhost:5173'): express.Express {
   const app = express();
+  WebhookService.initializeEventDelivery();
 
   // Trust proxy headers (CloudFront) for secure cookies and correct protocol detection
   if (process.env.NODE_ENV === 'production') {

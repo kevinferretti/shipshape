@@ -1,5 +1,6 @@
 export { ShipClient } from './ShipClient.js';
 export { DocumentsClient } from './documents/DocumentsClient.js';
+export { verifyWebhook } from './webhooks.js';
 export {
   SHIP_API_ERROR_CODES,
   ShipApiError,
@@ -28,3 +29,4 @@ export type {
   ShipMe,
   ShipTokenSet,
 } from './types.js';
+export type { VerifyWebhookOptions } from './webhooks.js';
