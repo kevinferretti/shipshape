@@ -136,15 +136,15 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **Needed:** Keep this entry closed unless new route/helper drift is found; continue with the adjacent SDK gap entries.
 
-### 12. SDK webhook verifier signature does not match the PRD interface
+### 12. SDK webhook verifier signature matches the PRD interface
 
 **PRD expectation:** `verifyWebhook(headers, rawBody, secret)` returns true/false in one call.
 
-**Current evidence:** `sdk/src/webhooks.ts` implements `verifyWebhook(rawBody, signatureHeader, signingSecret, options)`.
+**Current evidence:** `sdk/src/webhooks.ts` exposes `verifyWebhook(headers, rawBody, signingSecret, options)` and keeps a compatibility overload for the previous raw body plus signature header call shape. `sdk/src/__tests__/webhooks.test.ts` covers valid signatures, stale timestamps, malformed headers, missing headers, tampered payloads, and exact raw body verification. `scripts/drill.mjs` uses the public PRD-shaped helper.
 
-**Gap:** Consumers must extract `Ship-Signature` themselves and call arguments in a different order than the PRD.
+**Gap:** Closed.
 
-**Needed:** Add the PRD-shaped overload or wrapper while preserving the current lower-level helper if useful.
+**Needed:** Keep this entry closed unless new verifier drift is found.
 
 ### 13. SDK error model is not the requested discriminated union
 
