@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import http from 'node:http';
 import bcrypt from 'bcryptjs';
-import { ShipApiError, ShipClient } from '@ship/sdk';
+import { ShipApiError, ShipAuthError, ShipClient } from '@ship/sdk';
 import { createApp } from '../../app.js';
 import { pool } from '../../db/client.js';
 import { hashOAuthClientSecret } from '../../services/oauth-apps.js';
@@ -167,13 +167,14 @@ describe('public v1 SDK integration', () => {
   it('maps public ApiError responses into SDK typed errors', async () => {
     const client = new ShipClient({ baseUrl, token: readToken });
 
-    expect.assertions(2);
+    expect.assertions(3);
     try {
       await client.documents.create({ title: 'No write scope' });
     } catch (error: unknown) {
       expect(error).toBeInstanceOf(ShipApiError);
+      expect(error).toBeInstanceOf(ShipAuthError);
       expect(error).toMatchObject({
-        kind: 'api_error',
+        kind: 'auth',
         code: 'forbidden',
         status: 403,
         details: { required_scope: 'documents:write' },
