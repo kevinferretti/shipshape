@@ -286,6 +286,7 @@ async function approveFleetGraphActionProposalViaPublicApi(params: {
     client.release();
   }
 
+  let publicApiAssignmentSucceeded = false;
   try {
     const token = await createFleetGraphPublicApiToken({
       workspaceId: params.workspaceId,
@@ -298,7 +299,8 @@ async function approveFleetGraphActionProposalViaPublicApi(params: {
     });
 
     await ship.issues.assign(proposal.target_document_id, { assignee_id: assigneeId });
-    const updated = await markProposalExecuted({
+    publicApiAssignmentSucceeded = true;
+    const updated = await markProposalExecutedAfterPublicApiAssignment({
       workspaceId: params.workspaceId,
       userId: params.userId,
       proposal,
@@ -319,6 +321,24 @@ async function approveFleetGraphActionProposalViaPublicApi(params: {
     return updated;
   } catch (error) {
     const translatedError = toFleetGraphPublicApiError(error);
+    if (
+      publicApiAssignmentSucceeded ||
+      (translatedError instanceof FleetGraphActionError && translatedError.code === 'PRECONDITION_FAILED')
+    ) {
+      const reconciled = await reconcileProposalAfterPublicApiAssignment({
+        workspaceId: params.workspaceId,
+        userId: params.userId,
+        proposal,
+        assigneeId,
+      });
+      if (reconciled) {
+        return reconciled;
+      }
+      if (publicApiAssignmentSucceeded) {
+        throw translatedError;
+      }
+    }
+
     if (translatedError instanceof FleetGraphActionError && translatedError.statusCode < 500) {
       await releaseProposalReservation(params.workspaceId, params.actionId, translatedError);
     } else {
@@ -408,6 +428,66 @@ async function markProposalExecuted(params: {
   } finally {
     client.release();
   }
+}
+
+async function markProposalExecutedAfterPublicApiAssignment(params: {
+  workspaceId: string;
+  userId: string;
+  proposal: FleetGraphActionProposal;
+  assigneeId: string;
+}): Promise<FleetGraphActionProposal> {
+  try {
+    return await markProposalExecuted(params);
+  } catch (error) {
+    if (await issueHasAssignee(params.workspaceId, params.proposal.target_document_id, params.assigneeId)) {
+      return markProposalExecuted(params);
+    }
+    throw error;
+  }
+}
+
+async function reconcileProposalAfterPublicApiAssignment(params: {
+  workspaceId: string;
+  userId: string;
+  proposal: FleetGraphActionProposal;
+  assigneeId: string;
+}): Promise<FleetGraphActionProposal | null> {
+  try {
+    if (!await issueHasAssignee(params.workspaceId, params.proposal.target_document_id, params.assigneeId)) {
+      return null;
+    }
+
+    return await markProposalExecuted(params);
+  } catch (reconcileError) {
+    const message = reconcileError instanceof Error ? reconcileError.message : String(reconcileError);
+    await releaseProposalReservation(
+      params.workspaceId,
+      params.proposal.id,
+      new FleetGraphActionError(409, 'PUBLIC_API_RECONCILIATION_PENDING', message)
+    );
+    return null;
+  }
+}
+
+async function issueHasAssignee(
+  workspaceId: string,
+  issueId: string,
+  assigneeId: string
+): Promise<boolean> {
+  const result = await pool.query(
+    `SELECT 1
+     FROM documents
+     WHERE id = $1
+       AND workspace_id = $2
+       AND document_type = 'issue'
+       AND archived_at IS NULL
+       AND deleted_at IS NULL
+       AND properties->>'assignee_id' = $3
+     LIMIT 1`,
+    [issueId, workspaceId, assigneeId]
+  );
+
+  return result.rows.length > 0;
 }
 
 async function releaseProposalReservation(

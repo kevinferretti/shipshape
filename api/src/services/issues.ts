@@ -20,6 +20,7 @@ export type AssignIssueInput = {
   assigneeId: string;
   actorUserId: string;
   automatedBy?: string | null;
+  publicOnly?: boolean;
   client?: PoolClient;
 };
 
@@ -70,10 +71,11 @@ async function assignIssueAssigneeWithClient(
      WHERE id = $1
        AND workspace_id = $2
        AND document_type = 'issue'
+       AND ($3::boolean = FALSE OR visibility = 'workspace')
        AND archived_at IS NULL
        AND deleted_at IS NULL
      FOR UPDATE`,
-    [input.issueId, input.workspaceId]
+    [input.issueId, input.workspaceId, input.publicOnly === true]
   );
 
   if (issueResult.rows.length === 0) {

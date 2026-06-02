@@ -19,6 +19,7 @@ describe('public v1 issues API', () => {
   let assigneeId: string;
   let issueId: string;
   let assignedIssueId: string;
+  let privateIssueId: string;
 
   beforeAll(async () => {
     const workspace = await pool.query(
@@ -72,7 +73,8 @@ describe('public v1 issues API', () => {
        )
        VALUES
          ($1, 'issue', 'Unowned public issue', $2, 'workspace', $4),
-         ($1, 'issue', 'Already assigned public issue', $3, 'workspace', $4)
+         ($1, 'issue', 'Already assigned public issue', $3, 'workspace', $4),
+         ($1, 'issue', 'Private issue', $2, 'private', $4)
        RETURNING id, title`,
       [
         workspaceId,
@@ -83,6 +85,7 @@ describe('public v1 issues API', () => {
     );
     issueId = issues.rows.find((issue) => issue.title === 'Unowned public issue').id;
     assignedIssueId = issues.rows.find((issue) => issue.title === 'Already assigned public issue').id;
+    privateIssueId = issues.rows.find((issue) => issue.title === 'Private issue').id;
   });
 
   it('requires issues:write and names the missing scope', async () => {
@@ -145,6 +148,27 @@ describe('public v1 issues API', () => {
       message: 'Issue already has an assignee',
       details: { service_code: 'PRECONDITION_FAILED' },
     });
+  });
+
+  it('does not assign private issues through the public API', async () => {
+    const response = await request(app)
+      .post(`/api/v1/issues/${privateIssueId}/assign`)
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({ assignee_id: assigneeId });
+
+    expect(response.status).toBe(404);
+    expect(response.body).toMatchObject({
+      code: 'not_found',
+      message: 'Issue was not found',
+    });
+
+    const issue = await pool.query(
+      `SELECT properties->>'assignee_id' AS assignee_id
+       FROM documents
+       WHERE id = $1`,
+      [privateIssueId]
+    );
+    expect(issue.rows[0].assignee_id).toBeNull();
   });
 
   async function issueToken(token: string, scopes: string[]): Promise<void> {

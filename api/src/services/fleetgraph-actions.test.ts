@@ -3,25 +3,26 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const sdkMocks = vi.hoisted(() => ({
   assignIssue: vi.fn(),
   shipClient: vi.fn(),
+  ShipApiError: class ShipApiError extends Error {
+    code: string;
+    status: number;
+    details: unknown;
+    requestId: string;
+
+    constructor(response: { code: string; message: string; details: unknown; request_id: string }, status: number) {
+      super(response.message);
+      this.name = 'ShipApiError';
+      this.code = response.code;
+      this.status = status;
+      this.details = response.details;
+      this.requestId = response.request_id;
+    }
+  },
 }));
 
 vi.mock('@ship/sdk', () => {
   return {
-    ShipApiError: class ShipApiError extends Error {
-      code: string;
-      status: number;
-      details: unknown;
-      requestId: string;
-
-      constructor(response: { code: string; message: string; details: unknown; request_id: string }, status: number) {
-        super(response.message);
-        this.name = 'ShipApiError';
-        this.code = response.code;
-        this.status = status;
-        this.details = response.details;
-        this.requestId = response.request_id;
-      }
-    },
+    ShipApiError: sdkMocks.ShipApiError,
     ShipClient: sdkMocks.shipClient.mockImplementation(function ShipClient() {
       return {
         issues: {
@@ -210,6 +211,99 @@ describe('FleetGraph action proposals', () => {
       baseUrl: 'http://localhost:3845',
     }));
     expect(sdkMocks.assignIssue).toHaveBeenCalledWith(issueId, { assignee_id: assigneeId });
+  });
+
+  it('reconciles public API assignments when proposal finalization fails once', async () => {
+    process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED = 'true';
+
+    const reserveClient = mockClient([
+      { rows: [] },
+      { rows: [pendingProposal({ payload: { assignee_id: assigneeId } })] },
+      { rows: [pendingProposal({ status: 'approved', payload: { assignee_id: assigneeId } })] },
+      { rows: [] },
+    ]);
+    const failingExecuteClient = {
+      query: vi.fn()
+        .mockResolvedValueOnce({ rows: [] })
+        .mockRejectedValueOnce(new Error('transient finalization failure'))
+        .mockResolvedValueOnce({ rows: [] }),
+      release: vi.fn(),
+    };
+    const retryExecuteClient = mockClient([
+      { rows: [] },
+      { rows: [pendingProposal({ status: 'executed', payload: { assignee_id: assigneeId } })] },
+      { rows: [] },
+      { rows: [] },
+    ]);
+    vi.mocked(pool.connect)
+      .mockResolvedValueOnce(reserveClient as never)
+      .mockResolvedValueOnce(failingExecuteClient as never)
+      .mockResolvedValueOnce(retryExecuteClient as never);
+    vi.mocked(pool.query)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [{ exists: 1 }] } as never);
+    sdkMocks.assignIssue.mockResolvedValue({
+      id: issueId,
+      title: 'Assigned issue',
+      assignee_id: assigneeId,
+      updated_at: '2026-05-28T12:00:01Z',
+    });
+
+    const result = await approveFleetGraphActionProposal({
+      workspaceId,
+      userId: approverId,
+      actionId,
+    });
+
+    expect(result.status).toBe('executed');
+    expect(sdkMocks.assignIssue).toHaveBeenCalledTimes(1);
+    expect(pool.query).not.toHaveBeenCalledWith(
+      expect.stringContaining("SET status = 'failed'"),
+      expect.anything()
+    );
+  });
+
+  it('finalizes retried public API approvals when the issue is already assigned', async () => {
+    process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED = 'true';
+
+    const reserveClient = mockClient([
+      { rows: [] },
+      { rows: [pendingProposal({ payload: { assignee_id: assigneeId } })] },
+      { rows: [pendingProposal({ status: 'approved', payload: { assignee_id: assigneeId } })] },
+      { rows: [] },
+    ]);
+    const executeClient = mockClient([
+      { rows: [] },
+      { rows: [pendingProposal({ status: 'executed', payload: { assignee_id: assigneeId } })] },
+      { rows: [] },
+      { rows: [] },
+    ]);
+    vi.mocked(pool.connect)
+      .mockResolvedValueOnce(reserveClient as never)
+      .mockResolvedValueOnce(executeClient as never);
+    vi.mocked(pool.query)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never)
+      .mockResolvedValueOnce({ rows: [{ exists: 1 }] } as never);
+    sdkMocks.assignIssue.mockRejectedValue(new sdkMocks.ShipApiError({
+      code: 'validation_failed',
+      message: 'Issue already has an assignee',
+      details: { service_code: 'PRECONDITION_FAILED' },
+      request_id: 'req_retry_assigned',
+    }, 409));
+
+    const result = await approveFleetGraphActionProposal({
+      workspaceId,
+      userId: approverId,
+      actionId,
+    });
+
+    expect(result.status).toBe('executed');
+    expect(pool.query).not.toHaveBeenCalledWith(
+      expect.stringContaining("SET status = 'failed'"),
+      expect.anything()
+    );
   });
 
   it('marks pending proposals rejected without executing them', async () => {

@@ -685,6 +685,7 @@ router.post(
         assigneeId: body.assignee_id,
         actorUserId: publicAuth.user.id,
         automatedBy: publicAuth.app.clientId,
+        publicOnly: true,
       });
 
       res.json(issue);
