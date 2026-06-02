@@ -1,7 +1,10 @@
 import type { PoolClient } from 'pg';
+import { ShipApiError, ShipClient } from '@ship/sdk';
 import { pool } from '../db/client.js';
 import { broadcastToUser } from '../collaboration/index.js';
-import { logDocumentChange } from '../utils/document-crud.js';
+import { hashOAuthClientSecret } from './oauth-apps.js';
+import { generateAccessToken, hashOAuthToken } from './oauth-flow.js';
+import { assignIssueAssignee, IssueServiceError } from './issues.js';
 
 export type FleetGraphActionType = 'assign_issue';
 export type FleetGraphActionStatus =
@@ -90,6 +93,10 @@ export async function approveFleetGraphActionProposal(params: {
   userId: string;
   actionId: string;
 }): Promise<FleetGraphActionProposal> {
+  if (usePublicApiActionPath()) {
+    return approveFleetGraphActionProposalViaPublicApi(params);
+  }
+
   const client = await pool.connect();
   try {
     await client.query<never>('BEGIN');
@@ -195,66 +202,21 @@ async function executeAssignIssueProposal(
     throw new FleetGraphActionError(400, 'ASSIGNEE_REQUIRED', 'Choose an assignee before approving this action');
   }
 
-  const membershipResult = await client.query(
-    `SELECT id
-     FROM workspace_memberships
-     WHERE workspace_id = $1
-       AND user_id = $2`,
-    [proposal.workspace_id, assigneeId]
-  );
-  if (membershipResult.rows.length === 0) {
-    throw new FleetGraphActionError(400, 'ASSIGNEE_NOT_MEMBER', 'Assignee is not a member of this workspace');
+  try {
+    await assignIssueAssignee({
+      workspaceId: proposal.workspace_id,
+      issueId: proposal.target_document_id,
+      assigneeId,
+      actorUserId: approvedByUserId,
+      automatedBy: 'fleetgraph',
+      client,
+    });
+  } catch (error) {
+    if (error instanceof IssueServiceError) {
+      throw new FleetGraphActionError(error.statusCode, error.code, error.message);
+    }
+    throw error;
   }
-
-  const issueResult = await client.query(
-    `SELECT id, title, properties
-     FROM documents
-     WHERE id = $1
-       AND workspace_id = $2
-       AND document_type = 'issue'
-       AND archived_at IS NULL
-       AND deleted_at IS NULL
-     FOR UPDATE`,
-    [proposal.target_document_id, proposal.workspace_id]
-  );
-
-  if (issueResult.rows.length === 0) {
-    throw new FleetGraphActionError(404, 'ISSUE_NOT_FOUND', 'Issue for FleetGraph action was not found');
-  }
-
-  const issue = issueResult.rows[0];
-  const currentProps = issue.properties || {};
-  const currentAssignee = typeof currentProps.assignee_id === 'string' && currentProps.assignee_id
-    ? currentProps.assignee_id
-    : null;
-
-  if (currentAssignee) {
-    throw new FleetGraphActionError(409, 'PRECONDITION_FAILED', 'Issue already has an assignee');
-  }
-
-  const newProps = {
-    ...currentProps,
-    assignee_id: assigneeId,
-  };
-
-  await client.query(
-    `UPDATE documents
-     SET properties = $3,
-         updated_at = now()
-     WHERE id = $1
-       AND workspace_id = $2`,
-    [proposal.target_document_id, proposal.workspace_id, JSON.stringify(newProps)]
-  );
-
-  await logDocumentChange(
-    proposal.target_document_id,
-    'assignee_id',
-    currentAssignee,
-    assigneeId,
-    approvedByUserId,
-    'fleetgraph',
-    client
-  );
 
   const result = await client.query(
     `UPDATE fleetgraph_action_proposals
@@ -289,6 +251,340 @@ async function executeAssignIssueProposal(
   return normalizeProposal(result.rows[0]);
 }
 
+async function approveFleetGraphActionProposalViaPublicApi(params: {
+  workspaceId: string;
+  userId: string;
+  actionId: string;
+}): Promise<FleetGraphActionProposal> {
+  const client = await pool.connect();
+  let proposal: FleetGraphActionProposal;
+  let assigneeId: string;
+  try {
+    await client.query<never>('BEGIN');
+    proposal = await lockPendingProposal(client, params.workspaceId, params.actionId);
+    if (proposal.action_type !== 'assign_issue') {
+      throw new FleetGraphActionError(400, 'UNSUPPORTED_ACTION', 'Unsupported FleetGraph action');
+    }
+
+    assigneeId = getPayloadString(proposal.payload, 'assignee_id') || proposal.target_user_id || '';
+    if (!assigneeId) {
+      throw new FleetGraphActionError(400, 'ASSIGNEE_REQUIRED', 'Choose an assignee before approving this action');
+    }
+    proposal = await reserveProposalForPublicApiExecution({
+      client,
+      workspaceId: params.workspaceId,
+      userId: params.userId,
+      proposal,
+      assigneeId,
+    });
+    await client.query<never>('COMMIT');
+  } catch (error) {
+    await client.query<never>('ROLLBACK').catch(() => {});
+    await markProposalFailed(params.workspaceId, params.actionId, error);
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  let publicApiAssignmentSucceeded = false;
+  try {
+    const token = await createFleetGraphPublicApiToken({
+      workspaceId: params.workspaceId,
+      userId: params.userId,
+      scopes: ['issues:write'],
+    });
+    const ship = new ShipClient({
+      baseUrl: getFleetGraphPublicApiBaseUrl(),
+      token,
+    });
+
+    await ship.issues.assign(proposal.target_document_id, { assignee_id: assigneeId });
+    publicApiAssignmentSucceeded = true;
+    const updated = await markProposalExecutedAfterPublicApiAssignment({
+      workspaceId: params.workspaceId,
+      userId: params.userId,
+      proposal,
+      assigneeId,
+    });
+
+    broadcastToUser(params.userId, 'fleetgraph:updated', {
+      actionId: params.actionId,
+      status: updated.status,
+    });
+    if (updated.target_user_id && updated.target_user_id !== params.userId) {
+      broadcastToUser(updated.target_user_id, 'fleetgraph:updated', {
+        actionId: params.actionId,
+        status: updated.status,
+      });
+    }
+
+    return updated;
+  } catch (error) {
+    const translatedError = toFleetGraphPublicApiError(error);
+    if (
+      publicApiAssignmentSucceeded ||
+      (translatedError instanceof FleetGraphActionError && translatedError.code === 'PRECONDITION_FAILED')
+    ) {
+      const reconciled = await reconcileProposalAfterPublicApiAssignment({
+        workspaceId: params.workspaceId,
+        userId: params.userId,
+        proposal,
+        assigneeId,
+      });
+      if (reconciled) {
+        return reconciled;
+      }
+      if (publicApiAssignmentSucceeded) {
+        throw translatedError;
+      }
+    }
+
+    if (translatedError instanceof FleetGraphActionError && translatedError.statusCode < 500) {
+      await releaseProposalReservation(params.workspaceId, params.actionId, translatedError);
+    } else {
+      await markProposalFailed(params.workspaceId, params.actionId, translatedError);
+    }
+    throw translatedError;
+  }
+}
+
+async function reserveProposalForPublicApiExecution(params: {
+  client: PoolClient;
+  workspaceId: string;
+  userId: string;
+  proposal: FleetGraphActionProposal;
+  assigneeId: string;
+}): Promise<FleetGraphActionProposal> {
+  const result = await params.client.query(
+    `UPDATE fleetgraph_action_proposals
+     SET status = 'approved',
+         target_user_id = $3::uuid,
+         payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{assignee_id}', to_jsonb(($3::uuid)::text), true),
+         decided_by = $4,
+         decided_at = now(),
+         updated_at = now(),
+         error = NULL
+     WHERE id = $1
+       AND workspace_id = $2
+       AND status = 'pending'
+     RETURNING *`,
+    [params.proposal.id, params.workspaceId, params.assigneeId, params.userId]
+  );
+  if (result.rows.length === 0) {
+    throw new FleetGraphActionError(409, 'ACTION_NOT_PENDING', 'FleetGraph action is no longer pending');
+  }
+
+  return normalizeProposal(result.rows[0]);
+}
+
+async function markProposalExecuted(params: {
+  workspaceId: string;
+  userId: string;
+  proposal: FleetGraphActionProposal;
+  assigneeId: string;
+}): Promise<FleetGraphActionProposal> {
+  const client = await pool.connect();
+  try {
+    await client.query<never>('BEGIN');
+    const result = await client.query(
+      `UPDATE fleetgraph_action_proposals
+       SET status = 'executed',
+           target_user_id = $3::uuid,
+           payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{assignee_id}', to_jsonb(($3::uuid)::text), true),
+           decided_by = $4,
+           decided_at = now(),
+           executed_at = now(),
+           updated_at = now(),
+           error = NULL
+       WHERE id = $1
+         AND workspace_id = $2
+         AND status = 'approved'
+       RETURNING *`,
+      [params.proposal.id, params.workspaceId, params.assigneeId, params.userId]
+    );
+    if (result.rows.length === 0) {
+      throw new FleetGraphActionError(409, 'ACTION_NOT_PENDING', 'FleetGraph action is no longer pending');
+    }
+
+    if (params.proposal.finding_id) {
+      await client.query<never>(
+        `UPDATE fleetgraph_findings
+         SET status = 'resolved',
+             resolved_at = now(),
+             resolved_by = $3,
+             updated_at = now()
+         WHERE id = $1
+           AND workspace_id = $2
+           AND status = 'open'`,
+        [params.proposal.finding_id, params.workspaceId, params.userId]
+      );
+    }
+
+    await client.query<never>('COMMIT');
+    return normalizeProposal(result.rows[0]);
+  } catch (error) {
+    await client.query<never>('ROLLBACK').catch(() => {});
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function markProposalExecutedAfterPublicApiAssignment(params: {
+  workspaceId: string;
+  userId: string;
+  proposal: FleetGraphActionProposal;
+  assigneeId: string;
+}): Promise<FleetGraphActionProposal> {
+  try {
+    return await markProposalExecuted(params);
+  } catch (error) {
+    if (await issueHasAssignee(params.workspaceId, params.proposal.target_document_id, params.assigneeId)) {
+      return markProposalExecuted(params);
+    }
+    throw error;
+  }
+}
+
+async function reconcileProposalAfterPublicApiAssignment(params: {
+  workspaceId: string;
+  userId: string;
+  proposal: FleetGraphActionProposal;
+  assigneeId: string;
+}): Promise<FleetGraphActionProposal | null> {
+  try {
+    if (!await issueHasAssignee(params.workspaceId, params.proposal.target_document_id, params.assigneeId)) {
+      return null;
+    }
+
+    return await markProposalExecuted(params);
+  } catch (reconcileError) {
+    const message = reconcileError instanceof Error ? reconcileError.message : String(reconcileError);
+    await releaseProposalReservation(
+      params.workspaceId,
+      params.proposal.id,
+      new FleetGraphActionError(409, 'PUBLIC_API_RECONCILIATION_PENDING', message)
+    );
+    return null;
+  }
+}
+
+async function issueHasAssignee(
+  workspaceId: string,
+  issueId: string,
+  assigneeId: string
+): Promise<boolean> {
+  const result = await pool.query(
+    `SELECT 1
+     FROM documents
+     WHERE id = $1
+       AND workspace_id = $2
+       AND document_type = 'issue'
+       AND archived_at IS NULL
+       AND deleted_at IS NULL
+       AND properties->>'assignee_id' = $3
+     LIMIT 1`,
+    [issueId, workspaceId, assigneeId]
+  );
+
+  return result.rows.length > 0;
+}
+
+async function releaseProposalReservation(
+  workspaceId: string,
+  actionId: string,
+  error: FleetGraphActionError
+): Promise<void> {
+  await pool.query<never>(
+    `UPDATE fleetgraph_action_proposals
+     SET status = 'pending',
+         decided_by = NULL,
+         decided_at = NULL,
+         error = $3,
+         updated_at = now()
+     WHERE id = $1
+       AND workspace_id = $2
+       AND status = 'approved'`,
+    [actionId, workspaceId, error.message]
+  ).catch(() => {});
+}
+
+async function createFleetGraphPublicApiToken(params: {
+  workspaceId: string;
+  userId: string;
+  scopes: string[];
+}): Promise<string> {
+  const clientId = fleetGraphAgentClientId(params.workspaceId);
+  await ensureFleetGraphAgentOAuthApp({
+    workspaceId: params.workspaceId,
+    ownerUserId: params.userId,
+    clientId,
+  });
+
+  const token = generateAccessToken();
+  await pool.query<never>(
+    `INSERT INTO oauth_access_tokens (token_hash, client_id, user_id, workspace_id, scopes, expires_at)
+     VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '5 minutes')`,
+    [hashOAuthToken(token), clientId, params.userId, params.workspaceId, params.scopes]
+  );
+
+  return token;
+}
+
+async function ensureFleetGraphAgentOAuthApp(params: {
+  workspaceId: string;
+  ownerUserId: string;
+  clientId: string;
+}): Promise<void> {
+  await pool.query<never>(
+    `INSERT INTO oauth_apps (
+       workspace_id, owner_user_id, name, client_id, client_secret_hash,
+       redirect_uris, requested_scopes
+     )
+     VALUES ($1, $2, 'FleetGraph Agent', $3, $4, $5, $6)
+     ON CONFLICT (client_id) DO UPDATE SET
+       requested_scopes = EXCLUDED.requested_scopes,
+       updated_at = now()`,
+    [
+      params.workspaceId,
+      params.ownerUserId,
+      params.clientId,
+      hashOAuthClientSecret(`fleetgraph-agent-token-mint-disabled:${params.workspaceId}`),
+      ['https://ship.local/fleetgraph-agent/oauth-placeholder'],
+      ['issues:write'],
+    ]
+  );
+}
+
+function usePublicApiActionPath(): boolean {
+  return process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED === 'true';
+}
+
+function getFleetGraphPublicApiBaseUrl(): string {
+  return process.env.FLEETGRAPH_PUBLIC_API_BASE_URL
+    || process.env.SHIP_PUBLIC_API_BASE_URL
+    || process.env.SHIP_URL
+    || `http://localhost:${process.env.PORT || 3000}`;
+}
+
+export function fleetGraphAgentClientId(workspaceId: string): string {
+  return `ship_oac_fleetgraph_agent_${workspaceId.replace(/-/g, '')}`;
+}
+
+function toFleetGraphPublicApiError(error: unknown): FleetGraphActionError | unknown {
+  if (error instanceof ShipApiError) {
+    const details = error.details;
+    const serviceCode = details && typeof details === 'object' && !Array.isArray(details)
+      ? details.service_code
+      : undefined;
+    const code = typeof serviceCode === 'string'
+      ? serviceCode
+      : error.code.toUpperCase();
+    return new FleetGraphActionError(error.status, code, error.message);
+  }
+  return error;
+}
+
 async function markProposalFailed(
   workspaceId: string,
   actionId: string,
@@ -304,7 +600,7 @@ async function markProposalFailed(
          updated_at = now()
      WHERE id = $1
        AND workspace_id = $2
-       AND status = 'pending'`,
+       AND status IN ('pending', 'approved')`,
     [actionId, workspaceId, message]
   ).catch(() => {});
 }

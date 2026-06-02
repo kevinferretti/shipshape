@@ -1,5 +1,6 @@
 export { ShipClient } from './ShipClient.js';
 export { DocumentsClient } from './documents/DocumentsClient.js';
+export { IssuesClient } from './issues/IssuesClient.js';
 export { WebhooksClient } from './webhooks/WebhooksClient.js';
 export { verifyWebhook } from './webhooks.js';
 export {
@@ -18,6 +19,8 @@ export type {
   ShipSdkError,
 } from './errors.js';
 export type {
+  AssignedShipIssue,
+  AssignIssueInput,
   CreatedShipWebhookSubscription,
   CreateDocumentInput,
   CreateWebhookSubscriptionInput,

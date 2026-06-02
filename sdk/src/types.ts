@@ -90,6 +90,17 @@ export type CreateDocumentInput = {
   content?: unknown;
 };
 
+export type AssignIssueInput = {
+  assignee_id: string;
+};
+
+export type AssignedShipIssue = {
+  id: string;
+  title: string;
+  assignee_id: string;
+  updated_at: string;
+};
+
 export type WebhookEventType = 'document.created';
 
 export type ShipWebhookSubscription = {

@@ -4,6 +4,7 @@ import { fileURLToPath } from 'url';
 import { readFileSync } from 'fs';
 import pg from 'pg';
 import bcrypt from 'bcryptjs';
+import crypto from 'crypto';
 import { loadProductionSecrets } from '../config/ssm.js';
 import { getDatabaseSslConfig } from './ssl.js';
 import { WELCOME_DOCUMENT_TITLE, WELCOME_DOCUMENT_CONTENT } from './welcomeDocument.js';
@@ -132,6 +133,33 @@ async function seed() {
       [workspaceId]
     );
     console.log('✅ Set dev@ship.local as super-admin');
+
+    const devUser = await pool.query(
+      `SELECT id FROM users WHERE email = 'dev@ship.local'`
+    );
+    if (!devUser.rows[0]) {
+      throw new Error('dev@ship.local user missing after seed user creation');
+    }
+    const fleetGraphAgentClientId = `ship_oac_fleetgraph_agent_${workspaceId.replace(/-/g, '')}`;
+    await pool.query<never>(
+      `INSERT INTO oauth_apps (
+         workspace_id, owner_user_id, name, client_id, client_secret_hash,
+         redirect_uris, requested_scopes
+       )
+       VALUES ($1, $2, 'FleetGraph Agent', $3, $4, $5, $6)
+       ON CONFLICT (client_id) DO UPDATE SET
+         requested_scopes = EXCLUDED.requested_scopes,
+         updated_at = now()`,
+      [
+        workspaceId,
+        devUser.rows[0].id,
+        fleetGraphAgentClientId,
+        crypto.createHash('sha256').update(`fleetgraph-agent-token-mint-disabled:${workspaceId}`).digest('hex'),
+        ['https://ship.local/fleetgraph-agent/oauth-placeholder'],
+        ['issues:write'],
+      ]
+    );
+    console.log('✅ Seeded FleetGraph first-party OAuth app');
 
     // Create workspace memberships and Person documents for all users
     // Note: These are independent - no coupling via person_document_id

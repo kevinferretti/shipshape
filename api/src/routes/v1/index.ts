@@ -18,6 +18,7 @@ import { requireScope } from '../../platform/scopes/requireScope.js';
 import { decodeStableDocumentCursor, encodeStableDocumentCursor } from '../../platform/pagination/cursor.js';
 import { DocumentService } from '../../services/documents.js';
 import { WebhookService } from '../../services/webhooks.js';
+import { assignIssueAssignee, IssueServiceError } from '../../services/issues.js';
 
 const router = express.Router();
 
@@ -160,6 +161,7 @@ router.get(publicMeRoute.path, oauthBearerMiddleware, (req, res) => {
 const PublicDocumentIdParamsSchema = z.object({
   id: z.string().uuid(),
 });
+const PublicIssueIdParamsSchema = PublicDocumentIdParamsSchema;
 const PublicWebhookIdParamsSchema = PublicDocumentIdParamsSchema;
 const PublicWebhookDeliveryIdParamsSchema = PublicDocumentIdParamsSchema;
 
@@ -211,6 +213,17 @@ const CreatePublicWebhookSubscriptionBodySchema = z.object({
 
 const CreatedPublicWebhookSubscriptionSchema = PublicWebhookSubscriptionSchema.extend({
   signing_secret: z.string(),
+});
+
+const AssignPublicIssueBodySchema = z.object({
+  assignee_id: z.string().uuid(),
+}).strict();
+
+const AssignedPublicIssueSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  assignee_id: z.string().uuid(),
+  updated_at: z.string().datetime(),
 });
 
 const PublicWebhookSubscriptionsListResponseSchema = z.object({
@@ -346,6 +359,50 @@ export const publicDocumentCreateRoute = definePublicRoute({
       status: 400,
       code: 'validation_failed',
       description: 'Request body is invalid',
+    },
+  ],
+  paginated: false,
+});
+
+export const publicIssueAssignRoute = definePublicRoute({
+  method: 'POST',
+  path: '/issues/:id/assign',
+  operationId: 'assign_public_issue',
+  summary: 'Assign public issue',
+  description: 'Assigns an active workspace issue if it is still unassigned.',
+  tags: ['Issues'],
+  requiredScope: 'issues:write',
+  authRequired: true,
+  schemas: {
+    params: PublicIssueIdParamsSchema,
+    body: AssignPublicIssueBodySchema,
+    response: AssignedPublicIssueSchema,
+  },
+  errorResponses: [
+    {
+      status: 401,
+      code: 'missing_bearer',
+      description: 'OAuth bearer token is missing',
+    },
+    {
+      status: 403,
+      code: 'forbidden',
+      description: 'OAuth token is missing issues:write',
+    },
+    {
+      status: 404,
+      code: 'not_found',
+      description: 'Issue is not available through the public API',
+    },
+    {
+      status: 409,
+      code: 'validation_failed',
+      description: 'Issue assignment precondition failed',
+    },
+    {
+      status: 400,
+      code: 'validation_failed',
+      description: 'Route parameters or request body are invalid',
     },
   ],
   paginated: false,
@@ -610,6 +667,35 @@ router.post(
 );
 
 router.post(
+  publicIssueAssignRoute.path,
+  oauthBearerMiddleware,
+  requireScope('issues:write'),
+  validatePublicRequest(publicIssueAssignRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const body = req.body as z.infer<typeof AssignPublicIssueBodySchema>;
+      const issue = await assignIssueAssignee({
+        workspaceId: publicAuth.workspace.id,
+        issueId: String(req.params.id),
+        assigneeId: body.assignee_id,
+        actorUserId: publicAuth.user.id,
+        automatedBy: publicAuth.app.clientId,
+        publicOnly: true,
+      });
+
+      res.json(issue);
+    } catch (error) {
+      next(toPublicIssueError(error));
+    }
+  }
+);
+
+router.post(
   publicWebhookCreateRoute.path,
   oauthBearerMiddleware,
   requireScope('webhooks:manage'),
@@ -774,5 +860,30 @@ function toWebhookValidationError(error: unknown): unknown {
   )) {
     return new ApiError('validation_failed', error.message);
   }
+  return error;
+}
+
+function toPublicIssueError(error: unknown): unknown {
+  if (error instanceof IssueServiceError) {
+    if (error.statusCode === 404) {
+      return new ApiError('not_found', 'Issue not found', {
+        details: { service_code: error.code },
+      });
+    }
+
+    if (error.statusCode === 409) {
+      return new ApiError('validation_failed', error.message, {
+        status: 409,
+        details: { service_code: error.code },
+      });
+    }
+
+    if (error.statusCode === 400) {
+      return new ApiError('validation_failed', error.message, {
+        details: { service_code: error.code },
+      });
+    }
+  }
+
   return error;
 }
