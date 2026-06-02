@@ -44,7 +44,7 @@ source_head_sha="${CI_MERGE_REQUEST_SOURCE_BRANCH_SHA:-}"
 gitlab_token="$CODEX_GITLAB_TOKEN"
 workflow_signing_key="${CODEX_WORKFLOW_SIGNING_KEY:-$gitlab_token}"
 fixup_model="${CODEX_REVIEW_FIXUP_MODEL:-}"
-max_loops="${CODEX_REVIEW_FIXUP_MAX_LOOPS:-3}"
+max_loops="${CODEX_REVIEW_FIXUP_MAX_LOOPS:-2}"
 
 if ! [[ "$max_loops" =~ ^[0-9]+$ ]]; then
   echo "CODEX_REVIEW_FIXUP_MAX_LOOPS must be numeric." >&2
