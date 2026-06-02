@@ -133,7 +133,12 @@ async function findOAuthTokenIdentity(tokenHash: string): Promise<OAuthTokenIden
        a.id AS app_id
      FROM oauth_access_tokens t
      JOIN oauth_apps a ON a.client_id = t.client_id
-     WHERE t.token_hash = $1`,
+     JOIN workspace_memberships wm
+       ON wm.workspace_id = t.workspace_id AND wm.user_id = t.user_id
+     WHERE t.token_hash = $1
+       AND t.revoked_at IS NULL
+       AND t.expires_at > NOW()
+       AND a.revoked_at IS NULL`,
     [tokenHash]
   );
 

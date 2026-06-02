@@ -13,6 +13,7 @@ describe('public v1 observability and abuse controls', () => {
   const clientSecret = `ship_oas_obs_${testRunId}`;
   const tokenA = `pf_at_obs_a_${testRunId}`;
   const tokenB = `pf_at_obs_b_${testRunId}`;
+  const revokedToken = `pf_at_obs_revoked_${testRunId}`;
 
   let workspaceId: string;
   let userId: string;
@@ -59,6 +60,7 @@ describe('public v1 observability and abuse controls', () => {
 
     await issueToken(tokenA, ['documents:read']);
     await issueToken(tokenB, ['documents:read']);
+    await issueToken(revokedToken, ['documents:read'], { revoked: true });
   });
 
   beforeEach(async () => {
@@ -129,6 +131,17 @@ describe('public v1 observability and abuse controls', () => {
     expect(limited.body.request_id).toBe('req_app_limit_3');
   });
 
+  it('does not charge invalid stored tokens against the app-level quota', async () => {
+    process.env.PUBLIC_API_TOKEN_RATE_LIMIT_MAX = '100';
+    process.env.PUBLIC_API_APP_RATE_LIMIT_MAX = '2';
+    process.env.PUBLIC_API_ANONYMOUS_RATE_LIMIT_MAX = '100';
+    const app = createApp();
+
+    await getMe(app, tokenA, 'req_invalid_app_quota_1').expect(200);
+    await getMe(app, revokedToken, 'req_invalid_app_quota_2').expect(401);
+    await getMe(app, tokenB, 'req_invalid_app_quota_3').expect(200);
+  });
+
   it('persists public audit rows for success, failure, and rate-limit paths', async () => {
     process.env.PUBLIC_API_TOKEN_RATE_LIMIT_MAX = '2';
     process.env.PUBLIC_API_APP_RATE_LIMIT_MAX = '100';
@@ -182,11 +195,24 @@ describe('public v1 observability and abuse controls', () => {
     }
   });
 
-  async function issueToken(token: string, scopes: string[]): Promise<void> {
+  async function issueToken(
+    token: string,
+    scopes: string[],
+    options: { revoked?: boolean } = {}
+  ): Promise<void> {
     await pool.query<never>(
-      `INSERT INTO oauth_access_tokens (token_hash, client_id, user_id, workspace_id, scopes, expires_at)
-       VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '1 hour')`,
-      [hashOAuthToken(token), clientId, userId, workspaceId, scopes]
+      `INSERT INTO oauth_access_tokens (
+         token_hash, client_id, user_id, workspace_id, scopes, expires_at, revoked_at
+       )
+       VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '1 hour', $6)`,
+      [
+        hashOAuthToken(token),
+        clientId,
+        userId,
+        workspaceId,
+        scopes,
+        options.revoked ? new Date() : null,
+      ]
     );
   }
 });
