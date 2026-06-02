@@ -1,5 +1,6 @@
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import request from 'supertest';
+import type { Response as SuperTestResponse } from 'supertest';
 import bcrypt from 'bcryptjs';
 import { createApp } from '../../app.js';
 import { pool } from '../../db/client.js';
@@ -90,10 +91,22 @@ describe('public v1 observability and abuse controls', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers['x-request-id']).toBe('req_public_headers');
+    expect(response.headers['x-ratelimit-limit']).toEqual(expect.any(String));
+    expect(response.headers['x-ratelimit-remaining']).toEqual(expect.any(String));
+    expect(response.headers['x-ratelimit-reset']).toEqual(expect.any(String));
     expect(response.headers['ratelimit-limit']).toEqual(expect.any(String));
     expect(response.headers['ratelimit-remaining']).toEqual(expect.any(String));
     expect(response.headers['ratelimit-reset']).toEqual(expect.any(String));
     expect(response.headers['ratelimit-policy']).toEqual(expect.any(String));
+    expect(rawHeaderNames(response)).toEqual(expect.arrayContaining([
+      'X-RateLimit-Limit',
+      'X-RateLimit-Remaining',
+      'X-RateLimit-Reset',
+      'RateLimit-Limit',
+      'RateLimit-Remaining',
+      'RateLimit-Reset',
+      'RateLimit-Policy',
+    ]));
   });
 
   it('returns deterministic ApiError 429 responses for per-token limits', async () => {
@@ -113,7 +126,16 @@ describe('public v1 observability and abuse controls', () => {
       details: {},
       request_id: 'req_token_limit_3',
     });
+    expect(limited.headers['x-ratelimit-limit']).toBe('2');
+    expect(limited.headers['x-ratelimit-remaining']).toBe('0');
+    expect(limited.headers['x-ratelimit-reset']).toBe('60');
     expect(limited.headers['ratelimit-remaining']).toBe('0');
+    expect(rawHeaderNames(limited)).toEqual(expect.arrayContaining([
+      'X-RateLimit-Limit',
+      'X-RateLimit-Remaining',
+      'X-RateLimit-Reset',
+      'Retry-After',
+    ]));
   });
 
   it('returns deterministic ApiError 429 responses for per-app limits across tokens', async () => {
@@ -249,4 +271,11 @@ async function waitForAuditRows(requestIds: string[]): Promise<any[]> {
     [requestIds]
   );
   return result.rows;
+}
+
+function rawHeaderNames(response: SuperTestResponse): string[] {
+  const rawHeaders = (
+    response as SuperTestResponse & { res?: { rawHeaders?: string[] } }
+  ).res?.rawHeaders ?? [];
+  return rawHeaders.filter((_, index) => index % 2 === 0);
 }
