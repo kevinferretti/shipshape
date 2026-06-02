@@ -120,6 +120,29 @@ const publicApiLimiter = rateLimit({
   handler: publicRateLimitHandler,
 });
 
+const oauthRateLimitHandler = (_req: Request, res: Response): void => {
+  res.status(429).json({
+    error: 'rate_limited',
+    error_description: 'Too many OAuth requests. Please slow down.',
+  });
+};
+
+const oauthAuthorizeLimiter = rateLimit({
+  windowMs: apiRateLimitWindowMs,
+  max: isTestEnv ? 10000 : isDevEnv ? 1000 : 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: oauthRateLimitHandler,
+});
+
+const oauthTokenLimiter = rateLimit({
+  windowMs: apiRateLimitWindowMs,
+  max: isTestEnv ? 10000 : isDevEnv ? 1000 : 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: oauthRateLimitHandler,
+});
+
 
 export function createApp(corsOrigin: string = 'http://localhost:5173'): express.Express {
   const app = express();
@@ -235,6 +258,8 @@ export function createApp(corsOrigin: string = 'http://localhost:5173'): express
   setupSwagger(app);
 
   // Public platform routes. These are intentionally isolated from legacy /api routes.
+  app.use('/oauth/authorize', oauthAuthorizeLimiter);
+  app.use('/oauth/token', oauthTokenLimiter);
   app.use('/oauth', oauthRoutes);
   app.use('/api/v1', publicV1Routes);
 

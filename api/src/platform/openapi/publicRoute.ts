@@ -25,6 +25,7 @@ export type PublicRouteMetadata = {
   description?: string;
   tags?: string[];
   requiredScope: string | null;
+  authRequired?: boolean;
   schemas?: PublicRouteSchema;
   successStatus?: number;
   errorResponses: readonly PublicRouteErrorResponse[];

@@ -106,7 +106,7 @@ describe('public v1 ApiError boundary', () => {
       details: { reason: 'expired' },
     }), req, res, vi.fn());
 
-    expect(res.status).toHaveBeenCalledWith(401);
+    expect(res.status).toHaveBeenCalledWith(400);
     expect(res.json).toHaveBeenCalledWith({
       code: 'invalid_grant',
       message: 'Authorization code is invalid',
