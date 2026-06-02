@@ -73,10 +73,12 @@ cp "$PROJECT_ROOT/Dockerfile" "$DEPLOY_DIR/Dockerfile"
 cp "$PROJECT_ROOT/package.json" "$DEPLOY_DIR/"
 cp "$PROJECT_ROOT/pnpm-lock.yaml" "$DEPLOY_DIR/"
 cp "$PROJECT_ROOT/pnpm-workspace.yaml" "$DEPLOY_DIR/"
+cp "$PROJECT_ROOT/tsconfig.json" "$DEPLOY_DIR/"
 
 # Create directory structure and copy built packages
 mkdir -p "$DEPLOY_DIR/api/dist"
 mkdir -p "$DEPLOY_DIR/shared/dist"
+mkdir -p "$DEPLOY_DIR/sdk/src"
 
 # Copy api package.json and built dist
 cp "$PROJECT_ROOT/api/package.json" "$DEPLOY_DIR/api/"
@@ -85,6 +87,11 @@ cp -r "$PROJECT_ROOT/api/dist/"* "$DEPLOY_DIR/api/dist/"
 # Copy shared package.json and built dist
 cp "$PROJECT_ROOT/shared/package.json" "$DEPLOY_DIR/shared/"
 cp -r "$PROJECT_ROOT/shared/dist/"* "$DEPLOY_DIR/shared/dist/"
+
+# Copy sdk package metadata and source for the Dockerfile builder stage
+cp "$PROJECT_ROOT/sdk/package.json" "$DEPLOY_DIR/sdk/"
+cp "$PROJECT_ROOT/sdk/tsconfig.json" "$DEPLOY_DIR/sdk/"
+cp -r "$PROJECT_ROOT/sdk/src/"* "$DEPLOY_DIR/sdk/src/"
 
 # Copy vendor dependencies (SDK linked via file: protocol)
 mkdir -p "$DEPLOY_DIR/vendor"
