@@ -27,6 +27,8 @@ import {
 } from '../services/oauth-flow.js';
 
 const router = Router();
+const DEVICE_VERIFICATION_ATTEMPT_LIMIT = 5;
+const DEVICE_VERIFICATION_LOCK_MINUTES = 15;
 
 const authorizeQuerySchema = z.object({
   response_type: z.literal('code'),
@@ -195,6 +197,7 @@ router.post('/device/verify', async (req, res, next) => {
     try {
       await client.query<never>('BEGIN');
       transactionOpen = true;
+      const userCodeHash = hashOAuthToken(normalizedUserCode);
       const codeResult = await client.query(
         `SELECT id, client_id, workspace_id, scopes, csrf_token_hash,
                 verification_session_hash, verification_user_id, expires_at,
@@ -203,18 +206,28 @@ router.post('/device/verify', async (req, res, next) => {
          FROM oauth_device_codes
          WHERE user_code_hash = $1
          FOR UPDATE`,
-        [hashOAuthToken(normalizedUserCode)],
+        [userCodeHash],
       );
       const deviceCode = codeResult.rows[0];
 
       if (!deviceCode) {
-        await client.query<never>('ROLLBACK');
+        const locked = await recordDeviceVerificationAttempt(client, userCodeHash);
+        await client.query<never>('COMMIT');
         transactionOpen = false;
+        if (locked) {
+          res.status(429).send('Too many verification attempts. Please try again later.');
+          return;
+        }
         res.status(400).send('Device code is invalid or expired');
         return;
       }
 
-      if (isVerificationLocked(deviceCode.verification_locked_until)) {
+      const attemptLocked = await recordDeviceVerificationAttempt(
+        client,
+        userCodeHash,
+        deviceCode.client_id,
+      );
+      if (attemptLocked || isVerificationLocked(deviceCode.verification_locked_until)) {
         await client.query<never>('ROLLBACK');
         transactionOpen = false;
         res.status(429).send('Too many verification attempts. Please try again later.');
@@ -979,17 +992,59 @@ async function renderDeviceApprovalOrReject(
     return;
   }
 
-  const result = await pool.query(
-    `SELECT id, client_id, workspace_id, scopes, expires_at, approved_at, denied_at, consumed_at
-     FROM oauth_device_codes
-     WHERE user_code_hash = $1`,
-    [hashOAuthToken(normalizedUserCode)],
-  );
-  const deviceCode = result.rows[0];
+  const userCodeHash = hashOAuthToken(normalizedUserCode);
+  const client = await pool.connect();
+  let transactionOpen = false;
+  let deviceCode;
+  try {
+    await client.query<never>('BEGIN');
+    transactionOpen = true;
+    const result = await client.query(
+      `SELECT id, client_id, workspace_id, scopes, expires_at, approved_at, denied_at, consumed_at
+       FROM oauth_device_codes
+       WHERE user_code_hash = $1
+       FOR UPDATE`,
+      [userCodeHash],
+    );
+    deviceCode = result.rows[0];
 
-  if (!deviceCode || new Date(deviceCode.expires_at).getTime() <= Date.now()) {
-    renderDeviceCodeEntry(res, normalizedUserCode, 'Device code is invalid or expired.');
-    return;
+    if (!deviceCode || new Date(deviceCode.expires_at).getTime() <= Date.now()) {
+      const locked = await recordDeviceVerificationAttempt(
+        client,
+        userCodeHash,
+        deviceCode?.client_id,
+      );
+      await client.query<never>('COMMIT');
+      transactionOpen = false;
+      if (locked) {
+        renderDeviceRateLimit(res);
+        return;
+      }
+      renderDeviceCodeEntry(res, normalizedUserCode, 'Device code is invalid or expired.');
+      return;
+    }
+
+    const attemptLocked = await isDeviceVerificationAttemptLocked(
+      client,
+      userCodeHash,
+      deviceCode.client_id,
+    );
+    if (attemptLocked || isVerificationLocked(deviceCode.verification_locked_until)) {
+      await client.query<never>('COMMIT');
+      transactionOpen = false;
+      renderDeviceRateLimit(res);
+      return;
+    }
+
+    await client.query<never>('COMMIT');
+    transactionOpen = false;
+  } catch (error) {
+    if (transactionOpen) {
+      await client.query<never>('ROLLBACK');
+    }
+    throw error;
+  } finally {
+    client.release();
   }
 
   if (deviceCode.approved_at || deviceCode.consumed_at) {
@@ -1069,8 +1124,75 @@ function renderDeviceComplete(res: Response, message: string): void {
 </html>`);
 }
 
+function renderDeviceRateLimit(res: Response): void {
+  res.status(429);
+  renderDeviceCodeEntry(
+    res,
+    '',
+    'Too many verification attempts. Please try again later.',
+  );
+}
+
 function isVerificationLocked(lockedUntil: unknown): boolean {
   return Boolean(lockedUntil && new Date(String(lockedUntil)).getTime() > Date.now());
+}
+
+async function isDeviceVerificationAttemptLocked(
+  client: Pick<typeof pool, 'query'>,
+  userCodeHash: string,
+  clientId?: string | null,
+): Promise<boolean> {
+  const result = await client.query(
+    `SELECT locked_until
+     FROM oauth_device_verification_attempts
+     WHERE user_code_hash = $1 AND client_id = $2`,
+    [userCodeHash, clientId ?? ''],
+  );
+  return isVerificationLocked(result.rows[0]?.locked_until);
+}
+
+async function recordDeviceVerificationAttempt(
+  client: Pick<typeof pool, 'query'>,
+  userCodeHash: string,
+  clientId?: string | null,
+): Promise<boolean> {
+  const attemptClientId = clientId ?? '';
+  const locked = await isDeviceVerificationAttemptLocked(
+    client,
+    userCodeHash,
+    attemptClientId,
+  );
+  if (locked) {
+    return true;
+  }
+
+  await client.query<never>(
+    `INSERT INTO oauth_device_verification_attempts (
+       user_code_hash, client_id, attempt_count, locked_until
+     )
+     VALUES (
+       $1,
+       $2,
+       1,
+       NULL
+     )
+     ON CONFLICT (user_code_hash, client_id) DO UPDATE
+     SET attempt_count = oauth_device_verification_attempts.attempt_count + 1,
+         locked_until = CASE
+           WHEN oauth_device_verification_attempts.attempt_count + 1 >= $3
+           THEN NOW() + ($4::text || ' minutes')::interval
+           ELSE oauth_device_verification_attempts.locked_until
+         END,
+         updated_at = NOW()`,
+    [
+      userCodeHash,
+      attemptClientId,
+      DEVICE_VERIFICATION_ATTEMPT_LIMIT,
+      DEVICE_VERIFICATION_LOCK_MINUTES,
+    ],
+  );
+
+  return false;
 }
 
 async function incrementDeviceVerificationAttempts(
@@ -1081,12 +1203,16 @@ async function incrementDeviceVerificationAttempts(
     `UPDATE oauth_device_codes
      SET verification_attempt_count = verification_attempt_count + 1,
          verification_locked_until = CASE
-           WHEN verification_attempt_count + 1 >= 5
-           THEN NOW() + INTERVAL '15 minutes'
+           WHEN verification_attempt_count + 1 >= $2
+           THEN NOW() + ($3::text || ' minutes')::interval
            ELSE verification_locked_until
          END
      WHERE id = $1`,
-    [deviceCodeId],
+    [
+      deviceCodeId,
+      DEVICE_VERIFICATION_ATTEMPT_LIMIT,
+      DEVICE_VERIFICATION_LOCK_MINUTES,
+    ],
   );
 }
 

@@ -296,8 +296,30 @@ describe('OAuth authorization code + PKCE public API flow', () => {
         user_code: postedUserCode,
         csrf_token: extractHidden(verify.text, 'csrf_token'),
         decision: 'approve',
-      });
+    });
     expect(locked.status).toBe(429);
+  });
+
+  it('rate-limits repeated unknown device verification code lookups', async () => {
+    const unknownUserCode = `ZZZZ-${testRunId.slice(0, 4).toUpperCase()}`;
+
+    for (let attempt = 0; attempt < 5; attempt += 1) {
+      const response = await request(app)
+        .get('/oauth/device/verify')
+        .query({ user_code: unknownUserCode })
+        .set('Cookie', sessionCookie);
+      expect(response.status).toBe(200);
+      expect(response.text).toContain('Device code is invalid or expired.');
+    }
+
+    const locked = await request(app)
+      .get('/oauth/device/verify')
+      .query({ user_code: unknownUserCode })
+      .set('Cookie', sessionCookie);
+    expect(locked.status).toBe(429);
+    expect(locked.text).toContain(
+      'Too many verification attempts. Please try again later.',
+    );
   });
 
   it('rotates refresh tokens on one-time use', async () => {
