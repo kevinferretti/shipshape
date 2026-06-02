@@ -128,7 +128,7 @@ promote_next_sequence_issue() {
         .[]
         | select(.confidential != true)
         | (.labels // []) as $labels
-        | select(any($activeLabels[]; . as $label | ($labels | index($label)) != null))
+        | select(any($activeLabels[]; . as $activeLabel | ($labels | index($activeLabel)) != null))
       ]
       | length
     ' "$open_issues_file"
