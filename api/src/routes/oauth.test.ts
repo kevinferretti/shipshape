@@ -252,6 +252,23 @@ describe('OAuth authorization code + PKCE public API flow', () => {
     expect(storedRefresh.rows[0]?.consumed_at).toBeTruthy();
   });
 
+  it('rejects a client secret on public-client device-code token exchange', async () => {
+    const device = await approveDeviceCode();
+
+    const tokenResponse = await request(app).post('/oauth/token').type('form').send({
+      grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+      device_code: device.device_code,
+      client_id: publicClientId,
+      client_secret: 'not-a-real-public-secret',
+    });
+
+    expect(tokenResponse.status).toBe(400);
+    expect(tokenResponse.body).toEqual({
+      error: 'invalid_grant',
+      error_description: 'OAuth client is invalid',
+    });
+  });
+
   it('revokes the public refresh-token family when an already-rotated token is reused', async () => {
     const device = await approveDeviceCode();
     const tokenResponse = await exchangeDeviceCode(device.device_code);

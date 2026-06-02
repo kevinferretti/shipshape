@@ -87,6 +87,7 @@ const deviceTokenBodySchema = z.object({
   grant_type: z.literal('urn:ietf:params:oauth:grant-type:device_code'),
   device_code: z.string().min(1),
   client_id: z.string().min(1),
+  client_secret: z.string().optional(),
 });
 
 const tokenBodySchema = z.discriminatedUnion('grant_type', [
@@ -510,6 +511,10 @@ router.post('/token', async (req, res, next) => {
 
       if (app.client_type !== 'public') {
         throw invalidGrant('Device authorization requires a public OAuth client');
+      }
+
+      if (!validateTokenEndpointClientAuthentication(app, parsed.client_secret)) {
+        throw invalidGrant('OAuth client is invalid');
       }
 
       await exchangeDeviceCode(res, parsed);
