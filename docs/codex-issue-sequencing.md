@@ -7,9 +7,9 @@ branch, `scripts/codex-merge-labeler.sh` already moves the closing issue from
 can promote the next blocked issue to `codex:ready`.
 
 The merge labeler waits for default-branch verification jobs when they are
-present, but it does not wait for deploy or smoke jobs. That keeps the queue from
-advancing from an unverified main commit while avoiding deploy scheduling delays
-in the issue sequencing path.
+present, then deploy jobs wait for the merge labeler. That keeps the queue from
+advancing from an unverified main commit while ensuring issue sequencing happens
+before deploy or smoke jobs can consume the audit runner.
 
 ## Enable Sequencing
 
