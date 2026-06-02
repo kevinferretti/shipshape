@@ -9,11 +9,13 @@ RUN npm config set strict-ssl false \
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
 COPY api/package.json ./api/
 COPY shared/package.json ./shared/
+COPY sdk/package.json ./sdk/
 
 RUN pnpm install --frozen-lockfile --ignore-scripts --filter @ship/api...
 
 COPY api ./api
 COPY shared ./shared
+COPY sdk ./sdk
 
 RUN pnpm build:shared && pnpm --filter @ship/api build
 
@@ -31,10 +33,12 @@ RUN npm config set strict-ssl false \
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 COPY api/package.json ./api/
 COPY shared/package.json ./shared/
+COPY sdk/package.json ./sdk/
 
 RUN pnpm install --frozen-lockfile --prod --ignore-scripts --filter @ship/api... && pnpm store prune
 
 COPY --from=builder /app/shared/dist ./shared/dist
+COPY --from=builder /app/sdk/dist ./sdk/dist
 COPY --from=builder /app/api/dist ./api/dist
 
 EXPOSE 80
