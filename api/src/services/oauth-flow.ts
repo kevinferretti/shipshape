@@ -17,11 +17,14 @@ export type OAuthApp = {
   workspace_id: string;
   name: string;
   client_id: string;
-  client_secret_hash: string;
+  client_secret_hash: string | null;
+  client_type: OAuthClientType;
   redirect_uris: string[];
   requested_scopes: string[];
   revoked_at: Date | null;
 };
+
+export type OAuthClientType = 'confidential' | 'public';
 
 export type SessionAuth = {
   sessionId: string;
@@ -69,7 +72,8 @@ export function generateCsrfToken(): string {
 
 export async function findOAuthApp(clientId: string): Promise<OAuthApp | null> {
   const result = await pool.query<OAuthApp>(
-    `SELECT id, workspace_id, name, client_id, client_secret_hash, redirect_uris, requested_scopes, revoked_at
+    `SELECT id, workspace_id, name, client_id, client_secret_hash, client_type,
+            redirect_uris, requested_scopes, revoked_at
      FROM oauth_apps
      WHERE client_id = $1`,
     [clientId],
@@ -83,6 +87,10 @@ export function validateClientSecret(
   clientSecret: string | undefined,
 ): boolean {
   if (!clientSecret) {
+    return false;
+  }
+
+  if (!app.client_secret_hash) {
     return false;
   }
 

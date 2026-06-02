@@ -144,10 +144,12 @@ async function seed() {
     await pool.query<never>(
       `INSERT INTO oauth_apps (
          workspace_id, owner_user_id, name, client_id, client_secret_hash,
-         redirect_uris, requested_scopes
+         client_type, redirect_uris, requested_scopes
        )
-       VALUES ($1, $2, 'FleetGraph Agent', $3, $4, $5, $6)
+       VALUES ($1, $2, 'FleetGraph Agent', $3, $4, 'confidential', $5, $6)
        ON CONFLICT (client_id) DO UPDATE SET
+         client_type = 'confidential',
+         client_secret_hash = EXCLUDED.client_secret_hash,
          requested_scopes = EXCLUDED.requested_scopes,
          updated_at = now()`,
       [
@@ -160,6 +162,28 @@ async function seed() {
       ]
     );
     console.log('✅ Seeded FleetGraph first-party OAuth app');
+
+    const shipCliClientId = `ship_oac_cli_${workspaceId.replace(/-/g, '')}`;
+    await pool.query<never>(
+      `INSERT INTO oauth_apps (
+         workspace_id, owner_user_id, name, client_id, client_secret_hash,
+         client_type, redirect_uris, requested_scopes
+       )
+       VALUES ($1, $2, 'Ship CLI', $3, NULL, 'public', $4, $5)
+       ON CONFLICT (client_id) DO UPDATE SET
+         client_type = 'public',
+         client_secret_hash = NULL,
+         requested_scopes = EXCLUDED.requested_scopes,
+         updated_at = now()`,
+      [
+        workspaceId,
+        devUser.rows[0].id,
+        shipCliClientId,
+        ['https://ship.local/cli-device/oauth-placeholder'],
+        ['documents:read', 'documents:write', 'issues:write', 'webhooks:manage'],
+      ]
+    );
+    console.log(`✅ Seeded Ship CLI public OAuth app (${shipCliClientId})`);
 
     // Create workspace memberships and Person documents for all users
     // Note: These are independent - no coupling via person_document_id

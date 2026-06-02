@@ -274,7 +274,8 @@ CREATE TABLE IF NOT EXISTS oauth_apps (
   owner_user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   name TEXT NOT NULL,
   client_id TEXT NOT NULL UNIQUE,
-  client_secret_hash TEXT NOT NULL,
+  client_secret_hash TEXT,
+  client_type TEXT NOT NULL DEFAULT 'confidential',
   redirect_uris TEXT[] NOT NULL,
   requested_scopes TEXT[] NOT NULL DEFAULT '{}',
   revoked_at TIMESTAMPTZ,
@@ -282,7 +283,12 @@ CREATE TABLE IF NOT EXISTS oauth_apps (
   updated_at TIMESTAMPTZ DEFAULT now(),
 
   CONSTRAINT oauth_apps_name_not_blank CHECK (length(btrim(name)) > 0),
-  CONSTRAINT oauth_apps_redirect_uris_not_empty CHECK (array_length(redirect_uris, 1) > 0)
+  CONSTRAINT oauth_apps_redirect_uris_not_empty CHECK (array_length(redirect_uris, 1) > 0),
+  CONSTRAINT oauth_apps_client_type_valid CHECK (client_type IN ('confidential', 'public')),
+  CONSTRAINT oauth_apps_secret_matches_client_type CHECK (
+    (client_type = 'confidential' AND client_secret_hash IS NOT NULL)
+    OR (client_type = 'public' AND client_secret_hash IS NULL)
+  )
 );
 
 CREATE TABLE IF NOT EXISTS oauth_app_secret_rotations (
@@ -428,13 +434,17 @@ CREATE TABLE IF NOT EXISTS oauth_refresh_tokens (
   family_id UUID NOT NULL,
   parent_token_id UUID REFERENCES oauth_refresh_tokens(id) ON DELETE SET NULL,
   client_id TEXT NOT NULL,
+  issued_client_type TEXT NOT NULL DEFAULT 'confidential',
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   scopes TEXT[] NOT NULL DEFAULT '{}',
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
   expires_at TIMESTAMPTZ NOT NULL,
   consumed_at TIMESTAMPTZ,
-  revoked_at TIMESTAMPTZ
+  revoked_at TIMESTAMPTZ,
+
+  CONSTRAINT oauth_refresh_tokens_issued_client_type_valid
+    CHECK (issued_client_type IN ('confidential', 'public'))
 );
 
 CREATE TABLE IF NOT EXISTS oauth_device_codes (

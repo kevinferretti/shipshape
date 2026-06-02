@@ -12,9 +12,17 @@ export type ShipClientOptions = {
   fetch?: typeof fetch;
 };
 
+export type ShipClientFromTokenStoreOptions = {
+  baseUrl?: string;
+  clientId?: string;
+  tokenStore: ITokenStore;
+  fetch?: typeof fetch;
+};
+
 export type ShipTokenSet = {
   accessToken: string;
   refreshToken?: string;
+  clientId?: string;
   tokenType: 'Bearer';
   expiresAt: string;
   scope: string[];

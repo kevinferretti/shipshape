@@ -24,6 +24,8 @@ import {
   sha256Base64Url,
   userHasWorkspaceMembership,
   validateClientSecret,
+  type OAuthApp,
+  type OAuthClientType,
 } from '../services/oauth-flow.js';
 
 const router = Router();
@@ -109,6 +111,14 @@ router.post('/device/code', async (req, res, next) => {
       res.status(400).json({
         error: 'invalid_client',
         error_description: 'OAuth client is invalid',
+      });
+      return;
+    }
+
+    if (app.client_type !== 'public') {
+      res.status(400).json({
+        error: 'invalid_client',
+        error_description: 'Device authorization requires a public OAuth client',
       });
       return;
     }
@@ -498,11 +508,15 @@ router.post('/token', async (req, res, next) => {
         throw invalidGrant('OAuth app has been revoked');
       }
 
+      if (app.client_type !== 'public') {
+        throw invalidGrant('Device authorization requires a public OAuth client');
+      }
+
       await exchangeDeviceCode(res, parsed);
       return;
     }
 
-    if (!app || !validateClientSecret(app, parsed.client_secret)) {
+    if (!app || !validateTokenEndpointClientAuthentication(app, parsed.client_secret)) {
       throw invalidGrant('OAuth client is invalid');
     }
 
@@ -511,7 +525,7 @@ router.post('/token', async (req, res, next) => {
     }
 
     if (parsed.grant_type === 'refresh_token') {
-      await exchangeRefreshToken(res, parsed);
+      await exchangeRefreshToken(res, parsed, app);
       return;
     }
 
@@ -566,6 +580,7 @@ router.post('/token', async (req, res, next) => {
 
       const tokenPair = await issueTokenPair(client, {
         clientId: parsed.client_id,
+        issuedClientType: app.client_type,
         userId: code.user_id,
         workspaceId: code.workspace_id,
         scopes: code.scopes ?? [],
@@ -604,12 +619,13 @@ router.post('/token', async (req, res, next) => {
 async function exchangeRefreshToken(
   res: Response,
   parsed: z.infer<typeof refreshTokenBodySchema>,
+  app: OAuthApp,
 ): Promise<void> {
   const client = await pool.connect();
   try {
     await client.query<never>('BEGIN');
     const refreshResult = await client.query(
-      `SELECT id, family_id, client_id, user_id, workspace_id, scopes,
+      `SELECT id, family_id, client_id, issued_client_type, user_id, workspace_id, scopes,
               expires_at, consumed_at, revoked_at
        FROM oauth_refresh_tokens
        WHERE token_hash = $1
@@ -621,6 +637,11 @@ async function exchangeRefreshToken(
     if (!refreshToken || refreshToken.client_id !== parsed.client_id) {
       await client.query<never>('ROLLBACK');
       throw invalidGrant('Refresh token is invalid');
+    }
+
+    if (refreshToken.issued_client_type !== app.client_type) {
+      await client.query<never>('ROLLBACK');
+      throw invalidGrant('Refresh token client policy no longer matches the OAuth app');
     }
 
     if (refreshToken.consumed_at) {
@@ -652,6 +673,7 @@ async function exchangeRefreshToken(
 
     const tokenPair = await issueTokenPair(client, {
       clientId: parsed.client_id,
+      issuedClientType: refreshToken.issued_client_type,
       userId: refreshToken.user_id,
       workspaceId: refreshToken.workspace_id,
       scopes: refreshToken.scopes ?? [],
@@ -772,6 +794,7 @@ async function exchangeDeviceCode(
 
     const tokenPair = await issueTokenPair(client, {
       clientId: parsed.client_id,
+      issuedClientType: 'public',
       userId: deviceCode.approved_user_id,
       workspaceId: deviceCode.workspace_id,
       scopes: deviceCode.scopes ?? [],
@@ -1270,6 +1293,7 @@ async function membershipExists(
 
 type IssueTokenPairInput = {
   clientId: string;
+  issuedClientType: OAuthClientType;
   userId: string;
   workspaceId: string;
   scopes: string[];
@@ -1305,15 +1329,16 @@ async function issueTokenPair(
 
   await client.query<never>(
     `INSERT INTO oauth_refresh_tokens (
-       token_hash, family_id, parent_token_id, client_id, user_id, workspace_id,
+       token_hash, family_id, parent_token_id, client_id, issued_client_type, user_id, workspace_id,
        scopes, expires_at
      )
-     VALUES ($1, COALESCE($2::uuid, gen_random_uuid()), $3, $4, $5, $6, $7, $8)`,
+     VALUES ($1, COALESCE($2::uuid, gen_random_uuid()), $3, $4, $5, $6, $7, $8, $9)`,
     [
       hashOAuthToken(refreshToken),
       input.refreshFamilyId ?? null,
       input.parentRefreshTokenId ?? null,
       input.clientId,
+      input.issuedClientType,
       input.userId,
       input.workspaceId,
       input.scopes,
@@ -1327,6 +1352,17 @@ async function issueTokenPair(
   }
 
   return { accessToken, refreshToken, accessTokenId };
+}
+
+function validateTokenEndpointClientAuthentication(
+  app: OAuthApp,
+  clientSecret: string | undefined,
+): boolean {
+  if (app.client_type === 'confidential') {
+    return validateClientSecret(app, clientSecret);
+  }
+
+  return clientSecret === undefined;
 }
 
 async function revokeRefreshTokenFamily(

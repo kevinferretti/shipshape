@@ -226,7 +226,7 @@ async function writeToken(): Promise<string> {
   const tokens: ShipTokenSet = {
     accessToken: 'pf_at_cli_webhooks',
     tokenType: 'Bearer',
-    expiresAt: '2026-01-01T00:00:00.000Z',
+    expiresAt: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
     scope: ['documents:write', 'webhooks:manage'],
   };
   await writeFile(tokenPath, JSON.stringify(tokens), 'utf8');

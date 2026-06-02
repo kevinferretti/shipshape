@@ -150,6 +150,10 @@ Ship exposes an OAuth-only public API under `/api/v1`. The static public OpenAPI
 copy is committed at [docs/openapi.json](docs/openapi.json), and the live
 document is served from `/api/v1/openapi.json`.
 
+OAuth apps use explicit [confidential or public client policy](docs/oauth-client-types.md).
+Use confidential clients for server-side web apps that can keep a client secret,
+and public clients for CLI/device clients that cannot.
+
 For Plugforge MVP grading, use the runbook in
 [docs/plugforge-mvp-review.md](docs/plugforge-mvp-review.md). It documents the
 read-only reviewer OAuth app, redirect URI and scope requirements, safe

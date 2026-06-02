@@ -173,14 +173,10 @@ async function webhooks(argv: string[]): Promise<void> {
 
 async function createAuthenticatedClient(baseUrl: string): Promise<ShipClient> {
   const tokenStore = new FileTokenStore();
-  const tokens = await tokenStore.load();
-  if (!tokens?.accessToken) {
-    throw new Error('No Ship auth token found. Run `ship login` first.');
-  }
-
-  return new ShipClient({
+  return ShipClient.fromTokenStore({
     baseUrl,
-    token: tokens.accessToken,
+    clientId: process.env.SHIP_CLIENT_ID,
+    tokenStore,
   });
 }
 

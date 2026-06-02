@@ -539,10 +539,12 @@ async function ensureFleetGraphAgentOAuthApp(params: {
   await pool.query<never>(
     `INSERT INTO oauth_apps (
        workspace_id, owner_user_id, name, client_id, client_secret_hash,
-       redirect_uris, requested_scopes
+       client_type, redirect_uris, requested_scopes
      )
-     VALUES ($1, $2, 'FleetGraph Agent', $3, $4, $5, $6)
+     VALUES ($1, $2, 'FleetGraph Agent', $3, $4, 'confidential', $5, $6)
      ON CONFLICT (client_id) DO UPDATE SET
+       client_type = 'confidential',
+       client_secret_hash = EXCLUDED.client_secret_hash,
        requested_scopes = EXCLUDED.requested_scopes,
        updated_at = now()`,
     [

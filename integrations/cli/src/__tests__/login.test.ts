@@ -70,8 +70,9 @@ describe('ship login', () => {
         'documents:read',
       ]);
 
-      const stored = JSON.parse(await readFile(tokenPath, 'utf8')) as { accessToken: string };
+      const stored = JSON.parse(await readFile(tokenPath, 'utf8')) as { accessToken: string; clientId: string };
       expect(stored.accessToken).toBe('pf_at_cli');
+      expect(stored.clientId).toBe('ship_oac_cli');
       expect(consoleLog).toHaveBeenCalledWith(expect.stringContaining('WXYZ-2345'));
       expect(consoleLog).toHaveBeenCalledWith('Logged in as cli@example.com');
     } finally {

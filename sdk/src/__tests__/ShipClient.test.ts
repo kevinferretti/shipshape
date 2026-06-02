@@ -267,6 +267,7 @@ describe('ShipClient', () => {
       {
         accessToken: 'pf_at_device',
         refreshToken: 'pf_rt_device',
+        clientId: 'ship_oac_cli',
         tokenType: 'Bearer',
         scope: ['documents:read'],
         tokenId: 'token-id',
@@ -278,6 +279,79 @@ describe('ShipClient', () => {
     expect(fetchMock.mock.calls.at(-1)?.[1]).toMatchObject({
       headers: {
         Authorization: 'Bearer pf_at_device',
+      },
+    });
+  });
+
+  it('refreshes an expired stored public-client token without a client secret', async () => {
+    const fetchMock = vi.fn(async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = input instanceof URL ? input : new URL(String(input));
+      if (url.pathname === '/oauth/token') {
+        return jsonResponse({
+          access_token: 'pf_at_refreshed',
+          token_type: 'Bearer',
+          expires_in: 900,
+          scope: 'documents:read',
+          refresh_token: 'pf_rt_rotated',
+          refresh_token_expires_in: 2592000,
+          token_id: 'refreshed-token-id',
+        });
+      }
+
+      return jsonResponse({
+        app: { id: 'app-id', clientId: 'ship_oac_cli', name: 'CLI app' },
+        user: { id: 'user-id', email: 'cli@example.com', name: 'CLI User' },
+        workspace: { id: 'workspace-id', name: 'Workspace', role: 'admin' },
+        scopes: ['documents:read'],
+        token_id: 'refreshed-token-id',
+        request_id: 'req_sdk_refreshed',
+      });
+    });
+    const saved: unknown[] = [];
+
+    const client = await ShipClient.fromTokenStore({
+      baseUrl: 'https://ship.example.com',
+      fetch: fetchMock as unknown as typeof fetch,
+      tokenStore: {
+        async load() {
+          return {
+            accessToken: 'pf_at_expired',
+            refreshToken: 'pf_rt_stored',
+            clientId: 'ship_oac_cli',
+            tokenType: 'Bearer',
+            expiresAt: new Date(Date.now() - 1000).toISOString(),
+            scope: ['documents:read'],
+            tokenId: 'expired-token-id',
+          };
+        },
+        async save(tokens) {
+          saved.push(tokens);
+        },
+      },
+    });
+
+    const tokenRequestBody = fetchMock.mock.calls[0]?.[1]?.body as URLSearchParams;
+    expect([...tokenRequestBody.entries()]).toEqual([
+      ['grant_type', 'refresh_token'],
+      ['refresh_token', 'pf_rt_stored'],
+      ['client_id', 'ship_oac_cli'],
+    ]);
+    expect(saved).toMatchObject([
+      {
+        accessToken: 'pf_at_refreshed',
+        refreshToken: 'pf_rt_rotated',
+        clientId: 'ship_oac_cli',
+        tokenType: 'Bearer',
+        scope: ['documents:read'],
+        tokenId: 'refreshed-token-id',
+      },
+    ]);
+    await expect(client.me()).resolves.toMatchObject({
+      request_id: 'req_sdk_refreshed',
+    });
+    expect(fetchMock.mock.calls.at(-1)?.[1]).toMatchObject({
+      headers: {
+        Authorization: 'Bearer pf_at_refreshed',
       },
     });
   });
