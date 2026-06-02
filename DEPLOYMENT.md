@@ -164,6 +164,48 @@ To use custom domains (e.g., `api.example.gov` and `app.example.gov`):
 
 ## Monitoring and Logs
 
+## Plugforge TTFE Drill
+
+After the API database is migrated, run the Time-to-First-Event proof loop from
+a clean shell:
+
+```bash
+export DATABASE_URL="postgresql://..."
+pnpm install
+pnpm --filter @ship/api db:migrate
+pnpm drill ttfe
+```
+
+`pnpm drill ttfe` creates an isolated test workspace, starts a local Ship API
+test server, runs `ship login` through the OAuth device flow, registers a
+`document.created` webhook, runs `ship docs create --title hello`, tails
+deliveries with `ship webhooks tail`, verifies the received signature through
+`@ship/sdk`, replays the delivery through the public replay API, prints
+per-stage timings, and removes the drill workspace.
+
+The drill intentionally uses the CLI and SDK package boundary for the consumer
+path. It does not import `api/src`; setup is limited to SQL provisioning and a
+package-command API startup. Local webhook delivery uses `NODE_ENV=test` so a
+loopback listener is allowed while production private-network webhook targets
+remain blocked.
+
+For a public deployment smoke, use a pre-registered writable Plugforge test app
+or provision one through the developer portal, then record:
+
+```bash
+curl -fsS "$SHIP_URL/health"
+curl -fsS "$SHIP_URL/api/v1/openapi.json" -o artifacts/plugforge-public-openapi.json
+SHIP_BASE_URL="$SHIP_URL" ship login --client-id "$SHIP_CLIENT_ID" --scope "documents:read documents:write webhooks:manage"
+SHIP_BASE_URL="$SHIP_URL" ship webhooks tail --once --timeout-ms 30000
+SHIP_BASE_URL="$SHIP_URL" ship docs create --title "hello"
+```
+
+The public smoke evidence should show terminal event arrival, a successful
+portal or public replay of that delivery, and SDK verification of the
+`Ship-Signature` header using the one-time webhook signing secret returned at
+subscription creation. Do not record OAuth secrets, bearer tokens, database
+URLs, or CI tokens in deployment artifacts.
+
 ### View API Logs
 
 Using AWS CLI:
