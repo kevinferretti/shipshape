@@ -1,0 +1,20 @@
+name: ship-mvp
+
+services:
+  app:
+    build:
+      context: ../..
+      dockerfile: integrations/ship-mvp/Dockerfile
+      args:
+        VITE_SHIP_BASE_URL: https://ship.demos.kevinferretti.com
+        VITE_SHIP_API_BASE_URL: /ship
+        VITE_MVP_REDIRECT_URI: https://ship-mvp.demos.kevinferretti.com/
+    restart: unless-stopped
+    networks:
+      edge-proxy:
+        aliases:
+          - ship-mvp
+
+networks:
+  edge-proxy:
+    external: true

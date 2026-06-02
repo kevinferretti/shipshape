@@ -270,6 +270,7 @@ export interface DeveloperOAuthApp {
   id: string;
   name: string;
   client_id: string;
+  client_type: 'confidential' | 'public';
   redirect_uris: string[];
   requested_scopes: string[];
   revoked_at: string | null;
@@ -278,8 +279,8 @@ export interface DeveloperOAuthApp {
 }
 
 export interface DeveloperOAuthAppWithSecret extends DeveloperOAuthApp {
-  client_secret: string;
-  warning: string;
+  client_secret?: string;
+  warning?: string;
 }
 
 export interface DeveloperWebhookSubscription {
@@ -630,7 +631,7 @@ export const api = {
       list: () =>
         request<{ apps: DeveloperOAuthApp[] }>('/api/developer/oauth-apps'),
 
-      create: (data: { name: string; redirect_uris: string[]; requested_scopes: string[] }) =>
+      create: (data: { name: string; client_type?: 'confidential' | 'public'; redirect_uris: string[]; requested_scopes: string[] }) =>
         request<{ app: DeveloperOAuthAppWithSecret }>('/api/developer/oauth-apps', {
           method: 'POST',
           body: JSON.stringify(data),

@@ -1,0 +1,54 @@
+# Ship MVP OAuth Demo
+
+Standalone, short-lived demo app for the Plugforge MVP review. It runs on its
+own domain and connects to Ship through OAuth, so the walkthrough feels like a
+third-party app instead of an embedded Ship page.
+
+Target public URL:
+
+```text
+https://ship-mvp.demos.kevinferretti.com/
+```
+
+Create a Ship OAuth app in `https://ship.demos.kevinferretti.com/developer`:
+
+```text
+Name: Ship MVP Demo
+Client Type: Public
+Redirect URI: https://ship-mvp.demos.kevinferretti.com/
+Scopes: documents:read, documents:write
+```
+
+Manual deploy from the repo root on the OVH host:
+
+```sh
+docker network create edge-proxy || true
+docker compose -f integrations/ship-mvp/docker-compose.yml up -d --build
+```
+
+Add this site block to the shared edge-proxy Caddyfile:
+
+```caddyfile
+ship-mvp.demos.kevinferretti.com {
+	encode zstd gzip
+
+	handle_path /ship/* {
+		reverse_proxy shipshape-api:80
+	}
+
+	handle {
+		reverse_proxy ship-mvp:80
+	}
+}
+```
+
+The `/ship/*` proxy lets the browser call Ship's public API and token endpoint
+from the MVP app's own origin without changing Ship's production CORS settings.
+OAuth authorize/login still happens on `ship.demos.kevinferretti.com`; the
+authorization code redirects back to this app.
+
+Local development:
+
+```sh
+SHIP_PROXY_TARGET=http://localhost:3000 pnpm --dir integrations/ship-mvp mvp:dev
+```
