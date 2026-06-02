@@ -7,12 +7,43 @@ export type VerifyWebhookOptions = {
   now?: Date | number;
 };
 
+export type WebhookHeaders =
+  | Record<string, string | string[] | undefined>
+  | {
+    get(name: string): string | null | undefined;
+  };
+
+export function verifyWebhook(
+  headers: WebhookHeaders,
+  rawBody: string | Buffer,
+  signingSecret: string,
+  toleranceSeconds?: number,
+): boolean;
+export function verifyWebhook(
+  headers: WebhookHeaders,
+  rawBody: string | Buffer,
+  signingSecret: string,
+  options?: VerifyWebhookOptions,
+): boolean;
 export function verifyWebhook(
   rawBody: string | Buffer,
   signatureHeader: string,
   signingSecret: string,
-  options: VerifyWebhookOptions = {},
+  options?: VerifyWebhookOptions,
+): boolean;
+export function verifyWebhook(
+  bodyOrHeaders: string | Buffer | WebhookHeaders,
+  signatureOrBody: string | Buffer,
+  signingSecret: string,
+  optionsOrTolerance: VerifyWebhookOptions | number = {},
 ): boolean {
+  const rawBody = isWebhookHeaders(bodyOrHeaders) ? signatureOrBody : bodyOrHeaders;
+  const signatureHeader = isWebhookHeaders(bodyOrHeaders)
+    ? getSignatureHeader(bodyOrHeaders)
+    : signatureOrBody;
+  const options = normalizeOptions(optionsOrTolerance);
+
+  if (typeof signatureHeader !== 'string') return false;
   const parsed = parseSignatureHeader(signatureHeader);
   if (!parsed) return false;
 
@@ -22,20 +53,45 @@ export function verifyWebhook(
     return false;
   }
 
-  const body = Buffer.isBuffer(rawBody) ? rawBody.toString('utf8') : rawBody;
   const expected = crypto
     .createHmac('sha256', signingSecret)
-    .update(`${parsed.timestamp}.${body}`)
+    .update(`${parsed.timestamp}.`)
+    .update(rawBody)
     .digest('hex');
 
   return timingSafeEqualHex(expected, parsed.signature);
+}
+
+function normalizeOptions(optionsOrTolerance: VerifyWebhookOptions | number): VerifyWebhookOptions {
+  if (typeof optionsOrTolerance === 'number') {
+    return { toleranceSeconds: optionsOrTolerance };
+  }
+  return optionsOrTolerance;
+}
+
+function isWebhookHeaders(value: string | Buffer | WebhookHeaders): value is WebhookHeaders {
+  return typeof value === 'object' && value !== null && !Buffer.isBuffer(value);
+}
+
+function getSignatureHeader(headers: WebhookHeaders): string {
+  if ('get' in headers && typeof headers.get === 'function') {
+    return String(headers.get('Ship-Signature') ?? headers.get('ship-signature') ?? '');
+  }
+
+  for (const [name, value] of Object.entries(headers)) {
+    if (name.toLowerCase() !== 'ship-signature') continue;
+    if (Array.isArray(value)) return value[0] ?? '';
+    return value ?? '';
+  }
+
+  return '';
 }
 
 function parseSignatureHeader(header: string): { timestamp: number; signature: string } | null {
   const parts = new Map(
     header.split(',').map((part) => {
       const [key, ...value] = part.split('=');
-      return [key, value.join('=')];
+      return [key?.trim() ?? '', value.join('=').trim()];
     }),
   );
 

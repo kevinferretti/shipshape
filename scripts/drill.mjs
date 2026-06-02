@@ -185,8 +185,7 @@ try {
   ));
 
   await timed('verify signed event with SDK helper', async () => {
-    const signature = String(received.headers['ship-signature'] ?? '');
-    if (!verifyWebhook(received.rawBody, signature, subscription.signing_secret)) {
+    if (!verifyWebhook(received.headers, received.rawBody, subscription.signing_secret)) {
       throw new Error('SDK webhook verification failed');
     }
   });

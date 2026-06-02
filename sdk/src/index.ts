@@ -72,4 +72,4 @@ export type {
   CursorPageOptions,
 } from './pagination.js';
 export { SUPPORTED_WEBHOOK_EVENT_TYPES } from './types.js';
-export type { VerifyWebhookOptions } from './webhooks.js';
+export type { VerifyWebhookOptions, WebhookHeaders } from './webhooks.js';
