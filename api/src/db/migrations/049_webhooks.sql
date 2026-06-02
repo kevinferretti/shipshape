@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS webhook_events (
   workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
   event_type TEXT NOT NULL,
   platform_event_id UUID NOT NULL,
+  idempotency_key TEXT NOT NULL,
   payload JSONB NOT NULL,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
@@ -42,14 +43,17 @@ CREATE TABLE IF NOT EXISTS webhook_deliveries (
   webhook_subscription_id UUID NOT NULL REFERENCES webhook_subscriptions(id) ON DELETE CASCADE,
   webhook_event_id UUID NOT NULL REFERENCES webhook_events(id) ON DELETE CASCADE,
   signing_secret_version INTEGER NOT NULL,
+  signing_secret_ciphertext TEXT NOT NULL,
+  signing_secret_key_id TEXT NOT NULL,
   attempt_number INTEGER NOT NULL DEFAULT 1,
-  status TEXT NOT NULL CHECK (status IN ('pending', 'success', 'failed')),
+  status TEXT NOT NULL CHECK (status IN ('pending', 'success', 'failed', 'dlq')),
   request_url TEXT NOT NULL,
   response_status INTEGER,
   response_excerpt TEXT,
   error_message TEXT,
   latency_ms INTEGER,
   attempted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  next_attempt_at TIMESTAMPTZ,
   completed_at TIMESTAMPTZ,
   created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
 
@@ -70,3 +74,7 @@ CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_workspace_attempted
 
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_subscription_attempted
   ON webhook_deliveries(webhook_subscription_id, attempted_at DESC);
+
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_due_retry
+  ON webhook_deliveries(next_attempt_at ASC)
+  WHERE status = 'failed' AND next_attempt_at IS NOT NULL;
