@@ -170,8 +170,46 @@ describe('public v1 webhooks API', () => {
 
     expect(list.status).toBe(200);
     expect(list.body.data.some((subscription: { id: string }) => subscription.id === response.body.id)).toBe(true);
+    expect(list.body.next_cursor).toBeNull();
     expect(list.body.data.find((subscription: { id: string }) => subscription.id === response.body.id))
       .not.toHaveProperty('signing_secret');
+  });
+
+  it('cursor-paginates webhook subscriptions and rejects invalid cursors', async () => {
+    const firstCreated = await createSubscription(listenerUrl);
+    const secondCreated = await createSubscription(listenerUrl);
+    expect(firstCreated.status).toBe(201);
+    expect(secondCreated.status).toBe(201);
+
+    const firstPage = await request(app)
+      .get('/api/v1/webhooks')
+      .query({ limit: 1 })
+      .set('Authorization', `Bearer ${manageToken}`);
+
+    expect(firstPage.status).toBe(200);
+    expect(firstPage.body.data).toHaveLength(1);
+    expect(firstPage.body.next_cursor).toEqual(expect.any(String));
+
+    const secondPage = await request(app)
+      .get('/api/v1/webhooks')
+      .query({ limit: 1, cursor: firstPage.body.next_cursor })
+      .set('Authorization', `Bearer ${manageToken}`);
+
+    expect(secondPage.status).toBe(200);
+    expect(secondPage.body.data).toHaveLength(1);
+    expect(secondPage.body.data[0].id).not.toBe(firstPage.body.data[0].id);
+
+    const invalidCursor = Buffer.from(JSON.stringify({
+      id: 'not-a-uuid',
+      timestamp: '2026-01-01T00:00:00.000Z',
+    }), 'utf8').toString('base64url');
+    const invalid = await request(app)
+      .get('/api/v1/webhooks')
+      .query({ cursor: invalidCursor })
+      .set('Authorization', `Bearer ${manageToken}`);
+
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.code).toBe('validation_failed');
   });
 
   it('accepts and delivers every registry webhook event type to matching subscriptions', async () => {
@@ -311,6 +349,59 @@ describe('public v1 webhooks API', () => {
         }),
       ],
     }));
+  });
+
+  it('cursor-paginates webhook deliveries', async () => {
+    const subscription = await createSubscription(listenerUrl);
+    expect(subscription.status).toBe(201);
+
+    const firstDocument = await createDocument('Webhook delivery cursor document one');
+    const secondDocument = await createDocument('Webhook delivery cursor document two');
+    expect(firstDocument.status).toBe(201);
+    expect(secondDocument.status).toBe(201);
+
+    await waitForDelivery(subscription.body.id, 'success');
+    await waitFor(async () => {
+      const list = await request(app)
+        .get('/api/v1/webhooks/deliveries')
+        .query({ limit: 100 })
+        .set('Authorization', `Bearer ${manageToken}`);
+      expect(list.status).toBe(200);
+      const subscriptionDeliveries = list.body.data.filter(
+        (row: { webhook_subscription_id: string }) => row.webhook_subscription_id === subscription.body.id
+      );
+      return subscriptionDeliveries.length >= 2 ? subscriptionDeliveries : undefined;
+    });
+
+    const firstPage = await request(app)
+      .get('/api/v1/webhooks/deliveries')
+      .query({ limit: 1 })
+      .set('Authorization', `Bearer ${manageToken}`);
+
+    expect(firstPage.status).toBe(200);
+    expect(firstPage.body.data).toHaveLength(1);
+    expect(firstPage.body.next_cursor).toEqual(expect.any(String));
+
+    const secondPage = await request(app)
+      .get('/api/v1/webhooks/deliveries')
+      .query({ limit: 1, cursor: firstPage.body.next_cursor })
+      .set('Authorization', `Bearer ${manageToken}`);
+
+    expect(secondPage.status).toBe(200);
+    expect(secondPage.body.data).toHaveLength(1);
+    expect(secondPage.body.data[0].id).not.toBe(firstPage.body.data[0].id);
+
+    const invalidCursor = Buffer.from(JSON.stringify({
+      id: 'not-a-uuid',
+      timestamp: '2026-01-01T00:00:00.000Z',
+    }), 'utf8').toString('base64url');
+    const invalid = await request(app)
+      .get('/api/v1/webhooks/deliveries')
+      .query({ cursor: invalidCursor })
+      .set('Authorization', `Bearer ${manageToken}`);
+
+    expect(invalid.status).toBe(400);
+    expect(invalid.body.code).toBe('validation_failed');
   });
 
   it('retries 5xx responses according to the scheduler and then records success', async () => {

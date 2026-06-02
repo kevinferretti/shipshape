@@ -4,6 +4,7 @@ import type {
   CreateWebhookSubscriptionInput,
   ListWebhookDeliveriesOptions,
   ListWebhookDeliveriesResponse,
+  ListWebhookSubscriptionsOptions,
   ListWebhookSubscriptionsResponse,
   ShipWebhookDelivery,
 } from '../types.js';
@@ -11,8 +12,18 @@ import type {
 export class WebhooksClient {
   constructor(private readonly client: ShipClient) {}
 
-  async list(): Promise<ListWebhookSubscriptionsResponse> {
-    return this.client.request<ListWebhookSubscriptionsResponse>('GET', '/webhooks');
+  async list(options: ListWebhookSubscriptionsOptions = {}): Promise<ListWebhookSubscriptionsResponse> {
+    const query = new URLSearchParams();
+
+    if (options.limit !== undefined) {
+      query.set('limit', String(options.limit));
+    }
+
+    if (options.cursor !== undefined) {
+      query.set('cursor', options.cursor);
+    }
+
+    return this.client.request<ListWebhookSubscriptionsResponse>('GET', '/webhooks', { query });
   }
 
   async create(input: CreateWebhookSubscriptionInput): Promise<CreatedShipWebhookSubscription> {
@@ -28,6 +39,10 @@ export class WebhooksClient {
 
     if (options.limit !== undefined) {
       query.set('limit', String(options.limit));
+    }
+
+    if (options.cursor !== undefined) {
+      query.set('cursor', options.cursor);
     }
 
     return this.client.request<ListWebhookDeliveriesResponse>('GET', '/webhooks/deliveries', { query });

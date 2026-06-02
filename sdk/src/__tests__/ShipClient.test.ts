@@ -200,7 +200,7 @@ describe('ShipClient', () => {
         return jsonResponse(webhookDelivery({ status: 'success', attempt_number: 2 }));
       }
       if (url.pathname === '/api/v1/webhooks/deliveries') {
-        return jsonResponse({ data: [webhookDelivery()] });
+        return jsonResponse({ data: [webhookDelivery()], next_cursor: 'next-delivery-cursor' });
       }
       if (url.pathname === '/api/v1/webhooks/subscription-id/rotate') {
         return jsonResponse(webhookSubscription({ signing_secret: 'whsec_rotated' }));
@@ -208,7 +208,7 @@ describe('ShipClient', () => {
       if (url.pathname === '/api/v1/webhooks' && init?.method === 'POST') {
         return jsonResponse(webhookSubscription({ signing_secret: 'whsec_created' }), { status: 201 });
       }
-      return jsonResponse({ data: [webhookSubscription()] });
+      return jsonResponse({ data: [webhookSubscription()], next_cursor: 'next-webhook-cursor' });
     });
     const client = new ShipClient({
       baseUrl: 'https://ship.example.com',
@@ -220,9 +220,13 @@ describe('ShipClient', () => {
       target_url: 'https://hooks.example.com/ship',
       event_types: [...SUPPORTED_WEBHOOK_EVENT_TYPES],
     })).resolves.toMatchObject({ signing_secret: 'whsec_created' });
-    await expect(client.webhooks.list()).resolves.toMatchObject({ data: [{ id: 'subscription-id' }] });
-    await expect(client.webhooks.listDeliveries({ limit: 25 })).resolves.toMatchObject({
+    await expect(client.webhooks.list({ limit: 10, cursor: 'webhook-cursor/value' })).resolves.toMatchObject({
+      data: [{ id: 'subscription-id' }],
+      next_cursor: 'next-webhook-cursor',
+    });
+    await expect(client.webhooks.listDeliveries({ limit: 25, cursor: 'delivery-cursor/value' })).resolves.toMatchObject({
       data: [{ id: 'delivery-id' }],
+      next_cursor: 'next-delivery-cursor',
     });
     await expect(client.webhooks.rotate('subscription-id')).resolves.toMatchObject({
       signing_secret: 'whsec_rotated',
@@ -235,6 +239,11 @@ describe('ShipClient', () => {
     const deliveryListUrl = fetchMock.mock.calls[2]?.[0] as URL;
     expect(deliveryListUrl.pathname).toBe('/api/v1/webhooks/deliveries');
     expect(deliveryListUrl.searchParams.get('limit')).toBe('25');
+    expect(deliveryListUrl.searchParams.get('cursor')).toBe('delivery-cursor/value');
+    const webhookListUrl = fetchMock.mock.calls[1]?.[0] as URL;
+    expect(webhookListUrl.pathname).toBe('/api/v1/webhooks');
+    expect(webhookListUrl.searchParams.get('limit')).toBe('10');
+    expect(webhookListUrl.searchParams.get('cursor')).toBe('webhook-cursor/value');
     expect(fetchMock.mock.calls.map(([url, init]) => [
       (url as URL).pathname,
       init?.method,
