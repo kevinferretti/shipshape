@@ -162,13 +162,104 @@ describe('webhook retry processing', () => {
       },
     });
 
-    await new Promise<void>((resolve) => setImmediate(resolve));
+    await waitFor(() => client.release.mock.calls.length === 1);
 
     expect(client.query).toHaveBeenCalledTimes(3);
     expect(client.query.mock.calls[1]?.[0]).toContain('JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id');
-    expect(client.query.mock.calls[1]?.[0]).toContain('AND s.active = TRUE');
+    expect(client.query.mock.calls[1]?.[0]).not.toContain('active = TRUE');
     expect(client.query.mock.calls.some(([query]) => String(query).includes('SET status ='))).toBe(false);
     expect(vi.mocked(dns.lookup)).not.toHaveBeenCalled();
     expect(client.release).toHaveBeenCalledTimes(1);
   });
+
+  it('attempts an initial queued delivery after the subscription is deactivated post-enqueue', async () => {
+    const workspaceId = crypto.randomUUID();
+    const subscriptionId = crypto.randomUUID();
+    const eventId = crypto.randomUUID();
+    const deliveryId = crypto.randomUUID();
+    const webhookEventId = crypto.randomUUID();
+    const now = '2026-06-02T00:00:00.000Z';
+    const client = {
+      query: vi.fn()
+        .mockResolvedValueOnce({ rows: [{ acquired: true }] })
+        .mockResolvedValueOnce({ rows: [{ status: 'pending', next_attempt_at: null, active: false }] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [{ attempt_number: 1 }] })
+        .mockResolvedValueOnce({
+          rows: [{
+            workspace_id: workspaceId,
+            webhook_subscription_id: subscriptionId,
+            webhook_event_id: webhookEventId,
+            attempt_number: 1,
+            request_url: 'https://example.test/webhook',
+            attempted_at: new Date(now),
+          }],
+        })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] }),
+      release: vi.fn(),
+    };
+
+    vi.mocked(pool.query)
+      .mockResolvedValueOnce({
+        rows: [{
+          id: subscriptionId,
+          workspace_id: workspaceId,
+          oauth_app_id: null,
+          target_url: 'https://example.test/webhook',
+          event_types: ['document.created'],
+          signing_secret_ciphertext: 'deactivated-after-enqueue',
+          signing_secret_key_id: 'key',
+          signing_secret_version: 1,
+          signing_secret_fingerprint: 'fingerprint',
+          signing_secret_hash: 'hash',
+          active: true,
+          created_at: new Date(now),
+          updated_at: new Date(now),
+        }],
+      } as never)
+      .mockResolvedValueOnce({ rows: [{ id: webhookEventId }] } as never)
+      .mockResolvedValueOnce({ rows: [{ id: deliveryId }] } as never);
+    vi.mocked(pool.connect).mockResolvedValueOnce(client as never);
+
+    WebhookService.initializeEventDelivery();
+    await inProcessEventBus.publish({
+      id: eventId,
+      type: 'document.created',
+      schema_version: 1,
+      occurred_at: now,
+      data: {
+        document: {
+          id: crypto.randomUUID(),
+          workspace_id: workspaceId,
+          document_type: 'prd',
+          title: 'Deactivated subscription race',
+          visibility: 'workspace',
+          created_by: crypto.randomUUID(),
+          created_at: now,
+          updated_at: now,
+        },
+      },
+    });
+
+    await waitFor(() => client.release.mock.calls.length === 1);
+
+    expect(client.query.mock.calls[1]?.[0]).toContain('JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id');
+    expect(client.query.mock.calls[1]?.[0]).not.toContain('active = TRUE');
+    expect(client.query.mock.calls.some(([query]) => (
+      String(query).includes("SET status = $2")
+    ))).toBe(true);
+    expect(client.release).toHaveBeenCalledTimes(1);
+  });
 });
+
+async function waitFor(predicate: () => boolean, timeoutMs = 1000): Promise<void> {
+  const started = Date.now();
+  while (!predicate()) {
+    if (Date.now() - started > timeoutMs) {
+      throw new Error('Timed out waiting for webhook service test condition');
+    }
+    await new Promise<void>((resolve) => setTimeout(resolve, 10));
+  }
+}

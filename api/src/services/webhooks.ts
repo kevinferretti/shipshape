@@ -764,16 +764,17 @@ async function shouldStartDeliveryAttempt(
   const current = await client.query<{
     status: WebhookDeliveryStatus;
     next_attempt_at: Date | null;
+    active: boolean;
   }>(
-    `SELECT d.status, d.next_attempt_at
+    `SELECT d.status, d.next_attempt_at, s.active
      FROM webhook_deliveries d
      JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id
-     WHERE d.id = $1
-       AND s.active = TRUE`,
+     WHERE d.id = $1`,
     [deliveryId]
   );
   const row = current.rows[0];
   if (!row) return false;
+  if (row.status !== 'pending' && !row.active) return false;
 
   if (options.expectedStatus && row.status !== options.expectedStatus) return false;
   if (options.dueAtOrBefore) {
