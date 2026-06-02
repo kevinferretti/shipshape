@@ -37,9 +37,13 @@ import weeklyPlansRoutes, { weeklyRetrosRouter } from './routes/weekly-plans.js'
 import { documentCommentsRouter, commentsRouter } from './routes/comments.js';
 import oauthRoutes from './routes/oauth.js';
 import publicV1Routes from './routes/v1/index.js';
-import { ApiError } from './platform/api-errors/ApiError.js';
 import { publicErrorMiddleware } from './platform/api-errors/publicErrorMiddleware.js';
 import { publicRequestIdMiddleware } from './platform/api-errors/requestId.js';
+import {
+  createPublicRateLimitMiddleware,
+  publicRateLimitHandler,
+} from './platform/public-api/rateLimit.js';
+import { publicApiAuditMiddleware } from './platform/public-api/audit.js';
 import { setupSwagger } from './swagger.js';
 import { initializeCAIA } from './services/caia.js';
 import { withQueryAuditContext } from './db/queryAudit.js';
@@ -102,23 +106,6 @@ const apiLimiter = rateLimit({
 function isPublicV1Request(originalUrl: string): boolean {
   return originalUrl === '/api/v1' || originalUrl.startsWith('/api/v1/');
 }
-
-export function publicRateLimitHandler(req: Request, res: Response, next: NextFunction): void {
-  publicErrorMiddleware(
-    new ApiError('rate_limited', 'Too many requests. Please slow down.'),
-    req,
-    res,
-    next
-  );
-}
-
-const publicApiLimiter = rateLimit({
-  windowMs: apiRateLimitWindowMs,
-  max: apiRateLimitMax,
-  standardHeaders: true,
-  legacyHeaders: false,
-  handler: publicRateLimitHandler,
-});
 
 const oauthRateLimitHandler = (_req: Request, res: Response): void => {
   res.status(429).json({
@@ -227,7 +214,10 @@ export function createApp(corsOrigin: string = 'http://localhost:5173'): express
   }));
 
   app.use('/api/v1', publicRequestIdMiddleware);
-  app.use('/api/v1', publicApiLimiter);
+  app.use('/api/v1', publicApiAuditMiddleware);
+  app.use('/api/v1', createPublicRateLimitMiddleware({
+    windowMs: apiRateLimitWindowMs,
+  }));
   // Apply legacy rate limiting to non-public API routes.
   app.use('/api/', apiLimiter);
   app.use(cors({
@@ -370,3 +360,5 @@ function getBuildMetadata(): { commit?: string; built_at?: string } | null {
     ...(builtAt ? { built_at: builtAt } : {}),
   };
 }
+
+export { publicRateLimitHandler };

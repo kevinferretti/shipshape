@@ -1,0 +1,226 @@
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import bcrypt from 'bcryptjs';
+import { createApp } from '../../app.js';
+import { pool } from '../../db/client.js';
+import { resetPublicRateLimitState } from '../../platform/public-api/rateLimit.js';
+import { hashOAuthClientSecret } from '../../services/oauth-apps.js';
+import { hashOAuthToken } from '../../services/oauth-flow.js';
+
+describe('public v1 observability and abuse controls', () => {
+  const testRunId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const clientId = `ship_oac_obs_${testRunId}`;
+  const clientSecret = `ship_oas_obs_${testRunId}`;
+  const tokenA = `pf_at_obs_a_${testRunId}`;
+  const tokenB = `pf_at_obs_b_${testRunId}`;
+
+  let workspaceId: string;
+  let userId: string;
+  let appId: string;
+
+  beforeAll(async () => {
+    const workspace = await pool.query(
+      `INSERT INTO workspaces (name) VALUES ($1) RETURNING id`,
+      [`Public Observability ${testRunId}`]
+    );
+    workspaceId = workspace.rows[0].id;
+
+    const user = await pool.query(
+      `INSERT INTO users (email, password_hash, name)
+       VALUES ($1, $2, 'Public Observability User')
+       RETURNING id`,
+      [`public-observability-${testRunId}@ship.local`, await bcrypt.hash('password', 10)]
+    );
+    userId = user.rows[0].id;
+
+    await pool.query<never>(
+      `INSERT INTO workspace_memberships (workspace_id, user_id, role)
+       VALUES ($1, $2, 'admin')`,
+      [workspaceId, userId]
+    );
+
+    const app = await pool.query(
+      `INSERT INTO oauth_apps (
+         workspace_id, owner_user_id, name, client_id, client_secret_hash,
+         redirect_uris, requested_scopes
+       )
+       VALUES ($1, $2, 'Public Observability App', $3, $4, $5, $6)
+       RETURNING id`,
+      [
+        workspaceId,
+        userId,
+        clientId,
+        hashOAuthClientSecret(clientSecret),
+        ['https://client.example.com/callback'],
+        ['documents:read'],
+      ]
+    );
+    appId = app.rows[0].id;
+
+    await issueToken(tokenA, ['documents:read']);
+    await issueToken(tokenB, ['documents:read']);
+  });
+
+  beforeEach(async () => {
+    resetPublicRateLimitState();
+    await pool.query<never>('TRUNCATE TABLE public_api_audit_logs');
+    clearPublicRateLimitEnv();
+  });
+
+  afterEach(() => {
+    resetPublicRateLimitState();
+    clearPublicRateLimitEnv();
+  });
+
+  function clearPublicRateLimitEnv(): void {
+    delete process.env.PUBLIC_API_TOKEN_RATE_LIMIT_MAX;
+    delete process.env.PUBLIC_API_APP_RATE_LIMIT_MAX;
+    delete process.env.PUBLIC_API_ANONYMOUS_RATE_LIMIT_MAX;
+    delete process.env.PUBLIC_API_RATE_LIMIT_WINDOW_MS;
+  }
+
+  it('emits rate-limit headers on public metadata responses', async () => {
+    const app = createApp();
+
+    const response = await request(app)
+      .get('/api/v1/openapi.json')
+      .set('x-request-id', 'req_public_headers');
+
+    expect(response.status).toBe(200);
+    expect(response.headers['x-request-id']).toBe('req_public_headers');
+    expect(response.headers['ratelimit-limit']).toEqual(expect.any(String));
+    expect(response.headers['ratelimit-remaining']).toEqual(expect.any(String));
+    expect(response.headers['ratelimit-reset']).toEqual(expect.any(String));
+    expect(response.headers['ratelimit-policy']).toEqual(expect.any(String));
+  });
+
+  it('returns deterministic ApiError 429 responses for per-token limits', async () => {
+    process.env.PUBLIC_API_TOKEN_RATE_LIMIT_MAX = '2';
+    process.env.PUBLIC_API_APP_RATE_LIMIT_MAX = '100';
+    const app = createApp();
+
+    await getMe(app, tokenA, 'req_token_limit_1').expect(200);
+    await getMe(app, tokenA, 'req_token_limit_2').expect(200);
+    const limited = await getMe(app, tokenA, 'req_token_limit_3');
+
+    expect(limited.status).toBe(429);
+    expect(limited.headers['retry-after']).toBe('60');
+    expect(limited.body).toEqual({
+      code: 'rate_limited',
+      message: 'Too many requests. Please slow down.',
+      details: {},
+      request_id: 'req_token_limit_3',
+    });
+    expect(limited.headers['ratelimit-remaining']).toBe('0');
+  });
+
+  it('returns deterministic ApiError 429 responses for per-app limits across tokens', async () => {
+    process.env.PUBLIC_API_TOKEN_RATE_LIMIT_MAX = '100';
+    process.env.PUBLIC_API_APP_RATE_LIMIT_MAX = '2';
+    const app = createApp();
+
+    await getMe(app, tokenA, 'req_app_limit_1').expect(200);
+    await getMe(app, tokenB, 'req_app_limit_2').expect(200);
+    const limited = await getMe(app, tokenA, 'req_app_limit_3');
+
+    expect(limited.status).toBe(429);
+    expect(limited.headers['retry-after']).toBe('60');
+    expect(limited.body.code).toBe('rate_limited');
+    expect(limited.body.request_id).toBe('req_app_limit_3');
+  });
+
+  it('persists public audit rows for success, failure, and rate-limit paths', async () => {
+    process.env.PUBLIC_API_TOKEN_RATE_LIMIT_MAX = '2';
+    process.env.PUBLIC_API_APP_RATE_LIMIT_MAX = '100';
+    const app = createApp();
+
+    await getMe(app, tokenA, 'req_audit_success').expect(200);
+    await request(app)
+      .get('/api/v1/documents/not-a-uuid')
+      .set('Authorization', `Bearer ${tokenA}`)
+      .set('x-request-id', 'req_audit_failure')
+      .expect(400);
+    await getMe(app, tokenA, 'req_audit_limit_1').expect(429);
+
+    const rows = await waitForAuditRows([
+      'req_audit_success',
+      'req_audit_failure',
+      'req_audit_limit_1',
+    ]);
+
+    expect(rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        request_id: 'req_audit_success',
+        client_id: clientId,
+        oauth_app_id: appId,
+        user_id: userId,
+        workspace_id: workspaceId,
+        method: 'GET',
+        route: 'GET /api/v1/me',
+        required_scope: null,
+        status_code: 200,
+      }),
+      expect.objectContaining({
+        request_id: 'req_audit_failure',
+        client_id: clientId,
+        user_id: userId,
+        route: 'GET /api/v1/documents/:id',
+        required_scope: 'documents:read',
+        status_code: 400,
+      }),
+      expect.objectContaining({
+        request_id: 'req_audit_limit_1',
+        client_id: clientId,
+        user_id: userId,
+        route: 'GET /api/v1/me',
+        status_code: 429,
+      }),
+    ]));
+
+    for (const row of rows) {
+      expect(Number(row.latency_ms)).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  async function issueToken(token: string, scopes: string[]): Promise<void> {
+    await pool.query<never>(
+      `INSERT INTO oauth_access_tokens (token_hash, client_id, user_id, workspace_id, scopes, expires_at)
+       VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '1 hour')`,
+      [hashOAuthToken(token), clientId, userId, workspaceId, scopes]
+    );
+  }
+});
+
+function getMe(app: ReturnType<typeof createApp>, token: string, requestId: string) {
+  return request(app)
+    .get('/api/v1/me')
+    .set('Authorization', `Bearer ${token}`)
+    .set('x-request-id', requestId);
+}
+
+async function waitForAuditRows(requestIds: string[]): Promise<any[]> {
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const result = await pool.query(
+      `SELECT *
+       FROM public_api_audit_logs
+       WHERE request_id = ANY($1)
+       ORDER BY request_id`,
+      [requestIds]
+    );
+
+    if (result.rows.length === requestIds.length) {
+      return result.rows;
+    }
+
+    await new Promise(resolve => setTimeout(resolve, 25));
+  }
+
+  const result = await pool.query(
+    `SELECT *
+     FROM public_api_audit_logs
+     WHERE request_id = ANY($1)
+     ORDER BY request_id`,
+    [requestIds]
+  );
+  return result.rows;
+}

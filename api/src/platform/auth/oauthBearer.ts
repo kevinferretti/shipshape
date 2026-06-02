@@ -4,6 +4,7 @@ import { ApiError } from '../api-errors/ApiError.js';
 import { getPublicRequestId } from '../api-errors/requestId.js';
 import { hashOAuthToken } from '../../services/oauth-flow.js';
 import type { PublicAuthContext } from '../scopes/requireScope.js';
+import { mergePublicApiRequestContext } from '../public-api/requestContext.js';
 
 export type PublicAuthenticatedRequest = Request & {
   publicAuth?: PublicAuthContext;
@@ -78,7 +79,7 @@ export async function oauthBearerMiddleware(
       return;
     }
 
-    (req as PublicAuthenticatedRequest).publicAuth = {
+    const publicAuth = {
       app: {
         id: row.app_id,
         clientId: row.client_id,
@@ -98,6 +99,17 @@ export async function oauthBearerMiddleware(
       tokenId: row.token_id,
       requestId: getPublicRequestId(req),
     };
+
+    (req as PublicAuthenticatedRequest).publicAuth = publicAuth;
+    mergePublicApiRequestContext(req, {
+      tokenHash,
+      tokenId: publicAuth.tokenId,
+      appId: publicAuth.app.id,
+      clientId: publicAuth.app.clientId,
+      userId: publicAuth.user.id,
+      workspaceId: publicAuth.workspace.id,
+      scopes: publicAuth.scopes,
+    });
 
     next();
   } catch (error) {
