@@ -364,13 +364,8 @@ codex_issue_merge_labeler:
   image: node:20-bookworm
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      when: on_success
+      when: always
     - when: never
-  needs:
-    - job: verify:lite
-      optional: true
-    - job: verify:ovh
-      optional: true
   before_script:
     - apt-get update
     - apt-get install -y curl jq
