@@ -4,9 +4,9 @@ import { SprintsClient } from './sprints/SprintsClient.js';
 import { WebhooksClient } from './webhooks/WebhooksClient.js';
 import { createPkcePair, randomBase64Url } from './auth/pkce.js';
 import {
-  ShipApiError,
   ShipHttpError,
   ShipNetworkError,
+  createShipApiError,
   isShipApiErrorResponse,
 } from './errors.js';
 import type {
@@ -302,7 +302,9 @@ export class ShipClient {
 
     if (!response.ok) {
       if (isShipApiErrorResponse(body)) {
-        throw new ShipApiError(body, response.status);
+        throw createShipApiError(body, response.status, {
+          retryAfter: response.headers.get('Retry-After'),
+        });
       }
 
       throw new ShipHttpError(`Ship API returned HTTP ${response.status}`, response.status, body);

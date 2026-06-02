@@ -13,8 +13,14 @@ export { verifyWebhook } from './webhooks.js';
 export {
   SHIP_API_ERROR_CODES,
   ShipApiError,
+  ShipAuthError,
   ShipHttpError,
   ShipNetworkError,
+  ShipNotFoundError,
+  ShipRateLimitError,
+  ShipServerError,
+  ShipValidationError,
+  createShipApiError,
   isShipApiError,
   isShipSdkError,
 } from './errors.js';
@@ -22,8 +28,11 @@ export { SDK_PUBLIC_ROUTE_METHODS } from './route-map.js';
 export type {
   ShipApiErrorCode,
   ShipApiErrorDetails,
+  ShipApiErrorKind,
   ShipApiErrorResponse,
+  ShipRateLimitMetadata,
   ShipSdkError,
+  ShipSdkErrorKind,
 } from './errors.js';
 export type {
   AssignedShipIssue,

@@ -8,7 +8,13 @@ import {
   MemoryTokenStore,
   ShipClient,
   ShipApiError,
+  ShipAuthError,
   ShipHttpError,
+  ShipNetworkError,
+  ShipNotFoundError,
+  ShipRateLimitError,
+  ShipServerError,
+  ShipValidationError,
   SUPPORTED_WEBHOOK_EVENT_TYPES,
 } from '../index.js';
 
@@ -444,13 +450,48 @@ describe('ShipClient', () => {
     expect(secondUrl.searchParams.get('cursor')).toBe('next-delivery-cursor');
   });
 
-  it('maps public ApiError responses to typed SDK errors', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({
+  it.each([
+    {
       code: 'forbidden',
-      message: 'Missing required scope: documents:read',
+      status: 403,
+      kind: 'auth',
+      errorClass: ShipAuthError,
       details: { required_scope: 'documents:read' },
-      request_id: 'req_sdk_forbidden',
-    }, { status: 403 }));
+    },
+    {
+      code: 'not_found',
+      status: 404,
+      kind: 'not_found',
+      errorClass: ShipNotFoundError,
+      details: { resource: 'document' },
+    },
+    {
+      code: 'validation_failed',
+      status: 400,
+      kind: 'validation',
+      errorClass: ShipValidationError,
+      details: { field: 'title' },
+    },
+    {
+      code: 'server_error',
+      status: 500,
+      kind: 'server',
+      errorClass: ShipServerError,
+      details: { request_id: 'upstream' },
+    },
+  ] as const)('maps $code ApiError responses to $kind SDK errors', async ({
+    code,
+    status,
+    kind,
+    errorClass,
+    details,
+  }) => {
+    const fetchMock = vi.fn(async () => jsonResponse({
+      code,
+      message: `SDK ${kind} error`,
+      details,
+      request_id: `req_sdk_${kind}`,
+    }, { status }));
     const client = new ShipClient({
       baseUrl: 'https://ship.example.com',
       token: 'pf_at_test',
@@ -458,14 +499,46 @@ describe('ShipClient', () => {
     });
 
     await expect(client.documents.list()).rejects.toMatchObject({
-      kind: 'api_error',
-      code: 'forbidden',
-      status: 403,
-      details: { required_scope: 'documents:read' },
-      requestId: 'req_sdk_forbidden',
+      kind,
+      code,
+      status,
+      details,
+      requestId: `req_sdk_${kind}`,
     });
 
     await client.documents.list().catch((error: unknown) => {
+      expect(error).toBeInstanceOf(errorClass);
+      expect(error).toBeInstanceOf(ShipApiError);
+    });
+  });
+
+  it('exposes retry metadata on rate-limit SDK errors', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({
+      code: 'rate_limited',
+      message: 'Too many requests. Please slow down.',
+      details: {},
+      request_id: 'req_sdk_rate_limit',
+    }, {
+      status: 429,
+      headers: { 'Retry-After': '17' },
+    }));
+    const client = new ShipClient({
+      baseUrl: 'https://ship.example.com',
+      token: 'pf_at_test',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.me()).rejects.toMatchObject({
+      kind: 'rate_limit',
+      code: 'rate_limited',
+      status: 429,
+      retryAfter: '17',
+      retryAfterSeconds: 17,
+      requestId: 'req_sdk_rate_limit',
+    });
+
+    await client.me().catch((error: unknown) => {
+      expect(error).toBeInstanceOf(ShipRateLimitError);
       expect(error).toBeInstanceOf(ShipApiError);
     });
   });
@@ -479,6 +552,28 @@ describe('ShipClient', () => {
     });
 
     await expect(client.me()).rejects.toBeInstanceOf(ShipHttpError);
+    await expect(client.me()).rejects.toMatchObject({
+      kind: 'server',
+      status: 500,
+      body: { error: 'legacy shape' },
+    });
+  });
+
+  it('preserves network failure behavior', async () => {
+    const fetchMock = vi.fn(async () => {
+      throw new Error('offline');
+    });
+    const client = new ShipClient({
+      baseUrl: 'https://ship.example.com',
+      token: 'pf_at_test',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.me()).rejects.toBeInstanceOf(ShipNetworkError);
+    await expect(client.me()).rejects.toMatchObject({
+      kind: 'network',
+      message: 'Ship API request failed',
+    });
   });
 
   it('polls device login, honors slow_down interval, and stores the token', async () => {
@@ -845,11 +940,15 @@ describe('ShipClient', () => {
   });
 });
 
-function jsonResponse(body: unknown, init: { status?: number } = {}): Response {
+function jsonResponse(
+  body: unknown,
+  init: { status?: number; headers?: Record<string, string> } = {},
+): Response {
   return new Response(JSON.stringify(body), {
     status: init.status ?? 200,
     headers: {
       'Content-Type': 'application/json',
+      ...init.headers,
     },
   });
 }
