@@ -64,7 +64,20 @@ ssh "$HOST" "
   docker compose -f deploy/ovh/docker-compose.yml up -d --build --remove-orphans
   docker compose -f deploy/ovh/docker-compose.yml exec -T api node -e \"fetch('http://127.0.0.1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"
   docker compose -f deploy/ovh/docker-compose.yml exec -T audit-api node -e \"fetch('http://127.0.0.1:4178/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"
-  curl -fsS '$APP_URL/health'
+  health_json=\"\$(curl -fsS '$APP_URL/health')\"
+  printf '%s\n' \"\$health_json\"
+  printf '%s' \"\$health_json\" | grep -F '\"commit\":\"$LOCAL_COMMIT\"'
+  curl -fsS '$APP_URL/api/v1/openapi.json' | grep -F '\"openapi\":\"3.1.0\"'
+  curl -fsS '$APP_URL/oauth/device/verify' | grep -F '<h1>Device login</h1>'
+  developer_webhooks_status=\"\$(
+    curl -sS \
+      -o /tmp/ship-developer-webhooks.json \
+      -w '%{http_code}' \
+      '$APP_URL/api/developer/webhooks'
+  )\"
+  cat /tmp/ship-developer-webhooks.json
+  test \"\$developer_webhooks_status\" = '401'
+  grep -F '\"UNAUTHORIZED\"' /tmp/ship-developer-webhooks.json
   curl -fsS '$AUDIT_URL/audit-api/health'
 "
 

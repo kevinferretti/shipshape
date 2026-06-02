@@ -50,12 +50,13 @@ The helper syncs the repo to `/opt/shipshape/src`, preserves `deploy/ovh/*.env`,
 rebuilds the app stack, checks container service health, then checks the public
 URLs through the shared edge proxy.
 
-GitLab CI deploys the same stack when `OVH_CD_ENABLED=true` on the default branch. Required project variables:
+GitLab CI deploys the same stack on the default branch by default. Set
+`OVH_CD_ENABLED=false` as a project or pipeline variable to pause OVH CD.
+Required project variables:
 
 ```text
-OVH_CD_ENABLED=true
 OVH_SSH_HOST=100.78.38.82
-OVH_SSH_USER=ubuntu
+OVH_SSH_USER=codex
 OVH_SSH_PORT=22
 OVH_REMOTE_DIR=/opt/shipshape/src
 OVH_APP_URL=https://ship.demos.kevinferretti.com
@@ -73,6 +74,7 @@ docker compose -f deploy/ovh/docker-compose.yml exec -T api node -e "fetch('http
 docker compose -f deploy/ovh/docker-compose.yml exec -T audit-api node -e "fetch('http://127.0.0.1:4178/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 curl -fsS https://ship.demos.kevinferretti.com/health
 curl -fsS https://ship.demos.kevinferretti.com/api/v1/openapi.json
+curl -fsS https://ship.demos.kevinferretti.com/oauth/device/verify
 curl -fsS https://audit.demos.kevinferretti.com/audit-api/health
 ```
 

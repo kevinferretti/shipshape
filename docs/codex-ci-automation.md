@@ -153,7 +153,7 @@ Agent workflows are intentionally kept away from deployment paths:
 
 - Lite and OVH deployment rules skip pipelines where `WORKFLOW` is `codex_issue` or `codex_skill`.
 - Manual audit jobs also skip those agent workflows.
-- Regular production deploy is controlled separately by `OVH_CD_ENABLED=true` on the default branch.
+- Regular production deploy runs from the default branch unless `OVH_CD_ENABLED=false` is set.
 
 This means issue-worker and skill pipelines can run agent automation without accidentally deploying application changes.
 

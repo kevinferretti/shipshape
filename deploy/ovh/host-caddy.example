@@ -13,6 +13,10 @@ ship.demos.kevinferretti.com {
 		reverse_proxy shipshape-api:80
 	}
 
+	handle /oauth/* {
+		reverse_proxy shipshape-api:80
+	}
+
 	handle /collaboration* {
 		reverse_proxy shipshape-api:80
 	}
