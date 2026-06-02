@@ -34,10 +34,159 @@ const createOAuthAppSchema = z.object({
     }),
 });
 
+const listPublicApiAuditLogsSchema = z.object({
+  app_id: z.string().uuid().optional(),
+  route: z.string().trim().min(1).max(200).optional(),
+  scope: z.string().trim().min(1).max(100).optional(),
+  status: z.coerce.number().int().min(100).max(599).optional(),
+  request_id: z.string().trim().min(1).max(200).optional(),
+  min_latency_ms: z.coerce.number().min(0).optional(),
+  max_latency_ms: z.coerce.number().min(0).optional(),
+  limit: z.coerce.number().int().min(1).max(100).optional().default(50),
+  cursor: z.string().trim().min(1).optional(),
+});
+
 router.use(rejectLegacyApiTokenAuth);
 router.use(authMiddleware);
 router.use(rejectApiTokenAuth);
 router.use(workspaceAdminMiddleware);
+
+// GET /api/developer/oauth-apps/audit-logs - Query public API call history for this workspace
+router.get('/audit-logs', async (req: Request, res: Response): Promise<void> => {
+  const parseResult = listPublicApiAuditLogsSchema.safeParse(req.query);
+
+  if (!parseResult.success) {
+    res.status(HTTP_STATUS.BAD_REQUEST).json({
+      success: false,
+      error: {
+        code: ERROR_CODES.VALIDATION_ERROR,
+        message: 'Invalid request',
+        details: parseResult.error.flatten(),
+      },
+    });
+    return;
+  }
+
+  let cursor: { createdAt: string; id: string } | null = null;
+  if (parseResult.data.cursor) {
+    cursor = decodeAuditCursor(parseResult.data.cursor);
+    if (!cursor) {
+      res.status(HTTP_STATUS.BAD_REQUEST).json({
+        success: false,
+        error: {
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: 'Invalid cursor',
+        },
+      });
+      return;
+    }
+  }
+
+  try {
+    assertAuthContext(req);
+
+    const filters = parseResult.data;
+    const whereClauses = ['logs.workspace_id = $1'];
+    const params: unknown[] = [req.workspaceId];
+
+    if (filters.app_id) {
+      params.push(filters.app_id);
+      whereClauses.push(`logs.oauth_app_id = $${params.length}`);
+    }
+    if (filters.route) {
+      params.push(`%${escapeLike(filters.route)}%`);
+      whereClauses.push(`logs.route ILIKE $${params.length} ESCAPE '\\'`);
+    }
+    if (filters.scope) {
+      params.push(filters.scope);
+      whereClauses.push(`logs.required_scope = $${params.length}`);
+    }
+    if (filters.status) {
+      params.push(filters.status);
+      whereClauses.push(`logs.status_code = $${params.length}`);
+    }
+    if (filters.request_id) {
+      params.push(filters.request_id);
+      whereClauses.push(`logs.request_id = $${params.length}`);
+    }
+    if (filters.min_latency_ms !== undefined) {
+      params.push(filters.min_latency_ms);
+      whereClauses.push(`logs.latency_ms >= $${params.length}`);
+    }
+    if (filters.max_latency_ms !== undefined) {
+      params.push(filters.max_latency_ms);
+      whereClauses.push(`logs.latency_ms <= $${params.length}`);
+    }
+    if (cursor) {
+      params.push(cursor.createdAt, cursor.id);
+      whereClauses.push(`(logs.created_at, logs.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`);
+    }
+
+    params.push(filters.limit + 1);
+
+    const result = await pool.query(
+      `SELECT
+         logs.id,
+         logs.workspace_id,
+         logs.oauth_app_id,
+         COALESCE(apps.client_id, logs.client_id) AS client_id,
+         apps.name AS app_name,
+         logs.user_id,
+         users.email AS user_email,
+         logs.method,
+         logs.route,
+         logs.required_scope,
+         logs.status_code,
+         logs.latency_ms,
+         logs.request_id,
+         logs.created_at
+       FROM public_api_audit_logs logs
+       LEFT JOIN oauth_apps apps
+         ON apps.id = logs.oauth_app_id AND apps.workspace_id = logs.workspace_id
+       LEFT JOIN users
+         ON users.id = logs.user_id
+       WHERE ${whereClauses.join(' AND ')}
+       ORDER BY logs.created_at DESC, logs.id DESC
+       LIMIT $${params.length}`,
+      params
+    );
+
+    const rows = result.rows.slice(0, filters.limit);
+    const nextRow = result.rows.length > filters.limit ? rows[rows.length - 1] : null;
+
+    res.json({
+      success: true,
+      data: {
+        logs: rows.map(row => ({
+          id: row.id,
+          workspace_id: row.workspace_id,
+          oauth_app_id: row.oauth_app_id,
+          app_name: row.app_name,
+          client_id: row.client_id,
+          user_id: row.user_id,
+          user_email: row.user_email,
+          method: row.method,
+          route: row.route,
+          scope: row.required_scope,
+          status: row.status_code,
+          latency_ms: row.latency_ms,
+          request_id: row.request_id,
+          created_at: row.created_at,
+        })),
+        next_cursor: nextRow ? encodeAuditCursor(nextRow.created_at, nextRow.id) : null,
+      },
+    });
+  } catch (error) {
+    console.error('List public API audit logs error:', error);
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
+      success: false,
+      error: {
+        code: ERROR_CODES.INTERNAL_ERROR,
+        message: 'Failed to list public API audit logs',
+      },
+    });
+  }
+});
 
 // GET /api/developer/oauth-apps - List workspace OAuth apps without secrets
 router.get('/', async (req: Request, res: Response): Promise<void> => {
@@ -320,6 +469,36 @@ function rejectApiTokenAuth(req: Request, res: Response, next: NextFunction): vo
   }
 
   next();
+}
+
+function encodeAuditCursor(createdAt: string | Date, id: string): string {
+  return Buffer.from(JSON.stringify({
+    created_at: createdAt instanceof Date ? createdAt.toISOString() : new Date(createdAt).toISOString(),
+    id,
+  }), 'utf8').toString('base64url');
+}
+
+function decodeAuditCursor(cursor: string): { createdAt: string; id: string } | null {
+  try {
+    const parsed = JSON.parse(Buffer.from(cursor, 'base64url').toString('utf8')) as {
+      created_at?: unknown;
+      id?: unknown;
+    };
+    if (typeof parsed.created_at !== 'string' || typeof parsed.id !== 'string') {
+      return null;
+    }
+    const createdAt = new Date(parsed.created_at);
+    if (Number.isNaN(createdAt.getTime())) {
+      return null;
+    }
+    return { createdAt: createdAt.toISOString(), id: parsed.id };
+  } catch {
+    return null;
+  }
+}
+
+function escapeLike(value: string): string {
+  return value.replace(/[\\%_]/g, (match) => `\\${match}`);
 }
 
 export default router;

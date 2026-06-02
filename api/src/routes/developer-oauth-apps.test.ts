@@ -66,6 +66,7 @@ describe('Developer OAuth apps API', () => {
   });
 
   afterAll(async () => {
+    await pool.query<never>('DELETE FROM public_api_audit_logs WHERE workspace_id = $1', [workspaceId]);
     await pool.query<never>('DELETE FROM oauth_app_secret_rotations WHERE rotated_by_user_id IN ($1, $2)', [
       adminUserId,
       memberUserId,
@@ -271,6 +272,107 @@ describe('Developer OAuth apps API', () => {
 
     expect(response.status).toBe(400);
     expect(response.body.error.code).toBe('VALIDATION_ERROR');
+  });
+
+  it('lists public API audit logs with workspace isolation, filters, and cursor pagination', async () => {
+    const appResponse = await request(app)
+      .post('/api/developer/oauth-apps')
+      .set('Cookie', adminSessionCookie)
+      .set('x-csrf-token', adminCsrfToken)
+      .send({
+        name: 'Audit client',
+        redirect_uris: ['https://audit.example.com/callback'],
+        requested_scopes: ['documents:read', 'documents:write'],
+      });
+    const oauthAppId = appResponse.body.data.app.id;
+    const clientId = appResponse.body.data.app.client_id;
+
+    const otherWorkspace = await pool.query(
+      `INSERT INTO workspaces (name) VALUES ($1) RETURNING id`,
+      [`Other Audit Workspace ${testRunId}`]
+    );
+    const otherWorkspaceId = otherWorkspace.rows[0].id;
+    const otherApp = await pool.query(
+      `INSERT INTO oauth_apps (
+         workspace_id, owner_user_id, name, client_id, client_secret_hash,
+         client_type, redirect_uris, requested_scopes
+       )
+       VALUES ($1, $2, 'Other Audit Client', 'ship_oac_other_audit', 'hash',
+         'confidential', ARRAY['https://other.example.com/callback'], ARRAY['documents:read'])
+       RETURNING id`,
+      [otherWorkspaceId, adminUserId]
+    );
+
+    try {
+      await pool.query<never>(
+        `INSERT INTO public_api_audit_logs (
+           workspace_id, oauth_app_id, client_id, user_id, method, route,
+           required_scope, status_code, latency_ms, request_id, created_at
+         )
+         VALUES
+           ($1, $2, $3, $4, 'GET', 'GET /api/v1/documents', 'documents:read', 200, 12.5, 'req-audit-1', now() - interval '1 minute'),
+           ($1, $2, $3, $4, 'POST', 'POST /api/v1/documents', 'documents:write', 201, 44, 'req-audit-2', now() - interval '2 minutes'),
+           ($1, $2, $3, $4, 'GET', 'GET /api/v1/me', NULL, 200, 3, 'req-audit-3', now() - interval '3 minutes'),
+           ($5, $6, 'ship_oac_other_audit', $4, 'GET', 'GET /api/v1/documents', 'documents:read', 200, 7, 'req-other-workspace', now())`,
+        [workspaceId, oauthAppId, clientId, adminUserId, otherWorkspaceId, otherApp.rows[0].id]
+      );
+
+      const firstPage = await request(app)
+        .get('/api/developer/oauth-apps/audit-logs?limit=2')
+        .set('Cookie', adminSessionCookie);
+
+      expect(firstPage.status).toBe(200);
+      expect(firstPage.body.success).toBe(true);
+      expect(firstPage.body.data.logs).toHaveLength(2);
+      expect(firstPage.body.data.logs.map((row: { request_id: string }) => row.request_id)).not.toContain('req-other-workspace');
+      expect(firstPage.body.data.logs[0]).toMatchObject({
+        oauth_app_id: oauthAppId,
+        app_name: 'Audit client',
+        client_id: clientId,
+        user_id: adminUserId,
+        user_email: adminEmail,
+        route: 'GET /api/v1/documents',
+        scope: 'documents:read',
+        status: 200,
+        request_id: 'req-audit-1',
+      });
+      expect(firstPage.body.data.next_cursor).toEqual(expect.any(String));
+
+      const secondPage = await request(app)
+        .get(`/api/developer/oauth-apps/audit-logs?limit=2&cursor=${encodeURIComponent(firstPage.body.data.next_cursor)}`)
+        .set('Cookie', adminSessionCookie);
+
+      expect(secondPage.status).toBe(200);
+      expect(secondPage.body.data.logs.map((row: { request_id: string }) => row.request_id)).toEqual(['req-audit-3']);
+      expect(secondPage.body.data.next_cursor).toBeNull();
+
+      const filtered = await request(app)
+        .get(`/api/developer/oauth-apps/audit-logs?app_id=${oauthAppId}&route=documents&scope=documents%3Awrite&status=201&min_latency_ms=40&max_latency_ms=50&request_id=req-audit-2`)
+        .set('Cookie', adminSessionCookie);
+
+      expect(filtered.status).toBe(200);
+      expect(filtered.body.data.logs).toHaveLength(1);
+      expect(filtered.body.data.logs[0]).toMatchObject({
+        request_id: 'req-audit-2',
+        route: 'POST /api/v1/documents',
+        scope: 'documents:write',
+        status: 201,
+        latency_ms: 44,
+      });
+    } finally {
+      await pool.query<never>('DELETE FROM public_api_audit_logs WHERE workspace_id = $1', [otherWorkspaceId]);
+      await pool.query<never>('DELETE FROM oauth_apps WHERE workspace_id = $1', [otherWorkspaceId]);
+      await pool.query<never>('DELETE FROM workspaces WHERE id = $1', [otherWorkspaceId]);
+    }
+  });
+
+  it('rejects non-admins from public API audit logs', async () => {
+    const response = await request(app)
+      .get('/api/developer/oauth-apps/audit-logs')
+      .set('Cookie', memberSessionCookie);
+
+    expect(response.status).toBe(403);
+    expect(response.body.success).toBe(false);
   });
 });
 
