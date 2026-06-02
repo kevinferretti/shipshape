@@ -339,6 +339,35 @@ export interface DeveloperWebhookDelivery {
   attempts: DeveloperWebhookDeliveryAttempt[];
 }
 
+export interface DeveloperPublicApiAuditLog {
+  id: string;
+  workspace_id: string;
+  oauth_app_id: string | null;
+  app_name: string | null;
+  client_id: string | null;
+  user_id: string | null;
+  user_email: string | null;
+  method: string;
+  route: string;
+  scope: string | null;
+  status: number;
+  latency_ms: number;
+  request_id: string;
+  created_at: string;
+}
+
+export interface DeveloperPublicApiAuditLogFilters {
+  app_id?: string;
+  route?: string;
+  scope?: string;
+  status?: number;
+  request_id?: string;
+  min_latency_ms?: number;
+  max_latency_ms?: number;
+  limit?: number;
+  cursor?: string;
+}
+
 export interface AuditLog {
   id: string;
   workspaceId: string | null;
@@ -647,6 +676,18 @@ export const api = {
         request<{ app: DeveloperOAuthAppWithSecret }>(`/api/developer/oauth-apps/${appId}/rotate-secret`, {
           method: 'POST',
         }),
+
+      listAuditLogs: (filters: DeveloperPublicApiAuditLogFilters = {}) => {
+        const params = new URLSearchParams();
+        for (const [key, value] of Object.entries(filters)) {
+          if (value === undefined || value === '') continue;
+          params.set(key, String(value));
+        }
+        const query = params.toString();
+        return request<{ logs: DeveloperPublicApiAuditLog[]; next_cursor: string | null }>(
+          `/api/developer/oauth-apps/audit-logs${query ? `?${query}` : ''}`
+        );
+      },
     },
 
     webhooks: {

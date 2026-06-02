@@ -1,11 +1,18 @@
 import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react';
-import { api, DeveloperOAuthApp, DeveloperWebhookDelivery, DeveloperWebhookSubscription } from '@/lib/api';
+import {
+  api,
+  DeveloperOAuthApp,
+  DeveloperPublicApiAuditLog,
+  DeveloperPublicApiAuditLogFilters,
+  DeveloperWebhookDelivery,
+  DeveloperWebhookSubscription,
+} from '@/lib/api';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { useToast } from '@/components/ui/Toast';
 import { cn } from '@/lib/cn';
 import { SUPPORTED_WEBHOOK_EVENT_TYPES } from '@ship/shared';
 
-type PortalTab = 'apps' | 'webhooks' | 'deliveries';
+type PortalTab = 'apps' | 'webhooks' | 'deliveries' | 'audit';
 type RevealedSecret =
   | { kind: 'client'; label: string; value: string; warning: string }
   | { kind: 'webhook'; label: string; value: string; warning: string };
@@ -23,6 +30,9 @@ export function DeveloperPortalPage() {
   const [apps, setApps] = useState<DeveloperOAuthApp[]>([]);
   const [subscriptions, setSubscriptions] = useState<DeveloperWebhookSubscription[]>([]);
   const [deliveries, setDeliveries] = useState<DeveloperWebhookDelivery[]>([]);
+  const [auditLogs, setAuditLogs] = useState<DeveloperPublicApiAuditLog[]>([]);
+  const [auditFilters, setAuditFilters] = useState<DeveloperPublicApiAuditLogFilters>({ limit: 50 });
+  const [auditNextCursor, setAuditNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [revealedSecret, setRevealedSecret] = useState<RevealedSecret | null>(null);
@@ -49,10 +59,36 @@ export function DeveloperPortalPage() {
     if (appsRes.success && appsRes.data) setApps(appsRes.data.apps);
     if (webhooksRes.success && webhooksRes.data) setSubscriptions(webhooksRes.data.subscriptions);
     if (deliveriesRes.success && deliveriesRes.data) setDeliveries(deliveriesRes.data.deliveries);
+    const auditError = await loadAuditLogs({ limit: 50 }, false);
 
     const firstError = appsRes.error || webhooksRes.error || deliveriesRes.error;
-    setError(firstError?.message || null);
+    setError(firstError?.message || auditError || null);
     setLoading(false);
+  }
+
+  async function loadAuditLogs(filters: DeveloperPublicApiAuditLogFilters, append: boolean): Promise<string | null> {
+    const response = await api.developer.oauthApps.listAuditLogs(filters);
+    if (!response.success || !response.data) {
+      const message = response.error?.message || 'Failed to load API audit logs';
+      setError(message);
+      return message;
+    }
+
+    setAuditLogs((current) => append ? [...current, ...response.data!.logs] : response.data!.logs);
+    setAuditNextCursor(response.data.next_cursor);
+    setError(null);
+    return null;
+  }
+
+  async function handleApplyAuditFilters(filters: DeveloperPublicApiAuditLogFilters) {
+    const nextFilters = { ...filters, limit: 50 };
+    setAuditFilters(nextFilters);
+    await loadAuditLogs(nextFilters, false);
+  }
+
+  async function handleLoadMoreAuditLogs() {
+    if (!auditNextCursor) return;
+    await loadAuditLogs({ ...auditFilters, cursor: auditNextCursor, limit: auditFilters.limit ?? 50 }, true);
   }
 
   async function handleCreateApp(data: { name: string; clientType: OAuthClientType; redirectUris: string[]; scopes: string[] }) {
@@ -233,6 +269,7 @@ export function DeveloperPortalPage() {
           <TabButton active={activeTab === 'apps'} onClick={() => setActiveTab('apps')}>Apps</TabButton>
           <TabButton active={activeTab === 'webhooks'} onClick={() => setActiveTab('webhooks')}>Webhooks</TabButton>
           <TabButton active={activeTab === 'deliveries'} onClick={() => setActiveTab('deliveries')}>Delivery Log</TabButton>
+          <TabButton active={activeTab === 'audit'} onClick={() => setActiveTab('audit')}>API Audit</TabButton>
         </nav>
       </div>
 
@@ -266,6 +303,15 @@ export function DeveloperPortalPage() {
             )}
             {activeTab === 'deliveries' && (
               <DeliveriesTab deliveries={deliveries} onReplay={handleReplay} />
+            )}
+            {activeTab === 'audit' && (
+              <AuditTab
+                apps={apps}
+                logs={auditLogs}
+                hasMore={Boolean(auditNextCursor)}
+                onFilter={handleApplyAuditFilters}
+                onLoadMore={handleLoadMoreAuditLogs}
+              />
             )}
           </>
         )}
@@ -548,6 +594,158 @@ function DeliveriesTab({
   );
 }
 
+function AuditTab({
+  apps,
+  logs,
+  hasMore,
+  onFilter,
+  onLoadMore,
+}: {
+  apps: DeveloperOAuthApp[];
+  logs: DeveloperPublicApiAuditLog[];
+  hasMore: boolean;
+  onFilter: (filters: DeveloperPublicApiAuditLogFilters) => Promise<void>;
+  onLoadMore: () => Promise<void>;
+}) {
+  return (
+    <div className="space-y-4">
+      <AuditFilters apps={apps} onFilter={onFilter} />
+      <section>
+        <SectionHeader title="Public API Calls" count={logs.length} />
+        <div className="overflow-hidden rounded-lg border border-border">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border bg-border/20 text-xs uppercase text-muted">
+              <tr>
+                <th className="px-4 py-3 font-medium">When</th>
+                <th className="px-4 py-3 font-medium">App</th>
+                <th className="px-4 py-3 font-medium">User</th>
+                <th className="px-4 py-3 font-medium">Route</th>
+                <th className="px-4 py-3 font-medium">Scope</th>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Latency</th>
+                <th className="px-4 py-3 font-medium">Request ID</th>
+              </tr>
+            </thead>
+            <tbody>
+              {logs.map((log) => (
+                <tr key={log.id} className="border-b border-border last:border-0">
+                  <td className="px-4 py-3 text-xs text-muted">{formatDate(log.created_at)}</td>
+                  <td className="px-4 py-3">
+                    <div className="font-medium text-foreground">{log.app_name ?? 'Unknown app'}</div>
+                    <div className="font-mono text-xs text-muted">{log.client_id ?? log.oauth_app_id ?? 'No app'}</div>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-muted">{log.user_email ?? log.user_id ?? 'Unknown user'}</td>
+                  <td className="max-w-sm px-4 py-3">
+                    <div className="truncate font-mono text-xs">{log.route}</div>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-muted">{log.scope ?? 'none'}</td>
+                  <td className="px-4 py-3"><HttpStatusBadge status={log.status} /></td>
+                  <td className="px-4 py-3 text-xs text-muted">{formatLatency(log.latency_ms)}</td>
+                  <td className="max-w-xs truncate px-4 py-3 font-mono text-xs text-muted">{log.request_id}</td>
+                </tr>
+              ))}
+              {logs.length === 0 && <EmptyRow colSpan={8} message="No public API calls recorded" />}
+            </tbody>
+          </table>
+        </div>
+        {hasMore && (
+          <button
+            type="button"
+            onClick={onLoadMore}
+            className="mt-3 rounded-md border border-border px-3 py-2 text-sm hover:bg-border/30"
+          >
+            Load more
+          </button>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function AuditFilters({
+  apps,
+  onFilter,
+}: {
+  apps: DeveloperOAuthApp[];
+  onFilter: (filters: DeveloperPublicApiAuditLogFilters) => Promise<void>;
+}) {
+  const [appId, setAppId] = useState('');
+  const [route, setRoute] = useState('');
+  const [scope, setScope] = useState('');
+  const [status, setStatus] = useState('');
+  const [requestId, setRequestId] = useState('');
+  const [minLatency, setMinLatency] = useState('');
+  const [maxLatency, setMaxLatency] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setSubmitting(true);
+    await onFilter({
+      ...(appId ? { app_id: appId } : {}),
+      ...(route.trim() ? { route: route.trim() } : {}),
+      ...(scope.trim() ? { scope: scope.trim() } : {}),
+      ...(status ? { status: Number(status) } : {}),
+      ...(requestId.trim() ? { request_id: requestId.trim() } : {}),
+      ...(minLatency ? { min_latency_ms: Number(minLatency) } : {}),
+      ...(maxLatency ? { max_latency_ms: Number(maxLatency) } : {}),
+    });
+    setSubmitting(false);
+  }
+
+  async function handleReset() {
+    setAppId('');
+    setRoute('');
+    setScope('');
+    setStatus('');
+    setRequestId('');
+    setMinLatency('');
+    setMaxLatency('');
+    setSubmitting(true);
+    await onFilter({});
+    setSubmitting(false);
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="rounded-lg border border-border p-4">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <Field label="App">
+          <select value={appId} onChange={(event) => setAppId(event.target.value)} className={inputClassName}>
+            <option value="">All apps</option>
+            {apps.map((app) => <option key={app.id} value={app.id}>{app.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Route">
+          <input value={route} onChange={(event) => setRoute(event.target.value)} className={inputClassName} placeholder="GET /api/v1/documents" />
+        </Field>
+        <Field label="Scope">
+          <input value={scope} onChange={(event) => setScope(event.target.value)} className={inputClassName} placeholder="documents:read" />
+        </Field>
+        <Field label="Status">
+          <input inputMode="numeric" value={status} onChange={(event) => setStatus(event.target.value)} className={inputClassName} placeholder="200" />
+        </Field>
+        <Field label="Request ID">
+          <input value={requestId} onChange={(event) => setRequestId(event.target.value)} className={inputClassName} />
+        </Field>
+        <Field label="Min latency ms">
+          <input inputMode="decimal" value={minLatency} onChange={(event) => setMinLatency(event.target.value)} className={inputClassName} />
+        </Field>
+        <Field label="Max latency ms">
+          <input inputMode="decimal" value={maxLatency} onChange={(event) => setMaxLatency(event.target.value)} className={inputClassName} />
+        </Field>
+        <div className="mt-3 flex items-end gap-2">
+          <button type="submit" disabled={submitting} className="rounded-md bg-accent px-3 py-2 text-sm text-white disabled:opacity-60">
+            Apply
+          </button>
+          <button type="button" disabled={submitting} onClick={handleReset} className="rounded-md border border-border px-3 py-2 text-sm hover:bg-border/30 disabled:opacity-60">
+            Reset
+          </button>
+        </div>
+      </div>
+    </form>
+  );
+}
+
 function CreateAppForm({
   onCreate,
 }: {
@@ -814,6 +1012,20 @@ function StatusBadge({ status, label }: { status: DeveloperWebhookDelivery['stat
   );
 }
 
+function HttpStatusBadge({ status }: { status: number }) {
+  return (
+    <span className={cn(
+      'rounded-full px-2 py-0.5 text-xs font-medium',
+      status >= 200 && status < 300 && 'bg-green-500/15 text-green-700',
+      status >= 300 && status < 400 && 'bg-border text-muted',
+      status >= 400 && status < 500 && 'bg-amber-500/15 text-amber-700',
+      status >= 500 && 'bg-red-500/15 text-red-700'
+    )}>
+      {status}
+    </span>
+  );
+}
+
 function EmptyRow({ colSpan, message }: { colSpan: number; message: string }) {
   return (
     <tr>
@@ -842,6 +1054,10 @@ function formatDate(value: string): string {
     hour: 'numeric',
     minute: '2-digit',
   }).format(new Date(value));
+}
+
+function formatLatency(value: number): string {
+  return `${Number.isInteger(value) ? value : value.toFixed(1)} ms`;
 }
 
 function AttemptHistory({ delivery }: { delivery: DeveloperWebhookDelivery }) {

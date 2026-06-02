@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   oauthAppsList: vi.fn(),
   oauthAppsCreate: vi.fn(),
   oauthAppsRotateSecret: vi.fn(),
+  oauthAppsListAuditLogs: vi.fn(),
   webhooksList: vi.fn(),
   webhooksCreate: vi.fn(),
   webhooksRotateSecret: vi.fn(),
@@ -34,6 +35,7 @@ vi.mock('@/lib/api', () => ({
         list: mocks.oauthAppsList,
         create: mocks.oauthAppsCreate,
         rotateSecret: mocks.oauthAppsRotateSecret,
+        listAuditLogs: mocks.oauthAppsListAuditLogs,
       },
       webhooks: {
         list: mocks.webhooksList,
@@ -140,6 +142,30 @@ describe('DeveloperPortalPage', () => {
             completed_at: new Date().toISOString(),
           },
         ],
+      },
+    });
+    mocks.oauthAppsListAuditLogs.mockResolvedValue({
+      success: true,
+      data: {
+        logs: [
+          {
+            id: 'audit-1',
+            workspace_id: 'workspace-1',
+            oauth_app_id: 'app-1',
+            app_name: 'Webhook App',
+            client_id: 'ship_oac_existing',
+            user_id: 'user-1',
+            user_email: 'developer@example.com',
+            method: 'GET',
+            route: 'GET /api/v1/documents',
+            scope: 'documents:read',
+            status: 200,
+            latency_ms: 12.5,
+            request_id: 'req-audit-1',
+            created_at: new Date().toISOString(),
+          },
+        ],
+        next_cursor: 'cursor-1',
       },
     });
   });
@@ -429,5 +455,121 @@ describe('DeveloperPortalPage', () => {
       expect(screen.getAllByRole('button', { name: 'Replay' })).toHaveLength(2);
       expect(screen.getAllByRole('button', { name: 'Replay' })[0]).toBeDisabled();
     });
+  });
+
+  it('shows public API audit logs and applies filters', async () => {
+    render(<DeveloperPortalPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'API Audit' }));
+
+    expect(await screen.findByText('Public API Calls')).toBeInTheDocument();
+    expect(screen.getByText('GET /api/v1/documents')).toBeInTheDocument();
+    expect(screen.getByText('documents:read')).toBeInTheDocument();
+    expect(screen.getByText('req-audit-1')).toBeInTheDocument();
+    expect(mocks.oauthAppsListAuditLogs).toHaveBeenCalledWith({ limit: 50 });
+
+    fireEvent.change(screen.getByLabelText('App'), { target: { value: 'app-1' } });
+    fireEvent.change(screen.getByLabelText('Route'), { target: { value: 'documents' } });
+    fireEvent.change(screen.getByLabelText('Scope'), { target: { value: 'documents:read' } });
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: '200' } });
+    fireEvent.change(screen.getByLabelText('Request ID'), { target: { value: 'req-audit-1' } });
+    fireEvent.change(screen.getByLabelText('Min latency ms'), { target: { value: '10' } });
+    fireEvent.change(screen.getByLabelText('Max latency ms'), { target: { value: '20' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    await waitFor(() => expect(mocks.oauthAppsListAuditLogs).toHaveBeenLastCalledWith({
+      app_id: 'app-1',
+      route: 'documents',
+      scope: 'documents:read',
+      status: 200,
+      request_id: 'req-audit-1',
+      min_latency_ms: 10,
+      max_latency_ms: 20,
+      limit: 50,
+    }));
+
+    mocks.oauthAppsListAuditLogs.mockResolvedValueOnce({
+      success: true,
+      data: {
+        logs: [
+          {
+            id: 'audit-2',
+            workspace_id: 'workspace-1',
+            oauth_app_id: 'app-1',
+            app_name: 'Webhook App',
+            client_id: 'ship_oac_existing',
+            user_id: 'user-1',
+            user_email: 'developer@example.com',
+            method: 'POST',
+            route: 'POST /api/v1/documents',
+            scope: 'documents:write',
+            status: 201,
+            latency_ms: 20,
+            request_id: 'req-audit-2',
+            created_at: new Date().toISOString(),
+          },
+        ],
+        next_cursor: null,
+      },
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    await waitFor(() => expect(mocks.oauthAppsListAuditLogs).toHaveBeenLastCalledWith({
+      app_id: 'app-1',
+      route: 'documents',
+      scope: 'documents:read',
+      status: 200,
+      request_id: 'req-audit-1',
+      min_latency_ms: 10,
+      max_latency_ms: 20,
+      limit: 50,
+      cursor: 'cursor-1',
+    }));
+  });
+
+  it('clears audit filter errors after a successful retry', async () => {
+    render(<DeveloperPortalPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'API Audit' }));
+    await screen.findByText('req-audit-1');
+
+    mocks.oauthAppsListAuditLogs.mockResolvedValueOnce({
+      success: false,
+      error: { message: 'Status must be an integer between 100 and 599' },
+    });
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: '700' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(await screen.findByText('Status must be an integer between 100 and 599')).toBeInTheDocument();
+
+    mocks.oauthAppsListAuditLogs.mockResolvedValueOnce({
+      success: true,
+      data: {
+        logs: [
+          {
+            id: 'audit-3',
+            workspace_id: 'workspace-1',
+            oauth_app_id: 'app-1',
+            app_name: 'Webhook App',
+            client_id: 'ship_oac_existing',
+            user_id: 'user-1',
+            user_email: 'developer@example.com',
+            method: 'GET',
+            route: 'GET /api/v1/documents/audit',
+            scope: 'documents:read',
+            status: 200,
+            latency_ms: 8,
+            request_id: 'req-audit-3',
+            created_at: new Date().toISOString(),
+          },
+        ],
+        next_cursor: null,
+      },
+    });
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: '200' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    await screen.findByText('req-audit-3');
+    expect(screen.queryByText('Status must be an integer between 100 and 599')).not.toBeInTheDocument();
   });
 });
