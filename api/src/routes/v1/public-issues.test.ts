@@ -1,0 +1,157 @@
+import { beforeAll, describe, expect, it } from 'vitest';
+import request from 'supertest';
+import bcrypt from 'bcryptjs';
+import { createApp } from '../../app.js';
+import { pool } from '../../db/client.js';
+import { hashOAuthClientSecret } from '../../services/oauth-apps.js';
+import { hashOAuthToken } from '../../services/oauth-flow.js';
+
+describe('public v1 issues API', () => {
+  const app = createApp();
+  const testRunId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const clientId = `ship_oac_issues_${testRunId}`;
+  const clientSecret = `ship_oas_issues_${testRunId}`;
+  const writeToken = `pf_at_issues_write_${testRunId}`;
+  const noScopeToken = `pf_at_issues_none_${testRunId}`;
+
+  let workspaceId: string;
+  let userId: string;
+  let assigneeId: string;
+  let issueId: string;
+  let assignedIssueId: string;
+
+  beforeAll(async () => {
+    const workspace = await pool.query(
+      `INSERT INTO workspaces (name) VALUES ($1) RETURNING id`,
+      [`Public Issues ${testRunId}`]
+    );
+    workspaceId = workspace.rows[0].id;
+
+    const users = await pool.query(
+      `INSERT INTO users (email, password_hash, name)
+       VALUES
+         ($1, $3, 'Public Issues Actor'),
+         ($2, $3, 'Public Issues Assignee')
+       RETURNING id, email`,
+      [
+        `public-issues-actor-${testRunId}@ship.local`,
+        `public-issues-assignee-${testRunId}@ship.local`,
+        await bcrypt.hash('password', 10),
+      ]
+    );
+    userId = users.rows.find((user) => user.email.includes('actor')).id;
+    assigneeId = users.rows.find((user) => user.email.includes('assignee')).id;
+
+    await pool.query<never>(
+      `INSERT INTO workspace_memberships (workspace_id, user_id, role)
+       VALUES ($1, $2, 'admin'), ($1, $3, 'member')`,
+      [workspaceId, userId, assigneeId]
+    );
+
+    await pool.query<never>(
+      `INSERT INTO oauth_apps (
+         workspace_id, owner_user_id, name, client_id, client_secret_hash,
+         redirect_uris, requested_scopes
+       )
+       VALUES ($1, $2, 'Public Issues App', $3, $4, $5, $6)`,
+      [
+        workspaceId,
+        userId,
+        clientId,
+        hashOAuthClientSecret(clientSecret),
+        ['https://client.example.com/callback'],
+        ['issues:write'],
+      ]
+    );
+    await issueToken(writeToken, ['issues:write']);
+    await issueToken(noScopeToken, []);
+
+    const issues = await pool.query(
+      `INSERT INTO documents (
+         workspace_id, document_type, title, properties, visibility, created_by
+       )
+       VALUES
+         ($1, 'issue', 'Unowned public issue', $2, 'workspace', $4),
+         ($1, 'issue', 'Already assigned public issue', $3, 'workspace', $4)
+       RETURNING id, title`,
+      [
+        workspaceId,
+        JSON.stringify({ priority: 'high' }),
+        JSON.stringify({ priority: 'high', assignee_id: assigneeId }),
+        userId,
+      ]
+    );
+    issueId = issues.rows.find((issue) => issue.title === 'Unowned public issue').id;
+    assignedIssueId = issues.rows.find((issue) => issue.title === 'Already assigned public issue').id;
+  });
+
+  it('requires issues:write and names the missing scope', async () => {
+    const response = await request(app)
+      .post(`/api/v1/issues/${issueId}/assign`)
+      .set('Authorization', `Bearer ${noScopeToken}`)
+      .set('x-request-id', 'req_public_issues_missing_write')
+      .send({ assignee_id: assigneeId });
+
+    expect(response.status).toBe(403);
+    expect(response.body).toMatchObject({
+      code: 'forbidden',
+      message: 'Missing required scope: issues:write',
+      details: { required_scope: 'issues:write' },
+      request_id: 'req_public_issues_missing_write',
+    });
+  });
+
+  it('assigns an unowned workspace issue and records history attribution to the OAuth app', async () => {
+    const response = await request(app)
+      .post(`/api/v1/issues/${issueId}/assign`)
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({ assignee_id: assigneeId });
+
+    expect(response.status).toBe(200);
+    expect(response.body).toMatchObject({
+      id: issueId,
+      title: 'Unowned public issue',
+      assignee_id: assigneeId,
+    });
+
+    const issue = await pool.query(
+      `SELECT properties->>'assignee_id' AS assignee_id
+       FROM documents
+       WHERE id = $1`,
+      [issueId]
+    );
+    expect(issue.rows[0].assignee_id).toBe(assigneeId);
+
+    const history = await pool.query(
+      `SELECT automated_by
+       FROM document_history
+       WHERE document_id = $1 AND field = 'assignee_id'
+       ORDER BY created_at DESC
+       LIMIT 1`,
+      [issueId]
+    );
+    expect(history.rows[0].automated_by).toBe(clientId);
+  });
+
+  it('returns a public conflict error when the issue is already assigned', async () => {
+    const response = await request(app)
+      .post(`/api/v1/issues/${assignedIssueId}/assign`)
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({ assignee_id: userId });
+
+    expect(response.status).toBe(409);
+    expect(response.body).toMatchObject({
+      code: 'validation_failed',
+      message: 'Issue already has an assignee',
+      details: { service_code: 'PRECONDITION_FAILED' },
+    });
+  });
+
+  async function issueToken(token: string, scopes: string[]): Promise<void> {
+    await pool.query<never>(
+      `INSERT INTO oauth_access_tokens (token_hash, client_id, user_id, workspace_id, scopes, expires_at)
+       VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '1 hour')`,
+      [hashOAuthToken(token), clientId, userId, workspaceId, scopes]
+    );
+  }
+});

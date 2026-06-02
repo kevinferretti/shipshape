@@ -74,6 +74,34 @@ describe('ShipClient', () => {
     });
   });
 
+  it('sends issue assignment requests through the public API', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({
+      id: 'issue-id',
+      title: 'Unowned issue',
+      assignee_id: 'assignee-id',
+      updated_at: '2026-01-01T00:00:00.000Z',
+    }));
+    const client = new ShipClient({
+      baseUrl: 'https://ship.example.com',
+      token: 'pf_at_test',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.issues.assign('issue/id', { assignee_id: 'assignee-id' })).resolves.toMatchObject({
+      id: 'issue-id',
+      assignee_id: 'assignee-id',
+    });
+
+    expect(fetchMock).toHaveBeenCalledWith(new URL('https://ship.example.com/api/v1/issues/issue%2Fid/assign'), {
+      method: 'POST',
+      headers: {
+        Authorization: 'Bearer pf_at_test',
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ assignee_id: 'assignee-id' }),
+    });
+  });
+
   it('sends webhook management requests through the public API', async () => {
     const fetchMock = vi.fn(async (input: URL | RequestInfo, init?: RequestInit) => {
       const url = input instanceof URL ? input : new URL(String(input));

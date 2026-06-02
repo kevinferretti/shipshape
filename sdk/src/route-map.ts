@@ -26,6 +26,11 @@ export const SDK_PUBLIC_ROUTE_METHODS = [
     sdkMethod: 'ShipClient.documents.create',
   },
   {
+    method: 'POST',
+    path: '/issues/:id/assign',
+    sdkMethod: 'ShipClient.issues.assign',
+  },
+  {
     method: 'GET',
     path: '/webhooks',
     sdkMethod: 'ShipClient.webhooks.list',

@@ -13,12 +13,15 @@ describe('public v1 SDK integration', () => {
   const clientSecret = `ship_oas_sdk_${testRunId}`;
   const readWriteToken = `pf_at_sdk_all_${testRunId}`;
   const readToken = `pf_at_sdk_read_${testRunId}`;
+  const issueWriteToken = `pf_at_sdk_issue_write_${testRunId}`;
 
   let server: http.Server;
   let baseUrl: string;
   let workspaceId: string;
   let userId: string;
+  let assigneeId: string;
   let existingDocId: string;
+  let issueId: string;
 
   beforeAll(async () => {
     const app = createApp();
@@ -47,10 +50,18 @@ describe('public v1 SDK integration', () => {
     );
     userId = user.rows[0].id;
 
+    const assignee = await pool.query(
+      `INSERT INTO users (email, password_hash, name)
+       VALUES ($1, $2, 'SDK Assignee')
+       RETURNING id`,
+      [`sdk-assignee-${testRunId}@ship.local`, await bcrypt.hash('password', 10)]
+    );
+    assigneeId = assignee.rows[0].id;
+
     await pool.query<never>(
       `INSERT INTO workspace_memberships (workspace_id, user_id, role)
-       VALUES ($1, $2, 'admin')`,
-      [workspaceId, userId]
+       VALUES ($1, $2, 'admin'), ($1, $3, 'member')`,
+      [workspaceId, userId, assigneeId]
     );
 
     await pool.query<never>(
@@ -65,12 +76,13 @@ describe('public v1 SDK integration', () => {
         clientId,
         hashOAuthClientSecret(clientSecret),
         ['https://client.example.com/callback'],
-        ['documents:read', 'documents:write'],
+        ['documents:read', 'documents:write', 'issues:write'],
       ]
     );
 
     await issueToken(readWriteToken, ['documents:read', 'documents:write']);
     await issueToken(readToken, ['documents:read']);
+    await issueToken(issueWriteToken, ['issues:write']);
 
     const doc = await pool.query(
       `INSERT INTO documents (
@@ -87,6 +99,21 @@ describe('public v1 SDK integration', () => {
       ]
     );
     existingDocId = doc.rows[0].id;
+
+    const issue = await pool.query(
+      `INSERT INTO documents (
+         workspace_id, document_type, title, properties, visibility,
+         created_by, created_at, updated_at
+       )
+       VALUES ($1, 'issue', 'SDK issue', $2, 'workspace', $3, NOW(), NOW())
+       RETURNING id`,
+      [
+        workspaceId,
+        JSON.stringify({ priority: 'high' }),
+        userId,
+      ]
+    );
+    issueId = issue.rows[0].id;
   });
 
   afterAll(async () => {
@@ -152,6 +179,16 @@ describe('public v1 SDK integration', () => {
         details: { required_scope: 'documents:write' },
       });
     }
+  });
+
+  it('supports issue assignment against the public issue route', async () => {
+    const client = new ShipClient({ baseUrl, token: issueWriteToken });
+
+    await expect(client.issues.assign(issueId, { assignee_id: assigneeId })).resolves.toMatchObject({
+      id: issueId,
+      title: 'SDK issue',
+      assignee_id: assigneeId,
+    });
   });
 
   async function issueToken(token: string, scopes: string[]): Promise<void> {

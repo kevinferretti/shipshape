@@ -46,7 +46,7 @@ describe('FleetGraph action proposals', () => {
       { rows: [pendingProposal({ payload: { assignee_id: assigneeId } })] },
       { rows: [{ id: 'membership' }] },
       { rows: [{ id: issueId, title: 'Unowned issue', properties: { priority: 'urgent' } }] },
-      { rows: [] },
+      { rows: [{ id: issueId, title: 'Unowned issue', assignee_id: assigneeId, updated_at: new Date('2026-05-28T12:00:01Z') }] },
       { rows: [pendingProposal({ status: 'executed', target_user_id: assigneeId, payload: { assignee_id: assigneeId } })] },
       { rows: [] },
       { rows: [] },

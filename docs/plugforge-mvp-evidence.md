@@ -62,3 +62,22 @@ deployment operator:
 
 OAuth secrets, bearer tokens, CI tokens, and database credentials must not be
 stored in this file, committed artifacts, MR text, or issue comments.
+
+## Agent-As-Citizen Evidence
+
+### FleetGraph OAuth Model
+
+FleetGraph uses a first-party OAuth app named `FleetGraph Agent` with a workspace-stable client id shaped as `ship_oac_fleetgraph_agent_<workspace_id_without_dashes>`.
+
+The agent uses a user-grant model, not client credentials. FleetGraph action execution is always triggered by an authenticated Ship user approving a pending proposal, so the API token minted for the SDK call is bound to that approving user and expires after five minutes. The first-party app is granted only `issues:write`, which is the scope required for the current state-changing agent operation.
+
+### Public API Coverage
+
+Current agent/MCP inventory for this proof:
+
+- FleetGraph contextual chat and proactive analysis read workspace, document, issue, project, sprint, and role context to build a prompt. Those reads remain internal to keep LLM behavior unchanged.
+- FleetGraph proposes `assign_issue` actions but does not mutate Ship data until a human approves.
+- Approved `assign_issue` actions are covered by `POST /api/v1/issues/:id/assign` and `ShipClient.issues.assign`.
+- Public audit rows for the SDK action include the FleetGraph app `client_id`, the approving `user_id`, route `POST /api/v1/issues/:id/assign`, and required scope `issues:write`.
+
+Final-scope gaps: public read endpoints for the full FleetGraph context graph and sprint write operations are not implemented here because the current executable FleetGraph action surface only requires issue assignment. Undocumented internal fallbacks remain unacceptable for agent mutations when `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true`.
