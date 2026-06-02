@@ -228,9 +228,12 @@ promote_next_sequence_issue() {
 
   if api_post \
     --form "ref=${CI_DEFAULT_BRANCH}" \
-    --form "variables[WORKFLOW]=codex_issue" \
-    --form "variables[CODEX_ISSUE_WORKER_ENABLED]=true" \
-    --form "variables[CODEX_ISSUE_IID]=${next_issue_iid}" \
+    --form "variables[][key]=WORKFLOW" \
+    --form "variables[][value]=codex_issue" \
+    --form "variables[][key]=CODEX_ISSUE_WORKER_ENABLED" \
+    --form "variables[][value]=true" \
+    --form "variables[][key]=CODEX_ISSUE_IID" \
+    --form "variables[][value]=${next_issue_iid}" \
     "${api_project_url}/pipeline" > "$pipeline_file"; then
     pipeline_web_url="$(jq -r '.web_url // ""' "$pipeline_file")"
     printf 'Triggered Codex issue worker pipeline for issue #%s: %s\n' \
