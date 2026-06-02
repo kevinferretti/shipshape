@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import { describe, expect, it } from 'vitest';
-import { verifyWebhook } from '../webhooks.js';
+import { SUPPORTED_WEBHOOK_EVENT_TYPES as SHARED_WEBHOOK_EVENT_TYPES } from '@ship/shared';
+import { SUPPORTED_WEBHOOK_EVENT_TYPES as SDK_WEBHOOK_EVENT_TYPES, verifyWebhook } from '../index.js';
 
 const secret = 'whsec_test_secret';
 
@@ -25,6 +26,12 @@ describe('verifyWebhook', () => {
       now: (timestamp + 301) * 1000,
       toleranceSeconds: 300,
     })).toBe(false);
+  });
+});
+
+describe('SUPPORTED_WEBHOOK_EVENT_TYPES', () => {
+  it('exposes the shared public webhook event contract', () => {
+    expect(SDK_WEBHOOK_EVENT_TYPES).toBe(SHARED_WEBHOOK_EVENT_TYPES);
   });
 });
 

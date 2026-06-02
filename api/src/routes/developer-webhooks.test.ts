@@ -4,6 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../app.js';
 import { pool } from '../db/client.js';
+import { REQUIRED_EVENT_TYPES } from '../platform/events/EventRegistry.js';
 import { hashOAuthClientSecret } from '../services/oauth-apps.js';
 import { DocumentService } from '../services/documents.js';
 
@@ -143,6 +144,22 @@ describe('Developer webhooks API', () => {
     ));
     expect(listed).toBeDefined();
     expect(listed).not.toHaveProperty('signing_secret');
+  });
+
+  it('allows a workspace admin to create a subscription for every registry event type', async () => {
+    const response = await request(app)
+      .post('/api/developer/webhooks')
+      .set('Cookie', adminSessionCookie)
+      .set('x-csrf-token', adminCsrfToken)
+      .send({
+        oauth_app_id: oauthAppId,
+        target_url: listenerUrl,
+        event_types: REQUIRED_EVENT_TYPES,
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.success).toBe(true);
+    expect(response.body.data.subscription.event_types).toEqual([...REQUIRED_EVENT_TYPES]);
   });
 
   it('rejects OAuth apps that did not request webhooks:manage', async () => {

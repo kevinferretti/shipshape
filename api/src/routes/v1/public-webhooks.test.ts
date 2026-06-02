@@ -5,6 +5,12 @@ import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { createApp } from '../../app.js';
 import { pool } from '../../db/client.js';
+import { inProcessEventBus } from '../../platform/events/InProcessEventBus.js';
+import {
+  REQUIRED_EVENT_TYPES,
+  type PlatformEvent,
+  type PlatformEventType,
+} from '../../platform/events/EventRegistry.js';
 import { hashOAuthClientSecret } from '../../services/oauth-apps.js';
 import { hashOAuthToken } from '../../services/oauth-flow.js';
 import { WebhookService, validateWebhookTarget } from '../../services/webhooks.js';
@@ -147,6 +153,51 @@ describe('public v1 webhooks API', () => {
     expect(list.body.data.some((subscription: { id: string }) => subscription.id === response.body.id)).toBe(true);
     expect(list.body.data.find((subscription: { id: string }) => subscription.id === response.body.id))
       .not.toHaveProperty('signing_secret');
+  });
+
+  it('accepts and delivers every registry webhook event type to matching subscriptions', async () => {
+    const response = await request(app)
+      .post('/api/v1/webhooks')
+      .set('Authorization', `Bearer ${manageToken}`)
+      .send({
+        target_url: listenerUrl,
+        event_types: REQUIRED_EVENT_TYPES,
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.event_types).toEqual([...REQUIRED_EVENT_TYPES]);
+
+    const events = REQUIRED_EVENT_TYPES.map((eventType) => platformEvent(eventType, workspaceId, userId));
+    for (const event of events) {
+      await inProcessEventBus.publish(event);
+    }
+
+    await waitFor(() => {
+      const receivedTypes = new Set(
+        receivedDeliveries
+          .map((delivery) => JSON.parse(delivery.rawBody) as PlatformEvent)
+          .filter((event) => events.some((expected) => expected.id === event.id))
+          .map((event) => event.type)
+      );
+      return REQUIRED_EVENT_TYPES.every((eventType) => receivedTypes.has(eventType));
+    }, 3000);
+
+    const deliveries = await waitFor(async () => {
+      const list = await request(app)
+        .get('/api/v1/webhooks/deliveries')
+        .query({ limit: 100 })
+        .set('Authorization', `Bearer ${manageToken}`);
+      expect(list.status).toBe(200);
+      const deliveredTypes = new Set(
+        list.body.data
+          .filter((row: { webhook_subscription_id: string }) => row.webhook_subscription_id === response.body.id)
+          .map((row: { event_type: string }) => row.event_type)
+      );
+      return REQUIRED_EVENT_TYPES.every((eventType) => deliveredTypes.has(eventType))
+        ? deliveredTypes
+        : undefined;
+    }, 3000);
+    expect([...deliveries].sort()).toEqual([...REQUIRED_EVENT_TYPES].sort());
   });
 
   it('rotates signing secrets and returns the new raw secret once', async () => {
@@ -524,6 +575,102 @@ function verifySignature(rawBody: string, header: string, secret: string): boole
     .update(`${parts.t}.${rawBody}`)
     .digest('hex');
   return parts.v1 === expected;
+}
+
+function platformEvent(type: PlatformEventType, workspaceId: string, userId: string): PlatformEvent {
+  const now = new Date().toISOString();
+  const document = {
+    id: crypto.randomUUID(),
+    workspace_id: workspaceId,
+    document_type: 'wiki',
+    title: `${type} document`,
+    visibility: 'workspace' as const,
+    created_by: userId,
+    created_at: now,
+    updated_at: now,
+  };
+  const documentIdentity = {
+    id: document.id,
+    workspace_id: document.workspace_id,
+    document_type: document.document_type,
+    title: document.title,
+  };
+  const issue = {
+    id: crypto.randomUUID(),
+    workspace_id: workspaceId,
+    title: `${type} issue`,
+    ticket_number: 25,
+    state: 'todo' as const,
+    priority: 'medium' as const,
+    assignee_id: userId,
+    sprint_id: null,
+    project_id: null,
+    created_at: now,
+    updated_at: now,
+  };
+  const issueIdentity = {
+    id: issue.id,
+    workspace_id: issue.workspace_id,
+    title: issue.title,
+    ticket_number: issue.ticket_number,
+  };
+  const sprint = {
+    id: crypto.randomUUID(),
+    workspace_id: workspaceId,
+    title: `${type} sprint`,
+    sprint_number: 25,
+    status: 'active' as const,
+    project_id: null,
+    start_date: '2026-06-01',
+    end_date: '2026-06-12',
+    created_at: now,
+    updated_at: now,
+  };
+
+  const base = {
+    id: crypto.randomUUID(),
+    schema_version: 1 as const,
+    occurred_at: now,
+  };
+
+  switch (type) {
+    case 'document.created':
+      return { ...base, type, data: { document } };
+    case 'document.updated':
+      return { ...base, type, data: { document, changed_fields: ['title'], updated_by: userId } };
+    case 'document.deleted':
+      return { ...base, type, data: { document: documentIdentity, deleted_by: userId, deleted_at: now } };
+    case 'issue.created':
+      return { ...base, type, data: { issue } };
+    case 'issue.assigned':
+      return {
+        ...base,
+        type,
+        data: {
+          issue: issueIdentity,
+          previous_assignee_id: null,
+          assignee_id: userId,
+          assigned_by: userId,
+          assigned_at: now,
+        },
+      };
+    case 'issue.status_changed':
+      return {
+        ...base,
+        type,
+        data: {
+          issue: issueIdentity,
+          previous_status: 'backlog',
+          status: 'todo',
+          changed_by: userId,
+          changed_at: now,
+        },
+      };
+    case 'sprint.started':
+      return { ...base, type, data: { sprint, started_by: userId, started_at: now } };
+    case 'sprint.completed':
+      return { ...base, type, data: { sprint: { ...sprint, status: 'completed' }, completed_by: userId, completed_at: now } };
+  }
 }
 
 async function waitFor<T>(getValue: () => T | Promise<T>, timeoutMs = 2000): Promise<NonNullable<T>> {

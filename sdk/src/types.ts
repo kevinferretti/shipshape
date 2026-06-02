@@ -1,3 +1,5 @@
+import { SUPPORTED_WEBHOOK_EVENT_TYPES, type WebhookEventType } from '@ship/shared';
+
 export type JsonValue =
   | null
   | boolean
@@ -217,7 +219,8 @@ export type ShipSprintTransition = ShipSprint & {
   snapshot_issue_count?: number;
 };
 
-export type WebhookEventType = 'document.created';
+export { SUPPORTED_WEBHOOK_EVENT_TYPES };
+export type { WebhookEventType };
 
 export type ShipWebhookSubscription = {
   id: string;
