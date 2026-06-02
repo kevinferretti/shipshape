@@ -1,0 +1,26 @@
+{
+  "name": "@ship/sdk",
+  "version": "0.0.0",
+  "private": true,
+  "description": "TypeScript SDK for the Ship public API",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.3",
+    "typescript": "^5.7.2",
+    "vitest": "^4.0.16"
+  }
+}

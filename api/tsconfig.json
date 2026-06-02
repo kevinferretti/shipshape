@@ -5,6 +5,8 @@
     "outDir": "./dist",
     "baseUrl": ".",
     "paths": {
+      "@ship/sdk": ["../sdk/dist/index.d.ts"],
+      "@ship/sdk/*": ["../sdk/dist/*"],
       "@ship/shared": ["../shared/dist"],
       "@ship/shared/*": ["../shared/dist/*"]
     }
