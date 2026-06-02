@@ -3,6 +3,7 @@ import type { Request } from 'express';
 import { pool } from '../db/client.js';
 import { SESSION_TIMEOUT_MS, ABSOLUTE_SESSION_TIMEOUT_MS } from '@ship/shared';
 import { hashOAuthClientSecret } from './oauth-apps.js';
+import { scopeRegistry } from '../platform/scopes/ScopeRegistry.js';
 
 export const AUTHORIZATION_REQUEST_TTL_MS = 10 * 60 * 1000;
 export const AUTHORIZATION_CODE_TTL_MS = 10 * 60 * 1000;
@@ -73,6 +74,10 @@ export function parseScopes(scope: unknown): string[] {
 }
 
 export function assertRequestedScopesAllowed(app: OAuthApp, scopes: string[]): boolean {
+  if (scopeRegistry.unregistered(scopes).length > 0) {
+    return false;
+  }
+
   const allowedScopes = new Set(app.requested_scopes ?? []);
   return scopes.every(scope => allowedScopes.has(scope));
 }

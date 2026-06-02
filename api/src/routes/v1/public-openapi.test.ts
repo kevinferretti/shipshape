@@ -54,7 +54,8 @@ describe('public v1 OpenAPI', () => {
       path: '/plugins/:pluginId',
       operationId: 'get_plugin',
       summary: 'Get plugin',
-      requiredScope: 'plugins:read',
+      requiredScope: 'documents:read',
+      authRequired: true,
       schemas: {
         params: z.object({ pluginId: z.string() }),
       },
@@ -75,6 +76,7 @@ describe('public v1 OpenAPI', () => {
       operationId: 'get_error_code_test',
       summary: 'Error code test route',
       requiredScope: null,
+      authRequired: false,
       errorResponses: [
         {
           status: 500,
@@ -105,7 +107,8 @@ describe('public v1 OpenAPI', () => {
       path: '/scoped-test',
       operationId: 'get_scoped_test',
       summary: 'Scoped test route',
-      requiredScope: 'plugins:read',
+      requiredScope: 'documents:read',
+      authRequired: true,
       errorResponses: [],
       paginated: false,
     };
@@ -116,7 +119,7 @@ describe('public v1 OpenAPI', () => {
       scheme: 'bearer',
     });
     expect(document.paths?.['/scoped-test']?.get?.security).toEqual([{ bearerAuth: [] }]);
-    expect(document.paths?.['/scoped-test']?.get?.['x-required-scope']).toBe('plugins:read');
+    expect(document.paths?.['/scoped-test']?.get?.['x-required-scope']).toBe('documents:read');
   });
 
   it('represents OAuth-required routes that do not require a specific scope', () => {

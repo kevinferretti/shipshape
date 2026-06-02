@@ -1,5 +1,6 @@
 import type { NextFunction, Request, Response } from 'express';
 import { ApiError } from '../api-errors/ApiError.js';
+import { scopeRegistry, type PublicScope } from './ScopeRegistry.js';
 
 export type PublicAuthContext = {
   app: {
@@ -26,7 +27,9 @@ export type PublicAuthenticatedRequest = Request & {
   publicAuth?: PublicAuthContext;
 };
 
-export function requireScope(requiredScope: string) {
+export function requireScope(requiredScope: PublicScope) {
+  scopeRegistry.assertRegistered(requiredScope);
+
   return (req: Request, _res: Response, next: NextFunction): void => {
     const scopes = (req as PublicAuthenticatedRequest).publicAuth?.scopes ?? [];
 
