@@ -15,7 +15,8 @@ ALTER TABLE webhook_deliveries
 
 UPDATE webhook_deliveries d
 SET signing_secret_ciphertext = s.signing_secret_ciphertext,
-    signing_secret_key_id = s.signing_secret_key_id
+    signing_secret_key_id = s.signing_secret_key_id,
+    signing_secret_version = s.signing_secret_version
 FROM webhook_subscriptions s
 WHERE d.webhook_subscription_id = s.id
   AND (d.signing_secret_ciphertext IS NULL OR d.signing_secret_key_id IS NULL);

@@ -262,6 +262,7 @@ export class WebhookService {
   static async replayDelivery(workspaceId: string, deliveryId: string): Promise<WebhookDeliveryDto | null> {
     const delivery = await loadDeliveryForAttempt(workspaceId, deliveryId);
     if (!delivery) return null;
+    if (delivery.status === 'pending') return null;
 
     const nextAttemptNumber = delivery.attempt_number + 1;
     const attemptedAt = new Date();
@@ -278,8 +279,9 @@ export class WebhookService {
            completed_at = NULL
        WHERE workspace_id = $1
          AND id = $2
+         AND status = $5
        RETURNING *`,
-      [workspaceId, deliveryId, nextAttemptNumber, attemptedAt]
+      [workspaceId, deliveryId, nextAttemptNumber, attemptedAt, delivery.status]
     );
     const updated = result.rows[0];
     if (!updated) return null;
@@ -291,14 +293,30 @@ export class WebhookService {
 
   static async processDueRetries(options: { now?: Date; limit?: number } = {}): Promise<number> {
     const result = await pool.query<WebhookDeliveryRow>(
-      `SELECT d.*, e.event_type, e.payload, e.platform_event_id
-       FROM webhook_deliveries d
-       JOIN webhook_events e ON e.id = d.webhook_event_id
-       WHERE d.status = 'failed'
-         AND d.next_attempt_at IS NOT NULL
-         AND d.next_attempt_at <= $1
-       ORDER BY d.next_attempt_at ASC, d.id ASC
-       LIMIT $2`,
+      `WITH claimed AS (
+         SELECT id
+         FROM webhook_deliveries
+         WHERE status = 'failed'
+           AND next_attempt_at IS NOT NULL
+           AND next_attempt_at <= $1
+         ORDER BY next_attempt_at ASC, id ASC
+         FOR UPDATE SKIP LOCKED
+         LIMIT $2
+       )
+       UPDATE webhook_deliveries d
+       SET status = 'pending',
+           attempt_number = d.attempt_number + 1,
+           response_status = NULL,
+           response_excerpt = NULL,
+           error_message = NULL,
+           latency_ms = NULL,
+           attempted_at = $1,
+           next_attempt_at = NULL,
+           completed_at = NULL
+       FROM claimed c, webhook_events e
+       WHERE d.id = c.id
+         AND e.id = d.webhook_event_id
+       RETURNING d.*, e.event_type, e.payload, e.platform_event_id`,
       [options.now ?? new Date(), options.limit ?? WEBHOOK_RETRY_BATCH_SIZE]
     );
 
@@ -484,6 +502,10 @@ async function markDeliveryAttemptStarted(deliveryId: string): Promise<void> {
            ELSE attempt_number
          END,
          status = 'pending',
+         response_status = NULL,
+         response_excerpt = NULL,
+         error_message = NULL,
+         latency_ms = NULL,
          attempted_at = $2,
          next_attempt_at = NULL,
          completed_at = NULL
