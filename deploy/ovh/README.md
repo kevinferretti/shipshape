@@ -18,11 +18,11 @@ The public origins for Ship and the audit viewer live in `api.env` and
 The public-facing app services attach to the external Docker network
 `edge-proxy` with stable aliases:
 
-| Service | Edge proxy alias |
-| --- | --- |
-| Ship web | `shipshape-web` |
-| Ship API | `shipshape-api` |
-| Audit API | `shipshape-audit-api` |
+| Service      | Edge proxy alias         |
+| ------------ | ------------------------ |
+| Ship web     | `shipshape-web`          |
+| Ship API     | `shipshape-api`          |
+| Audit API    | `shipshape-audit-api`    |
 | Audit viewer | `shipshape-audit-viewer` |
 
 Start or update the stack:
@@ -72,8 +72,31 @@ Health checks:
 docker compose -f deploy/ovh/docker-compose.yml exec -T api node -e "fetch('http://127.0.0.1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 docker compose -f deploy/ovh/docker-compose.yml exec -T audit-api node -e "fetch('http://127.0.0.1:4178/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 curl -fsS https://ship.demos.kevinferretti.com/health
+curl -fsS https://ship.demos.kevinferretti.com/api/v1/openapi.json
 curl -fsS https://audit.demos.kevinferretti.com/audit-api/health
 ```
+
+Plugforge grader OAuth app:
+
+```sh
+export GRADER_OAUTH_REDIRECT_URI=https://grader.example.com/oauth/callback
+export GRADER_OAUTH_WORKSPACE_ID="<deployment workspace UUID>"
+export GRADER_OAUTH_OWNER_EMAIL=dev@ship.local
+export GRADER_OAUTH_OUTPUT_PATH=/tmp/ship-grader-oauth.json
+pnpm plugforge:grader-app
+stat -c '%a %n' "$GRADER_OAUTH_OUTPUT_PATH"
+```
+
+The command creates or rotates the read-only `Plugforge Grader Read-Only` OAuth
+app and writes the one-time client secret to the required operator-controlled
+output path. Stdout contains only non-secret metadata, and the credential file is
+forced to mode `0600`. Use the safe handoff process in
+`docs/plugforge-mvp-review.md`; do not copy the secret into logs, commits,
+issues, or MR text.
+
+Use the workspace UUID for deployment preparation. Name-based selection is only
+for controlled single-workspace environments and fails if duplicate workspace
+names exist.
 
 FleetGraph deployment evidence:
 
