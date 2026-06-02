@@ -7,7 +7,8 @@ This is the quick reference for Shipshape's GitLab CI automation around Codex ag
 | Thing | Name or value | What it does |
 | --- | --- | --- |
 | Skip automated Codex MR review | `skip-codex-review/<name>` | Source branch prefix that prevents the Codex MR review and Codex review feedback jobs from running. Normal CI and human review still apply. |
-| Codex issue branch | `codex/issue-<issue-iid>-<pipeline-id>-<slug>` | Branch format created by `codex_issue_worker` when it claims a GitLab issue. |
+| Reviewed MR branch | any branch except `skip-codex-review/<name>` | Runs automated Codex review and, when enabled, the review feedback worker that can arm auto-merge after a no-findings review. |
+| Codex issue branch | `codex/issue-<issue-iid>-<pipeline-id>-<slug>` | Branch format created by `codex_issue_worker` when it claims a GitLab issue. These get extra provenance checks before automated fixups. |
 | Ready issue label | `codex:ready` | Issues with this label are eligible for the issue worker. |
 | Claimed issue label | `codex:working` | Temporary label while the issue worker is implementing an issue. |
 | MR-created issue label | `codex:mr-created` | Label applied after the issue worker opens or updates an MR. |
@@ -61,17 +62,11 @@ The job installs the Codex CLI, uses the dedicated `shipshape-codex-auth` runner
 - `codex-review.md`
 - `codex-review.env`
 
-The review job is `allow_failure: true`, so it should not block the MR by itself. The review output is still consumed by the feedback worker for Codex-created issue MRs.
+The review job is `allow_failure: true`, so it should not block the MR by itself. The review output is still consumed by the feedback worker for every reviewed same-project MR when `CODEX_REVIEW_FIXUP_ENABLED=true`.
 
 ## Review Feedback Worker
 
-`codex_review_feedback:merge_request` runs only for Codex issue-worker MRs:
-
-```text
-codex/issue-...
-```
-
-It is additionally gated by:
+`codex_review_feedback:merge_request` runs for reviewed MRs targeting `main`. It is gated by:
 
 - `CODEX_AUTH_POOL_RUNNER_ENABLED=true`
 - `CODEX_REVIEW_ENABLED=true`
@@ -79,7 +74,7 @@ It is additionally gated by:
 - MR target branch is `main`
 - Source branch does not start with `skip-codex-review/`
 
-The feedback worker reads the Codex review artifacts, validates the issue-worker provenance marker in the MR description, and refuses to run when the MR changes protected automation files:
+The feedback worker reads the Codex review artifacts, requires a same-project source branch it can safely push back to, and refuses to run when the MR changes protected automation files:
 
 - `.gitlab-ci.yml`
 - `scripts/codex-auth-pool.sh`
@@ -87,6 +82,8 @@ The feedback worker reads the Codex review artifacts, validates the issue-worker
 - `scripts/codex-mr-review.sh`
 - `scripts/codex-mr-feedback-worker.sh`
 - `scripts/codex-skill-prd-gaps.sh`
+
+For `codex/issue-...` branches, it also validates the signed issue-worker provenance marker in the MR description before it can arm auto-merge or push a fixup commit.
 
 If the review has no findings, it arms auto-merge. If the review has findings, the worker lets Codex apply a scoped fixup commit and pushes it back to the same branch. It repeats up to `CODEX_REVIEW_FIXUP_MAX_LOOPS` before allowing the MR to proceed.
 
