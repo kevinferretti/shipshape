@@ -526,4 +526,50 @@ describe('DeveloperPortalPage', () => {
       cursor: 'cursor-1',
     }));
   });
+
+  it('clears audit filter errors after a successful retry', async () => {
+    render(<DeveloperPortalPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'API Audit' }));
+    await screen.findByText('req-audit-1');
+
+    mocks.oauthAppsListAuditLogs.mockResolvedValueOnce({
+      success: false,
+      error: { message: 'Status must be an integer between 100 and 599' },
+    });
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: '700' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    expect(await screen.findByText('Status must be an integer between 100 and 599')).toBeInTheDocument();
+
+    mocks.oauthAppsListAuditLogs.mockResolvedValueOnce({
+      success: true,
+      data: {
+        logs: [
+          {
+            id: 'audit-3',
+            workspace_id: 'workspace-1',
+            oauth_app_id: 'app-1',
+            app_name: 'Webhook App',
+            client_id: 'ship_oac_existing',
+            user_id: 'user-1',
+            user_email: 'developer@example.com',
+            method: 'GET',
+            route: 'GET /api/v1/documents/audit',
+            scope: 'documents:read',
+            status: 200,
+            latency_ms: 8,
+            request_id: 'req-audit-3',
+            created_at: new Date().toISOString(),
+          },
+        ],
+        next_cursor: null,
+      },
+    });
+    fireEvent.change(screen.getByLabelText('Status'), { target: { value: '200' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    await screen.findByText('req-audit-3');
+    expect(screen.queryByText('Status must be an integer between 100 and 599')).not.toBeInTheDocument();
+  });
 });

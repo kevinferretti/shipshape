@@ -76,6 +76,7 @@ export function DeveloperPortalPage() {
 
     setAuditLogs((current) => append ? [...current, ...response.data!.logs] : response.data!.logs);
     setAuditNextCursor(response.data.next_cursor);
+    setError(null);
     return null;
   }
 
