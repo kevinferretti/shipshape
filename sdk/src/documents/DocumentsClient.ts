@@ -1,4 +1,5 @@
 import type { ShipClient } from '../ShipClient.js';
+import { paginateCursor } from '../pagination.js';
 import type {
   CreateDocumentInput,
   ListDocumentsOptions,
@@ -21,6 +22,10 @@ export class DocumentsClient {
     }
 
     return this.client.request<ListDocumentsResponse>('GET', '/documents', { query });
+  }
+
+  iterate(options: ListDocumentsOptions = {}): AsyncGenerator<ShipDocument, void, unknown> {
+    return paginateCursor(options, (pageOptions) => this.list(pageOptions));
   }
 
   async get(id: string): Promise<ShipDocument> {

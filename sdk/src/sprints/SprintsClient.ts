@@ -1,4 +1,5 @@
 import type { ShipClient } from '../ShipClient.js';
+import { paginateCursor } from '../pagination.js';
 import type {
   ListSprintsOptions,
   ListSprintsResponse,
@@ -23,6 +24,10 @@ export class SprintsClient {
     }
 
     return this.client.request<ListSprintsResponse>('GET', '/sprints', { query });
+  }
+
+  iterate(options: ListSprintsOptions = {}): AsyncGenerator<ShipSprint, void, unknown> {
+    return paginateCursor(options, (pageOptions) => this.list(pageOptions));
   }
 
   async get(id: string): Promise<ShipSprint> {

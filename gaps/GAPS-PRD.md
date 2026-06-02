@@ -130,11 +130,11 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **PRD expectation:** SDK exposes `client.documents`, `client.issues`, `client.sprints`, `client.webhooks`; OAuth helpers for authorization-code and device flows; pluggable token stores; async-iterator pagination; and cursor handling hidden from consumers.
 
-**Current evidence:** `ShipClient` has `documents`, `issues`, `webhooks`, `deviceLogin()`, `me()`, and a generic request method. There is no `sprints` client, no `authorizationCodeFlow()`, no SDK-provided in-memory/file/browser token stores, and no async iterator pagination.
+**Current evidence:** `ShipClient` has `documents`, `issues`, `sprints`, `webhooks`, `deviceLogin()`, `authorizationCodeFlow()`, `fromTokenStore()`, `me()`, SDK-provided memory/file/browser token stores, and a generic request method. Resource list clients expose async iterator pagination.
 
-**Gap:** The SDK is a useful MVP client but not the full developer-experience surface described in the PRD.
+**Gap:** The core SDK helper surface is now present. Remaining SDK gaps are tracked separately for verifier signature shape, typed error union, parity depth, package publishability, and install footprint.
 
-**Needed:** Add the missing resource clients, auth-code helper, token store implementations, automatic/assisted refresh handling, and async iterators such as `client.documents.iterate()`.
+**Needed:** Keep this entry closed unless new route/helper drift is found; continue with the adjacent SDK gap entries.
 
 ### 12. SDK webhook verifier signature does not match the PRD interface
 
