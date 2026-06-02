@@ -3,6 +3,10 @@ import cookie from 'cookie';
 import { ApiError } from '../../platform/api-errors/ApiError.js';
 import { publicErrorMiddleware } from '../../platform/api-errors/publicErrorMiddleware.js';
 import {
+  oauthBearerMiddleware,
+  type PublicAuthenticatedRequest,
+} from '../../platform/auth/oauthBearer.js';
+import {
   generatePublicOpenApiDocument,
   PublicOpenApiResponseSchema,
 } from '../../platform/openapi/generatePublicOpenApi.js';
@@ -59,6 +63,66 @@ router.use(rejectLegacyPublicAuth);
 router.get(publicOpenApiRoute.path, (_req, res) => {
   res.setHeader('Content-Type', 'application/json');
   res.send(generatePublicOpenApiDocument(publicRouteRegistry.list()));
+});
+
+export const publicMeRoute = definePublicRoute({
+  method: 'GET',
+  path: '/me',
+  operationId: 'get_public_me',
+  summary: 'Get OAuth-authenticated user context',
+  description: 'Returns the app, user, workspace, token, request, and granted scope context for the current OAuth access token.',
+  tags: ['Identity'],
+  requiredScope: null,
+  schemas: {},
+  errorResponses: [
+    {
+      status: 401,
+      code: 'missing_bearer',
+      description: 'OAuth bearer token is missing',
+    },
+    {
+      status: 401,
+      code: 'malformed_bearer',
+      description: 'OAuth bearer token is malformed',
+    },
+    {
+      status: 401,
+      code: 'invalid_token',
+      description: 'OAuth bearer token is invalid',
+    },
+    {
+      status: 401,
+      code: 'token_expired',
+      description: 'OAuth bearer token is expired',
+    },
+    {
+      status: 401,
+      code: 'revoked_app',
+      description: 'OAuth app has been revoked',
+    },
+    {
+      status: 401,
+      code: 'membership_invalid',
+      description: 'Workspace membership is no longer valid',
+    },
+  ],
+  paginated: false,
+});
+
+router.get(publicMeRoute.path, oauthBearerMiddleware, (req, res) => {
+  const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+  if (!publicAuth) {
+    throw new Error('Public auth context missing after OAuth bearer middleware');
+  }
+
+  res.json({
+    app: publicAuth.app,
+    user: publicAuth.user,
+    workspace: publicAuth.workspace,
+    scopes: publicAuth.scopes,
+    token_id: publicAuth.tokenId,
+    request_id: publicAuth.requestId,
+  });
 });
 
 export function publicRouteNotFound(_req: Request, _res: Response, next: NextFunction): void {

@@ -2,7 +2,24 @@ import type { NextFunction, Request, Response } from 'express';
 import { ApiError } from '../api-errors/ApiError.js';
 
 export type PublicAuthContext = {
+  app: {
+    id: string;
+    clientId: string;
+    name: string;
+  };
+  user: {
+    id: string;
+    email: string;
+    name: string;
+  };
+  workspace: {
+    id: string;
+    name: string;
+    role: string;
+  };
   scopes: readonly string[];
+  tokenId: string;
+  requestId: string;
 };
 
 export type PublicAuthenticatedRequest = Request & {

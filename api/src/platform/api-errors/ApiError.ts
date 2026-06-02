@@ -1,6 +1,11 @@
 export const PUBLIC_API_ERROR_CODES = [
   'unauthorized',
+  'missing_bearer',
+  'malformed_bearer',
+  'invalid_token',
   'token_expired',
+  'revoked_app',
+  'membership_invalid',
   'forbidden',
   'not_found',
   'validation_failed',
@@ -38,9 +43,15 @@ export class ApiError extends Error {
 export function defaultStatusForCode(code: ApiErrorCode): number {
   switch (code) {
     case 'unauthorized':
+    case 'missing_bearer':
+    case 'malformed_bearer':
+    case 'invalid_token':
     case 'token_expired':
-    case 'invalid_grant':
+    case 'revoked_app':
+    case 'membership_invalid':
       return 401;
+    case 'invalid_grant':
+      return 400;
     case 'forbidden':
       return 403;
     case 'not_found':
