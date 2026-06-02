@@ -170,30 +170,33 @@ router.post('/:id/rotate-secret', async (req: Request, res: Response): Promise<v
     assertAuthContext(req);
     assertUserContext(req);
 
-    const existingResult = await pool.query(
-      `SELECT id, name, client_id, client_secret_hash
-       FROM oauth_apps
-       WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL`,
-      [appId, req.workspaceId]
-    );
-    const existingApp = existingResult.rows[0];
-
-    if (!existingApp) {
-      res.status(HTTP_STATUS.NOT_FOUND).json({
-        success: false,
-        error: {
-          code: ERROR_CODES.NOT_FOUND,
-          message: 'OAuth app not found',
-        },
-      });
-      return;
-    }
-
-    const { rawSecret, secretHash } = generateOAuthClientSecret();
     const client = await pool.connect();
 
     try {
       await client.query<never>('BEGIN');
+      const existingResult = await client.query(
+        `SELECT id, name, client_id, client_secret_hash
+         FROM oauth_apps
+         WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL
+         FOR UPDATE`,
+        [appId, req.workspaceId]
+      );
+      const existingApp = existingResult.rows[0];
+
+      if (!existingApp) {
+        await client.query<never>('ROLLBACK');
+        res.status(HTTP_STATUS.NOT_FOUND).json({
+          success: false,
+          error: {
+            code: ERROR_CODES.NOT_FOUND,
+            message: 'OAuth app not found',
+          },
+        });
+        return;
+      }
+
+      const { rawSecret, secretHash } = generateOAuthClientSecret();
+
       await client.query<never>(
         `INSERT INTO oauth_app_secret_rotations (
            oauth_app_id, rotated_by_user_id, previous_client_secret_hash
@@ -204,9 +207,9 @@ router.post('/:id/rotate-secret', async (req: Request, res: Response): Promise<v
       const updatedResult = await client.query(
         `UPDATE oauth_apps
          SET client_secret_hash = $1, updated_at = NOW()
-         WHERE id = $2
+         WHERE id = $2 AND workspace_id = $3 AND revoked_at IS NULL
          RETURNING id, name, client_id, redirect_uris, requested_scopes, revoked_at, created_at, updated_at`,
-        [secretHash, appId]
+        [secretHash, appId, req.workspaceId]
       );
       await client.query<never>('COMMIT');
 
