@@ -57,6 +57,8 @@ deployment operator:
 | Bundle size evidence                  | `pnpm audit:bundle`                                                                                                         | JSON artifact with bundle sizes and timestamp.                                                                                   |
 | Query count evidence                  | `pnpm audit:db`                                                                                                             | JSON artifact with query-count findings and timestamp.                                                                           |
 | Audit test evidence                   | `pnpm audit:tests`                                                                                                          | JSON artifact with test-run summary and timestamp.                                                                               |
+| TTFE local drill                      | `pnpm drill ttfe`                                                                                                           | Passing output with timings for setup, device login, webhook subscription, `ship docs create --title hello`, webhook arrival, SDK signature verification, `ship webhooks tail`, and replay. |
+| TTFE public smoke                     | Writable deployment test app plus the public smoke commands in [`DEPLOYMENT.md`](../DEPLOYMENT.md).                        | Terminal event arrival, portal or public replay success, and SDK verification of the signed event.                               |
 
 OAuth secrets, bearer tokens, CI tokens, and database credentials must not be
 stored in this file, committed artifacts, MR text, or issue comments.

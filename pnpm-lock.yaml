@@ -29,6 +29,9 @@ importers:
 
   .:
     devDependencies:
+      '@ship/sdk':
+        specifier: workspace:*
+        version: link:sdk
       '@axe-core/playwright':
         specifier: ^4.11.0
         version: 4.11.0(playwright-core@1.57.0)

@@ -54,10 +54,12 @@
     "audit:platform:worker": "pnpm --filter @ship/audit-schema build && pnpm --filter @ship/audit-worker worker",
     "plugforge:openapi": "pnpm --filter @ship/api plugforge:openapi",
     "plugforge:grader-app": "pnpm --filter @ship/api plugforge:grader-app",
+    "drill": "node scripts/drill.mjs",
     "prepare": "husky",
     "postinstall": "git config merge.ours.driver true && (command -v comply >/dev/null 2>&1 || echo '\\n⚠️  comply CLI not installed - pre-commit hooks require it\\n   Install with: pip install comply-cli\\n')"
   },
   "devDependencies": {
+    "@ship/sdk": "workspace:*",
     "@axe-core/playwright": "^4.11.0",
     "@playwright/test": "^1.57.0",
     "@testcontainers/postgresql": "^11.11.0",

@@ -29,6 +29,19 @@ type DocsCreateArgs = DocsArgs & {
   title: string;
 };
 
+type WebhooksArgs = {
+  baseUrl: string;
+};
+
+type WebhooksTailArgs = WebhooksArgs & {
+  limit: number;
+  pollIntervalMs: number;
+  timeoutMs: number;
+  once: boolean;
+  ignoreExisting: boolean;
+  afterAttemptedAt?: number;
+};
+
 export async function runCli(argv: string[]): Promise<void> {
   const [command, ...rest] = argv;
 
@@ -39,6 +52,11 @@ export async function runCli(argv: string[]): Promise<void> {
 
   if (command === 'docs') {
     await docs(rest);
+    return;
+  }
+
+  if (command === 'webhooks') {
+    await webhooks(rest);
     return;
   }
 
@@ -96,6 +114,60 @@ async function docs(argv: string[]): Promise<void> {
   printUsage();
   if (subcommand && subcommand !== 'help' && subcommand !== '--help' && subcommand !== '-h') {
     throw new Error(`Unknown docs command: ${subcommand}`);
+  }
+}
+
+async function webhooks(argv: string[]): Promise<void> {
+  const [subcommand, ...rest] = argv;
+
+  try {
+    if (subcommand === 'tail') {
+      const args = parseWebhooksTailArgs(rest);
+      const client = await createAuthenticatedClient(args.baseUrl);
+      const printedStatuses = new Map<string, string>();
+      const startedAt = Date.now();
+      let printedAny = false;
+
+      while (Date.now() - startedAt <= args.timeoutMs) {
+        const deliveries = await client.webhooks.listDeliveries({ limit: args.limit });
+        const ordered = [...deliveries.data].reverse();
+        let printed = false;
+
+        for (const delivery of ordered) {
+          const attemptedAt = Date.parse(delivery.attempted_at);
+          if (args.ignoreExisting && attemptedAt < startedAt) continue;
+          if (args.afterAttemptedAt !== undefined && attemptedAt < args.afterAttemptedAt) continue;
+          if (args.once && !isTerminalWebhookDeliveryStatus(delivery.status)) continue;
+          if (printedStatuses.get(delivery.id) === delivery.status) continue;
+
+          printJson(delivery);
+          printedStatuses.set(delivery.id, delivery.status);
+          printed = true;
+          printedAny = true;
+        }
+
+        if (args.once && printed) {
+          return;
+        }
+
+        if (args.once && Date.now() - startedAt >= args.timeoutMs) {
+          break;
+        }
+
+        await sleep(args.pollIntervalMs);
+      }
+      if (args.once && !printedAny) {
+        throw new Error(`No webhook delivery received within ${args.timeoutMs}ms.`);
+      }
+      return;
+    }
+  } catch (error) {
+    throw formatCliError(error);
+  }
+
+  printUsage();
+  if (subcommand && subcommand !== 'help' && subcommand !== '--help' && subcommand !== '-h') {
+    throw new Error(`Unknown webhooks command: ${subcommand}`);
   }
 }
 
@@ -223,6 +295,64 @@ function parseDocsCreateArgs(argv: string[]): DocsCreateArgs {
   return args;
 }
 
+function parseWebhooksTailArgs(argv: string[]): WebhooksTailArgs {
+  const args: WebhooksTailArgs = {
+    baseUrl: process.env.SHIP_BASE_URL ?? 'http://localhost:3000',
+    limit: 20,
+    pollIntervalMs: 1000,
+    timeoutMs: 30000,
+    once: false,
+    ignoreExisting: false,
+  };
+
+  for (let index = 0; index < argv.length; index += 1) {
+    const arg = argv[index];
+    if (arg === '--base-url') {
+      args.baseUrl = requireValue(argv, index, arg);
+      index += 1;
+      continue;
+    }
+
+    if (arg === '--limit') {
+      args.limit = parsePositiveInteger(requireValue(argv, index, arg), arg);
+      index += 1;
+      continue;
+    }
+
+    if (arg === '--poll-interval-ms') {
+      args.pollIntervalMs = parsePositiveInteger(requireValue(argv, index, arg), arg);
+      index += 1;
+      continue;
+    }
+
+    if (arg === '--timeout-ms') {
+      args.timeoutMs = parsePositiveInteger(requireValue(argv, index, arg), arg);
+      index += 1;
+      continue;
+    }
+
+    if (arg === '--once') {
+      args.once = true;
+      continue;
+    }
+
+    if (arg === '--ignore-existing') {
+      args.ignoreExisting = true;
+      continue;
+    }
+
+    if (arg === '--after-attempted-at') {
+      args.afterAttemptedAt = parseDateTime(requireValue(argv, index, arg), arg);
+      index += 1;
+      continue;
+    }
+
+    throw new Error(`Unknown webhooks tail option: ${arg ?? ''}`);
+  }
+
+  return args;
+}
+
 function parseDocsCommandArgs(argv: string[], commandName: string): { baseUrl: string; positional: string[] } {
   const positional: string[] = [];
   let baseUrl = process.env.SHIP_BASE_URL ?? 'http://localhost:3000';
@@ -265,8 +395,25 @@ function parsePositiveInteger(value: string, flag: string): number {
   return parsed;
 }
 
+function parseDateTime(value: string, flag: string): number {
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) {
+    throw new Error(`${flag} requires an ISO timestamp`);
+  }
+
+  return parsed;
+}
+
 function printJson(value: unknown): void {
   console.log(JSON.stringify(value, null, 2));
+}
+
+function sleep(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function isTerminalWebhookDeliveryStatus(status: string): boolean {
+  return status === 'success' || status === 'failed' || status === 'dlq';
 }
 
 function formatCliError(error: unknown): Error {
@@ -309,4 +456,5 @@ function printUsage(): void {
   console.log('  ship docs ls [--base-url <url>] [--limit <n>] [--cursor <cursor>]');
   console.log('  ship docs get <id> [--base-url <url>]');
   console.log('  ship docs create --title <title> [--base-url <url>]');
+  console.log('  ship webhooks tail [--base-url <url>] [--limit <n>] [--once] [--ignore-existing] [--after-attempted-at <iso>] [--timeout-ms <ms>] [--poll-interval-ms <ms>]');
 }
