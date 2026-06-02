@@ -90,6 +90,54 @@ describe('DocumentService', () => {
     );
   });
 
+  it('lists public wiki documents with stable cursor ordering and workspace visibility only', async () => {
+    vi.mocked(pool.query).mockResolvedValueOnce({
+      rows: [
+        {
+          id: documentId,
+          created_at: new Date('2026-01-02T00:00:00.123Z'),
+          created_at_cursor: '2026-01-02T00:00:00.123456Z',
+        },
+        {
+          id: parentId,
+          created_at: new Date('2026-01-01T00:00:00.000Z'),
+          created_at_cursor: '2026-01-01T00:00:00.000000Z',
+        },
+      ],
+    } as never);
+
+    const page = await DocumentService.listPublicWikiDocuments({
+      workspaceId,
+      limit: 1,
+      cursor: {
+        id: '00000000-0000-4000-8000-000000000005',
+        timestamp: '2026-01-03T00:00:00.000Z',
+      },
+    });
+
+    expect(page.documents).toEqual([{
+      id: documentId,
+      created_at: new Date('2026-01-02T00:00:00.123Z'),
+      created_at_cursor: '2026-01-02T00:00:00.123456Z',
+    }]);
+    expect(page.nextCursorSource).toEqual({
+      id: documentId,
+      timestamp: '2026-01-02T00:00:00.123456Z',
+    });
+    expect(pool.query).toHaveBeenCalledWith(
+      expect.stringContaining('created_at_cursor'),
+      [
+        workspaceId,
+        '2026-01-03T00:00:00.000Z',
+        '00000000-0000-4000-8000-000000000005',
+        2,
+      ]
+    );
+    expect(String(vi.mocked(pool.query).mock.calls[0]?.[0])).toContain("AND visibility = 'workspace'");
+    expect(String(vi.mocked(pool.query).mock.calls[0]?.[0])).toContain('ORDER BY created_at DESC, id DESC');
+    expect(String(vi.mocked(pool.query).mock.calls[0]?.[0])).toContain('(created_at, id) < ($2::timestamptz, $3::uuid)');
+  });
+
   it('creates wiki documents in one transaction with inherited visibility and associations', async () => {
     const newDoc = { id: documentId, title: 'Child wiki', visibility: 'private' };
     const client = mockClient([
