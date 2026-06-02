@@ -61,6 +61,17 @@ export type DeleteDocumentInput = {
   workspaceId: string;
 };
 
+export type CommittedDocumentUpdateInput = {
+  document: any;
+  changedFields: string[];
+  updatedBy: string | null;
+};
+
+export type CommittedDocumentDeleteInput = {
+  document: any;
+  deletedBy: string | null;
+};
+
 export type GetVisibleDocumentInput = {
   id: string;
   userId: string;
@@ -99,6 +110,17 @@ export class DocumentService {
 
   static resetEventBusForTesting(): void {
     eventBus = inProcessEventBus;
+  }
+
+  static async publishCommittedUpdate(input: CommittedDocumentUpdateInput): Promise<void> {
+    if (input.changedFields.length === 0) {
+      return;
+    }
+    await publishEvent(buildDocumentUpdatedEvent(input.document, input.changedFields, input.updatedBy));
+  }
+
+  static async publishCommittedDelete(input: CommittedDocumentDeleteInput): Promise<void> {
+    await publishEvent(buildDocumentDeletedEvent(input.document, input.deletedBy));
   }
 
   static async createWikiDocument(input: Omit<CreateDocumentInput, 'documentType'>): Promise<any> {
@@ -238,7 +260,7 @@ export class DocumentService {
       client.release();
     }
 
-    await publishEvent(buildDocumentUpdatedEvent(document, changedFields, input.userId));
+    await this.publishCommittedUpdate({ document, changedFields, updatedBy: input.userId });
     return document;
   }
 
@@ -284,7 +306,7 @@ export class DocumentService {
     }
 
     if (deletedDocument) {
-      await publishEvent(buildDocumentDeletedEvent(deletedDocument, input.userId));
+      await this.publishCommittedDelete({ document: deletedDocument, deletedBy: input.userId });
     }
     return true;
   }

@@ -123,6 +123,15 @@ export class SprintService {
   static async complete(input: { workspaceId: string; sprintId: string; actorUserId?: string | null }): Promise<PublicSprintTransitionResult> {
     return transitionSprint(input, 'completed');
   }
+
+  static async publishCommittedTransition(input: {
+    workspaceId: string;
+    sprint: PublicSprint;
+    nextStatus: 'active' | 'completed';
+    actorUserId?: string | null;
+  }): Promise<void> {
+    await publishEvent(buildSprintTransitionEvent(input, input.sprint, input.nextStatus));
+  }
 }
 
 async function transitionSprint(

@@ -12,6 +12,8 @@ import {
   type BelongsToEntry,
 } from '../utils/document-crud.js';
 import { broadcastToUser } from '../collaboration/index.js';
+import { DocumentService } from '../services/documents.js';
+import { PublicIssueService } from '../services/issues.js';
 
 type RouterType = ReturnType<typeof Router>;
 const router: RouterType = Router();
@@ -677,6 +679,12 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
       }
     }
 
+    await PublicIssueService.publishCommittedCreate({
+      workspaceId: req.workspaceId,
+      row: result.rows[0],
+      belongsTo: belongs_to,
+    });
+
     // Get the belongs_to associations with display info
     const belongsToResult = await getBelongsToAssociations(newIssueId);
 
@@ -1024,6 +1032,14 @@ router.patch('/:id', authMiddleware, async (req: Request, res: Response) => {
 
     const issue = extractIssueFromRow(row);
     const belongsTo = await getBelongsToAssociations(id);
+    await PublicIssueService.publishCommittedEvents({
+      workspaceId,
+      actorUserId: userId,
+      row,
+      belongsTo,
+      previousState: currentProps.state || null,
+      previousAssigneeId: currentProps.assignee_id ?? null,
+    });
 
     // Broadcast accountability update when an action item issue is completed
     if (isClosingIssue && wasNotClosed) {
@@ -1186,13 +1202,14 @@ router.post('/bulk', authMiddleware, async (req: Request, res: Response) => {
 
     // Verify all issues exist and user has access
     const accessCheck = await client.query(
-      `SELECT id FROM documents
+      `SELECT id, properties FROM documents
        WHERE id = ANY($1) AND workspace_id = $2 AND document_type = 'issue'
          AND ${VISIBILITY_FILTER_SQL('documents', '$3', '$4')}`,
       [ids, workspaceId, userId, isAdmin]
     );
 
     const accessibleIds = new Set(accessCheck.rows.map(r => r.id));
+    const previousById = new Map(accessCheck.rows.map(r => [r.id, r.properties || {}]));
     const failed: { id: string; error: string }[] = [];
 
     for (const id of ids) {
@@ -1357,6 +1374,25 @@ router.post('/bulk', authMiddleware, async (req: Request, res: Response) => {
       };
     });
 
+    if (action === 'update' && updates && (updates.state !== undefined || updates.assignee_id !== undefined)) {
+      for (const row of result.rows) {
+        const previousProps = previousById.get(row.id) || {};
+        await PublicIssueService.publishCommittedEvents({
+          workspaceId,
+          actorUserId: userId,
+          row,
+          previousState: updates.state !== undefined ? previousProps.state || null : row.properties?.state || null,
+          previousAssigneeId: updates.assignee_id !== undefined ? previousProps.assignee_id ?? null : row.properties?.assignee_id ?? null,
+        });
+      }
+    }
+
+    if (action === 'delete') {
+      for (const row of result.rows) {
+        await DocumentService.publishCommittedDelete({ document: row, deletedBy: userId });
+      }
+    }
+
     res.json({ updated, failed });
   } catch (err) {
     await client.query<never>('ROLLBACK');
@@ -1381,7 +1417,7 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
 
     // First verify user can access the issue and check if system-generated
     const accessCheck = await pool.query(
-      `SELECT id, properties FROM documents
+      `SELECT id, workspace_id, document_type, title, properties FROM documents
        WHERE id = $1 AND workspace_id = $2 AND document_type = 'issue'
          AND ${VISIBILITY_FILTER_SQL('documents', '$3', '$4')}`,
       [id, workspaceId, userId, isAdmin]
@@ -1408,6 +1444,8 @@ router.delete('/:id', authMiddleware, async (req: Request, res: Response) => {
       'DELETE FROM documents WHERE id = $1 AND workspace_id = $2 AND document_type = \'issue\'',
       [id, workspaceId]
     );
+
+    await DocumentService.publishCommittedDelete({ document: accessCheck.rows[0], deletedBy: userId });
 
     res.status(204).send();
   } catch (err) {
@@ -1457,6 +1495,14 @@ router.post('/:id/accept', authMiddleware, async (req: Request, res: Response) =
        RETURNING *`,
       [id, workspaceId, JSON.stringify(newProps)]
     );
+
+    await PublicIssueService.publishCommittedEvents({
+      workspaceId,
+      actorUserId: userId,
+      row: result.rows[0],
+      previousState: 'triage',
+      previousAssigneeId: props.assignee_id ?? null,
+    });
 
     // Log the state change
     await logDocumentChange(id!, 'state', 'triage', 'backlog', req.userId);
@@ -1672,6 +1718,14 @@ router.post('/:id/reject', authMiddleware, async (req: Request, res: Response) =
        RETURNING *`,
       [id, workspaceId, JSON.stringify(newProps)]
     );
+
+    await PublicIssueService.publishCommittedEvents({
+      workspaceId,
+      actorUserId: userId,
+      row: result.rows[0],
+      previousState: 'triage',
+      previousAssigneeId: props.assignee_id ?? null,
+    });
 
     // Log the state change
     await logDocumentChange(id!, 'state', 'triage', 'cancelled', req.userId);

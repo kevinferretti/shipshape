@@ -145,6 +145,15 @@ export type UpdatePublicIssueStatusInput = {
   state: PublicIssueState;
 };
 
+export type CommittedIssueEventsInput = {
+  workspaceId: string;
+  actorUserId: string | null;
+  row: any;
+  belongsTo?: BelongsToEntry[];
+  previousState?: PublicIssueState | string | null;
+  previousAssigneeId?: string | null;
+};
+
 export class PublicIssueService {
   static setEventBusForTesting(bus: IEventBus): void {
     eventBus = bus;
@@ -284,6 +293,40 @@ export class PublicIssueService {
       automatedBy: input.automatedBy,
       state: input.state,
     });
+  }
+
+  static async publishCommittedCreate(input: {
+    workspaceId: string;
+    row: any;
+    belongsTo?: BelongsToEntry[];
+  }): Promise<void> {
+    const issue = toPublicIssue(input.row, input.belongsTo ?? []);
+    await publishEvent(buildIssueCreatedEvent(input.workspaceId, issue));
+  }
+
+  static async publishCommittedEvents(input: CommittedIssueEventsInput): Promise<void> {
+    const belongsTo = input.belongsTo ?? await getBelongsToAssociations(input.row.id);
+    const issue = toPublicIssue(input.row, belongsTo);
+    const currentState = issue.state;
+    const previousState = normalizeIssueState(input.previousState);
+    if (previousState && previousState !== currentState) {
+      await publishEvent(buildIssueStatusChangedEvent(
+        { workspaceId: input.workspaceId, actorUserId: input.actorUserId },
+        issue,
+        { previousStatus: previousState, status: currentState }
+      ));
+    }
+
+    const currentAssigneeId = issue.assignee_id ?? null;
+    const previousAssigneeId = input.previousAssigneeId ?? null;
+    if (input.previousAssigneeId !== undefined && previousAssigneeId !== currentAssigneeId) {
+      await publishEvent(buildIssueAssignedEvent(
+        { workspaceId: input.workspaceId, actorUserId: input.actorUserId },
+        issue,
+        previousAssigneeId,
+        currentAssigneeId
+      ));
+    }
   }
 }
 
@@ -733,6 +776,13 @@ function toIso(value: unknown): string {
   return value instanceof Date ? value.toISOString() : new Date(String(value)).toISOString();
 }
 
+function normalizeIssueState(value: PublicIssueState | string | null | undefined): PublicIssueState | null {
+  if (typeof value !== 'string') {
+    return null;
+  }
+  return PUBLIC_ISSUE_STATES.includes(value as PublicIssueState) ? value as PublicIssueState : null;
+}
+
 function buildIssueCreatedEvent(workspaceId: string, issue: PublicIssue): PlatformEvent {
   const occurredAt = issue.created_at;
   return {
@@ -747,7 +797,7 @@ function buildIssueCreatedEvent(workspaceId: string, issue: PublicIssue): Platfo
 }
 
 function buildIssueAssignedEvent(
-  input: Pick<AssignIssueInput, 'workspaceId' | 'actorUserId'> & { automatedBy?: string | null },
+  input: { workspaceId: string; actorUserId: string | null; automatedBy?: string | null },
   issue: AssignedIssue | PublicIssue,
   previousAssigneeId: string | null = null,
   assigneeId: string | null = 'assignee_id' in issue ? issue.assignee_id : null
@@ -774,7 +824,7 @@ function buildIssueAssignedEvent(
 }
 
 function buildIssueStatusChangedEvent(
-  input: Pick<UpdatePublicIssueInput, 'workspaceId' | 'actorUserId'>,
+  input: { workspaceId: string; actorUserId: string | null },
   issue: PublicIssue,
   change: { previousStatus: PublicIssueState; status: PublicIssueState }
 ): PlatformEvent {

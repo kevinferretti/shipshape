@@ -7,6 +7,7 @@ import { handleVisibilityChange, handleDocumentConversion, invalidateDocumentCac
 import { extractHypothesisFromContent, extractSuccessCriteriaFromContent, extractVisionFromContent, extractGoalsFromContent, checkDocumentCompleteness } from '../utils/extractHypothesis.js';
 import { loadContentFromYjsState } from '../utils/yjsConverter.js';
 import { DocumentService } from '../services/documents.js';
+import { PublicIssueService } from '../services/issues.js';
 
 type RouterType = ReturnType<typeof Router>;
 const router: RouterType = Router();
@@ -550,6 +551,7 @@ router.patch('/:id', authMiddleware, validateDocumentIdParam, async (req: Reques
 
     const updates: string[] = [];
     const values: any[] = [];
+    const changedFields: string[] = [];
     let paramIndex = 1;
 
     // Track extracted values from content (content is source of truth)
@@ -563,10 +565,12 @@ router.patch('/:id', authMiddleware, validateDocumentIdParam, async (req: Reques
     if (data.title !== undefined) {
       updates.push(`title = $${paramIndex++}`);
       values.push(data.title);
+      changedFields.push('title');
     }
     if (data.content !== undefined) {
       updates.push(`content = $${paramIndex++}`);
       values.push(JSON.stringify(data.content));
+      changedFields.push('content');
       // Clear yjs_state when content is updated via API
       // This forces the collaboration server to regenerate Yjs state from new content
       updates.push(`yjs_state = NULL`);
@@ -581,12 +585,14 @@ router.patch('/:id', authMiddleware, validateDocumentIdParam, async (req: Reques
     if (data.parent_id !== undefined) {
       updates.push(`parent_id = $${paramIndex++}`);
       values.push(data.parent_id);
+      changedFields.push('parent_id');
     }
     // Note: program_id is handled via document_associations table (see below)
     // Note: sprint_id is handled via document_associations table (see below)
     if (data.position !== undefined) {
       updates.push(`position = $${paramIndex++}`);
       values.push(data.position);
+      changedFields.push('position');
     }
 
     // Extract top-level issue/project/sprint fields that should be stored in properties
@@ -685,10 +691,12 @@ router.patch('/:id', authMiddleware, validateDocumentIdParam, async (req: Reques
 
       updates.push(`properties = $${paramIndex++}`);
       values.push(JSON.stringify(newProps));
+      changedFields.push('properties');
     }
     if (data.visibility !== undefined) {
       updates.push(`visibility = $${paramIndex++}`);
       values.push(data.visibility);
+      changedFields.push('visibility');
     }
 
     // Handle document_type change
@@ -708,6 +716,7 @@ router.patch('/:id', authMiddleware, validateDocumentIdParam, async (req: Reques
 
       updates.push(`document_type = $${paramIndex++}`);
       values.push(data.document_type);
+      changedFields.push('document_type');
 
       // When changing to 'issue', assign a ticket number if not already present
       if (data.document_type === 'issue' && !existing.ticket_number) {
@@ -726,6 +735,7 @@ router.patch('/:id', authMiddleware, validateDocumentIdParam, async (req: Reques
         const ticketNumber = ticketResult.rows[0].next_number;
         updates.push(`ticket_number = $${paramIndex++}`);
         values.push(ticketNumber);
+        changedFields.push('ticket_number');
       }
 
       // When changing from 'issue' to another type, preserve ticket_number for reference
@@ -763,6 +773,7 @@ router.patch('/:id', authMiddleware, validateDocumentIdParam, async (req: Reques
             'DELETE FROM document_associations WHERE document_id = $1 AND related_id = $2 AND relationship_type = $3',
             [id, row.related_id, row.relationship_type]
           );
+          changedFields.push('belongs_to');
         }
       }
 
@@ -774,6 +785,7 @@ router.patch('/:id', authMiddleware, validateDocumentIdParam, async (req: Reques
             'INSERT INTO document_associations (document_id, related_id, relationship_type) VALUES ($1, $2, $3) ON CONFLICT DO NOTHING',
             [id, bt.id, bt.type]
           );
+          changedFields.push('belongs_to');
         }
       }
     }
@@ -785,6 +797,7 @@ router.patch('/:id', authMiddleware, validateDocumentIdParam, async (req: Reques
         `DELETE FROM document_associations WHERE document_id = $1 AND relationship_type = 'sprint'`,
         [id]
       );
+      changedFields.push('belongs_to');
 
       // Add new sprint association if sprint_id is not null
       if (data.sprint_id !== null) {
@@ -810,6 +823,7 @@ router.patch('/:id', authMiddleware, validateDocumentIdParam, async (req: Reques
         `DELETE FROM document_associations WHERE document_id = $1 AND relationship_type = 'program'`,
         [id]
       );
+      changedFields.push('belongs_to');
 
       // Add new program association if program_id is not null
       if (data.program_id !== null) {
@@ -922,6 +936,23 @@ router.patch('/:id', authMiddleware, validateDocumentIdParam, async (req: Reques
     await client.query<never>('COMMIT');
 
     // Post-commit operations (non-transactional)
+    const uniqueChangedFields = [...new Set(changedFields)];
+    await DocumentService.publishCommittedUpdate({
+      document: result.rows[0],
+      changedFields: uniqueChangedFields,
+      updatedBy: userId,
+    });
+
+    const updatedProps = result.rows[0].properties || {};
+    if (existing.document_type === 'issue') {
+      await PublicIssueService.publishCommittedEvents({
+        workspaceId,
+        actorUserId: userId,
+        row: result.rows[0],
+        previousState: existing.properties?.state || null,
+        previousAssigneeId: existing.properties?.assignee_id ?? null,
+      });
+    }
 
     // Invalidate collaboration cache when content is updated via API
     if (contentUpdated) {
@@ -951,7 +982,7 @@ router.patch('/:id', authMiddleware, validateDocumentIdParam, async (req: Reques
 
     // Flatten properties for backwards compatibility (match GET endpoint format)
     const updatedDoc = result.rows[0];
-    const props = updatedDoc.properties || {};
+    const props = updatedProps;
 
     // Get owner details for projects (owner_id is a user_id, lookup person document by user_id)
     // Return user_id as id so PersonCombobox can match correctly
@@ -1023,7 +1054,7 @@ router.delete('/:id', authMiddleware, validateDocumentIdParam, async (req: Reque
     }
 
     const result = await pool.query(
-      'DELETE FROM documents WHERE id = $1 AND workspace_id = $2 RETURNING id',
+      'DELETE FROM documents WHERE id = $1 AND workspace_id = $2 RETURNING id, workspace_id, document_type, title',
       [id, workspaceId]
     );
 
@@ -1031,6 +1062,8 @@ router.delete('/:id', authMiddleware, validateDocumentIdParam, async (req: Reque
       res.status(404).json({ error: 'Document not found' });
       return;
     }
+
+    await DocumentService.publishCommittedDelete({ document: result.rows[0], deletedBy: userId });
 
     res.status(204).send();
   } catch (err) {
