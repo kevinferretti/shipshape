@@ -3,7 +3,10 @@ import { z } from 'zod';
 import { createApp } from '../../app.js';
 import { generatePublicOpenApiDocument } from '../../platform/openapi/generatePublicOpenApi.js';
 import { publicRouteRegistry } from '../../platform/openapi/publicRegistry.js';
-import type { PublicRouteMetadata } from '../../platform/openapi/publicRoute.js';
+import {
+  toPublicOpenApiPath,
+  type PublicRouteMetadata,
+} from '../../platform/openapi/publicRoute.js';
 import { swaggerSpec } from '../../swagger.js';
 
 const OpenApi31DocumentSchema = z.object({
@@ -34,10 +37,64 @@ describe('public v1 OpenAPI', () => {
 
   it('generates paths from public route metadata without drift', () => {
     const document = generatePublicOpenApiDocument(publicRouteRegistry.list());
-    const metadataPaths = publicRouteRegistry.list().map((route) => route.path).sort();
+    const metadataPaths = publicRouteRegistry
+      .list()
+      .map((route) => toPublicOpenApiPath(route.path))
+      .sort();
     const openApiPaths = Object.keys(document.paths ?? {}).sort();
 
     expect(openApiPaths).toEqual(metadataPaths);
+  });
+
+  it('translates Express route parameters to OpenAPI path parameters', () => {
+    const parameterizedRoute: PublicRouteMetadata = {
+      method: 'GET',
+      path: '/plugins/:pluginId',
+      operationId: 'get_plugin',
+      summary: 'Get plugin',
+      requiredScope: 'plugins:read',
+      schemas: {
+        params: z.object({ pluginId: z.string() }),
+      },
+      errorResponses: [],
+      paginated: false,
+    };
+
+    const document = generatePublicOpenApiDocument([parameterizedRoute]);
+
+    expect(document.paths?.['/plugins/{pluginId}']?.get?.operationId).toBe('get_plugin');
+    expect(document.paths?.['/plugins/:pluginId']).toBeUndefined();
+  });
+
+  it('narrows generated error responses to the declared error code', () => {
+    const route: PublicRouteMetadata = {
+      method: 'GET',
+      path: '/error-code-test',
+      operationId: 'get_error_code_test',
+      summary: 'Error code test route',
+      requiredScope: null,
+      errorResponses: [
+        {
+          status: 500,
+          code: 'server_error',
+          description: 'Server failure',
+        },
+      ],
+      paginated: false,
+    };
+
+    const document = generatePublicOpenApiDocument([route]);
+    const schema = document.paths?.['/error-code-test']?.get?.responses?.['500']?.content?.[
+      'application/json'
+    ]?.schema;
+
+    expect(schema).toMatchObject({
+      properties: {
+        code: {
+          enum: ['server_error'],
+        },
+      },
+    });
   });
 
   it('keeps scoped routes valid for an HTTP bearer security scheme', () => {

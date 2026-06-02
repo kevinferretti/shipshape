@@ -1,4 +1,5 @@
 import type { AnyZodObject, z } from 'zod';
+import type { ApiErrorCode } from '../api-errors/ApiError.js';
 import { publicRouteRegistry } from './publicRegistry.js';
 
 export type PublicHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -12,7 +13,7 @@ export type PublicRouteSchema = {
 
 export type PublicRouteErrorResponse = {
   status: number;
-  code: string;
+  code: ApiErrorCode;
   description: string;
 };
 
@@ -31,5 +32,18 @@ export type PublicRouteMetadata = {
 };
 
 export function definePublicRoute(metadata: PublicRouteMetadata): PublicRouteMetadata {
+  if (metadata.path.includes('{') || metadata.path.includes('}')) {
+    throw new Error(
+      `Public route path must use Express parameter syntax like "/resources/:id": ${metadata.path}`
+    );
+  }
+
   return publicRouteRegistry.register(metadata);
+}
+
+export function toPublicOpenApiPath(expressPath: PublicRouteMetadata['path']): `/${string}` {
+  return expressPath.replace(
+    /:([A-Za-z0-9_]+)(\([^/]*\))?/g,
+    '{$1}'
+  ) as `/${string}`;
 }

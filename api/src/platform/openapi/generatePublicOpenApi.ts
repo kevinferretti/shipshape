@@ -6,8 +6,8 @@ import {
 } from '@asteasolutions/zod-to-openapi';
 import type { OpenAPIObject } from 'openapi3-ts/oas31';
 import { z } from 'zod';
-import { PUBLIC_API_ERROR_CODES } from '../api-errors/ApiError.js';
-import type { PublicRouteMetadata } from './publicRoute.js';
+import { PUBLIC_API_ERROR_CODES, type ApiErrorCode } from '../api-errors/ApiError.js';
+import { toPublicOpenApiPath, type PublicRouteMetadata } from './publicRoute.js';
 
 extendZodWithOpenApi(z);
 
@@ -68,7 +68,7 @@ function toRouteConfig(route: PublicRouteMetadata): RouteConfig {
       description: errorResponse.description,
       content: {
         'application/json': {
-          schema: PublicApiErrorSchema,
+          schema: publicApiErrorSchemaForCode(errorResponse.code),
         },
       },
     };
@@ -76,7 +76,7 @@ function toRouteConfig(route: PublicRouteMetadata): RouteConfig {
 
   return {
     method: route.method.toLowerCase() as RouteConfig['method'],
-    path: route.path,
+    path: toPublicOpenApiPath(route.path),
     operationId: route.operationId,
     summary: route.summary,
     description: route.description,
@@ -101,6 +101,12 @@ function toRouteConfig(route: PublicRouteMetadata): RouteConfig {
     'x-required-scope': route.requiredScope,
     'x-paginated': route.paginated,
   };
+}
+
+function publicApiErrorSchemaForCode(code: ApiErrorCode): z.ZodTypeAny {
+  return PublicApiErrorSchema.extend({
+    code: z.literal(code),
+  });
 }
 
 export const PublicOpenApiResponseSchema = JsonObjectSchema;
