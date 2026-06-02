@@ -1,0 +1,485 @@
+# Plugforge PRD Gap Analysis
+
+Date: 2026-06-02
+PRD: `reqs/PRD.md`
+Implementation window reviewed: changes since `ed7bbf3ea4ccdde52d37565cf8a003d287900cb0` through current `HEAD` (`2e0de9d`)
+
+## Method
+
+This review compares the full Plugforge PRD against the current repository implementation, with a strict-grader mindset. I inspected the PRD, the public API/router/SDK/CLI/webhook/OAuth code, the developer portal, CI configuration, deployment docs, and current evidence documents. I did not run the full test suite or external deployment checks for this gap pass.
+
+The current work has a credible MVP platform foundation: OAuth app registration, Authorization Code + PKCE, Device Authorization Grant, public `/api/v1` routes, OpenAPI generation, a local SDK, signed `document.created` webhooks, retry/replay/DLQ mechanics, a developer portal, and a local TTFE script exist. The gaps below are the remaining ways the implementation falls short of the full PRD.
+
+## Highest-Risk Gaps
+
+### 1. Public API resource coverage is still MVP-sized
+
+**PRD expectation:** Public platform surface includes resource clients and scopes for `documents`, `issues`, `sprints`, and `webhooks`; the SDK exposes `client.documents`, `client.issues`, `client.sprints`, and `client.webhooks`.
+
+**Current evidence:** `docs/openapi.json` exposes only:
+
+- `/openapi.json`
+- `/me`
+- `/documents`
+- `/documents/{id}`
+- `/issues/{id}/assign`
+- `/webhooks`
+- `/webhooks/{id}/rotate`
+- `/webhooks/deliveries`
+- `/webhooks/deliveries/{id}/replay`
+
+`sdk/src/ShipClient.ts` exposes `documents`, `issues`, and `webhooks`, but no `sprints`. `sdk/src/issues/IssuesClient.ts` only supports assignment.
+
+**Gap:** This is not yet a full public platform surface. There are no public list/get/create/update issue endpoints, no sprint endpoints, and no `client.sprints`.
+
+**Needed:** Add public issue and sprint resource endpoints, generated OpenAPI metadata, scope checks, SDK clients, tests, and parity coverage for the full surface.
+
+### 2. Webhook event support is only `document.created`
+
+**PRD expectation:** Event registry and webhook system support `document.created`, `document.updated`, `document.deleted`, `issue.created`, `issue.assigned`, `issue.status_changed`, `sprint.started`, and `sprint.completed`.
+
+**Current evidence:** `api/src/platform/events/EventRegistry.ts` defines schemas for all required events, but `api/src/services/webhooks.ts` has `SUPPORTED_EVENT_TYPES = ['document.created']`, the public route schema has `z.enum(['document.created'])`, and `api/src/routes/developer-webhooks.ts` has the same single-event enum.
+
+**Gap:** The registry is broader than the actual subscription/delivery system. Third-party developers cannot subscribe to most PRD event types.
+
+**Needed:** Expand webhook subscription validation and delivery matching to all PRD event types, and add route/SDK/portal tests for each.
+
+### 3. Domain writes do not publish the required events
+
+**PRD expectation:** The domain layer publishes events on writes, never the route layer.
+
+**Current evidence:** `api/src/services/documents.ts` publishes `document.created` after `DocumentService.createDocument()`. There is no comparable publish path for document updates/deletes, issue creation/status changes/assignment, or sprint started/completed. `api/src/services/issues.ts` updates assignee state and document history but does not publish `issue.assigned`.
+
+**Gap:** Even if subscriptions accepted all event types, most events would never be emitted.
+
+**Needed:** Move all relevant document, issue, and sprint writes through domain services that publish the matching event after commit.
+
+### 4. Public webhook management is not isolated per OAuth app
+
+**PRD expectation:** Webhook subscriptions are per-app and queryable per app.
+
+**Current evidence:** Public creation uses `oauthAppId: publicAuth.app.id`, but list/rotate/delivery/replay paths call `WebhookService` with only `workspaceId`. `WebhookService.listSubscriptions(workspaceId)`, `listDeliveries(workspaceId, ...)`, `rotateSigningSecret(workspaceId, id)`, and `replayDelivery(workspaceId, id)` do not constrain by the authenticated app.
+
+**Gap:** Any OAuth app in a workspace with `webhooks:manage` can list, rotate, or replay webhook subscriptions/deliveries owned by other OAuth apps in that same workspace.
+
+**Needed:** Scope public webhook queries and mutations by `workspace_id` plus `oauth_app_id`; keep workspace-wide views only for the session-authenticated admin portal if desired.
+
+### 5. Webhook delivery log overwrites attempts instead of recording every attempt
+
+**PRD expectation:** `webhook_deliveries` records every attempt with subscription, event, attempt number, response status, excerpt, and latency.
+
+**Current evidence:** `api/src/services/webhooks.ts` creates one `webhook_deliveries` row and then updates `attempt_number`, `status`, response fields, timestamps, and retry state in place.
+
+**Gap:** Attempt history is lost. A subscriber that fails three times and succeeds on the fourth leaves only the latest row, not four attempt records.
+
+**Needed:** Split delivery state from delivery attempts, or append one row per attempt while preserving a parent delivery/event id.
+
+### 6. Retryable webhook failures DLQ after the 7th failed attempt, not after 6
+
+**PRD expectation:** After 6 failed attempts, deliveries land in the DLQ.
+
+**Current evidence:** `api/src/routes/v1/public-webhooks.test.ts` explicitly expects a final scheduled retry at `attempt_number: 6` and DLQ at `attempt_number: 7`.
+
+**Gap:** The implementation allows six scheduled failed attempts plus a seventh failed attempt before DLQ, which is stricter/longer than the PRD.
+
+**Needed:** Treat the sixth failed attempt as terminal DLQ, or update the PRD/evidence if the intended contract is six retry delays plus seven total attempts.
+
+### 7. List endpoints are not consistently cursor-paginated
+
+**PRD expectation:** List responses always return `{ data, next_cursor }`; cursors are opaque and stable.
+
+**Current evidence:** `GET /api/v1/documents` returns `{ data, next_cursor }`. `GET /api/v1/webhooks` and `GET /api/v1/webhooks/deliveries` return only `{ data }`, and delivery list accepts `limit` but not `cursor`.
+
+**Gap:** Public list endpoint shape is inconsistent and not all list endpoints support cursor pagination.
+
+**Needed:** Add cursor pagination and `next_cursor` to all public list endpoints, including webhooks and delivery logs.
+
+### 8. Webhook subscription lifecycle is incomplete
+
+**PRD expectation:** Subscriptions include target URL, event types, hashed/recoverable signing material, and active flag, and are manageable through `/api/v1/webhooks`.
+
+**Current evidence:** Public API supports create, list, rotate signing secret, list deliveries, and replay. There is no public endpoint to deactivate/reactivate/delete a subscription or update event types/target URL.
+
+**Gap:** The `active` flag exists but is not manageable via public API.
+
+**Needed:** Add update/deactivate/reactivate/delete routes with OpenAPI metadata, SDK methods, portal controls, and tests.
+
+### 9. Rate-limit headers do not match the PRD names
+
+**PRD expectation:** Public responses carry `X-RateLimit-Limit`, `X-RateLimit-Remaining`, `X-RateLimit-Reset`; 429 responses carry `Retry-After`.
+
+**Current evidence:** `api/src/platform/public-api/rateLimit.ts` emits `RateLimit-Limit`, `RateLimit-Remaining`, `RateLimit-Reset`, and `RateLimit-Policy`.
+
+**Gap:** The implementation uses standard `RateLimit-*` headers, not the PRD-required `X-RateLimit-*` headers. A strict evaluator checking exact names can fail this.
+
+**Needed:** Emit the PRD headers, or emit both `X-RateLimit-*` and `RateLimit-*`.
+
+### 10. Public audit trail is not queryable in the developer portal
+
+**PRD expectation:** Every public API call is recorded and queryable in the developer portal.
+
+**Current evidence:** `api/src/platform/public-api/audit.ts` writes `public_api_audit_logs`, and tests verify persistence. The developer portal loads apps, webhook subscriptions, and deliveries from `/api/developer/*`; there is no public audit API or portal view.
+
+**Gap:** Audit rows exist but developers cannot inspect them through the portal.
+
+**Needed:** Add audit-log API endpoints and a portal view with filters by app, route, status, scope, and request id.
+
+## SDK And CLI Gaps
+
+### 11. SDK helper surface is incomplete
+
+**PRD expectation:** SDK exposes `client.documents`, `client.issues`, `client.sprints`, `client.webhooks`; OAuth helpers for authorization-code and device flows; pluggable token stores; async-iterator pagination; and cursor handling hidden from consumers.
+
+**Current evidence:** `ShipClient` has `documents`, `issues`, `webhooks`, `deviceLogin()`, `me()`, and a generic request method. There is no `sprints` client, no `authorizationCodeFlow()`, no SDK-provided in-memory/file/browser token stores, and no async iterator pagination.
+
+**Gap:** The SDK is a useful MVP client but not the full developer-experience surface described in the PRD.
+
+**Needed:** Add the missing resource clients, auth-code helper, token store implementations, automatic/assisted refresh handling, and async iterators such as `client.documents.iterate()`.
+
+### 12. SDK webhook verifier signature does not match the PRD interface
+
+**PRD expectation:** `verifyWebhook(headers, rawBody, secret)` returns true/false in one call.
+
+**Current evidence:** `sdk/src/webhooks.ts` implements `verifyWebhook(rawBody, signatureHeader, signingSecret, options)`.
+
+**Gap:** Consumers must extract `Ship-Signature` themselves and call arguments in a different order than the PRD.
+
+**Needed:** Add the PRD-shaped overload or wrapper while preserving the current lower-level helper if useful.
+
+### 13. SDK error model is not the requested discriminated union
+
+**PRD expectation:** SDK errors are a discriminated union with `kind: 'auth' | 'rate_limit' | 'not_found' | 'validation' | 'server' | ...`.
+
+**Current evidence:** `sdk/src/errors.ts` exposes classes with `kind = 'api_error'`, `kind = 'http_error'`, and `kind = 'network_error'`.
+
+**Gap:** Consumers cannot exhaustively switch on PRD-level error categories.
+
+**Needed:** Map `ApiError.code`/HTTP status into the PRD error union or expose a result/normalization helper.
+
+### 14. SDK parity testing checks route presence, not typed signature/spec drift
+
+**PRD expectation:** Method signatures match the OpenAPI spec; drift fails CI.
+
+**Current evidence:** `api/src/routes/v1/sdk-spec-parity.test.ts` compares registered authenticated route method/path pairs against a handwritten `SDK_PUBLIC_ROUTE_METHODS` map.
+
+**Gap:** The test can pass even if request body types, response types, parameter names, pagination shape, or error mappings drift.
+
+**Needed:** Walk the generated OpenAPI spec and assert SDK method inputs/outputs at the type/contract level, or generate a machine-readable SDK route manifest from the same source as OpenAPI.
+
+### 15. `@ship/sdk` is not installable as a clean external package
+
+**PRD expectation:** A developer can start from `pnpm install @ship/sdk`; the SDK is a typed package suitable for external consumption.
+
+**Current evidence:** `sdk/package.json` has `"private": true`. The TTFE script builds workspace packages locally and imports `@ship/sdk` from the monorepo.
+
+**Gap:** A clean external machine cannot install this as a published package from npm. The current proof is workspace-local.
+
+**Needed:** Make the package publishable or provide a documented tarball/file install path that the clean-machine drill actually uses.
+
+### 16. SDK install footprint is not measured or enforced
+
+**PRD expectation:** SDK production install size is under 250 KB minified+gzipped.
+
+**Current evidence:** No package-size script, artifact, or CI check was found for `@ship/sdk`.
+
+**Gap:** The install-size target is unproven.
+
+**Needed:** Add a size check or pack/analyze job and fail CI when the budget is exceeded.
+
+### 17. CLI `ship webhooks tail` does not stream and verify signed webhook payloads
+
+**PRD expectation:** The five-line developer story ends with `ship webhooks tail` showing a signed `document.created` event arriving and verified.
+
+**Current evidence:** `integrations/cli/src/runCli.ts` implements `webhooks tail` by polling `/api/v1/webhooks/deliveries` and printing delivery metadata. The local TTFE script separately runs an HTTP listener and verifies the signature with `verifyWebhook()`.
+
+**Gap:** The CLI tail command itself does not receive raw signed webhook POSTs, does not verify signatures, and does not print the event payload as the subscriber would see it.
+
+**Needed:** Implement a tail/listen mode that starts a local listener or tunnel workflow, registers/uses a subscription, verifies `Ship-Signature`, and prints verified events.
+
+## TTFE, Testing, CI, And Performance Gaps
+
+### 18. TTFE drill does not prove a clean `pnpm install @ship/sdk`
+
+**PRD expectation:** From a clean container, install SDK, log in, create document, receive verified webhook.
+
+**Current evidence:** `scripts/drill.mjs` builds `sdk` and `integrations/cli` in the existing workspace, directly seeds DB rows, starts the local API, and imports the workspace SDK.
+
+**Gap:** It proves the local monorepo loop, not clean external package installation.
+
+**Needed:** Run the drill from a fresh temp project/container using the publishable/tarball SDK and CLI installation path.
+
+### 19. TTFE drill is not enforced in CI on every PR
+
+**PRD expectation:** `pnpm drill ttfe` runs in CI on every PR and fails on regressions.
+
+**Current evidence:** `package.json` has `"drill": "node scripts/drill.mjs"`, but `.gitlab-ci.yml` verify jobs run type-check and API tests only. No `pnpm drill ttfe` job was found.
+
+**Gap:** The signature challenge is optional/manual, not a required PR gate.
+
+**Needed:** Add a CI job with database setup, package install, threshold checks, artifacts, and failure behavior.
+
+### 20. TTFE timing thresholds and flake targets are not enforced
+
+**PRD expectation:** TTFE runtime in CI P95 < 60s, clean-machine docs-only <= 30 min, and 0 flakes over 20 consecutive CI runs.
+
+**Current evidence:** `scripts/drill.mjs` records per-stage timings but does not fail on total elapsed > 60s and does not run repeated flake checks.
+
+**Gap:** Timing is observed, not enforced.
+
+**Needed:** Add total and stage thresholds, artifact output, and a repeated-run stability job or documented evidence.
+
+### 21. Mandatory Playwright negative PKCE case is missing
+
+**PRD expectation:** The Authorization Code + PKCE Playwright test includes the wrong `code_verifier` negative case.
+
+**Current evidence:** `e2e/oauth.spec.ts` covers positive browser flows and third-party resume. The wrong verifier case exists in `api/src/routes/oauth.test.ts`, not Playwright.
+
+**Gap:** The implementation likely rejects wrong verifiers correctly, but not at the required browser-flow test level.
+
+**Needed:** Add a Playwright test that completes consent and then exchanges with a wrong verifier, asserting `400 invalid_grant`.
+
+### 22. Device-flow CLI scenario is split across tests rather than proven end-to-end
+
+**PRD expectation:** Run Device Authorization Grant from a test CLI, poll until authorized, honor `slow_down`, and verify token works against `/api/v1/me`.
+
+**Current evidence:** API route tests cover device flow and `slow_down`; SDK unit tests mock `slow_down`; the TTFE script runs CLI device login but does not exercise a real `slow_down` path.
+
+**Gap:** No single CLI-level integration proves the full required device-flow scenario against the real API including slow-down handling.
+
+**Needed:** Add CLI integration coverage or extend TTFE/device tests to exercise slow-down with the real OAuth server.
+
+### 23. Performance targets are not currently proven
+
+**PRD expectation:** OAuth P95 < 3s, webhook first-attempt P95 < 2s, public API responses with rate-limit headers 100%, telemetry/regression within +10% of Part 1 baseline.
+
+**Current evidence:** Audit scripts exist, and `docs/plugforge-mvp-evidence.md` lists required live evidence, but it says the hard-gate status is blocked on live-deployment evidence. No current artifact proves the performance targets for this HEAD.
+
+**Gap:** Performance compliance is not demonstrated.
+
+**Needed:** Run and record audit/API/bundle/query/e2e artifacts against current HEAD and enforce budgets in CI where possible.
+
+### 24. Existing Playwright regression suite is not proven passing for current HEAD
+
+**PRD expectation:** Existing Playwright regression suite passes on main.
+
+**Current evidence:** `.gitlab-ci.yml` verify jobs run API tests, not the full Playwright suite. The evidence ledger asks a deployment operator to run relevant web/e2e smoke but does not contain passing current results.
+
+**Gap:** Full regression health is not established by repository evidence.
+
+**Needed:** Add or record Playwright regression runs for current HEAD, with artifacts.
+
+### 25. Static OpenAPI copy can drift from generated OpenAPI
+
+**PRD expectation:** Live OpenAPI and static repo copy are generated and validated.
+
+**Current evidence:** `docs/openapi.json` exists and `pnpm plugforge:openapi` can regenerate it. The CI verify jobs do not appear to regenerate and diff-check `docs/openapi.json`.
+
+**Gap:** The static submission copy can drift from route metadata without failing CI.
+
+**Needed:** Add a CI check that regenerates `docs/openapi.json` and fails on diff.
+
+## Developer Portal Gaps
+
+### 26. Portal does not dogfood the public API
+
+**PRD expectation:** The developer portal reuses the public API like any other client.
+
+**Current evidence:** `web/src/pages/DeveloperPortalPage.tsx` calls `api.developer.*`, which maps to `/api/developer/oauth-apps` and `/api/developer/webhooks`. These endpoints are session-authenticated internal control-plane routes.
+
+**Gap:** Portal operations do not prove third-party public API usability.
+
+**Needed:** Decide which portal operations are control-plane exceptions, then move webhook/delivery/audit operations to `/api/v1` with OAuth where the PRD expects dogfooding.
+
+### 27. Portal only exposes MVP scopes and event types
+
+**PRD expectation:** Portal manages app scopes and webhook subscriptions for the platform scope/event model.
+
+**Current evidence:** `DeveloperPortalPage.tsx` hardcodes `PUBLIC_SCOPES = ['documents:read', 'documents:write', 'webhooks:manage']` and `WEBHOOK_EVENTS = ['document.created']`.
+
+**Gap:** Portal users cannot request `issues:*` or `sprints:*` scopes and cannot subscribe to required non-`document.created` events.
+
+**Needed:** Load scopes and events from registry-backed APIs and support all PRD scopes/events.
+
+### 28. Portal delivery log lacks scale and observability features
+
+**PRD expectation:** Developer portal supports browsing delivery log and public audit trail; PRD discovery asks how log views scale and how idempotency key reuse is observable.
+
+**Current evidence:** Portal displays the latest delivery rows in a table. It does not show public audit rows, idempotency keys, app scoping, server-side pagination/cursors, or time/status filters in the UI.
+
+**Gap:** The portal is adequate for MVP demos but not for full operational self-service.
+
+**Needed:** Add paginated/filterable views for deliveries and public audit logs, include app and idempotency metadata, and support DLQ-focused workflows.
+
+## Reference Integration Gaps
+
+### 29. Fewer than five PRD-listed integrations/flows are complete
+
+**PRD expectation:** Implement at least five of the listed integrations/flows. CLI is must-ship.
+
+**Current status:**
+
+- CLI tool: partially complete. `ship login`, `ship docs ls/get/create`, and log-polling `ship webhooks tail` exist, but tail does not stream/verify signed events itself.
+- Slack integration: absent.
+- Browser SDK demo: absent.
+- GitHub integration: absent.
+- Refresh-token rotation drill: backend tests exist, but no standalone final drill artifact was found.
+- Idempotency-Key end-to-end: replay preserves the key in tests, but there is no subscriber dedupe drill/portal evidence.
+- In-process plugin runtime: absent.
+
+**Gap:** Under a strict interpretation, the project has one partial must-ship integration plus pieces of two flows, not five completed PRD flows.
+
+**Needed:** Finish CLI tail, then add at least four more complete flows with proof artifacts.
+
+### 30. Browser SDK demo is absent
+
+**PRD expectation:** Browser SDK demo uses Authorization Code + PKCE in a SPA that lists documents.
+
+**Current evidence:** No browser SDK demo integration was found under `integrations/` or `web/`.
+
+**Gap:** No SPA demo proves browser-side developer experience.
+
+**Needed:** Add a small demo app or in-repo page that authenticates with PKCE and lists documents through the SDK/public API.
+
+### 31. Slack and GitHub integrations are absent
+
+**PRD expectation:** Optional flows include Slack signed-webhook-to-channel integration and GitHub issue/PR bridge.
+
+**Current evidence:** `integrations/` contains only `cli`.
+
+**Gap:** These flows are not implemented.
+
+**Needed:** Add one or both if they are selected to reach the five-flow requirement.
+
+## Agent-As-Citizen Gaps
+
+### 32. Agent rewire is partial and action-only
+
+**PRD expectation:** The Part 2 agent authenticates as a first-party OAuth app and consumes the public API through the SDK with the same scopes, rate limits, and audit trail.
+
+**Current evidence:** `api/src/services/fleetgraph-actions.ts` can execute approved `assign_issue` actions through `ShipClient.issues.assign()` when `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true`. `docs/plugforge-mvp-evidence.md` explicitly notes that FleetGraph context reads remain internal and public read endpoints for full context graph and sprint operations are not implemented.
+
+**Gap:** Only one approved mutation path is public-API-backed. Agent context reads, proactive analysis, broader issue/project/sprint context, and any future actions remain internal or uncovered.
+
+**Needed:** Inventory all agent operations, add required public API coverage, route them through SDK/OAuth, and remove undocumented privileged fallbacks.
+
+### 33. Feature-flag proof is incomplete
+
+**PRD expectation:** Old and new agent paths exist behind a feature flag, and CI proves Part 2 tests pass with the flag on and off.
+
+**Current evidence:** There is a targeted `fleetgraph-public-api-actions` test for the flag-on assignment path. I did not find a CI matrix that runs the full relevant FleetGraph/Part 2 suite with the flag both enabled and disabled.
+
+**Gap:** The dual-path migration is not fully proven.
+
+**Needed:** Add CI jobs or test suites that exercise agent behavior with `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true` and false.
+
+### 34. Agent OAuth flow is not a standard external OAuth flow
+
+**PRD expectation:** The agent OAuth flow should be documented and defended: Authorization Code, Device Grant, or Client Credentials.
+
+**Current evidence:** `createFleetGraphPublicApiToken()` directly inserts a short-lived OAuth access token after ensuring a first-party app row. This is pragmatic, but it bypasses `/oauth/token` and is closer to privileged server minting than a normal OAuth grant.
+
+**Gap:** The agent becomes visible in public audit, but the token issuance path is still privileged and not clearly one of the defended OAuth flows.
+
+**Needed:** Document and defend this as first-party token minting, or implement the chosen OAuth grant for the agent.
+
+## Deployment And Submission Artifact Gaps
+
+### 35. Live deployment evidence is missing or marked blocked
+
+**PRD expectation:** Public deployment, live OpenAPI URL, and pre-registered grader OAuth app are available.
+
+**Current evidence:** `docs/plugforge-mvp-review.md` names expected URLs and grader app preparation commands. `docs/plugforge-mvp-evidence.md` says hard-gate status is blocked on live-deployment evidence.
+
+**Gap:** The repository does not currently prove the deployed app, live spec, grader app, OAuth smoke, SDK smoke, latency, bundle, query count, or TTFE public smoke for current HEAD.
+
+**Needed:** Run deployment preparation and append redacted evidence artifacts.
+
+### 36. Required architecture document is missing in the requested form
+
+**PRD expectation:** `docs/architecture.md`, 1-2 pages, with module layout, SOLID rationale, composition root, public/internal sequence, OAuth diagrams, webhook pipeline, SDK surface, agent-as-citizen, and failure modes.
+
+**Current evidence:** There is `docs/application-architecture.md` for the broader app and `docs/plugforge-mvp-implementation-plan.md`, but no `docs/architecture.md`.
+
+**Gap:** Required final architecture document is not present.
+
+**Needed:** Write the Plugforge-specific `docs/architecture.md` with the required sections and diagrams.
+
+### 37. Plugforge Pre-Search is not complete
+
+**PRD expectation:** Complete all Pre-Search phases and attach/save the AI conversation artifact.
+
+**Current evidence:** `PRESEARCH.md` is FleetGraph-oriented, not Plugforge platform/OAuth/webhook/SDK pre-search. `docs/discovery-writeup.md` covers existing Ship architecture discoveries, not the Plugforge checklist.
+
+**Gap:** The required Plugforge pre-search checklist is not answered.
+
+**Needed:** Create a Plugforge pre-search doc covering constraints, OAuth choices, public API shape, webhook reliability, SDK design, portal/self-service, agent-as-citizen, security/failure modes, testing, CI, deployment, and observability.
+
+### 38. AI cost analysis is incomplete for this PRD
+
+**PRD expectation:** Track development spend, CI minutes for TTFE, OAuth test costs, OpenAPI validation overhead, delivery-log storage/egress, production cost projections, and assumptions for fanout, agent active rate, and retention.
+
+**Current evidence:** `audit/AI_COST_ANALYSIS.md` says direct project-specific AI spend is `$0.00` and contains a brief reflection. It does not include the PRD projection table or assumptions.
+
+**Gap:** AI/platform cost analysis is not PRD-complete.
+
+**Needed:** Add Plugforge-specific cost analysis with the requested assumptions and projections.
+
+### 39. Per-epic final writeups are missing
+
+**PRD expectation:** Per-epic write-up: before -> fix -> after -> proof. Epic 6 proof is TTFE CI passing; Epic 7 proof is agent audit rows.
+
+**Current evidence:** `docs/plugforge-mvp-evidence.md` is an MVP hard-gate ledger, not a per-epic final writeup.
+
+**Gap:** Final narrative/proof artifacts are incomplete.
+
+**Needed:** Add per-epic documents or one structured final writeup with evidence links.
+
+### 40. Demo video and social post artifacts are absent
+
+**PRD expectation:** 3-5 minute demo video and social post tagging `@GauntletAI`, with terminal screenshot showing verified webhook arrival.
+
+**Current evidence:** No demo video/social artifact was found in the repo.
+
+**Gap:** Submission package is incomplete.
+
+**Needed:** Produce and link the required demo/social artifacts after TTFE is fully passing.
+
+### 41. Three Plugforge discoveries are not documented
+
+**PRD expectation:** Three discoveries, preferably around OAuth Device Grant, Zod/OpenAPI generation, HMAC replay protection, async iterator pagination, etc.
+
+**Current evidence:** `docs/discovery-writeup.md` documents Yjs, isolated Playwright environments, and unified document model from the existing app.
+
+**Gap:** Discoveries are not focused on the Plugforge platform work.
+
+**Needed:** Write three Plugforge-specific discovery notes with file references and lessons learned.
+
+### 42. README does not yet provide a one-command external CLI/SDK setup
+
+**PRD expectation:** A grader can install the CLI from the repo and run it against the deployed instance with a clear one-command setup.
+
+**Current evidence:** README links MVP runbooks and local OpenAPI info, while deployment docs include smoke commands. There is no clean external install command for `@ship/sdk`/`ship` because packages are private/workspace-local.
+
+**Gap:** Developer onboarding from a clean machine is still operator-runbook oriented rather than external-developer oriented.
+
+**Needed:** Add an external quickstart matching the five-line story once the SDK/CLI install path is real.
+
+## Additional Strict-Grader Notes
+
+- `webhook_events.idempotency_key` exists and replay preserves `Ship-Idempotency-Key`, but delivery DTOs and portal views do not expose enough idempotency metadata to diagnose subscriber dedupe behavior.
+- OAuth app owner deletion behavior is implicit (`owner_user_id ... ON DELETE CASCADE`) rather than documented as a defended failure mode.
+- Webhook retry treats `429` as retryable, while the PRD says subscribers returning `4xx` are permanent failures. That may be a good design choice, but it needs explicit documentation because it is a contract deviation.
+- The public webhook deliverer is implemented inside `WebhookService` with `setImmediate()` and a scheduler, not behind an explicit `IWebhookDeliverer` interface. A queue-backed replacement is possible, but not yet expressed as a clean Liskov-substitutable boundary.
+- The developer portal shows secret values in a dismissible panel and copy button, but the final security/failure-mode doc should still address screenshot, browser back-button, and log leakage concerns.
+
+## Suggested Completion Order
+
+Use the issue workflow in `gaps/PRD-GITLAB-ISSUE-WORKFLOW.md` when turning these gaps into GitLab issues. In particular, every implementation issue should include a separate read-only freshness gate, and each major milestone should include a queue-refresh issue to update or close downstream issues that drift as implementation lands.
+
+1. Finish contract correctness: per-app webhook isolation, all-list cursor pagination, `X-RateLimit-*` headers, append-only delivery attempts, DLQ attempt count.
+2. Expand event coverage: emit all required domain events and allow subscriptions for every PRD event type.
+3. Complete SDK/CLI developer experience: `client.sprints`, richer `client.issues`, auth-code helper, token stores, async iterators, PRD-shaped `verifyWebhook`, typed error union, real tail.
+4. Make TTFE a real external proof: publishable/tarball SDK and CLI install, clean temp project/container, threshold checks, CI job.
+5. Complete portal dogfooding and observability: public audit view, rate-limit diagnostics, full scope/event registry, app-scoped delivery logs.
+6. Finish agent-as-citizen beyond one mutation: public API coverage for agent reads/actions and flag-on/off CI proof.
+7. Complete submission artifacts: Plugforge pre-search, `docs/architecture.md`, AI cost analysis, per-epic writeup, deployment evidence, demo video, and social post.
