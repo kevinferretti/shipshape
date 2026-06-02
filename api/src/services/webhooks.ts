@@ -45,6 +45,10 @@ type WebhookSubscriptionRow = {
   updated_at: Date;
 };
 
+type WebhookSubscriptionCursorRow = WebhookSubscriptionRow & {
+  created_at_cursor: string;
+};
+
 type PendingWebhookDelivery = {
   deliveryId: string;
   targetUrl: string;
@@ -100,6 +104,10 @@ type WebhookDeliveryRow = {
   payload: PlatformEvent;
   platform_event_id: string;
   attempts?: WebhookDeliveryAttemptDto[];
+};
+
+type WebhookDeliveryCursorRow = WebhookDeliveryRow & {
+  created_at_cursor: string;
 };
 
 export type CreateWebhookSubscriptionInput = {
@@ -259,7 +267,8 @@ export class WebhookService {
     scope?: WebhookAppScope;
   }): Promise<WebhookSubscriptionPage> {
     const params: unknown[] = [input.workspaceId, input.scope?.oauthAppId ?? null];
-    let query = `SELECT *
+    let query = `SELECT *,
+              to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
        FROM webhook_subscriptions
        WHERE workspace_id = $1
          AND ($2::uuid IS NULL OR oauth_app_id = $2)`;
@@ -272,7 +281,7 @@ export class WebhookService {
     params.push(input.limit + 1);
     query += ` ORDER BY created_at DESC, id DESC LIMIT $${params.length}`;
 
-    const result = await pool.query<WebhookSubscriptionRow>(
+    const result = await pool.query<WebhookSubscriptionCursorRow>(
       query,
       params
     );
@@ -392,9 +401,10 @@ export class WebhookService {
       cursorPredicate = `AND (d.created_at, d.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
     }
 
-    const result = await pool.query<WebhookDeliveryRow>(
+    const result = await pool.query<WebhookDeliveryCursorRow>(
       `WITH limited_deliveries AS (
-         SELECT d.*, e.event_type
+         SELECT d.*, e.event_type,
+                to_char(d.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
          FROM webhook_deliveries d
          JOIN webhook_events e ON e.id = d.webhook_event_id
          JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id
@@ -1373,10 +1383,10 @@ function toSubscriptionDto(row: WebhookSubscriptionRow): WebhookSubscriptionDto 
   };
 }
 
-function subscriptionCursor(row: WebhookSubscriptionRow): StableDocumentCursor {
+function subscriptionCursor(row: WebhookSubscriptionCursorRow): StableDocumentCursor {
   return {
     id: row.id,
-    timestamp: toIsoString(row.created_at),
+    timestamp: row.created_at_cursor,
   };
 }
 
@@ -1401,10 +1411,10 @@ function toDeliveryDto(row: any): WebhookDeliveryDto {
   };
 }
 
-function deliveryCursor(row: WebhookDeliveryRow): StableDocumentCursor {
+function deliveryCursor(row: WebhookDeliveryCursorRow): StableDocumentCursor {
   return {
     id: row.id,
-    timestamp: toIsoString(row.created_at),
+    timestamp: row.created_at_cursor,
   };
 }
 
