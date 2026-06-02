@@ -7,7 +7,7 @@ This is the quick reference for Shipshape's GitLab CI automation around Codex ag
 | Thing | Name or value | What it does |
 | --- | --- | --- |
 | Skip automated Codex MR review | `skip-codex-review/<name>` | Source branch prefix that prevents the Codex MR review and Codex review feedback jobs from running. Normal CI and human review still apply. |
-| Reviewed MR branch | any branch except `skip-codex-review/<name>` | Runs automated Codex review and, when enabled, the review feedback worker that can arm auto-merge after a no-findings review. |
+| Reviewed same-project MR branch | any same-project branch except `skip-codex-review/<name>` | Runs automated Codex review and, when enabled, the review feedback worker that can arm auto-merge after a no-findings review. |
 | Codex issue branch | `codex/issue-<issue-iid>-<pipeline-id>-<slug>` | Branch format created by `codex_issue_worker` when it claims a GitLab issue. These get extra provenance checks before automated fixups. |
 | Ready issue label | `codex:ready` | Issues with this label are eligible for the issue worker. |
 | Claimed issue label | `codex:working` | Temporary label while the issue worker is implementing an issue. |
@@ -62,7 +62,7 @@ The job installs the Codex CLI, uses the dedicated `shipshape-codex-auth` runner
 - `codex-review.md`
 - `codex-review.env`
 
-The review job is `allow_failure: true`, so it should not block the MR by itself. The review output is still consumed by the feedback worker for every reviewed same-project MR when `CODEX_REVIEW_FIXUP_ENABLED=true`.
+The review job is `allow_failure: true`, so it should not block the MR by itself. The review output is still consumed by the feedback worker for every reviewed same-project MR when `CODEX_REVIEW_FIXUP_ENABLED=true`. Fork MRs can still receive the read-only review, but the feedback worker skips them because it would need permission to push fixup commits back to the source branch.
 
 ## Review Feedback Worker
 
@@ -72,6 +72,7 @@ The review job is `allow_failure: true`, so it should not block the MR by itself
 - `CODEX_REVIEW_ENABLED=true`
 - `CODEX_REVIEW_FIXUP_ENABLED=true`
 - MR target branch is `main`
+- Source and target project IDs match
 - Source branch does not start with `skip-codex-review/`
 
 The feedback worker reads the Codex review artifacts, requires a same-project source branch it can safely push back to, and refuses to run when the MR changes protected automation files:
