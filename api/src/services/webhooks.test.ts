@@ -1,6 +1,8 @@
+import crypto from 'crypto';
 import dns from 'dns/promises';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { pool } from '../db/client.js';
+import { inProcessEventBus } from '../platform/events/InProcessEventBus.js';
 
 vi.mock('dns/promises', () => ({
   default: {
@@ -65,6 +67,8 @@ describe('webhook retry processing', () => {
     expect(processed).toBe(0);
     const query = vi.mocked(pool.query).mock.calls[0]![0] as string;
     expect(query).toContain('SELECT d.*, e.event_type, e.payload, e.platform_event_id');
+    expect(query).toContain('JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id');
+    expect(query).toContain('AND s.active = TRUE');
     expect(query).toContain('LIMIT $2\n       FOR UPDATE OF d SKIP LOCKED');
     expect(query).toContain("d.status = 'failed'");
     expect(query).not.toContain("SET status = 'pending'");
@@ -100,5 +104,71 @@ describe('webhook retry processing', () => {
     await expect(WebhookService.replayDelivery('workspace-1', 'delivery-1'))
       .resolves.toBeNull();
     expect(pool.query).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not send an initial queued delivery after the delivery row is gone', async () => {
+    const workspaceId = crypto.randomUUID();
+    const subscriptionId = crypto.randomUUID();
+    const eventId = crypto.randomUUID();
+    const deliveryId = crypto.randomUUID();
+    const now = '2026-06-02T00:00:00.000Z';
+    const client = {
+      query: vi.fn()
+        .mockResolvedValueOnce({ rows: [{ acquired: true }] })
+        .mockResolvedValueOnce({ rows: [] })
+        .mockResolvedValueOnce({ rows: [] }),
+      release: vi.fn(),
+    };
+
+    vi.mocked(pool.query)
+      .mockResolvedValueOnce({
+        rows: [{
+          id: subscriptionId,
+          workspace_id: workspaceId,
+          oauth_app_id: null,
+          target_url: 'https://example.test/webhook',
+          event_types: ['document.created'],
+          signing_secret_ciphertext: 'deleted-before-send',
+          signing_secret_key_id: 'key',
+          signing_secret_version: 1,
+          signing_secret_fingerprint: 'fingerprint',
+          signing_secret_hash: 'hash',
+          active: true,
+          created_at: new Date(now),
+          updated_at: new Date(now),
+        }],
+      } as never)
+      .mockResolvedValueOnce({ rows: [{ id: crypto.randomUUID() }] } as never)
+      .mockResolvedValueOnce({ rows: [{ id: deliveryId }] } as never);
+    vi.mocked(pool.connect).mockResolvedValueOnce(client as never);
+
+    WebhookService.initializeEventDelivery();
+    await inProcessEventBus.publish({
+      id: eventId,
+      type: 'document.created',
+      schema_version: 1,
+      occurred_at: now,
+      data: {
+        document: {
+          id: crypto.randomUUID(),
+          workspace_id: workspaceId,
+          document_type: 'prd',
+          title: 'Deleted subscription race',
+          visibility: 'workspace',
+          created_by: crypto.randomUUID(),
+          created_at: now,
+          updated_at: now,
+        },
+      },
+    });
+
+    await new Promise<void>((resolve) => setImmediate(resolve));
+
+    expect(client.query).toHaveBeenCalledTimes(3);
+    expect(client.query.mock.calls[1]?.[0]).toContain('JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id');
+    expect(client.query.mock.calls[1]?.[0]).toContain('AND s.active = TRUE');
+    expect(client.query.mock.calls.some(([query]) => String(query).includes('SET status ='))).toBe(false);
+    expect(vi.mocked(dns.lookup)).not.toHaveBeenCalled();
+    expect(client.release).toHaveBeenCalledTimes(1);
   });
 });

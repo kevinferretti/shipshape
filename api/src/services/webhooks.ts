@@ -537,9 +537,11 @@ export class WebhookService {
       `SELECT d.*, e.event_type, e.payload, e.platform_event_id
        FROM webhook_deliveries d
        JOIN webhook_events e ON e.id = d.webhook_event_id
+       JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id
        WHERE d.status = 'failed'
          AND d.next_attempt_at IS NOT NULL
          AND d.next_attempt_at <= $1
+         AND s.active = TRUE
        ORDER BY d.next_attempt_at ASC, d.id ASC
        LIMIT $2
        FOR UPDATE OF d SKIP LOCKED`,
@@ -759,15 +761,15 @@ async function shouldStartDeliveryAttempt(
   deliveryId: string,
   options: WebhookDeliveryAttemptOptions
 ): Promise<boolean> {
-  if (!options.expectedStatus && !options.dueAtOrBefore) return true;
-
   const current = await client.query<{
     status: WebhookDeliveryStatus;
     next_attempt_at: Date | null;
   }>(
-    `SELECT status, next_attempt_at
-     FROM webhook_deliveries
-     WHERE id = $1`,
+    `SELECT d.status, d.next_attempt_at
+     FROM webhook_deliveries d
+     JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id
+     WHERE d.id = $1
+       AND s.active = TRUE`,
     [deliveryId]
   );
   const row = current.rows[0];
