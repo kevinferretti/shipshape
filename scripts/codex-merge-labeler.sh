@@ -46,6 +46,7 @@ next_issue_file="${tmp_dir}/next-issue.json"
 pipeline_file="${tmp_dir}/pipeline.json"
 records_file="${tmp_dir}/records.jsonl"
 page_file="${tmp_dir}/page.json"
+merged_issues_file="${tmp_dir}/merged-issues.json"
 updated_count=0
 
 cleanup() {
@@ -100,6 +101,10 @@ fetch_paginated_array() {
 json_string_array() {
   local values=("$@")
   printf '%s\n' "${values[@]}" | jq -R . | jq -s .
+}
+
+urlencode() {
+  jq -rn --arg value "$1" '$value | @uri'
 }
 
 promote_next_sequence_issue() {
@@ -242,6 +247,55 @@ promote_next_sequence_issue() {
   fi
 }
 
+recover_sequence_from_merged_issue() {
+  if [ "$sequence_enabled" != "true" ]; then
+    return 0
+  fi
+
+  local merged_label_encoded
+  local recovered_issue_iid
+  local recovered_issue_title
+
+  merged_label_encoded="$(urlencode "$merged_label")"
+
+  fetch_paginated_array \
+    "${api_project_url}/issues?state=closed&labels=${merged_label_encoded}" \
+    "$merged_issues_file"
+
+  jq -c \
+    --arg merged "$merged_label" \
+    --arg sequenceLabel "$sequence_label" '
+      def sequence_number:
+        try ((.title // "") | capture("(?<number>[0-9]+)\\s*/\\s*[0-9]+").number | tonumber) catch null;
+
+      [
+        .[]
+        | select(.confidential != true)
+        | .labels = (.labels // [])
+        | select((.labels | index($merged)) != null)
+        | select($sequenceLabel == "" or ((.labels | index($sequenceLabel)) != null))
+        | . + {sequence_number: sequence_number}
+        | select(.sequence_number != null)
+      ]
+      | sort_by(.sequence_number, .iid)
+      | last // empty
+      | {iid, title}
+    ' "$merged_issues_file" > "$updated_issues_file"
+
+  if [ ! -s "$updated_issues_file" ]; then
+    echo "Codex issue sequencing has no newly updated issue or prior merged sequence issue; nothing to recover."
+    return 0
+  fi
+
+  recovered_issue_iid="$(jq -r '.iid' "$updated_issues_file")"
+  recovered_issue_title="$(jq -r '.title // ""' "$updated_issues_file")"
+  printf 'Recovering Codex issue sequencing from latest %s issue #%s: %s\n' \
+    "$merged_label" \
+    "$recovered_issue_iid" \
+    "$recovered_issue_title"
+  promote_next_sequence_issue
+}
+
 fetch_paginated_array \
   "${api_project_url}/repository/commits/${CI_COMMIT_SHA}/merge_requests" \
   "$merge_requests_file"
@@ -300,6 +354,7 @@ done < <(
 
 if [ "$updated_count" -eq 0 ]; then
   echo "No closing issues still had ${created_label}; nothing to update."
+  recover_sequence_from_merged_issue
 else
   printf 'Updated %s Codex issue label(s).\n' "$updated_count"
   promote_next_sequence_issue

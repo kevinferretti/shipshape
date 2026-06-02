@@ -18,6 +18,12 @@ variables:
   CODEX_PLAYWRIGHT_BROWSERS_PATH:
     value: ".cache/ms-playwright"
     description: "Project-relative Chromium cache shared by Playwright install steps and Codex MCP servers."
+  COREPACK_ENABLE_DOWNLOAD_PROMPT:
+    value: "0"
+    description: "Disable Corepack package-manager download prompts in CI."
+  COREPACK_PREPARE_TIMEOUT:
+    value: "120s"
+    description: "Maximum time a CI setup step may spend preparing pnpm with Corepack."
   CODEX_REVIEW_MODEL:
     value: ""
     description: "Optional Codex review model override. Leave empty to use the Codex CLI default."
@@ -310,7 +316,7 @@ codex_review_feedback:merge_request:
     - apt-get update
     - apt-get install -y curl git jq util-linux
     - corepack enable
-    - corepack prepare pnpm@10.27.0 --activate
+    - timeout "${COREPACK_PREPARE_TIMEOUT:-120s}" corepack prepare pnpm@10.27.0 --activate
     - export PLAYWRIGHT_BROWSERS_PATH="${CI_PROJECT_DIR}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}"
     - npx -y -p "@playwright/mcp@${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}" playwright install --with-deps chromium
     - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
@@ -351,7 +357,7 @@ codex_issue_worker:
     - apt-get update
     - apt-get install -y curl git jq util-linux
     - corepack enable
-    - corepack prepare pnpm@10.27.0 --activate
+    - timeout "${COREPACK_PREPARE_TIMEOUT:-120s}" corepack prepare pnpm@10.27.0 --activate
     - pnpm install --frozen-lockfile --ignore-scripts
     - export PLAYWRIGHT_BROWSERS_PATH="${CI_PROJECT_DIR}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}"
     - npx -y -p "@playwright/mcp@${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}" playwright install --with-deps chromium
@@ -398,7 +404,7 @@ verify:lite:
     - apt-get update
     - apt-get install -y postgresql-client
     - corepack enable
-    - corepack prepare pnpm@10.27.0 --activate
+    - timeout "${COREPACK_PREPARE_TIMEOUT:-120s}" corepack prepare pnpm@10.27.0 --activate
     - pnpm install --frozen-lockfile
     - pnpm build:shared
     - until pg_isready -h postgres -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 1; done
@@ -425,7 +431,7 @@ verify:ovh:
     - apt-get update
     - apt-get install -y postgresql-client
     - corepack enable
-    - corepack prepare pnpm@10.27.0 --activate
+    - timeout "${COREPACK_PREPARE_TIMEOUT:-120s}" corepack prepare pnpm@10.27.0 --activate
     - pnpm install --frozen-lockfile
     - pnpm build:shared
     - until pg_isready -h postgres -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 1; done
@@ -521,7 +527,7 @@ deploy_web:lite:
     - apt-get update
     - apt-get install -y awscli
     - corepack enable
-    - corepack prepare pnpm@10.27.0 --activate
+    - timeout "${COREPACK_PREPARE_TIMEOUT:-120s}" corepack prepare pnpm@10.27.0 --activate
     - pnpm install --frozen-lockfile
   script:
     - test -n "$AWS_DEFAULT_REGION"
@@ -624,7 +630,7 @@ deploy_audit_viewer:static:
     - apt-get update
     - apt-get install -y awscli
     - corepack enable
-    - corepack prepare pnpm@10.27.0 --activate
+    - timeout "${COREPACK_PREPARE_TIMEOUT:-120s}" corepack prepare pnpm@10.27.0 --activate
     - pnpm install --frozen-lockfile
   script:
     - test -n "$AWS_DEFAULT_REGION"
@@ -746,7 +752,7 @@ audit:manual:
   resource_group: shipshape-audit
   before_script:
     - corepack enable
-    - corepack prepare pnpm@10.27.0 --activate
+    - timeout "${COREPACK_PREPARE_TIMEOUT:-120s}" corepack prepare pnpm@10.27.0 --activate
     - apt-get update
     - apt-get install -y curl unzip jq awscli
     - curl -fsSL https://releases.hashicorp.com/terraform/1.9.8/terraform_1.9.8_linux_amd64.zip -o /tmp/terraform.zip

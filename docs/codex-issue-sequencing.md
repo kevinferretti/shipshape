@@ -49,3 +49,11 @@ The sequencer is intentionally single-flight:
 
 For multiple independent queues, set `CODEX_ISSUE_SEQUENCE_LABEL` to require an
 extra label on candidate issues.
+
+## Recovery
+
+If a previous merge-labeler run moved a completed issue to `codex:mr-merged` but
+stopped before promoting the next blocked issue, later default-branch runs can
+recover. When there is no newly updated closing issue, the labeler looks for the
+latest closed `codex:mr-merged` issue with a sequence number, uses that as the
+floor, and promotes the next open `codex:blocked` issue.
