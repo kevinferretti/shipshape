@@ -48,6 +48,23 @@ export type GetVisibleDocumentInput = {
   includeArchived?: boolean;
 };
 
+export type ListPublicWikiDocumentsInput = {
+  workspaceId: string;
+  limit: number;
+  cursor?: {
+    id: string;
+    timestamp: string;
+  };
+};
+
+export type PublicWikiDocumentPage = {
+  documents: any[];
+  nextCursorSource: {
+    id: string;
+    timestamp: string;
+  } | null;
+};
+
 export type DocumentAccessResult = {
   canAccess: boolean;
   doc: any | null;
@@ -115,6 +132,49 @@ export class DocumentService {
   static async getVisibleDocument(input: GetVisibleDocumentInput): Promise<any | null> {
     const { doc, canAccess } = await this.getDocumentAccess(input);
     return canAccess ? doc : null;
+  }
+
+  static async listPublicWikiDocuments(input: ListPublicWikiDocumentsInput): Promise<PublicWikiDocumentPage> {
+    const params: (string | number)[] = [input.workspaceId];
+    let cursorFilter = '';
+
+    if (input.cursor) {
+      cursorFilter = `
+        AND (created_at, id) < ($2::timestamptz, $3::uuid)
+      `;
+      params.push(input.cursor.timestamp, input.cursor.id);
+    }
+
+    params.push(input.limit + 1);
+    const limitParam = `$${params.length}`;
+
+    const result = await pool.query(
+      `SELECT id, document_type, title, parent_id, content, created_at, updated_at
+       FROM documents
+       WHERE workspace_id = $1
+         AND document_type = 'wiki'
+         AND visibility = 'workspace'
+         AND archived_at IS NULL
+         AND deleted_at IS NULL
+         ${cursorFilter}
+       ORDER BY created_at DESC, id DESC
+       LIMIT ${limitParam}`,
+      params
+    );
+
+    const rows = result.rows;
+    const documents = rows.slice(0, input.limit);
+    const lastDocument = documents[documents.length - 1];
+
+    return {
+      documents,
+      nextCursorSource: rows.length > input.limit && lastDocument
+        ? {
+            id: lastDocument.id,
+            timestamp: new Date(lastDocument.created_at).toISOString(),
+          }
+        : null,
+    };
   }
 
   static async getDocumentAccess(input: GetVisibleDocumentInput): Promise<DocumentAccessResult> {

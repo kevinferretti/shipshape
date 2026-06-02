@@ -39,9 +39,9 @@ describe('public v1 OpenAPI', () => {
 
   it('generates paths from public route metadata without drift', () => {
     const document = generatePublicOpenApiDocument(publicRouteRegistry.list());
-    const metadataPaths = publicRouteRegistry
+    const metadataPaths = [...new Set(publicRouteRegistry
       .list()
-      .map((route) => toPublicOpenApiPath(route.path))
+      .map((route) => toPublicOpenApiPath(route.path)))]
       .sort();
     const openApiPaths = Object.keys(document.paths ?? {}).sort();
 
