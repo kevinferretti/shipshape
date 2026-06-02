@@ -242,8 +242,14 @@ export type CreateWebhookSubscriptionInput = {
   event_types: WebhookEventType[];
 };
 
+export type ListWebhookSubscriptionsOptions = {
+  limit?: number;
+  cursor?: string;
+};
+
 export type ListWebhookSubscriptionsResponse = {
   data: ShipWebhookSubscription[];
+  next_cursor: string | null;
 };
 
 export type WebhookDeliveryStatus = 'pending' | 'success' | 'failed' | 'dlq';
@@ -282,8 +288,10 @@ export type ShipWebhookDelivery = {
 
 export type ListWebhookDeliveriesOptions = {
   limit?: number;
+  cursor?: string;
 };
 
 export type ListWebhookDeliveriesResponse = {
   data: ShipWebhookDelivery[];
+  next_cursor: string | null;
 };

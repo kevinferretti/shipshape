@@ -344,6 +344,15 @@ const AssignedPublicIssueSchema = z.object({
 
 const PublicWebhookSubscriptionsListResponseSchema = z.object({
   data: z.array(PublicWebhookSubscriptionSchema),
+  next_cursor: z.string().nullable(),
+});
+
+const PublicWebhookSubscriptionsQuerySchema = z.object({
+  limit: z.preprocess(
+    (value) => value === undefined ? undefined : Number(value),
+    z.number().int().min(1).max(100).optional().default(50)
+  ),
+  cursor: z.string().min(1).optional(),
 });
 
 const PublicWebhookDeliveriesQuerySchema = z.object({
@@ -351,6 +360,7 @@ const PublicWebhookDeliveriesQuerySchema = z.object({
     (value) => value === undefined ? undefined : Number(value),
     z.number().int().min(1).max(100).optional().default(50)
   ),
+  cursor: z.string().min(1).optional(),
 });
 
 const PublicWebhookDeliverySchema = z.object({
@@ -385,6 +395,7 @@ const PublicWebhookDeliverySchema = z.object({
 
 const PublicWebhookDeliveriesListResponseSchema = z.object({
   data: z.array(PublicWebhookDeliverySchema),
+  next_cursor: z.string().nullable(),
 });
 
 export const publicDocumentsListRoute = definePublicRoute({
@@ -780,6 +791,7 @@ export const publicWebhooksListRoute = definePublicRoute({
   requiredScope: 'webhooks:manage',
   authRequired: true,
   schemas: {
+    query: PublicWebhookSubscriptionsQuerySchema,
     response: PublicWebhookSubscriptionsListResponseSchema,
   },
   errorResponses: [
@@ -793,8 +805,13 @@ export const publicWebhooksListRoute = definePublicRoute({
       code: 'forbidden',
       description: 'OAuth token is missing webhooks:manage',
     },
+    {
+      status: 400,
+      code: 'validation_failed',
+      description: 'Query parameters are invalid',
+    },
   ],
-  paginated: false,
+  paginated: true,
 });
 
 export const publicWebhookRotateRoute = definePublicRoute({
@@ -865,7 +882,7 @@ export const publicWebhookDeliveriesListRoute = definePublicRoute({
       description: 'Query parameters are invalid',
     },
   ],
-  paginated: false,
+  paginated: true,
 });
 
 export const publicWebhookDeliveryReplayRoute = definePublicRoute({
@@ -1320,6 +1337,7 @@ router.get(
   publicWebhooksListRoute.path,
   oauthBearerMiddleware,
   requireScope('webhooks:manage'),
+  validatePublicRequest(publicWebhooksListRoute.schemas ?? {}),
   async (req, res, next) => {
     try {
       const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
@@ -1327,10 +1345,18 @@ router.get(
         throw new Error('Public auth context missing after OAuth bearer middleware');
       }
 
+      const query = req.query as unknown as z.infer<typeof PublicWebhookSubscriptionsQuerySchema>;
+      const cursor = query.cursor ? decodeStableDocumentCursor(query.cursor) : undefined;
+      const page = await WebhookService.listSubscriptionsPage({
+        workspaceId: publicAuth.workspace.id,
+        limit: query.limit,
+        cursor,
+        scope: { oauthAppId: publicAuth.app.id },
+      });
+
       res.json({
-        data: await WebhookService.listSubscriptions(publicAuth.workspace.id, {
-          oauthAppId: publicAuth.app.id,
-        }),
+        data: page.subscriptions,
+        next_cursor: page.nextCursorSource ? encodeStableDocumentCursor(page.nextCursorSource) : null,
       });
     } catch (error) {
       next(error);
@@ -1380,13 +1406,18 @@ router.get(
       }
 
       const query = req.query as unknown as z.infer<typeof PublicWebhookDeliveriesQuerySchema>;
+      const cursor = query.cursor ? decodeStableDocumentCursor(query.cursor) : undefined;
+      const page = await WebhookService.listDeliveriesPage({
+        workspaceId: publicAuth.workspace.id,
+        limit: query.limit,
+        statuses: [],
+        cursor,
+        scope: { oauthAppId: publicAuth.app.id },
+      });
+
       res.json({
-        data: await WebhookService.listDeliveries(
-          publicAuth.workspace.id,
-          query.limit,
-          [],
-          { oauthAppId: publicAuth.app.id }
-        ),
+        data: page.deliveries,
+        next_cursor: page.nextCursorSource ? encodeStableDocumentCursor(page.nextCursorSource) : null,
       });
     } catch (error) {
       next(error);

@@ -4767,7 +4767,29 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
-        "x-paginated": false,
+        "x-paginated": true,
+        "parameters": [
+          {
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 50
+            },
+            "required": false,
+            "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": false,
+            "name": "cursor",
+            "in": "query"
+          }
+        ],
         "responses": {
           "200": {
             "description": "Successful response",
@@ -4835,10 +4857,59 @@
                           "updated_at"
                         ]
                       }
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
-                    "data"
+                    "data",
+                    "next_cursor"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Query parameters are invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "validation_failed"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "array",
+                          "items": {}
+                        }
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details",
+                    "request_id"
                   ]
                 }
               }
@@ -5211,7 +5282,7 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
-        "x-paginated": false,
+        "x-paginated": true,
         "parameters": [
           {
             "schema": {
@@ -5222,6 +5293,15 @@
             },
             "required": false,
             "name": "limit",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            },
+            "required": false,
+            "name": "cursor",
             "in": "query"
           }
         ],
@@ -5328,6 +5408,85 @@
                               "null"
                             ],
                             "format": "date-time"
+                          },
+                          "attempts": {
+                            "type": "array",
+                            "items": {
+                              "type": "object",
+                              "properties": {
+                                "id": {
+                                  "type": "string",
+                                  "format": "uuid"
+                                },
+                                "attempt_number": {
+                                  "type": "integer",
+                                  "exclusiveMinimum": 0
+                                },
+                                "status": {
+                                  "type": "string",
+                                  "enum": [
+                                    "pending",
+                                    "success",
+                                    "failed",
+                                    "dlq"
+                                  ]
+                                },
+                                "request_url": {
+                                  "type": "string",
+                                  "format": "uri"
+                                },
+                                "response_status": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 100,
+                                  "maximum": 599
+                                },
+                                "response_excerpt": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "error_message": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ]
+                                },
+                                "latency_ms": {
+                                  "type": [
+                                    "integer",
+                                    "null"
+                                  ],
+                                  "minimum": 0
+                                },
+                                "attempted_at": {
+                                  "type": "string",
+                                  "format": "date-time"
+                                },
+                                "completed_at": {
+                                  "type": [
+                                    "string",
+                                    "null"
+                                  ],
+                                  "format": "date-time"
+                                }
+                              },
+                              "required": [
+                                "id",
+                                "attempt_number",
+                                "status",
+                                "request_url",
+                                "response_status",
+                                "response_excerpt",
+                                "error_message",
+                                "latency_ms",
+                                "attempted_at",
+                                "completed_at"
+                              ]
+                            }
                           }
                         },
                         "required": [
@@ -5345,13 +5504,21 @@
                           "latency_ms",
                           "attempted_at",
                           "next_attempt_at",
-                          "completed_at"
+                          "completed_at",
+                          "attempts"
                         ]
                       }
+                    },
+                    "next_cursor": {
+                      "type": [
+                        "string",
+                        "null"
+                      ]
                     }
                   },
                   "required": [
-                    "data"
+                    "data",
+                    "next_cursor"
                   ]
                 }
               }
@@ -5610,6 +5777,85 @@
                         "null"
                       ],
                       "format": "date-time"
+                    },
+                    "attempts": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "attempt_number": {
+                            "type": "integer",
+                            "exclusiveMinimum": 0
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "pending",
+                              "success",
+                              "failed",
+                              "dlq"
+                            ]
+                          },
+                          "request_url": {
+                            "type": "string",
+                            "format": "uri"
+                          },
+                          "response_status": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 100,
+                            "maximum": 599
+                          },
+                          "response_excerpt": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "error_message": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "latency_ms": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ],
+                            "minimum": 0
+                          },
+                          "attempted_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "completed_at": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "date-time"
+                          }
+                        },
+                        "required": [
+                          "id",
+                          "attempt_number",
+                          "status",
+                          "request_url",
+                          "response_status",
+                          "response_excerpt",
+                          "error_message",
+                          "latency_ms",
+                          "attempted_at",
+                          "completed_at"
+                        ]
+                      }
                     }
                   },
                   "required": [
@@ -5627,7 +5873,8 @@
                     "latency_ms",
                     "attempted_at",
                     "next_attempt_at",
-                    "completed_at"
+                    "completed_at",
+                    "attempts"
                   ]
                 }
               }

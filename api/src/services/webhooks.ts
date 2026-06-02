@@ -11,6 +11,7 @@ import {
   type PlatformEvent,
   type PlatformEventType,
 } from '../platform/events/EventRegistry.js';
+import type { StableDocumentCursor } from '../platform/pagination/cursor.js';
 import { InProcessWebhookRetryScheduler, WebhookRetrySchedule } from './webhook-retry-scheduler.js';
 
 const SECRET_PREFIX = 'whsec_';
@@ -42,6 +43,10 @@ type WebhookSubscriptionRow = {
   active: boolean;
   created_at: Date;
   updated_at: Date;
+};
+
+type WebhookSubscriptionCursorRow = WebhookSubscriptionRow & {
+  created_at_cursor: string;
 };
 
 type PendingWebhookDelivery = {
@@ -101,6 +106,10 @@ type WebhookDeliveryRow = {
   attempts?: WebhookDeliveryAttemptDto[];
 };
 
+type WebhookDeliveryCursorRow = WebhookDeliveryRow & {
+  created_at_cursor: string;
+};
+
 export type CreateWebhookSubscriptionInput = {
   workspaceId: string;
   oauthAppId: string;
@@ -154,6 +163,16 @@ export type WebhookDeliveryAttemptDto = {
   latency_ms: number | null;
   attempted_at: string;
   completed_at: string | null;
+};
+
+export type WebhookSubscriptionPage = {
+  subscriptions: WebhookSubscriptionDto[];
+  nextCursorSource: StableDocumentCursor | null;
+};
+
+export type WebhookDeliveryPage = {
+  deliveries: WebhookDeliveryDto[];
+  nextCursorSource: StableDocumentCursor | null;
 };
 
 let subscribed = false;
@@ -241,6 +260,41 @@ export class WebhookService {
     return result.rows.map(toSubscriptionDto);
   }
 
+  static async listSubscriptionsPage(input: {
+    workspaceId: string;
+    limit: number;
+    cursor?: StableDocumentCursor;
+    scope?: WebhookAppScope;
+  }): Promise<WebhookSubscriptionPage> {
+    const params: unknown[] = [input.workspaceId, input.scope?.oauthAppId ?? null];
+    let query = `SELECT *,
+              to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
+       FROM webhook_subscriptions
+       WHERE workspace_id = $1
+         AND ($2::uuid IS NULL OR oauth_app_id = $2)`;
+
+    if (input.cursor) {
+      params.push(input.cursor.timestamp, input.cursor.id);
+      query += ` AND (created_at, id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
+    }
+
+    params.push(input.limit + 1);
+    query += ` ORDER BY created_at DESC, id DESC LIMIT $${params.length}`;
+
+    const result = await pool.query<WebhookSubscriptionCursorRow>(
+      query,
+      params
+    );
+
+    const rows = result.rows.slice(0, input.limit);
+    const extra = result.rows[input.limit];
+
+    return {
+      subscriptions: rows.map(toSubscriptionDto),
+      nextCursorSource: extra ? subscriptionCursor(rows.at(-1) ?? extra) : null,
+    };
+  }
+
   static async rotateSigningSecret(
     workspaceId: string,
     subscriptionId: string,
@@ -325,6 +379,75 @@ export class WebhookService {
     );
 
     return result.rows.map(toDeliveryDto);
+  }
+
+  static async listDeliveriesPage(input: {
+    workspaceId: string;
+    limit: number;
+    statuses?: WebhookDeliveryStatus[];
+    cursor?: StableDocumentCursor;
+    scope?: WebhookAppScope;
+  }): Promise<WebhookDeliveryPage> {
+    const statuses = input.statuses ?? [];
+    const params: unknown[] = [
+      input.workspaceId,
+      input.limit + 1,
+      statuses,
+      input.scope?.oauthAppId ?? null,
+    ];
+    let cursorPredicate = '';
+    if (input.cursor) {
+      params.push(input.cursor.timestamp, input.cursor.id);
+      cursorPredicate = `AND (d.created_at, d.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
+    }
+
+    const result = await pool.query<WebhookDeliveryCursorRow>(
+      `WITH limited_deliveries AS (
+         SELECT d.*, e.event_type,
+                to_char(d.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
+         FROM webhook_deliveries d
+         JOIN webhook_events e ON e.id = d.webhook_event_id
+         JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id
+         WHERE d.workspace_id = $1
+           AND (cardinality($3::text[]) = 0 OR d.status = ANY($3::text[]))
+           AND ($4::uuid IS NULL OR s.oauth_app_id = $4)
+           ${cursorPredicate}
+         ORDER BY d.created_at DESC, d.id DESC
+         LIMIT $2
+       )
+       SELECT d.*,
+              COALESCE(a.attempts, '[]'::jsonb) AS attempts
+       FROM limited_deliveries d
+       LEFT JOIN LATERAL (
+         SELECT jsonb_agg(
+                  jsonb_build_object(
+                    'id', a.id,
+                    'attempt_number', a.attempt_number,
+                    'status', a.status,
+                    'request_url', a.request_url,
+                    'response_status', a.response_status,
+                    'response_excerpt', a.response_excerpt,
+                    'error_message', a.error_message,
+                    'latency_ms', a.latency_ms,
+                    'attempted_at', a.attempted_at,
+                    'completed_at', a.completed_at
+                  )
+                  ORDER BY a.attempt_number ASC
+                ) AS attempts
+         FROM webhook_delivery_attempts a
+         WHERE a.webhook_delivery_id = d.id
+       ) a ON true
+       ORDER BY d.created_at DESC, d.id DESC`,
+      params
+    );
+
+    const rows = result.rows.slice(0, input.limit);
+    const extra = result.rows[input.limit];
+
+    return {
+      deliveries: rows.map(toDeliveryDto),
+      nextCursorSource: extra ? deliveryCursor(rows.at(-1) ?? extra) : null,
+    };
   }
 
   static async replayDelivery(
@@ -1260,6 +1383,13 @@ function toSubscriptionDto(row: WebhookSubscriptionRow): WebhookSubscriptionDto 
   };
 }
 
+function subscriptionCursor(row: WebhookSubscriptionCursorRow): StableDocumentCursor {
+  return {
+    id: row.id,
+    timestamp: row.created_at_cursor,
+  };
+}
+
 function toDeliveryDto(row: any): WebhookDeliveryDto {
   return {
     id: row.id,
@@ -1278,6 +1408,13 @@ function toDeliveryDto(row: any): WebhookDeliveryDto {
     next_attempt_at: row.next_attempt_at ? row.next_attempt_at.toISOString() : null,
     completed_at: row.completed_at ? row.completed_at.toISOString() : null,
     attempts: normalizeDeliveryAttempts(row.attempts),
+  };
+}
+
+function deliveryCursor(row: WebhookDeliveryCursorRow): StableDocumentCursor {
+  return {
+    id: row.id,
+    timestamp: row.created_at_cursor,
   };
 }
 

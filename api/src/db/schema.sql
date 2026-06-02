@@ -739,6 +739,7 @@ CREATE INDEX IF NOT EXISTS idx_webhook_subscriptions_workspace_active ON webhook
 CREATE INDEX IF NOT EXISTS idx_webhook_events_workspace_created ON webhook_events(workspace_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_workspace_attempted ON webhook_deliveries(workspace_id, attempted_at DESC);
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_subscription_attempted ON webhook_deliveries(webhook_subscription_id, attempted_at DESC);
+CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_workspace_created ON webhook_deliveries(workspace_id, created_at DESC, id DESC);
 CREATE INDEX IF NOT EXISTS idx_webhook_deliveries_due_retry
   ON webhook_deliveries(next_attempt_at ASC)
   WHERE status = 'failed' AND next_attempt_at IS NOT NULL;
