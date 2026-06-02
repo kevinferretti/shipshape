@@ -14,6 +14,7 @@ const PUBLIC_SCOPES = ['documents:read', 'documents:write', 'webhooks:manage'];
 const WEBHOOK_EVENTS = [...SUPPORTED_WEBHOOK_EVENT_TYPES];
 const REPLAYABLE_DELIVERY_STATUSES: DeveloperWebhookDelivery['status'][] = ['failed', 'dlq'];
 const inputClassName = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-accent';
+type OAuthClientType = DeveloperOAuthApp['client_type'];
 
 export function DeveloperPortalPage() {
   const { currentWorkspace, isWorkspaceAdmin } = useWorkspace();
@@ -54,9 +55,10 @@ export function DeveloperPortalPage() {
     setLoading(false);
   }
 
-  async function handleCreateApp(data: { name: string; redirectUris: string[]; scopes: string[] }) {
+  async function handleCreateApp(data: { name: string; clientType: OAuthClientType; redirectUris: string[]; scopes: string[] }) {
     const response = await api.developer.oauthApps.create({
       name: data.name,
+      client_type: data.clientType,
       redirect_uris: data.redirectUris,
       requested_scopes: data.scopes,
     });
@@ -67,12 +69,16 @@ export function DeveloperPortalPage() {
     }
 
     setApps((current) => [withoutSecret(response.data!.app), ...current]);
-    setRevealedSecret({
-      kind: 'client',
-      label: `${response.data.app.name} client secret`,
-      value: response.data.app.client_secret,
-      warning: response.data.app.warning,
-    });
+    if (response.data.app.client_secret) {
+      setRevealedSecret({
+        kind: 'client',
+        label: `${response.data.app.name} client secret`,
+        value: response.data.app.client_secret,
+        warning: response.data.app.warning ?? 'Save this client secret now. It will not be shown again.',
+      });
+    } else {
+      setRevealedSecret(null);
+    }
     showToast('App created');
   }
 
@@ -88,11 +94,15 @@ export function DeveloperPortalPage() {
     }
 
     setApps((current) => current.map((row) => row.id === app.id ? withoutSecret(response.data!.app) : row));
+    if (!response.data.app.client_secret) {
+      showToast('No client secret returned for this app', 'error');
+      return;
+    }
     setRevealedSecret({
       kind: 'client',
       label: `${response.data.app.name} rotated client secret`,
       value: response.data.app.client_secret,
-      warning: response.data.app.warning,
+      warning: response.data.app.warning ?? 'Save this client secret now. It will not be shown again.',
     });
     showToast('Client secret rotated');
   }
@@ -234,7 +244,7 @@ function AppsTab({
   onRotateSecret,
 }: {
   apps: DeveloperOAuthApp[];
-  onCreate: (data: { name: string; redirectUris: string[]; scopes: string[] }) => Promise<void>;
+  onCreate: (data: { name: string; clientType: OAuthClientType; redirectUris: string[]; scopes: string[] }) => Promise<void>;
   onRotateSecret: (app: DeveloperOAuthApp) => Promise<void>;
 }) {
   return (
@@ -247,6 +257,7 @@ function AppsTab({
             <thead className="border-b border-border bg-border/20 text-xs uppercase text-muted">
               <tr>
                 <th className="px-4 py-3 font-medium">Name</th>
+                <th className="px-4 py-3 font-medium">Type</th>
                 <th className="px-4 py-3 font-medium">Client ID</th>
                 <th className="px-4 py-3 font-medium">Scopes</th>
                 <th className="px-4 py-3 font-medium">Actions</th>
@@ -256,20 +267,22 @@ function AppsTab({
               {apps.map((app) => (
                 <tr key={app.id} className="border-b border-border last:border-0">
                   <td className="px-4 py-3 font-medium text-foreground">{app.name}</td>
+                  <td className="px-4 py-3 text-xs text-muted">{app.client_type}</td>
                   <td className="px-4 py-3 font-mono text-xs text-muted">{app.client_id}</td>
                   <td className="px-4 py-3"><PillList values={app.requested_scopes} /></td>
                   <td className="px-4 py-3">
                     <button
                       type="button"
+                      disabled={app.client_type === 'public'}
                       onClick={() => onRotateSecret(app)}
-                      className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30"
+                      className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30 disabled:cursor-not-allowed disabled:opacity-50"
                     >
-                      Rotate Secret
+                      {app.client_type === 'public' ? 'No Secret' : 'Rotate Secret'}
                     </button>
                   </td>
                 </tr>
               ))}
-              {apps.length === 0 && <EmptyRow colSpan={4} message="No apps registered" />}
+              {apps.length === 0 && <EmptyRow colSpan={5} message="No apps registered" />}
             </tbody>
           </table>
         </div>
@@ -388,9 +401,10 @@ function DeliveriesTab({
 function CreateAppForm({
   onCreate,
 }: {
-  onCreate: (data: { name: string; redirectUris: string[]; scopes: string[] }) => Promise<void>;
+  onCreate: (data: { name: string; clientType: OAuthClientType; redirectUris: string[]; scopes: string[] }) => Promise<void>;
 }) {
   const [name, setName] = useState('');
+  const [clientType, setClientType] = useState<OAuthClientType>('confidential');
   const [redirectUris, setRedirectUris] = useState('');
   const [scopes, setScopes] = useState<string[]>(['documents:read', 'webhooks:manage']);
   const [submitting, setSubmitting] = useState(false);
@@ -400,6 +414,7 @@ function CreateAppForm({
     setSubmitting(true);
     await onCreate({
       name: name.trim(),
+      clientType,
       redirectUris: splitLines(redirectUris),
       scopes,
     });
@@ -413,6 +428,12 @@ function CreateAppForm({
       <h2 className="text-sm font-semibold text-foreground">Create App</h2>
       <Field label="Name">
         <input required value={name} onChange={(event) => setName(event.target.value)} className={inputClassName} />
+      </Field>
+      <Field label="Client Type">
+        <select value={clientType} onChange={(event) => setClientType(event.target.value as OAuthClientType)} className={inputClassName}>
+          <option value="confidential">Confidential</option>
+          <option value="public">Public</option>
+        </select>
       </Field>
       <Field label="Redirect URIs">
         <textarea

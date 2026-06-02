@@ -64,6 +64,7 @@ describe('DeveloperPortalPage', () => {
           id: 'app-1',
           name: 'Webhook App',
           client_id: 'ship_oac_existing',
+          client_type: 'confidential',
           redirect_uris: ['https://client.example.com/callback'],
           requested_scopes: ['documents:read', 'webhooks:manage'],
           revoked_at: null,
@@ -127,6 +128,7 @@ describe('DeveloperPortalPage', () => {
           id: 'app-2',
           name: 'New App',
           client_id: 'ship_oac_new',
+          client_type: 'confidential',
           client_secret: secret,
           redirect_uris: ['https://new.example.com/callback'],
           requested_scopes: ['documents:read', 'webhooks:manage'],
@@ -158,6 +160,7 @@ describe('DeveloperPortalPage', () => {
 
     expect(mocks.oauthAppsCreate).toHaveBeenCalledWith({
       name: 'New App',
+      client_type: 'confidential',
       redirect_uris: ['https://new.example.com/callback'],
       requested_scopes: ['documents:read', 'webhooks:manage'],
     });
@@ -216,6 +219,46 @@ describe('DeveloperPortalPage', () => {
 
     await waitFor(() => expect(execCommand).toHaveBeenCalledWith('copy'));
     await waitFor(() => expect(mocks.showToast).toHaveBeenLastCalledWith('Unable to copy secret', 'error'));
+  });
+
+  it('creates public OAuth apps without displaying a client secret', async () => {
+    mocks.oauthAppsCreate.mockResolvedValue({
+      success: true,
+      data: {
+        app: {
+          id: 'app-3',
+          name: 'Browser PKCE App',
+          client_id: 'ship_oac_public',
+          client_type: 'public',
+          redirect_uris: ['https://ship-mvp.demos.kevinferretti.com/'],
+          requested_scopes: ['documents:read', 'documents:write'],
+          revoked_at: null,
+          created_at: new Date().toISOString(),
+          updated_at: new Date().toISOString(),
+        },
+      },
+    });
+
+    render(<DeveloperPortalPage />);
+
+    await screen.findByText('Webhook App');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Browser PKCE App' } });
+    fireEvent.change(screen.getByLabelText('Client Type'), { target: { value: 'public' } });
+    fireEvent.change(screen.getByLabelText('Redirect URIs'), {
+      target: { value: 'https://ship-mvp.demos.kevinferretti.com/' },
+    });
+    fireEvent.click(screen.getByLabelText('documents:write'));
+    fireEvent.click(screen.getByLabelText('webhooks:manage'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create App' }));
+
+    await waitFor(() => expect(mocks.oauthAppsCreate).toHaveBeenCalledWith({
+      name: 'Browser PKCE App',
+      client_type: 'public',
+      redirect_uris: ['https://ship-mvp.demos.kevinferretti.com/'],
+      requested_scopes: ['documents:read', 'documents:write'],
+    }));
+    expect(screen.getByText('Browser PKCE App')).toBeInTheDocument();
+    expect(screen.queryByText(/client secret/i)).not.toBeInTheDocument();
   });
 
   it('creates webhook subscriptions and displays the raw signing secret once', async () => {

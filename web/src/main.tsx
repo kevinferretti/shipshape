@@ -47,6 +47,7 @@ const OrgChartPage = React.lazy(() => import('@/pages/OrgChartPage').then((modul
 const InviteAcceptPage = React.lazy(() => import('@/pages/InviteAccept').then((module) => ({ default: module.InviteAcceptPage })));
 const SetupPage = React.lazy(() => import('@/pages/Setup').then((module) => ({ default: module.SetupPage })));
 const PlugforgeArchitectureLab = React.lazy(() => import('@/pages/PlugforgeArchitectureLab').then((module) => ({ default: module.PlugforgeArchitectureLab })));
+const PlugforgeMvpDemoPage = React.lazy(() => import('@/pages/PlugforgeMvpDemoPage').then((module) => ({ default: module.PlugforgeMvpDemoPage })));
 
 /**
  * Redirect component for type-specific routes to canonical /documents/:id
@@ -154,6 +155,10 @@ function App() {
       <Route
         path="/plugforge"
         element={lazyRoute(<PlugforgeArchitectureLab />)}
+      />
+      <Route
+        path="/plugforge/mvp"
+        element={lazyRoute(<PlugforgeMvpDemoPage />)}
       />
       {/* Truly public routes - no AuthProvider wrapper */}
       <Route
