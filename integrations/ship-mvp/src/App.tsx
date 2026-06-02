@@ -34,6 +34,7 @@ type LiveResult = {
   ok: boolean;
   title: string;
   detail: string;
+  running?: boolean;
   status?: number;
   body?: string;
 };
@@ -142,6 +143,7 @@ export const postMvpProofItems = [
 ];
 
 const requirementIndex = new Map(mvpRequirements.map((requirement, index) => [requirement.id, index + 1]));
+const liveCheckOrder: LiveCheckKind[] = ['openapi', 'missing-token', 'invalid-token', 'documents-list', 'documents-create', 'me'];
 const DEFAULT_SHIP_APP_URL = import.meta.env.VITE_SHIP_BASE_URL || 'https://ship.demos.kevinferretti.com';
 const DEFAULT_SHIP_API_BASE_URL = import.meta.env.VITE_SHIP_API_BASE_URL || '/ship';
 const CONFIGURED_MVP_REDIRECT_URI = import.meta.env.VITE_MVP_REDIRECT_URI;
@@ -511,7 +513,7 @@ export function App() {
   async function runLiveCheck(kind: LiveCheckKind) {
     setLiveResults((current) => ({
       ...current,
-      [kind]: { ok: false, title: 'Running...', detail: 'Waiting for response from the running Ship server.' },
+      [kind]: { ok: false, running: true, title: 'Running...', detail: 'Waiting for response from the running Ship server.' },
     }));
 
     try {
@@ -763,14 +765,13 @@ export function App() {
               {activeRequirement.liveChecks && (
                 <div className="mt-6 flex flex-wrap gap-2">
                   {activeRequirement.liveChecks.map((kind) => (
-                    <button
+                    <LiveCheckButton
                       key={kind}
-                      type="button"
+                      kind={kind}
+                      result={liveResults[kind]}
                       onClick={() => runLiveCheck(kind)}
-                      className="rounded-md bg-[#172033] px-4 py-2 text-sm font-extrabold text-white transition duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98]"
-                    >
-                      Run {liveCheckLabels[kind]}
-                    </button>
+                      variant="dark"
+                    />
                   ))}
                 </div>
               )}
@@ -787,15 +788,13 @@ export function App() {
                   <Field label="Document title" value={documentTitle} onChange={setDocumentTitle} />
                 </div>
                 <div className="mt-5 grid grid-cols-2 gap-2">
-                  {(['openapi', 'missing-token', 'invalid-token', 'documents-list', 'documents-create', 'me'] as LiveCheckKind[]).map((kind) => (
-                    <button
+                  {liveCheckOrder.map((kind) => (
+                    <LiveCheckButton
                       key={kind}
-                      type="button"
+                      kind={kind}
+                      result={liveResults[kind]}
                       onClick={() => runLiveCheck(kind)}
-                      className="min-h-11 rounded-md border border-[#dbe3ec] bg-[#fafbfc] px-3 text-sm font-extrabold text-[#172033] transition duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-white active:scale-[0.98]"
-                    >
-                      {liveCheckLabels[kind]}
-                    </button>
+                    />
                   ))}
                 </div>
               </div>
@@ -961,6 +960,54 @@ const liveCheckLabels: Record<LiveCheckKind, string> = {
   'invalid-token': 'Invalid token',
 };
 
+function LiveCheckButton({
+  kind,
+  result,
+  onClick,
+  variant = 'light',
+}: {
+  kind: LiveCheckKind;
+  result?: LiveResult;
+  onClick: () => void;
+  variant?: 'light' | 'dark';
+}) {
+  const status = result?.running ? 'Running' : result ? (result.ok ? 'Passed' : 'Failed') : 'Ready';
+  const isDark = variant === 'dark';
+  const toneClass = result?.running
+    ? isDark
+      ? 'border-white/30 bg-white/10 text-white'
+      : 'border-[#cbd8ff] bg-[#eef4ff] text-[#2c47c8]'
+    : result?.ok
+      ? isDark
+        ? 'border-white/30 bg-white/10 text-white'
+        : 'border-[#bdebd6] bg-[#ecfdf3] text-[#067647]'
+      : result
+        ? isDark
+          ? 'border-white/30 bg-white/10 text-white'
+          : 'border-[#ffd79b] bg-[#fff7ea] text-[#9a5a00]'
+        : isDark
+          ? 'border-white/20 bg-white/5 text-white/80'
+          : 'border-[#dbe3ec] bg-white text-[#687386]';
+  const buttonClass = isDark
+    ? 'min-h-[3.25rem] rounded-md bg-[#172033] px-4 py-2 text-left text-sm font-extrabold text-white transition duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] disabled:cursor-wait disabled:opacity-80'
+    : 'min-h-[3.25rem] rounded-md border border-[#dbe3ec] bg-[#fafbfc] px-3 py-2 text-left text-sm font-extrabold text-[#172033] transition duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-white active:scale-[0.98] disabled:cursor-wait disabled:opacity-80';
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={Boolean(result?.running)}
+      aria-busy={Boolean(result?.running)}
+      className={buttonClass}
+    >
+      <span className="block leading-5">{isDark ? `Run ${liveCheckLabels[kind]}` : liveCheckLabels[kind]}</span>
+      <span aria-live="polite" className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[0.68rem] font-extrabold uppercase tracking-[0.08em] ${toneClass}`}>
+        {status}
+      </span>
+    </button>
+  );
+}
+
 function Field({
   label,
   value,
@@ -1014,10 +1061,22 @@ function CopyRow({
 }
 
 function ResultCard({ kind, result }: { kind: string; result: LiveResult }) {
+  const tone = result.running ? 'running' : result.ok ? 'ok' : 'warn';
+  const cardClass = {
+    running: 'border-[#cbd8ff] bg-[#eef4ff]',
+    ok: 'border-[#bdebd6] bg-[#ecfdf3]',
+    warn: 'border-[#ffd79b] bg-[#fff7ea]',
+  }[tone];
+  const titleClass = {
+    running: 'text-[#2c47c8]',
+    ok: 'text-[#067647]',
+    warn: 'text-[#9a5a00]',
+  }[tone];
+
   return (
-    <article className={`rounded-md border p-4 ${result.ok ? 'border-[#bdebd6] bg-[#ecfdf3]' : 'border-[#ffd79b] bg-[#fff7ea]'}`}>
+    <article className={`rounded-md border p-4 ${cardClass}`}>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className={`text-sm font-extrabold ${result.ok ? 'text-[#067647]' : 'text-[#9a5a00]'}`}>{result.title}</h3>
+        <h3 className={`text-sm font-extrabold ${titleClass}`}>{result.title}</h3>
         <span className="rounded-full bg-white px-2 py-1 font-mono text-xs font-bold text-[#536174]">
           {kind}{typeof result.status === 'number' ? ` / ${result.status}` : ''}
         </span>
