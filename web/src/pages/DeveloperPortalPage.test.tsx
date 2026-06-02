@@ -49,6 +49,14 @@ import { DeveloperPortalPage } from './DeveloperPortalPage';
 describe('DeveloperPortalPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: undefined,
+    });
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: undefined,
+    });
     mocks.oauthAppsList.mockResolvedValue({
       success: true,
       data: {
@@ -111,7 +119,7 @@ describe('DeveloperPortalPage', () => {
     });
   });
 
-  it('creates apps and displays the raw client secret once', async () => {
+  function mockCreateAppWithSecret(secret = 'ship_oas_once') {
     mocks.oauthAppsCreate.mockResolvedValue({
       success: true,
       data: {
@@ -119,7 +127,7 @@ describe('DeveloperPortalPage', () => {
           id: 'app-2',
           name: 'New App',
           client_id: 'ship_oac_new',
-          client_secret: 'ship_oas_once',
+          client_secret: secret,
           redirect_uris: ['https://new.example.com/callback'],
           requested_scopes: ['documents:read', 'webhooks:manage'],
           revoked_at: null,
@@ -129,7 +137,9 @@ describe('DeveloperPortalPage', () => {
         },
       },
     });
+  }
 
+  async function createAppAndRevealSecret() {
     render(<DeveloperPortalPage />);
 
     await screen.findByText('Webhook App');
@@ -140,12 +150,72 @@ describe('DeveloperPortalPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create App' }));
 
     await screen.findByText('ship_oas_once');
+  }
+
+  it('creates apps and displays the raw client secret once', async () => {
+    mockCreateAppWithSecret();
+    await createAppAndRevealSecret();
+
     expect(mocks.oauthAppsCreate).toHaveBeenCalledWith({
       name: 'New App',
       redirect_uris: ['https://new.example.com/callback'],
       requested_scopes: ['documents:read', 'webhooks:manage'],
     });
     expect(screen.getByText('New App')).toBeInTheDocument();
+  });
+
+  it('copies the revealed client secret with the Clipboard API', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    mockCreateAppWithSecret();
+
+    await createAppAndRevealSecret();
+    mocks.showToast.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('ship_oas_once'));
+    await waitFor(() => expect(mocks.showToast).toHaveBeenLastCalledWith('Secret copied'));
+  });
+
+  it('falls back to a hidden textarea when Clipboard API copy is denied', async () => {
+    const writeText = vi.fn().mockRejectedValue(new Error('clipboard denied'));
+    const execCommand = vi.fn().mockReturnValue(true);
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText },
+    });
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: execCommand,
+    });
+    mockCreateAppWithSecret();
+
+    await createAppAndRevealSecret();
+    mocks.showToast.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('ship_oas_once'));
+    expect(execCommand).toHaveBeenCalledWith('copy');
+    await waitFor(() => expect(mocks.showToast).toHaveBeenLastCalledWith('Secret copied'));
+  });
+
+  it('shows an error when the secret cannot be copied', async () => {
+    const execCommand = vi.fn().mockReturnValue(false);
+    Object.defineProperty(document, 'execCommand', {
+      configurable: true,
+      value: execCommand,
+    });
+    mockCreateAppWithSecret();
+
+    await createAppAndRevealSecret();
+    mocks.showToast.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: 'Copy' }));
+
+    await waitFor(() => expect(execCommand).toHaveBeenCalledWith('copy'));
+    await waitFor(() => expect(mocks.showToast).toHaveBeenLastCalledWith('Unable to copy secret', 'error'));
   });
 
   it('creates webhook subscriptions and displays the raw signing secret once', async () => {
