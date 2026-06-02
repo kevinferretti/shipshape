@@ -270,6 +270,13 @@ async function approveFleetGraphActionProposalViaPublicApi(params: {
     if (!assigneeId) {
       throw new FleetGraphActionError(400, 'ASSIGNEE_REQUIRED', 'Choose an assignee before approving this action');
     }
+    proposal = await reserveProposalForPublicApiExecution({
+      client,
+      workspaceId: params.workspaceId,
+      userId: params.userId,
+      proposal,
+      assigneeId,
+    });
     await client.query<never>('COMMIT');
   } catch (error) {
     await client.query<never>('ROLLBACK').catch(() => {});
@@ -311,9 +318,43 @@ async function approveFleetGraphActionProposalViaPublicApi(params: {
 
     return updated;
   } catch (error) {
-    await markProposalFailed(params.workspaceId, params.actionId, error);
-    throw toFleetGraphPublicApiError(error);
+    const translatedError = toFleetGraphPublicApiError(error);
+    if (translatedError instanceof FleetGraphActionError && translatedError.statusCode < 500) {
+      await releaseProposalReservation(params.workspaceId, params.actionId, translatedError);
+    } else {
+      await markProposalFailed(params.workspaceId, params.actionId, translatedError);
+    }
+    throw translatedError;
   }
+}
+
+async function reserveProposalForPublicApiExecution(params: {
+  client: PoolClient;
+  workspaceId: string;
+  userId: string;
+  proposal: FleetGraphActionProposal;
+  assigneeId: string;
+}): Promise<FleetGraphActionProposal> {
+  const result = await params.client.query(
+    `UPDATE fleetgraph_action_proposals
+     SET status = 'approved',
+         target_user_id = $3::uuid,
+         payload = jsonb_set(COALESCE(payload, '{}'::jsonb), '{assignee_id}', to_jsonb(($3::uuid)::text), true),
+         decided_by = $4,
+         decided_at = now(),
+         updated_at = now(),
+         error = NULL
+     WHERE id = $1
+       AND workspace_id = $2
+       AND status = 'pending'
+     RETURNING *`,
+    [params.proposal.id, params.workspaceId, params.assigneeId, params.userId]
+  );
+  if (result.rows.length === 0) {
+    throw new FleetGraphActionError(409, 'ACTION_NOT_PENDING', 'FleetGraph action is no longer pending');
+  }
+
+  return normalizeProposal(result.rows[0]);
 }
 
 async function markProposalExecuted(params: {
@@ -337,7 +378,7 @@ async function markProposalExecuted(params: {
            error = NULL
        WHERE id = $1
          AND workspace_id = $2
-         AND status = 'pending'
+         AND status = 'approved'
        RETURNING *`,
       [params.proposal.id, params.workspaceId, params.assigneeId, params.userId]
     );
@@ -367,6 +408,25 @@ async function markProposalExecuted(params: {
   } finally {
     client.release();
   }
+}
+
+async function releaseProposalReservation(
+  workspaceId: string,
+  actionId: string,
+  error: FleetGraphActionError
+): Promise<void> {
+  await pool.query<never>(
+    `UPDATE fleetgraph_action_proposals
+     SET status = 'pending',
+         decided_by = NULL,
+         decided_at = NULL,
+         error = $3,
+         updated_at = now()
+     WHERE id = $1
+       AND workspace_id = $2
+       AND status = 'approved'`,
+    [actionId, workspaceId, error.message]
+  ).catch(() => {});
 }
 
 async function createFleetGraphPublicApiToken(params: {
@@ -424,7 +484,7 @@ function getFleetGraphPublicApiBaseUrl(): string {
   return process.env.FLEETGRAPH_PUBLIC_API_BASE_URL
     || process.env.SHIP_PUBLIC_API_BASE_URL
     || process.env.SHIP_URL
-    || 'http://localhost:3001';
+    || `http://localhost:${process.env.PORT || 3000}`;
 }
 
 export function fleetGraphAgentClientId(workspaceId: string): string {
@@ -460,7 +520,7 @@ async function markProposalFailed(
          updated_at = now()
      WHERE id = $1
        AND workspace_id = $2
-       AND status = 'pending'`,
+       AND status IN ('pending', 'approved')`,
     [actionId, workspaceId, message]
   ).catch(() => {});
 }
