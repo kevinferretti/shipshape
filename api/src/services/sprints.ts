@@ -1,5 +1,9 @@
 import type { PoolClient } from 'pg';
+import { v4 as uuidv4 } from 'uuid';
 import { pool } from '../db/client.js';
+import { inProcessEventBus } from '../platform/events/InProcessEventBus.js';
+import type { IEventBus } from '../platform/events/IEventBus.js';
+import type { PlatformEvent } from '../platform/events/EventRegistry.js';
 import type { StableDocumentCursor } from '../platform/pagination/cursor.js';
 
 export class SprintServiceError extends Error {
@@ -52,7 +56,17 @@ export type PublicSprintTransitionResult = {
   snapshot_issue_count?: number;
 };
 
+let eventBus: IEventBus = inProcessEventBus;
+
 export class SprintService {
+  static setEventBusForTesting(bus: IEventBus): void {
+    eventBus = bus;
+  }
+
+  static resetEventBusForTesting(): void {
+    eventBus = inProcessEventBus;
+  }
+
   static async list(input: ListPublicSprintsInput): Promise<ListPublicSprintsResult> {
     const params: unknown[] = [input.workspaceId];
     let query = publicSprintSelectSql(`
@@ -102,17 +116,17 @@ export class SprintService {
     return result.rows[0] ? toPublicSprint(result.rows[0]) : null;
   }
 
-  static async start(input: { workspaceId: string; sprintId: string }): Promise<PublicSprintTransitionResult> {
+  static async start(input: { workspaceId: string; sprintId: string; actorUserId?: string | null }): Promise<PublicSprintTransitionResult> {
     return transitionSprint(input, 'active');
   }
 
-  static async complete(input: { workspaceId: string; sprintId: string }): Promise<PublicSprintTransitionResult> {
+  static async complete(input: { workspaceId: string; sprintId: string; actorUserId?: string | null }): Promise<PublicSprintTransitionResult> {
     return transitionSprint(input, 'completed');
   }
 }
 
 async function transitionSprint(
-  input: { workspaceId: string; sprintId: string },
+  input: { workspaceId: string; sprintId: string; actorUserId?: string | null },
   nextStatus: 'active' | 'completed'
 ): Promise<PublicSprintTransitionResult> {
   const client = await pool.connect();
@@ -176,10 +190,12 @@ async function transitionSprint(
     );
 
     await client.query<never>('COMMIT');
-    return {
+    const transitionResult = {
       sprint: toPublicSprint(updated.rows[0]),
       ...(plannedIssueIds ? { snapshot_issue_count: plannedIssueIds.length } : {}),
     };
+    await publishEvent(buildSprintTransitionEvent(input, transitionResult.sprint, nextStatus));
+    return transitionResult;
   } catch (error) {
     await client.query<never>('ROLLBACK').catch(() => {});
     throw error;
@@ -285,4 +301,64 @@ function toCursor(row: any): StableDocumentCursor {
 
 function toIso(value: unknown): string {
   return value instanceof Date ? value.toISOString() : new Date(String(value)).toISOString();
+}
+
+function buildSprintTransitionEvent(
+  input: { workspaceId: string; actorUserId?: string | null },
+  sprint: PublicSprint,
+  nextStatus: 'active' | 'completed'
+): PlatformEvent {
+  const occurredAt = nextStatus === 'active'
+    ? sprint.started_at ?? sprint.updated_at
+    : sprint.completed_at ?? sprint.updated_at;
+
+  if (nextStatus === 'active') {
+    return {
+      id: uuidv4(),
+      type: 'sprint.started',
+      schema_version: 1,
+      occurred_at: occurredAt,
+      data: {
+        sprint: toSprintReference(input.workspaceId, sprint),
+        started_by: input.actorUserId ?? null,
+        started_at: occurredAt,
+      },
+    };
+  }
+
+  return {
+    id: uuidv4(),
+    type: 'sprint.completed',
+    schema_version: 1,
+    occurred_at: occurredAt,
+    data: {
+      sprint: toSprintReference(input.workspaceId, sprint),
+      completed_by: input.actorUserId ?? null,
+      completed_at: occurredAt,
+    },
+  };
+}
+
+function toSprintReference(workspaceId: string, sprint: PublicSprint) {
+  const status: 'planned' | 'active' | 'completed' = sprint.status === 'planning' ? 'planned' : sprint.status;
+  return {
+    id: sprint.id,
+    workspace_id: workspaceId,
+    title: sprint.title,
+    sprint_number: sprint.sprint_number,
+    status,
+    project_id: sprint.program_id,
+    start_date: null,
+    end_date: null,
+    created_at: sprint.created_at,
+    updated_at: sprint.updated_at,
+  };
+}
+
+async function publishEvent(event: PlatformEvent): Promise<void> {
+  try {
+    await eventBus.publish(event);
+  } catch (err) {
+    console.error(`Failed to publish ${event.type} event after sprint commit:`, err);
+  }
 }

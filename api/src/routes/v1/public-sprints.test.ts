@@ -1,10 +1,13 @@
-import { beforeAll, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { createApp } from '../../app.js';
 import { pool } from '../../db/client.js';
 import { hashOAuthClientSecret } from '../../services/oauth-apps.js';
 import { hashOAuthToken } from '../../services/oauth-flow.js';
+import { SprintService } from '../../services/sprints.js';
+import type { IEventBus } from '../../platform/events/IEventBus.js';
+import type { PlatformEvent } from '../../platform/events/EventRegistry.js';
 
 describe('public v1 sprints API', () => {
   const app = createApp();
@@ -22,6 +25,10 @@ describe('public v1 sprints API', () => {
   let directCompleteSprintId: string;
   let issueId: string;
   let privateIssueId: string;
+
+  afterEach(() => {
+    SprintService.resetEventBusForTesting();
+  });
 
   beforeAll(async () => {
     const workspace = await pool.query(
@@ -149,6 +156,9 @@ describe('public v1 sprints API', () => {
   });
 
   it('starts and completes a sprint with sprints:write', async () => {
+    const eventBus = new CapturingEventBus();
+    SprintService.setEventBusForTesting(eventBus);
+
     const startResponse = await request(app)
       .post(`/api/v1/sprints/${sprintId}/start`)
       .set('Authorization', `Bearer ${writeToken}`)
@@ -163,6 +173,20 @@ describe('public v1 sprints API', () => {
     });
     expect(startResponse.body.planned_issue_ids).not.toContain(privateIssueId);
     expect(startResponse.body.started_at).toEqual(expect.any(String));
+    expect(eventBus.published).toHaveLength(1);
+    expect(eventBus.published[0]).toEqual(expect.objectContaining({
+      type: 'sprint.started',
+      schema_version: 1,
+      data: {
+        sprint: expect.objectContaining({
+          id: sprintId,
+          workspace_id: workspaceId,
+          title: 'Public planning sprint',
+          status: 'active',
+        }),
+        started_by: userId,
+      },
+    }));
 
     const completeResponse = await request(app)
       .post(`/api/v1/sprints/${sprintId}/complete`)
@@ -175,9 +199,26 @@ describe('public v1 sprints API', () => {
       status: 'completed',
     });
     expect(completeResponse.body.completed_at).toEqual(expect.any(String));
+    expect(eventBus.published).toHaveLength(2);
+    expect(eventBus.published[1]).toEqual(expect.objectContaining({
+      type: 'sprint.completed',
+      schema_version: 1,
+      data: {
+        sprint: expect.objectContaining({
+          id: sprintId,
+          workspace_id: workspaceId,
+          title: 'Public planning sprint',
+          status: 'completed',
+        }),
+        completed_by: userId,
+      },
+    }));
   });
 
   it('rejects completing a sprint before it has started', async () => {
+    const eventBus = new CapturingEventBus();
+    SprintService.setEventBusForTesting(eventBus);
+
     const response = await request(app)
       .post(`/api/v1/sprints/${directCompleteSprintId}/complete`)
       .set('Authorization', `Bearer ${writeToken}`)
@@ -189,6 +230,7 @@ describe('public v1 sprints API', () => {
       message: 'Cannot complete sprint from planning',
       details: { service_code: 'INVALID_SPRINT_TRANSITION' },
     });
+    expect(eventBus.published).toEqual([]);
   });
 
   it('does not expose private sprints through public transitions', async () => {
@@ -212,3 +254,19 @@ describe('public v1 sprints API', () => {
     );
   }
 });
+
+class CapturingEventBus implements IEventBus {
+  published: PlatformEvent[] = [];
+
+  async publish<TEvent extends PlatformEvent>(event: TEvent): Promise<void> {
+    this.published.push(event);
+  }
+
+  subscribe() {
+    return { unsubscribe: vi.fn() };
+  }
+
+  subscribeAll() {
+    return { unsubscribe: vi.fn() };
+  }
+}

@@ -4,7 +4,7 @@ import { pool } from '../db/client.js';
 import { isWorkspaceAdmin } from '../middleware/visibility.js';
 import { inProcessEventBus } from '../platform/events/InProcessEventBus.js';
 import type { IEventBus } from '../platform/events/IEventBus.js';
-import type { DocumentCreatedEvent } from '../platform/events/EventRegistry.js';
+import type { DocumentCreatedEvent, PlatformEvent } from '../platform/events/EventRegistry.js';
 
 export type DocumentVisibility = 'private' | 'workspace';
 
@@ -43,6 +43,22 @@ export type ListVisibleDocumentsInput = {
   type?: string;
   parentId?: string | null;
   parentIdProvided?: boolean;
+};
+
+export type UpdateDocumentInput = {
+  id: string;
+  userId: string;
+  workspaceId: string;
+  title?: string;
+  content?: unknown;
+  properties?: Record<string, unknown>;
+  visibility?: DocumentVisibility;
+};
+
+export type DeleteDocumentInput = {
+  id: string;
+  userId: string;
+  workspaceId: string;
 };
 
 export type GetVisibleDocumentInput = {
@@ -148,6 +164,129 @@ export class DocumentService {
 
     const result = await pool.query(query, params);
     return result.rows.map(flattenListDocumentProperties);
+  }
+
+  static async updateDocument(input: UpdateDocumentInput): Promise<any> {
+    const updates: string[] = [];
+    const values: unknown[] = [];
+    const changedFields: string[] = [];
+    let paramIndex = 1;
+
+    if (input.title !== undefined) {
+      updates.push(`title = $${paramIndex++}`);
+      values.push(input.title);
+      changedFields.push('title');
+    }
+    if (input.content !== undefined) {
+      updates.push(`content = $${paramIndex++}::jsonb`);
+      values.push(JSON.stringify(input.content));
+      changedFields.push('content');
+    }
+    if (input.properties !== undefined) {
+      updates.push(`properties = $${paramIndex++}`);
+      values.push(JSON.stringify(input.properties));
+      changedFields.push('properties');
+    }
+    if (input.visibility !== undefined) {
+      updates.push(`visibility = $${paramIndex++}`);
+      values.push(input.visibility);
+      changedFields.push('visibility');
+    }
+
+    if (updates.length === 0) {
+      throw new Error('No fields to update');
+    }
+
+    const client = await pool.connect();
+    let committed = false;
+    let document: any;
+    try {
+      await client.query<never>('BEGIN');
+      const access = await client.query(
+        `SELECT id
+         FROM documents
+         WHERE id = $1
+           AND workspace_id = $2
+           AND deleted_at IS NULL
+           AND (visibility = 'workspace' OR created_by = $3 OR
+             (SELECT role FROM workspace_memberships WHERE workspace_id = $2 AND user_id = $3) = 'admin')
+         FOR UPDATE`,
+        [input.id, input.workspaceId, input.userId]
+      );
+
+      if (access.rows.length === 0) {
+        throw new Error('Document not found');
+      }
+
+      updates.push('updated_at = now()');
+      const result = await client.query(
+        `UPDATE documents
+         SET ${updates.join(', ')}
+         WHERE id = $${paramIndex} AND workspace_id = $${paramIndex + 1}
+         RETURNING *`,
+        [...values, input.id, input.workspaceId]
+      );
+      document = result.rows[0];
+      await client.query<never>('COMMIT');
+      committed = true;
+    } catch (err) {
+      if (!committed) {
+        await client.query<never>('ROLLBACK').catch(() => {});
+      }
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    await publishEvent(buildDocumentUpdatedEvent(document, changedFields, input.userId));
+    return document;
+  }
+
+  static async deleteDocument(input: DeleteDocumentInput): Promise<boolean> {
+    const client = await pool.connect();
+    let committed = false;
+    let deletedDocument: any | null = null;
+    try {
+      await client.query<never>('BEGIN');
+      const access = await client.query(
+        `SELECT id, workspace_id, document_type, title
+         FROM documents
+         WHERE id = $1
+           AND workspace_id = $2
+           AND deleted_at IS NULL
+           AND (visibility = 'workspace' OR created_by = $3 OR
+             (SELECT role FROM workspace_memberships WHERE workspace_id = $2 AND user_id = $3) = 'admin')
+         FOR UPDATE`,
+        [input.id, input.workspaceId, input.userId]
+      );
+
+      if (access.rows.length === 0) {
+        throw new Error('Document not found');
+      }
+
+      const result = await client.query(
+        `UPDATE documents
+         SET deleted_at = now(), updated_at = now()
+         WHERE id = $1 AND workspace_id = $2
+         RETURNING id, workspace_id, document_type, title, deleted_at`,
+        [input.id, input.workspaceId]
+      );
+      deletedDocument = result.rows[0];
+      await client.query<never>('COMMIT');
+      committed = true;
+    } catch (err) {
+      if (!committed) {
+        await client.query<never>('ROLLBACK').catch(() => {});
+      }
+      throw err;
+    } finally {
+      client.release();
+    }
+
+    if (deletedDocument) {
+      await publishEvent(buildDocumentDeletedEvent(deletedDocument, input.userId));
+    }
+    return true;
   }
 
   static async getVisibleDocument(input: GetVisibleDocumentInput): Promise<any | null> {
@@ -272,11 +411,63 @@ function buildDocumentCreatedEvent(document: any): DocumentCreatedEvent {
 }
 
 async function publishDocumentCreatedEvent(document: any): Promise<void> {
+  await publishEvent(buildDocumentCreatedEvent(document));
+}
+
+function buildDocumentUpdatedEvent(document: any, changedFields: string[], updatedBy: string | null): PlatformEvent {
+  const occurredAt = toEventTimestamp(document.updated_at ?? new Date());
+  return {
+    id: uuidv4(),
+    type: 'document.updated',
+    schema_version: 1,
+    occurred_at: occurredAt,
+    data: {
+      document: toDocumentReference(document),
+      changed_fields: changedFields,
+      updated_by: updatedBy,
+    },
+  };
+}
+
+function buildDocumentDeletedEvent(document: any, deletedBy: string | null): PlatformEvent {
+  const deletedAt = toEventTimestamp(document.deleted_at ?? new Date());
+  return {
+    id: uuidv4(),
+    type: 'document.deleted',
+    schema_version: 1,
+    occurred_at: deletedAt,
+    data: {
+      document: {
+        id: document.id,
+        workspace_id: document.workspace_id,
+        document_type: document.document_type,
+        title: document.title,
+      },
+      deleted_by: deletedBy,
+      deleted_at: deletedAt,
+    },
+  };
+}
+
+async function publishEvent(event: PlatformEvent): Promise<void> {
   try {
-    await eventBus.publish(buildDocumentCreatedEvent(document));
+    await eventBus.publish(event);
   } catch (err) {
-    console.error('Failed to publish document.created event after document commit:', err);
+    console.error(`Failed to publish ${event.type} event after document commit:`, err);
   }
+}
+
+function toDocumentReference(document: any) {
+  return {
+    id: document.id,
+    workspace_id: document.workspace_id,
+    document_type: document.document_type,
+    title: document.title,
+    visibility: document.visibility,
+    created_by: document.created_by ?? null,
+    created_at: toEventTimestamp(document.created_at),
+    updated_at: toEventTimestamp(document.updated_at),
+  };
 }
 
 function toEventTimestamp(value: unknown): string {
