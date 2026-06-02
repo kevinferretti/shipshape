@@ -38,6 +38,8 @@ type WebhooksTailArgs = WebhooksArgs & {
   pollIntervalMs: number;
   timeoutMs: number;
   once: boolean;
+  ignoreExisting: boolean;
+  afterAttemptedAt?: number;
 };
 
 export async function runCli(argv: string[]): Promise<void> {
@@ -124,6 +126,7 @@ async function webhooks(argv: string[]): Promise<void> {
       const client = await createAuthenticatedClient(args.baseUrl);
       const seen = new Set<string>();
       const startedAt = Date.now();
+      let printedAny = false;
 
       while (Date.now() - startedAt <= args.timeoutMs) {
         const deliveries = await client.webhooks.listDeliveries({ limit: args.limit });
@@ -133,8 +136,12 @@ async function webhooks(argv: string[]): Promise<void> {
         for (const delivery of ordered) {
           if (seen.has(delivery.id)) continue;
           seen.add(delivery.id);
+          const attemptedAt = Date.parse(delivery.attempted_at);
+          if (args.ignoreExisting && attemptedAt < startedAt) continue;
+          if (args.afterAttemptedAt !== undefined && attemptedAt < args.afterAttemptedAt) continue;
           printJson(delivery);
           printed = true;
+          printedAny = true;
         }
 
         if (args.once && printed) {
@@ -142,10 +149,13 @@ async function webhooks(argv: string[]): Promise<void> {
         }
 
         if (args.once && Date.now() - startedAt >= args.timeoutMs) {
-          return;
+          break;
         }
 
         await sleep(args.pollIntervalMs);
+      }
+      if (args.once && !printedAny) {
+        throw new Error(`No webhook delivery received within ${args.timeoutMs}ms.`);
       }
       return;
     }
@@ -290,6 +300,7 @@ function parseWebhooksTailArgs(argv: string[]): WebhooksTailArgs {
     pollIntervalMs: 1000,
     timeoutMs: 30000,
     once: false,
+    ignoreExisting: false,
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -320,6 +331,17 @@ function parseWebhooksTailArgs(argv: string[]): WebhooksTailArgs {
 
     if (arg === '--once') {
       args.once = true;
+      continue;
+    }
+
+    if (arg === '--ignore-existing') {
+      args.ignoreExisting = true;
+      continue;
+    }
+
+    if (arg === '--after-attempted-at') {
+      args.afterAttemptedAt = parseDateTime(requireValue(argv, index, arg), arg);
+      index += 1;
       continue;
     }
 
@@ -366,6 +388,15 @@ function parsePositiveInteger(value: string, flag: string): number {
   const parsed = Number(value);
   if (!Number.isInteger(parsed) || parsed <= 0) {
     throw new Error(`${flag} requires a positive integer`);
+  }
+
+  return parsed;
+}
+
+function parseDateTime(value: string, flag: string): number {
+  const parsed = Date.parse(value);
+  if (!Number.isFinite(parsed)) {
+    throw new Error(`${flag} requires an ISO timestamp`);
   }
 
   return parsed;
@@ -419,5 +450,5 @@ function printUsage(): void {
   console.log('  ship docs ls [--base-url <url>] [--limit <n>] [--cursor <cursor>]');
   console.log('  ship docs get <id> [--base-url <url>]');
   console.log('  ship docs create --title <title> [--base-url <url>]');
-  console.log('  ship webhooks tail [--base-url <url>] [--limit <n>] [--once] [--timeout-ms <ms>] [--poll-interval-ms <ms>]');
+  console.log('  ship webhooks tail [--base-url <url>] [--limit <n>] [--once] [--ignore-existing] [--after-attempted-at <iso>] [--timeout-ms <ms>] [--poll-interval-ms <ms>]');
 }

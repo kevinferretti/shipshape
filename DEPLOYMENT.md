@@ -196,8 +196,11 @@ or provision one through the developer portal, then record:
 curl -fsS "$SHIP_URL/health"
 curl -fsS "$SHIP_URL/api/v1/openapi.json" -o artifacts/plugforge-public-openapi.json
 SHIP_BASE_URL="$SHIP_URL" ship login --client-id "$SHIP_CLIENT_ID" --scope "documents:read documents:write webhooks:manage"
-SHIP_BASE_URL="$SHIP_URL" ship webhooks tail --once --timeout-ms 30000
+TAIL_AFTER_ATTEMPTED_AT=$(node -e "console.log(new Date().toISOString())")
+SHIP_BASE_URL="$SHIP_URL" ship webhooks tail --once --after-attempted-at "$TAIL_AFTER_ATTEMPTED_AT" --timeout-ms 30000 &
+TAIL_PID=$!
 SHIP_BASE_URL="$SHIP_URL" ship docs create --title "hello"
+wait "$TAIL_PID"
 ```
 
 The public smoke evidence should show terminal event arrival, a successful

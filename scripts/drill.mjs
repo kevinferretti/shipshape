@@ -28,6 +28,7 @@ if (!databaseUrl) {
 const pool = new pg.Pool({ connectionString: databaseUrl });
 let apiProcess;
 let listener;
+let tailProcess;
 let workspaceId;
 let ShipClient;
 let verifyWebhook;
@@ -122,6 +123,33 @@ try {
     })
   ));
 
+  const tailAfterAttemptedAt = new Date().toISOString();
+  tailProcess = spawn(
+    'node',
+    [
+      'integrations/cli/dist/cli.js',
+      'webhooks',
+      'tail',
+      '--base-url',
+      baseUrl,
+      '--once',
+      '--after-attempted-at',
+      tailAfterAttemptedAt,
+      '--timeout-ms',
+      '10000',
+      '--poll-interval-ms',
+      '250',
+    ],
+    {
+      cwd: process.cwd(),
+      env: {
+        ...process.env,
+        SHIP_TOKEN_STORE_PATH: tokenPath,
+      },
+      stdio: ['ignore', 'pipe', 'pipe'],
+    },
+  );
+
   const created = await timed('run ship docs create --title hello', async () => {
     const result = await runCommand(
       'node',
@@ -159,32 +187,8 @@ try {
     }
   });
 
-  const tailResult = await timed('run ship webhooks tail', async () => {
-    const tail = spawn(
-      'node',
-      [
-        'integrations/cli/dist/cli.js',
-        'webhooks',
-        'tail',
-        '--base-url',
-        baseUrl,
-        '--once',
-        '--timeout-ms',
-        '10000',
-        '--poll-interval-ms',
-        '250',
-      ],
-      {
-        cwd: process.cwd(),
-        env: {
-          ...process.env,
-          SHIP_TOKEN_STORE_PATH: tokenPath,
-        },
-        stdio: ['ignore', 'pipe', 'pipe'],
-      },
-    );
-    return waitForChild(tail, { redact: true });
-  });
+  const tailResult = await timed('run ship webhooks tail', () => waitForChild(tailProcess, { redact: true }));
+  tailProcess = undefined;
   if (tailResult.code !== 0) {
     throw new Error(`ship webhooks tail failed: ${tailResult.stderr || tailResult.stdout}`);
   }
@@ -214,6 +218,7 @@ try {
   }
 } catch (error) {
   if (apiProcess) apiProcess.kill('SIGTERM');
+  if (tailProcess) tailProcess.kill('SIGTERM');
   if (listener) await closeServer(listener);
   if (workspaceId) await cleanupWorkspace(workspaceId).catch(() => undefined);
   await pool.end().catch(() => undefined);

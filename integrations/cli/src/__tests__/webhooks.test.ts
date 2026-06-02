@@ -54,6 +54,107 @@ describe('ship webhooks', () => {
       await rm(join(tokenPath, '..'), { recursive: true, force: true });
     }
   });
+
+  it('fails --once when no webhook delivery arrives before timeout', async () => {
+    const tokenPath = await writeToken();
+    process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
+    globalThis.fetch = vi.fn(async () => jsonResponse({ data: [] })) as unknown as typeof fetch;
+
+    try {
+      await expect(runCli([
+        'webhooks',
+        'tail',
+        '--base-url',
+        'https://ship.example.com',
+        '--once',
+        '--timeout-ms',
+        '5',
+        '--poll-interval-ms',
+        '1',
+      ])).rejects.toThrow('No webhook delivery received within 5ms.');
+    } finally {
+      await rm(join(tokenPath, '..'), { recursive: true, force: true });
+    }
+  });
+
+  it('can ignore existing deliveries while waiting for a new one', async () => {
+    const tokenPath = await writeToken();
+    process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
+    const existing = deliveryDto({
+      id: 'delivery-existing',
+      status: 'success',
+      attempted_at: new Date(Date.now() - 1000).toISOString(),
+    });
+    const fresh = deliveryDto({
+      id: 'delivery-fresh',
+      status: 'success',
+      attempted_at: new Date(Date.now() + 1000).toISOString(),
+    });
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ data: [existing] }))
+      .mockResolvedValueOnce(jsonResponse({ data: [fresh, existing] }));
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    try {
+      await runCli([
+        'webhooks',
+        'tail',
+        '--base-url',
+        'https://ship.example.com',
+        '--once',
+        '--ignore-existing',
+        '--timeout-ms',
+        '100',
+        '--poll-interval-ms',
+        '1',
+      ]);
+
+      expect(consoleLog).toHaveBeenCalledOnce();
+      expect(JSON.parse(consoleLog.mock.calls[0]?.[0] as string)).toEqual(fresh);
+    } finally {
+      await rm(join(tokenPath, '..'), { recursive: true, force: true });
+    }
+  });
+
+  it('can tail only deliveries attempted after an explicit timestamp', async () => {
+    const tokenPath = await writeToken();
+    process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
+    const existing = deliveryDto({
+      id: 'delivery-existing',
+      status: 'success',
+      attempted_at: '2026-01-01T00:00:00.000Z',
+    });
+    const fresh = deliveryDto({
+      id: 'delivery-fresh',
+      status: 'success',
+      attempted_at: '2026-01-01T00:00:01.000Z',
+    });
+    globalThis.fetch = vi.fn(async () => jsonResponse({ data: [fresh, existing] })) as unknown as typeof fetch;
+    const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    try {
+      await runCli([
+        'webhooks',
+        'tail',
+        '--base-url',
+        'https://ship.example.com',
+        '--once',
+        '--after-attempted-at',
+        '2026-01-01T00:00:00.500Z',
+        '--timeout-ms',
+        '100',
+        '--poll-interval-ms',
+        '1',
+      ]);
+
+      expect(consoleLog).toHaveBeenCalledOnce();
+      expect(JSON.parse(consoleLog.mock.calls[0]?.[0] as string)).toEqual(fresh);
+    } finally {
+      await rm(join(tokenPath, '..'), { recursive: true, force: true });
+    }
+  });
 });
 
 async function writeToken(): Promise<string> {
@@ -77,7 +178,7 @@ function restoreEnv(name: string, value: string | undefined): void {
   }
 }
 
-function deliveryDto(overrides: { id: string; status: 'success' }) {
+function deliveryDto(overrides: { id: string; status: 'success'; attempted_at?: string }) {
   return {
     id: overrides.id,
     webhook_subscription_id: 'subscription-1',
@@ -91,7 +192,7 @@ function deliveryDto(overrides: { id: string; status: 'success' }) {
     response_excerpt: 'accepted',
     error_message: null,
     latency_ms: 12,
-    attempted_at: '2026-01-01T00:00:00.000Z',
+    attempted_at: overrides.attempted_at ?? '2026-01-01T00:00:00.000Z',
     next_attempt_at: null,
     completed_at: '2026-01-01T00:00:00.100Z',
   };
