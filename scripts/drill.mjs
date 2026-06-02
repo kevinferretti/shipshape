@@ -30,6 +30,8 @@ let apiProcess;
 let listener;
 let tailProcess;
 let workspaceId;
+let userId;
+let userEmail;
 let ShipClient;
 let verifyWebhook;
 
@@ -42,6 +44,8 @@ try {
 
   const provisioned = await timed('provision clean drill workspace', () => provisionDrillWorkspace());
   workspaceId = provisioned.workspaceId;
+  userId = provisioned.userId;
+  userEmail = provisioned.email;
 
   const apiPort = await getFreePort();
   const baseUrl = `http://127.0.0.1:${apiPort}`;
@@ -205,8 +209,10 @@ try {
     return client.webhooks.replayDelivery(delivery.id);
   });
 
-  await timed('remove drill workspace', () => cleanupWorkspace(workspaceId));
+  await timed('remove drill workspace', () => cleanupDrillRows({ workspaceId, userId, userEmail }));
   workspaceId = undefined;
+  userId = undefined;
+  userEmail = undefined;
   await rm(tempDir, { recursive: true, force: true });
 
   console.log('TTFE drill passed');
@@ -220,7 +226,9 @@ try {
   if (apiProcess) apiProcess.kill('SIGTERM');
   if (tailProcess) tailProcess.kill('SIGTERM');
   if (listener) await closeServer(listener);
-  if (workspaceId) await cleanupWorkspace(workspaceId).catch(() => undefined);
+  if (workspaceId || userId || userEmail) {
+    await cleanupDrillRows({ workspaceId, userId, userEmail }).catch(() => undefined);
+  }
   await pool.end().catch(() => undefined);
   console.error(error instanceof Error ? error.message : 'TTFE drill failed');
   process.exit(1);
@@ -248,6 +256,7 @@ async function provisionDrillWorkspace() {
     [`TTFE Drill ${runId}`],
   );
   const currentWorkspaceId = workspace.rows[0].id;
+  workspaceId = currentWorkspaceId;
 
   const user = await pool.query(
     `INSERT INTO users (email, name, last_workspace_id)
@@ -255,12 +264,14 @@ async function provisionDrillWorkspace() {
      RETURNING id`,
     [email, currentWorkspaceId],
   );
-  const userId = user.rows[0].id;
+  const currentUserId = user.rows[0].id;
+  userId = currentUserId;
+  userEmail = email;
 
   await pool.query(
     `INSERT INTO workspace_memberships (workspace_id, user_id, role)
      VALUES ($1, $2, 'admin')`,
-    [currentWorkspaceId, userId],
+    [currentWorkspaceId, currentUserId],
   );
 
   await pool.query(
@@ -271,7 +282,7 @@ async function provisionDrillWorkspace() {
      VALUES ($1, $2, 'TTFE Drill CLI App', $3, $4, $5, $6)`,
     [
       currentWorkspaceId,
-      userId,
+      currentUserId,
       clientId,
       sha256Hex(clientSecret),
       ['http://127.0.0.1/callback'],
@@ -282,10 +293,10 @@ async function provisionDrillWorkspace() {
   await pool.query(
     `INSERT INTO sessions (id, user_id, workspace_id, expires_at, last_activity, user_agent, ip_address)
      VALUES ($1, $2, $3, NOW() + INTERVAL '15 minutes', NOW(), 'ttfe-drill', '127.0.0.1')`,
-    [sessionId, userId, currentWorkspaceId],
+    [sessionId, currentUserId, currentWorkspaceId],
   );
 
-  return { workspaceId: currentWorkspaceId, userId, clientId, sessionId };
+  return { workspaceId: currentWorkspaceId, userId: currentUserId, email, clientId, sessionId };
 }
 
 async function approveDeviceCode(baseUrl, sessionId, userCode) {
@@ -379,8 +390,20 @@ function startWebhookListener() {
   });
 }
 
-async function cleanupWorkspace(id) {
-  await pool.query('DELETE FROM workspaces WHERE id = $1', [id]);
+async function cleanupDrillRows({ workspaceId: id, userId: currentUserId, userEmail: currentUserEmail }) {
+  if (id) {
+    await pool.query('DELETE FROM workspaces WHERE id = $1', [id]);
+  }
+
+  if (currentUserId && currentUserEmail) {
+    await pool.query(
+      `DELETE FROM users
+       WHERE id = $1
+         AND email = $2
+         AND email LIKE 'ttfe-%@ship.local'`,
+      [currentUserId, currentUserEmail],
+    );
+  }
 }
 
 function sha256Hex(value) {

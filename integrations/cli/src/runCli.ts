@@ -124,7 +124,7 @@ async function webhooks(argv: string[]): Promise<void> {
     if (subcommand === 'tail') {
       const args = parseWebhooksTailArgs(rest);
       const client = await createAuthenticatedClient(args.baseUrl);
-      const seen = new Set<string>();
+      const printedStatuses = new Map<string, string>();
       const startedAt = Date.now();
       let printedAny = false;
 
@@ -134,12 +134,14 @@ async function webhooks(argv: string[]): Promise<void> {
         let printed = false;
 
         for (const delivery of ordered) {
-          if (seen.has(delivery.id)) continue;
-          seen.add(delivery.id);
           const attemptedAt = Date.parse(delivery.attempted_at);
           if (args.ignoreExisting && attemptedAt < startedAt) continue;
           if (args.afterAttemptedAt !== undefined && attemptedAt < args.afterAttemptedAt) continue;
+          if (args.once && !isTerminalWebhookDeliveryStatus(delivery.status)) continue;
+          if (printedStatuses.get(delivery.id) === delivery.status) continue;
+
           printJson(delivery);
+          printedStatuses.set(delivery.id, delivery.status);
           printed = true;
           printedAny = true;
         }
@@ -408,6 +410,10 @@ function printJson(value: unknown): void {
 
 function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function isTerminalWebhookDeliveryStatus(status: string): boolean {
+  return status === 'success' || status === 'failed' || status === 'dlq';
 }
 
 function formatCliError(error: unknown): Error {

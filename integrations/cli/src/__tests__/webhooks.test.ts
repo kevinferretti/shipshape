@@ -77,6 +77,69 @@ describe('ship webhooks', () => {
     }
   });
 
+  it('waits for a terminal status before completing --once', async () => {
+    const tokenPath = await writeToken();
+    process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
+    const pending = deliveryDto({ id: 'delivery-1', status: 'pending' });
+    const success = deliveryDto({ id: 'delivery-1', status: 'success' });
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ data: [pending] }))
+      .mockResolvedValueOnce(jsonResponse({ data: [success] })) as unknown as typeof fetch;
+    const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    try {
+      await runCli([
+        'webhooks',
+        'tail',
+        '--base-url',
+        'https://ship.example.com',
+        '--once',
+        '--timeout-ms',
+        '100',
+        '--poll-interval-ms',
+        '1',
+      ]);
+
+      expect(consoleLog).toHaveBeenCalledOnce();
+      expect(JSON.parse(consoleLog.mock.calls[0]?.[0] as string)).toEqual(success);
+    } finally {
+      await rm(join(tokenPath, '..'), { recursive: true, force: true });
+    }
+  });
+
+  it('prints delivery status transitions while tailing', async () => {
+    const tokenPath = await writeToken();
+    process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
+    const pending = deliveryDto({ id: 'delivery-1', status: 'pending' });
+    const success = deliveryDto({ id: 'delivery-1', status: 'success' });
+    globalThis.fetch = vi
+      .fn()
+      .mockResolvedValueOnce(jsonResponse({ data: [pending] }))
+      .mockResolvedValueOnce(jsonResponse({ data: [success] }))
+      .mockImplementation(() => Promise.resolve(jsonResponse({ data: [success] }))) as unknown as typeof fetch;
+    const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    try {
+      await runCli([
+        'webhooks',
+        'tail',
+        '--base-url',
+        'https://ship.example.com',
+        '--timeout-ms',
+        '5',
+        '--poll-interval-ms',
+        '1',
+      ]);
+
+      expect(consoleLog).toHaveBeenCalledTimes(2);
+      expect(JSON.parse(consoleLog.mock.calls[0]?.[0] as string)).toEqual(pending);
+      expect(JSON.parse(consoleLog.mock.calls[1]?.[0] as string)).toEqual(success);
+    } finally {
+      await rm(join(tokenPath, '..'), { recursive: true, force: true });
+    }
+  });
+
   it('can ignore existing deliveries while waiting for a new one', async () => {
     const tokenPath = await writeToken();
     process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
@@ -178,7 +241,7 @@ function restoreEnv(name: string, value: string | undefined): void {
   }
 }
 
-function deliveryDto(overrides: { id: string; status: 'success'; attempted_at?: string }) {
+function deliveryDto(overrides: { id: string; status: 'pending' | 'success' | 'failed' | 'dlq'; attempted_at?: string }) {
   return {
     id: overrides.id,
     webhook_subscription_id: 'subscription-1',
@@ -188,13 +251,13 @@ function deliveryDto(overrides: { id: string; status: 'success'; attempted_at?: 
     attempt_number: 1,
     status: overrides.status,
     request_url: 'https://listener.example.com/ship',
-    response_status: 202,
-    response_excerpt: 'accepted',
+    response_status: overrides.status === 'pending' ? null : 202,
+    response_excerpt: overrides.status === 'pending' ? null : 'accepted',
     error_message: null,
-    latency_ms: 12,
+    latency_ms: overrides.status === 'pending' ? null : 12,
     attempted_at: overrides.attempted_at ?? '2026-01-01T00:00:00.000Z',
     next_attempt_at: null,
-    completed_at: '2026-01-01T00:00:00.100Z',
+    completed_at: overrides.status === 'pending' ? null : '2026-01-01T00:00:00.100Z',
   };
 }
 
