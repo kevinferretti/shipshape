@@ -362,6 +362,7 @@ function DeliveriesTab({
                 <td className="max-w-xs truncate px-4 py-3 font-mono text-xs">{delivery.request_url}</td>
                 <td className="px-4 py-3 text-xs text-muted">
                   {delivery.response_status || delivery.error_message || 'Pending'}
+                  <AttemptHistory delivery={delivery} />
                 </td>
                 <td className="px-4 py-3 text-xs text-muted">{formatDate(delivery.attempted_at)}</td>
                 <td className="px-4 py-3">
@@ -621,6 +622,27 @@ function formatDate(value: string): string {
     hour: 'numeric',
     minute: '2-digit',
   }).format(new Date(value));
+}
+
+function AttemptHistory({ delivery }: { delivery: DeveloperWebhookDelivery }) {
+  const attempts = delivery.attempts ?? [];
+  if (attempts.length === 0) {
+    return <div className="mt-1 text-[11px]">Attempt {delivery.attempt_number}</div>;
+  }
+  return (
+    <div className="mt-1 flex flex-wrap gap-1">
+      {attempts.map((attempt) => (
+        <span
+          key={attempt.id}
+          className="rounded border border-border px-1.5 py-0.5 text-[11px]"
+          title={attempt.response_excerpt || attempt.error_message || undefined}
+        >
+          #{attempt.attempt_number} {attempt.status}{' '}
+          {attempt.response_status ?? attempt.error_message ?? ''}
+        </span>
+      ))}
+    </div>
+  );
 }
 
 function isReplayableDelivery(delivery: DeveloperWebhookDelivery): boolean {

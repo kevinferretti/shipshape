@@ -300,6 +300,16 @@ describe('public v1 webhooks API', () => {
       attempted_at: expect.any(String),
       next_attempt_at: null,
       completed_at: expect.any(String),
+      attempts: [
+        expect.objectContaining({
+          attempt_number: 1,
+          status: 'success',
+          response_status: 202,
+          response_excerpt: 'accepted',
+          latency_ms: expect.any(Number),
+          completed_at: expect.any(String),
+        }),
+      ],
     }));
   });
 
@@ -334,6 +344,20 @@ describe('public v1 webhooks API', () => {
       response_status: 202,
       response_excerpt: 'accepted after retry',
       next_attempt_at: null,
+      attempts: [
+        expect.objectContaining({
+          attempt_number: 1,
+          status: 'failed',
+          response_status: 500,
+          response_excerpt: 'retry me',
+        }),
+        expect.objectContaining({
+          attempt_number: 2,
+          status: 'success',
+          response_status: 202,
+          response_excerpt: 'accepted after retry',
+        }),
+      ],
     }));
     expect(received).toHaveLength(2);
     expect(received[0]!.headers['ship-idempotency-key']).toBe(received[1]!.headers['ship-idempotency-key']);
@@ -368,6 +392,18 @@ describe('public v1 webhooks API', () => {
       attempt_number: 2,
       response_status: 202,
       response_excerpt: 'accepted after timeout',
+      attempts: [
+        expect.objectContaining({
+          attempt_number: 1,
+          status: 'failed',
+          error_message: 'Webhook delivery timed out',
+        }),
+        expect.objectContaining({
+          attempt_number: 2,
+          status: 'success',
+          response_status: 202,
+        }),
+      ],
     }));
     expect(requestCount).toBe(2);
   });
@@ -423,6 +459,12 @@ describe('public v1 webhooks API', () => {
       response_excerpt: 'still down',
       next_attempt_at: null,
     }));
+    expect(dlq.attempts).toHaveLength(7);
+    expect(dlq.attempts.map((attempt: { attempt_number: number }) => attempt.attempt_number))
+      .toEqual([1, 2, 3, 4, 5, 6, 7]);
+    expect(dlq.attempts.every((attempt: { status: string; response_status: number }) => (
+      (attempt.status === 'failed' || attempt.status === 'dlq') && attempt.response_status === 503
+    ))).toBe(true);
   });
 
   it('replays a failed delivery with the original idempotency key', async () => {
@@ -450,10 +492,25 @@ describe('public v1 webhooks API', () => {
       attempt_number: 2,
       status: 'success',
       next_attempt_at: null,
+      attempts: [
+        expect.objectContaining({
+          attempt_number: 1,
+          status: 'dlq',
+          response_status: 400,
+          response_excerpt: 'dead letter',
+        }),
+        expect.objectContaining({
+          attempt_number: 2,
+          status: 'success',
+          response_status: 202,
+          response_excerpt: 'replayed',
+        }),
+      ],
     }));
 
     const success = await waitForDelivery(subscription.body.id, 'success');
     expect(success.attempt_number).toBe(2);
+    expect(success.attempts).toHaveLength(2);
     expect(received).toHaveLength(2);
     expect(received[0]!.headers['ship-idempotency-key']).toBe(received[1]!.headers['ship-idempotency-key']);
   });
@@ -546,6 +603,18 @@ describe('public v1 webhooks API', () => {
       attempt_number: 2,
       signing_secret_version: 1,
       response_status: 202,
+      attempts: [
+        expect.objectContaining({
+          attempt_number: 1,
+          status: 'failed',
+          response_status: 500,
+        }),
+        expect.objectContaining({
+          attempt_number: 2,
+          status: 'success',
+          response_status: 202,
+        }),
+      ],
     }));
     expect(received).toHaveLength(2);
 

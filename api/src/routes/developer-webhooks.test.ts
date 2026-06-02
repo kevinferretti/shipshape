@@ -341,6 +341,18 @@ describe('Developer webhooks API', () => {
       id: failedDelivery.id,
       status: 'success',
       response_status: 202,
+      attempts: [
+        expect.objectContaining({
+          attempt_number: 1,
+          status: 'dlq',
+          response_status: 400,
+        }),
+        expect.objectContaining({
+          attempt_number: 2,
+          status: 'success',
+          response_status: 202,
+        }),
+      ],
     }));
     expect(receivedReplayHeaders[1]?.['ship-idempotency-key']).toBe(originalIdempotencyKey);
   });
