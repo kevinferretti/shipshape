@@ -34,7 +34,7 @@ variables:
     value: "true"
     description: "Set to false to disable automatic Codex follow-up commits for Codex-created issue merge requests."
   CODEX_REVIEW_FIXUP_MAX_LOOPS:
-    value: "3"
+    value: "2"
     description: "Maximum number of Codex review feedback fixup commits before the MR is allowed to complete anyway."
   CODEX_REVIEW_FIXUP_MODEL:
     value: ""

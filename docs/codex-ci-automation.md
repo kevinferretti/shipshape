@@ -87,7 +87,7 @@ The feedback worker reads the Codex review artifacts and requires a same-project
 
 For `codex/issue-...` branches, it also validates the signed issue-worker provenance marker in the MR description before it can arm auto-merge or push a fixup commit.
 
-If the review has no findings, it arms auto-merge. If the review has findings, the worker lets Codex apply a scoped fixup commit and pushes it back to the same branch. It repeats up to `CODEX_REVIEW_FIXUP_MAX_LOOPS` before allowing the MR to proceed.
+If the review has no findings, it arms auto-merge. If the review has findings, the worker lets Codex apply scoped fixup commits and pushes them back to the same branch. It repeats up to `CODEX_REVIEW_FIXUP_MAX_LOOPS`, which defaults to `2`, before allowing the MR to proceed.
 
 ## Issue Worker
 
