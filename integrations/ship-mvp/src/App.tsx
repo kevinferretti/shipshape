@@ -142,18 +142,23 @@ export const postMvpProofItems = [
 ];
 
 const requirementIndex = new Map(mvpRequirements.map((requirement, index) => [requirement.id, index + 1]));
-const REDIRECT_URI_KEY = 'plugforge:mvp-redirect-uri';
-const PKCE_VERIFIER_KEY = 'plugforge:mvp-pkce-verifier';
-const PKCE_STATE_KEY = 'plugforge:mvp-pkce-state';
-
-function getDefaultBaseUrl() {
-  if (typeof window === 'undefined') return 'http://localhost:3000';
-  return window.location.origin;
-}
+const DEFAULT_SHIP_APP_URL = import.meta.env.VITE_SHIP_BASE_URL || 'https://ship.demos.kevinferretti.com';
+const DEFAULT_SHIP_API_BASE_URL = import.meta.env.VITE_SHIP_API_BASE_URL || '/ship';
+const CONFIGURED_MVP_REDIRECT_URI = import.meta.env.VITE_MVP_REDIRECT_URI;
+const DEFAULT_MVP_REDIRECT_URI = CONFIGURED_MVP_REDIRECT_URI || 'https://ship-mvp.demos.kevinferretti.com/';
+const STORAGE_PREFIX = 'ship-mvp';
+const REDIRECT_URI_KEY = `${STORAGE_PREFIX}:redirect-uri`;
+const SHIP_APP_URL_KEY = `${STORAGE_PREFIX}:ship-app-url`;
+const SHIP_API_BASE_URL_KEY = `${STORAGE_PREFIX}:ship-api-base-url`;
+const ACCESS_TOKEN_KEY = `${STORAGE_PREFIX}:token`;
+const CLIENT_ID_KEY = `${STORAGE_PREFIX}:client-id`;
+const PKCE_VERIFIER_KEY = `${STORAGE_PREFIX}:pkce-verifier`;
+const PKCE_STATE_KEY = `${STORAGE_PREFIX}:pkce-state`;
 
 function getDefaultRedirectUri() {
-  if (typeof window === 'undefined') return 'http://localhost:3000/plugforge/mvp';
-  return new URL('/plugforge/mvp', window.location.origin).toString();
+  if (typeof window === 'undefined') return DEFAULT_MVP_REDIRECT_URI;
+  if (CONFIGURED_MVP_REDIRECT_URI) return CONFIGURED_MVP_REDIRECT_URI;
+  return new URL('/', window.location.origin).toString();
 }
 
 function getStoredValue(key: string, fallback: string) {
@@ -164,8 +169,16 @@ function getStoredValue(key: string, fallback: string) {
 function getInitialRedirectUri() {
   if (typeof window === 'undefined') return getDefaultRedirectUri();
   const stored = window.localStorage.getItem(REDIRECT_URI_KEY);
-  if (!stored || stored.endsWith('/oauth/callback')) return getDefaultRedirectUri();
+  if (!stored || stored.endsWith('/oauth/callback') || stored.endsWith('/plugforge/mvp')) return getDefaultRedirectUri();
   return stored;
+}
+
+function joinUrl(baseUrl: string, path: string) {
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`;
+  if (baseUrl.startsWith('/')) {
+    return `${baseUrl.replace(/\/+$/, '')}${normalizedPath}`;
+  }
+  return new URL(normalizedPath, baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`).toString();
 }
 
 function getOAuthCallbackParams(): OAuthCallbackParams {
@@ -320,11 +333,12 @@ function hasApiErrorShape(value: unknown) {
   );
 }
 
-export function PlugforgeMvpDemoPage() {
+export function App() {
   const [activeRequirementId, setActiveRequirementId] = useState<RequirementId>('oauth-app-registration');
-  const [baseUrl, setBaseUrl] = useState(() => getStoredValue('plugforge:mvp-base-url', getDefaultBaseUrl()));
-  const [accessToken, setAccessToken] = useState(() => getStoredValue('plugforge:mvp-token', ''));
-  const [clientId, setClientId] = useState(() => getStoredValue('plugforge:mvp-client-id', ''));
+  const [shipAppUrl, setShipAppUrl] = useState(() => getStoredValue(SHIP_APP_URL_KEY, DEFAULT_SHIP_APP_URL));
+  const [shipApiBaseUrl, setShipApiBaseUrl] = useState(() => getStoredValue(SHIP_API_BASE_URL_KEY, DEFAULT_SHIP_API_BASE_URL));
+  const [accessToken, setAccessToken] = useState(() => getStoredValue(ACCESS_TOKEN_KEY, ''));
+  const [clientId, setClientId] = useState(() => getStoredValue(CLIENT_ID_KEY, ''));
   const [redirectUri, setRedirectUri] = useState(getInitialRedirectUri);
   const [requestedScopes, setRequestedScopes] = useState('documents:read documents:write');
   const [documentTitle, setDocumentTitle] = useState('MVP demo document');
@@ -335,10 +349,10 @@ export function PlugforgeMvpDemoPage() {
   const [tokenExchangeResult, setTokenExchangeResult] = useState<LiveResult | null>(null);
   const [copied, setCopied] = useState<string | null>(null);
   const [deploymentPacket, setDeploymentPacket] = useState({
-    appUrl: getStoredValue('plugforge:mvp-app-url', ''),
-    specUrl: getStoredValue('plugforge:mvp-spec-url', ''),
-    readonlyApp: getStoredValue('plugforge:mvp-readonly-app', ''),
-    regressionRun: getStoredValue('plugforge:mvp-regression-run', ''),
+    appUrl: getStoredValue(`${STORAGE_PREFIX}:app-url`, getDefaultRedirectUri()),
+    specUrl: getStoredValue(`${STORAGE_PREFIX}:spec-url`, joinUrl(DEFAULT_SHIP_API_BASE_URL, '/api/v1/openapi.json')),
+    readonlyApp: getStoredValue(`${STORAGE_PREFIX}:readonly-app`, ''),
+    regressionRun: getStoredValue(`${STORAGE_PREFIX}:regression-run`, ''),
   });
 
   const activeRequirement = mvpRequirements.find((requirement) => requirement.id === activeRequirementId) ?? mvpRequirements[0];
@@ -347,10 +361,10 @@ export function PlugforgeMvpDemoPage() {
     [liveResults]
   );
   const proofCommands = useMemo(() => [
-    'pnpm plugforge:grader-app',
-    'pnpm plugforge:openapi',
-    'pnpm --filter @ship/api test',
-    'pnpm --filter @ship/web test -- PlugforgeMvp',
+    'pnpm --filter @ship/api plugforge:grader-app',
+    'pnpm --filter @ship/api plugforge:openapi',
+    'pnpm --dir integrations/ship-mvp build',
+    'docker compose -f integrations/ship-mvp/docker-compose.yml up -d --build',
   ], []);
 
   function persistField(key: string, value: string) {
@@ -361,11 +375,15 @@ export function PlugforgeMvpDemoPage() {
 
   function setPacketValue(key: keyof typeof deploymentPacket, value: string) {
     setDeploymentPacket((current) => ({ ...current, [key]: value }));
-    persistField(`plugforge:mvp-${key.replace(/[A-Z]/g, (match) => `-${match.toLowerCase()}`)}`, value);
+    persistField(`${STORAGE_PREFIX}:${key.replace(/[A-Z]/g, (match) => `-${match.toLowerCase()}`)}`, value);
   }
 
-  function makeUrl(path: string) {
-    return new URL(path, baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`).toString();
+  function makeApiUrl(path: string) {
+    return joinUrl(shipApiBaseUrl, path);
+  }
+
+  function makeShipUrl(path: string) {
+    return joinUrl(shipAppUrl, path);
   }
 
   async function copyText(label: string, value: string) {
@@ -388,7 +406,7 @@ export function PlugforgeMvpDemoPage() {
       const verifier = base64UrlEncode(verifierBytes);
       const challenge = await createPkceChallenge(verifier);
       const state = `mvp-demo-${Date.now()}`;
-      const authorizeUrl = new URL('/oauth/authorize', baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`);
+      const authorizeUrl = new URL(makeShipUrl('/oauth/authorize'));
       authorizeUrl.searchParams.set('response_type', 'code');
       authorizeUrl.searchParams.set('client_id', clientId || 'ship_oac_replace_me');
       authorizeUrl.searchParams.set('redirect_uri', redirectUri);
@@ -444,7 +462,7 @@ export function PlugforgeMvpDemoPage() {
     });
 
     try {
-      const response = await fetch(makeUrl('/oauth/token'), {
+      const response = await fetch(makeApiUrl('/oauth/token'), {
         method: 'POST',
         headers: {
           Accept: 'application/json',
@@ -457,7 +475,7 @@ export function PlugforgeMvpDemoPage() {
 
       if (response.ok && token) {
         setAccessToken(token);
-        persistField('plugforge:mvp-token', token);
+        persistField(ACCESS_TOKEN_KEY, token);
       }
 
       setTokenExchangeResult({
@@ -486,7 +504,7 @@ export function PlugforgeMvpDemoPage() {
     setOauthCallback({ code: '', state: '', error: '', errorDescription: '' });
     setTokenExchangeResult(null);
     if (typeof window !== 'undefined') {
-      window.history.replaceState(null, '', new URL('/plugforge/mvp', window.location.origin).toString());
+      window.history.replaceState(null, '', new URL('/', window.location.origin).toString());
     }
   }
 
@@ -507,17 +525,17 @@ export function PlugforgeMvpDemoPage() {
 
       let response: Response;
       if (kind === 'openapi') {
-        response = await fetch(makeUrl('/api/v1/openapi.json'), { headers: { Accept: 'application/json' } });
+        response = await fetch(makeApiUrl('/api/v1/openapi.json'), { headers: { Accept: 'application/json' } });
       } else if (kind === 'me') {
-        response = await fetch(makeUrl('/api/v1/me'), { headers });
+        response = await fetch(makeApiUrl('/api/v1/me'), { headers });
       } else if (kind === 'documents-create') {
-        response = await fetch(makeUrl('/api/v1/documents'), {
+        response = await fetch(makeApiUrl('/api/v1/documents'), {
           method: 'POST',
           headers: { ...headers, 'Content-Type': 'application/json' },
           body: JSON.stringify({ title: documentTitle }),
         });
       } else {
-        response = await fetch(makeUrl('/api/v1/documents'), { headers });
+        response = await fetch(makeApiUrl('/api/v1/documents'), { headers });
       }
 
       const contentType = response.headers.get('content-type') ?? '';
@@ -607,8 +625,8 @@ export function PlugforgeMvpDemoPage() {
       <div className="mx-auto flex min-h-[100dvh] w-full max-w-[1500px] flex-col px-4 py-5 sm:px-6 lg:px-10">
         <nav className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 rounded-lg border border-[#dbe3ec] bg-white/95 px-3 py-3 shadow-[0_18px_60px_rgba(23,32,51,0.08)]">
           <a href="#top" className="flex items-center gap-3 rounded-md text-[#172033]">
-            <img src="/icons/blue/logo.svg" alt="" className="h-8 w-8" />
-            <span className="text-base font-extrabold">Plugforge MVP</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#172033] text-xs font-extrabold text-white">SM</span>
+            <span className="text-base font-extrabold">Ship MVP</span>
           </a>
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
             <a className="rounded-full bg-[#172033] px-3 py-2 text-white" href="#mvp-gates">MVP gates</a>
@@ -635,7 +653,7 @@ export function PlugforgeMvpDemoPage() {
                 Start MVP walkthrough
                 <span className="flex h-7 w-7 items-center justify-center rounded-md bg-white text-[#172033] transition duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-1">{'>'}</span>
               </a>
-              <a className="inline-flex items-center rounded-md border border-[#dbe3ec] bg-white px-5 py-3 text-sm font-extrabold text-[#172033]" href="/developer">
+              <a className="inline-flex items-center rounded-md border border-[#dbe3ec] bg-white px-5 py-3 text-sm font-extrabold text-[#172033]" href={makeShipUrl('/developer')}>
                 Open developer portal
               </a>
             </div>
@@ -666,7 +684,7 @@ export function PlugforgeMvpDemoPage() {
                 ['live checks', `${completedLiveChecks}`],
                 ['mvp gates', `${mvpRequirements.length}`],
                 ['ttfe status', 'post-MVP'],
-                ['route', '/plugforge/mvp'],
+                ['domain', 'ship-mvp'],
               ].map(([label, value]) => (
                 <div key={label} className="rounded-lg border border-[#2b3548] bg-[#1a2435] p-3">
                   <p className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#91a0b8]">{label}</p>
@@ -763,8 +781,9 @@ export function PlugforgeMvpDemoPage() {
                 <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#ff5c7a]">Live server</p>
                 <h2 className="mt-2 text-xl font-extrabold">Configuration</h2>
                 <div className="mt-4 grid gap-4">
-                  <Field label="Base URL" value={baseUrl} onChange={(value) => { setBaseUrl(value); persistField('plugforge:mvp-base-url', value); }} />
-                  <Field label="Bearer token" value={accessToken} onChange={(value) => { setAccessToken(value); persistField('plugforge:mvp-token', value); }} placeholder="Paste access token for authenticated checks" />
+                  <Field label="Ship app URL" value={shipAppUrl} onChange={(value) => { setShipAppUrl(value); persistField(SHIP_APP_URL_KEY, value); }} />
+                  <Field label="Ship API/proxy URL" value={shipApiBaseUrl} onChange={(value) => { setShipApiBaseUrl(value); persistField(SHIP_API_BASE_URL_KEY, value); }} />
+                  <Field label="Bearer token" value={accessToken} onChange={(value) => { setAccessToken(value); persistField(ACCESS_TOKEN_KEY, value); }} placeholder="Paste access token for authenticated checks" />
                   <Field label="Document title" value={documentTitle} onChange={setDocumentTitle} />
                 </div>
                 <div className="mt-5 grid grid-cols-2 gap-2">
@@ -785,8 +804,8 @@ export function PlugforgeMvpDemoPage() {
                 <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#0e9f6e]">OAuth helper</p>
                 <h2 className="mt-2 text-xl font-extrabold">Generate PKCE authorize URL</h2>
                 <div className="mt-4 grid gap-4">
-                  <Field label="Client ID" value={clientId} onChange={(value) => { setClientId(value); persistField('plugforge:mvp-client-id', value); }} placeholder="ship_oac_..." />
-                  <Field label="Redirect URI" value={redirectUri} onChange={(value) => { setRedirectUri(value); persistField('plugforge:mvp-redirect-uri', value); }} />
+                  <Field label="Client ID" value={clientId} onChange={(value) => { setClientId(value); persistField(CLIENT_ID_KEY, value); }} placeholder="ship_oac_..." />
+                  <Field label="Redirect URI" value={redirectUri} onChange={(value) => { setRedirectUri(value); persistField(REDIRECT_URI_KEY, value); }} />
                   <Field label="Scopes" value={requestedScopes} onChange={setRequestedScopes} />
                 </div>
                 <div className="mt-5 flex flex-wrap gap-2">

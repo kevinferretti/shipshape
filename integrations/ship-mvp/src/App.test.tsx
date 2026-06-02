@@ -1,15 +1,15 @@
 import { render, screen } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import {
-  PlugforgeMvpDemoPage,
+  App,
   createFallbackPkceChallenge,
   mvpRequirements,
   postMvpProofItems,
-} from './PlugforgeMvpDemoPage';
+} from './App';
 
-describe('PlugforgeMvpDemoPage', () => {
+describe('Ship MVP app', () => {
   it('renders the PRD MVP hard gates without TTFE as a hard gate', () => {
-    render(<PlugforgeMvpDemoPage />);
+    render(<App />);
 
     expect(screen.getByRole('heading', { name: 'Hard gates' })).toBeInTheDocument();
     expect(screen.getByText('10 hard gates')).toBeInTheDocument();
@@ -42,9 +42,9 @@ describe('PlugforgeMvpDemoPage', () => {
   });
 
   it('shows the OAuth callback capture when redirected back with an authorization code', () => {
-    window.history.pushState({}, '', '/plugforge/mvp?code=ship_code_123&state=mvp-demo-test');
+    window.history.pushState({}, '', '/?code=ship_code_123&state=mvp-demo-test');
 
-    render(<PlugforgeMvpDemoPage />);
+    render(<App />);
 
     expect(screen.getByRole('heading', { name: 'Authorization code captured' })).toBeInTheDocument();
     expect(screen.getByText('ship_code_123')).toBeInTheDocument();
