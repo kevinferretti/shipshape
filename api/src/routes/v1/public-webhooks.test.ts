@@ -19,8 +19,10 @@ describe('public v1 webhooks API', () => {
   const app = createApp();
   const testRunId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const clientId = `ship_oac_webhooks_${testRunId}`;
+  const otherClientId = `ship_oac_webhooks_other_${testRunId}`;
   const clientSecret = `ship_oas_webhooks_${testRunId}`;
   const manageToken = `pf_at_webhooks_manage_${testRunId}`;
+  const otherManageToken = `pf_at_webhooks_other_manage_${testRunId}`;
   const noScopeToken = `pf_at_webhooks_none_${testRunId}`;
 
   let workspaceId: string;
@@ -87,7 +89,24 @@ describe('public v1 webhooks API', () => {
       ]
     );
 
+    await pool.query<never>(
+      `INSERT INTO oauth_apps (
+         workspace_id, owner_user_id, name, client_id, client_secret_hash,
+         redirect_uris, requested_scopes
+       )
+       VALUES ($1, $2, 'Public Webhooks Other App', $3, $4, $5, $6)`,
+      [
+        workspaceId,
+        userId,
+        otherClientId,
+        hashOAuthClientSecret(`${clientSecret}_other`),
+        ['https://other-client.example.com/callback'],
+        ['documents:write', 'webhooks:manage'],
+      ]
+    );
+
     await issueToken(manageToken, ['documents:write', 'webhooks:manage']);
+    await issueToken(otherManageToken, ['documents:write', 'webhooks:manage'], otherClientId);
     await issueToken(noScopeToken, ['documents:write']);
   });
 
@@ -439,6 +458,66 @@ describe('public v1 webhooks API', () => {
     expect(received[0]!.headers['ship-idempotency-key']).toBe(received[1]!.headers['ship-idempotency-key']);
   });
 
+  it('scopes public webhook management to the authenticated OAuth app', async () => {
+    const received: Array<{ headers: http.IncomingHttpHeaders; rawBody: string }> = [];
+    const failingUrl = await startWebhookListener((req, rawBody, res) => {
+      received.push({ headers: req.headers, rawBody });
+      res.statusCode = 400;
+      res.end('owned by first app');
+    });
+    const otherUrl = await startWebhookListener((_req, _rawBody, res) => {
+      res.statusCode = 202;
+      res.end('owned by second app');
+    });
+
+    const firstSubscription = await createSubscription(failingUrl);
+    expect(firstSubscription.status).toBe(201);
+    const secondSubscription = await createSubscription(otherUrl, otherManageToken);
+    expect(secondSubscription.status).toBe(201);
+
+    const firstList = await request(app)
+      .get('/api/v1/webhooks')
+      .set('Authorization', `Bearer ${manageToken}`);
+    expect(firstList.status).toBe(200);
+    expect(firstList.body.data.map((subscription: { id: string }) => subscription.id))
+      .toContain(firstSubscription.body.id);
+    expect(firstList.body.data.map((subscription: { id: string }) => subscription.id))
+      .not.toContain(secondSubscription.body.id);
+
+    const secondList = await request(app)
+      .get('/api/v1/webhooks')
+      .set('Authorization', `Bearer ${otherManageToken}`);
+    expect(secondList.status).toBe(200);
+    expect(secondList.body.data.map((subscription: { id: string }) => subscription.id))
+      .toContain(secondSubscription.body.id);
+    expect(secondList.body.data.map((subscription: { id: string }) => subscription.id))
+      .not.toContain(firstSubscription.body.id);
+
+    const wrongAppRotate = await request(app)
+      .post(`/api/v1/webhooks/${firstSubscription.body.id}/rotate`)
+      .set('Authorization', `Bearer ${otherManageToken}`);
+    expect(wrongAppRotate.status).toBe(404);
+
+    const created = await createDocument('Webhook cross-app isolation document');
+    expect(created.status).toBe(201);
+    const dlq = await waitForDelivery(firstSubscription.body.id, 'dlq');
+    expect(received).toHaveLength(1);
+
+    const wrongAppDeliveries = await request(app)
+      .get('/api/v1/webhooks/deliveries')
+      .query({ limit: 100 })
+      .set('Authorization', `Bearer ${otherManageToken}`);
+    expect(wrongAppDeliveries.status).toBe(200);
+    expect(wrongAppDeliveries.body.data.map((delivery: { id: string }) => delivery.id))
+      .not.toContain(dlq.id);
+
+    const wrongAppReplay = await request(app)
+      .post(`/api/v1/webhooks/deliveries/${dlq.id}/replay`)
+      .set('Authorization', `Bearer ${otherManageToken}`);
+    expect(wrongAppReplay.status).toBe(404);
+    expect(received).toHaveLength(1);
+  });
+
   it('retries with the delivery recorded signing secret version after rotation', async () => {
     const received: Array<{ headers: http.IncomingHttpHeaders; rawBody: string }> = [];
     let responseStatus = 500;
@@ -507,18 +586,18 @@ describe('public v1 webhooks API', () => {
     )).rejects.toThrow(/webhook_subscriptions_secret_material_not_hash_only/);
   });
 
-  async function issueToken(token: string, scopes: string[]): Promise<void> {
+  async function issueToken(token: string, scopes: string[], tokenClientId = clientId): Promise<void> {
     await pool.query<never>(
       `INSERT INTO oauth_access_tokens (token_hash, client_id, user_id, workspace_id, scopes, expires_at)
        VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '1 hour')`,
-      [hashOAuthToken(token), clientId, userId, workspaceId, scopes]
+      [hashOAuthToken(token), tokenClientId, userId, workspaceId, scopes]
     );
   }
 
-  async function createSubscription(targetUrl: string) {
+  async function createSubscription(targetUrl: string, token = manageToken) {
     return request(app)
       .post('/api/v1/webhooks')
-      .set('Authorization', `Bearer ${manageToken}`)
+      .set('Authorization', `Bearer ${token}`)
       .send({
         target_url: targetUrl,
         event_types: ['document.created'],
