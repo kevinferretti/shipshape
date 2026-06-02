@@ -195,6 +195,9 @@ function setRateLimitHeaders(
   timestamp: number,
   windowMs: number
 ): void {
+  res.setHeader('X-RateLimit-Limit', String(limit));
+  res.setHeader('X-RateLimit-Remaining', String(remaining));
+  res.setHeader('X-RateLimit-Reset', String(secondsUntil(resetAt, timestamp)));
   res.setHeader('RateLimit-Limit', String(limit));
   res.setHeader('RateLimit-Remaining', String(remaining));
   res.setHeader('RateLimit-Reset', String(secondsUntil(resetAt, timestamp)));
