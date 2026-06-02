@@ -11,6 +11,7 @@ describe('public v1 issues API', () => {
   const testRunId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
   const clientId = `ship_oac_issues_${testRunId}`;
   const clientSecret = `ship_oas_issues_${testRunId}`;
+  const readToken = `pf_at_issues_read_${testRunId}`;
   const writeToken = `pf_at_issues_write_${testRunId}`;
   const noScopeToken = `pf_at_issues_none_${testRunId}`;
 
@@ -61,9 +62,10 @@ describe('public v1 issues API', () => {
         clientId,
         hashOAuthClientSecret(clientSecret),
         ['https://client.example.com/callback'],
-        ['issues:write'],
+        ['issues:read', 'issues:write'],
       ]
     );
+    await issueToken(readToken, ['issues:read']);
     await issueToken(writeToken, ['issues:write']);
     await issueToken(noScopeToken, []);
 
@@ -102,6 +104,188 @@ describe('public v1 issues API', () => {
       details: { required_scope: 'issues:write' },
       request_id: 'req_public_issues_missing_write',
     });
+  });
+
+  it('lists and gets only workspace-visible issues with issues:read', async () => {
+    const listResponse = await request(app)
+      .get('/api/v1/issues?limit=10&priority=high')
+      .set('Authorization', `Bearer ${readToken}`);
+
+    expect(listResponse.status).toBe(200);
+    expect(listResponse.body.next_cursor).toBeNull();
+    expect(listResponse.body.data.map((issue: { id: string }) => issue.id)).toEqual(
+      expect.arrayContaining([issueId, assignedIssueId])
+    );
+    expect(listResponse.body.data.map((issue: { id: string }) => issue.id)).not.toContain(privateIssueId);
+
+    const getResponse = await request(app)
+      .get(`/api/v1/issues/${issueId}`)
+      .set('Authorization', `Bearer ${readToken}`);
+
+    expect(getResponse.status).toBe(200);
+    expect(getResponse.body).toMatchObject({
+      id: issueId,
+      title: 'Unowned public issue',
+      priority: 'high',
+      assignee_id: null,
+    });
+  });
+
+  it('creates, updates, and changes status on public issues with ApiError-shaped failures', async () => {
+    const createResponse = await request(app)
+      .post('/api/v1/issues')
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({
+        title: 'External issue',
+        priority: 'medium',
+        assignee_id: assigneeId,
+        estimate: 2,
+        content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Initial body' }] }] },
+      });
+
+    expect(createResponse.status).toBe(201);
+    expect(createResponse.body).toMatchObject({
+      title: 'External issue',
+      state: 'backlog',
+      priority: 'medium',
+      source: 'external',
+      assignee_id: assigneeId,
+      estimate: 2,
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Initial body' }] }] },
+    });
+
+    const updateResponse = await request(app)
+      .patch(`/api/v1/issues/${createResponse.body.id}`)
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({
+        title: 'External issue updated',
+        priority: 'urgent',
+        content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Updated body' }] }] },
+      });
+
+    expect(updateResponse.status).toBe(200);
+    expect(updateResponse.body).toMatchObject({
+      id: createResponse.body.id,
+      title: 'External issue updated',
+      priority: 'urgent',
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Updated body' }] }] },
+    });
+
+    const statusResponse = await request(app)
+      .patch(`/api/v1/issues/${createResponse.body.id}/status`)
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({ state: 'done' });
+
+    expect(statusResponse.status).toBe(200);
+    expect(statusResponse.body).toMatchObject({
+      id: createResponse.body.id,
+      state: 'done',
+    });
+    expect(statusResponse.body.completed_at).toEqual(expect.any(String));
+
+    const noFieldsResponse = await request(app)
+      .patch(`/api/v1/issues/${createResponse.body.id}`)
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({});
+
+    expect(noFieldsResponse.status).toBe(400);
+    expect(noFieldsResponse.body).toMatchObject({
+      code: 'validation_failed',
+      message: 'No fields to update',
+      details: { service_code: 'NO_FIELDS_TO_UPDATE' },
+    });
+  });
+
+  it('rejects public issue status closure when the parent has incomplete children', async () => {
+    const { parentIssueId, childIssueId, cleanup } = await createParentWithIncompleteChild();
+
+    try {
+      const response = await request(app)
+        .patch(`/api/v1/issues/${parentIssueId}/status`)
+        .set('Authorization', `Bearer ${writeToken}`)
+        .send({ state: 'done' });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({
+        code: 'validation_failed',
+        details: {
+          service_code: 'incomplete_children',
+          incomplete_children: [
+            {
+              id: childIssueId,
+              title: 'Public child issue',
+              state: 'todo',
+            },
+          ],
+        },
+      });
+
+      const parent = await pool.query(
+        `SELECT properties->>'state' AS state
+         FROM documents
+         WHERE id = $1`,
+        [parentIssueId]
+      );
+      expect(parent.rows[0].state).toBe('in_progress');
+
+      const association = await pool.query(
+        `SELECT id
+         FROM document_associations
+         WHERE document_id = $1
+           AND related_id = $2
+           AND relationship_type = 'parent'`,
+        [childIssueId, parentIssueId]
+      );
+      expect(association.rows.length).toBe(1);
+    } finally {
+      await cleanup();
+    }
+  });
+
+  it('rejects public issue update closure when the parent has incomplete children', async () => {
+    const { parentIssueId, childIssueId, cleanup } = await createParentWithIncompleteChild();
+
+    try {
+      const response = await request(app)
+        .patch(`/api/v1/issues/${parentIssueId}`)
+        .set('Authorization', `Bearer ${writeToken}`)
+        .send({ state: 'cancelled' });
+
+      expect(response.status).toBe(409);
+      expect(response.body).toMatchObject({
+        code: 'validation_failed',
+        details: {
+          service_code: 'incomplete_children',
+          incomplete_children: [
+            {
+              id: childIssueId,
+              title: 'Public child issue',
+              state: 'todo',
+            },
+          ],
+        },
+      });
+
+      const parent = await pool.query(
+        `SELECT properties->>'state' AS state
+         FROM documents
+         WHERE id = $1`,
+        [parentIssueId]
+      );
+      expect(parent.rows[0].state).toBe('in_progress');
+
+      const association = await pool.query(
+        `SELECT id
+         FROM document_associations
+         WHERE document_id = $1
+           AND related_id = $2
+           AND relationship_type = 'parent'`,
+        [childIssueId, parentIssueId]
+      );
+      expect(association.rows.length).toBe(1);
+    } finally {
+      await cleanup();
+    }
   });
 
   it('assigns an unowned workspace issue and records history attribution to the OAuth app', async () => {
@@ -170,6 +354,50 @@ describe('public v1 issues API', () => {
     );
     expect(issue.rows[0].assignee_id).toBeNull();
   });
+
+  async function createParentWithIncompleteChild(): Promise<{
+    parentIssueId: string;
+    childIssueId: string;
+    cleanup: () => Promise<void>;
+  }> {
+    const issues = await pool.query(
+      `INSERT INTO documents (
+         workspace_id, document_type, title, properties, visibility, created_by
+       )
+       VALUES
+         ($1, 'issue', 'Public parent issue', $2, 'workspace', $4),
+         ($1, 'issue', 'Public child issue', $3, 'workspace', $4)
+       RETURNING id, title`,
+      [
+        workspaceId,
+        JSON.stringify({ state: 'in_progress', priority: 'medium' }),
+        JSON.stringify({ state: 'todo', priority: 'medium' }),
+        userId,
+      ]
+    );
+    const parentIssueId = issues.rows.find((issue) => issue.title === 'Public parent issue').id;
+    const childIssueId = issues.rows.find((issue) => issue.title === 'Public child issue').id;
+
+    await pool.query<never>(
+      `INSERT INTO document_associations (document_id, related_id, relationship_type)
+       VALUES ($1, $2, 'parent')`,
+      [childIssueId, parentIssueId]
+    );
+
+    return {
+      parentIssueId,
+      childIssueId,
+      cleanup: async () => {
+        await pool.query<never>(
+          `DELETE FROM document_associations
+           WHERE document_id IN ($1, $2)
+              OR related_id IN ($1, $2)`,
+          [parentIssueId, childIssueId]
+        );
+        await pool.query<never>('DELETE FROM documents WHERE id IN ($1, $2)', [parentIssueId, childIssueId]);
+      },
+    };
+  }
 
   async function issueToken(token: string, scopes: string[]): Promise<void> {
     await pool.query<never>(

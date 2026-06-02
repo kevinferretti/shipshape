@@ -1,5 +1,6 @@
 import { DocumentsClient } from './documents/DocumentsClient.js';
 import { IssuesClient } from './issues/IssuesClient.js';
+import { SprintsClient } from './sprints/SprintsClient.js';
 import { WebhooksClient } from './webhooks/WebhooksClient.js';
 import {
   ShipApiError,
@@ -19,6 +20,7 @@ import type {
 export class ShipClient {
   readonly documents: DocumentsClient;
   readonly issues: IssuesClient;
+  readonly sprints: SprintsClient;
   readonly webhooks: WebhooksClient;
 
   private readonly baseUrl: string;
@@ -40,6 +42,7 @@ export class ShipClient {
 
     this.documents = new DocumentsClient(this);
     this.issues = new IssuesClient(this);
+    this.sprints = new SprintsClient(this);
     this.webhooks = new WebhooksClient(this);
   }
 

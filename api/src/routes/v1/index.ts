@@ -18,7 +18,18 @@ import { requireScope } from '../../platform/scopes/requireScope.js';
 import { decodeStableDocumentCursor, encodeStableDocumentCursor } from '../../platform/pagination/cursor.js';
 import { DocumentService } from '../../services/documents.js';
 import { WebhookService } from '../../services/webhooks.js';
-import { assignIssueAssignee, IssueServiceError } from '../../services/issues.js';
+import {
+  assignIssueAssignee,
+  IssueServiceError,
+  PUBLIC_ISSUE_PRIORITIES,
+  PUBLIC_ISSUE_STATES,
+  PublicIssueService,
+} from '../../services/issues.js';
+import {
+  PUBLIC_SPRINT_STATUSES,
+  SprintService,
+  SprintServiceError,
+} from '../../services/sprints.js';
 
 const router = express.Router();
 
@@ -162,6 +173,7 @@ const PublicDocumentIdParamsSchema = z.object({
   id: z.string().uuid(),
 });
 const PublicIssueIdParamsSchema = PublicDocumentIdParamsSchema;
+const PublicSprintIdParamsSchema = PublicDocumentIdParamsSchema;
 const PublicWebhookIdParamsSchema = PublicDocumentIdParamsSchema;
 const PublicWebhookDeliveryIdParamsSchema = PublicDocumentIdParamsSchema;
 
@@ -175,6 +187,13 @@ const PublicDocumentsQuerySchema = z.object({
 
 const PublicDocumentContentSchema = z.unknown().nullable();
 const PublicWebhookEventTypeSchema = z.enum(['document.created']);
+const PublicIssueStateSchema = z.enum(PUBLIC_ISSUE_STATES);
+const PublicIssuePrioritySchema = z.enum(PUBLIC_ISSUE_PRIORITIES);
+const PublicSprintStatusSchema = z.enum(PUBLIC_SPRINT_STATUSES);
+const PublicBelongsToEntrySchema = z.object({
+  id: z.string().uuid(),
+  type: z.enum(['program', 'project', 'sprint', 'parent']),
+});
 
 export const PublicDocumentSchema = z.object({
   id: z.string().uuid(),
@@ -194,6 +213,102 @@ export const CreatePublicDocumentBodySchema = z.object({
   title: z.string().min(1).max(255).optional().default('Untitled'),
   content: z.unknown().optional(),
 }).strict();
+
+const PublicIssuesQuerySchema = z.object({
+  limit: z.preprocess(
+    (value) => value === undefined ? undefined : Number(value),
+    z.number().int().min(1).max(100).optional().default(50)
+  ),
+  cursor: z.string().min(1).optional(),
+  state: PublicIssueStateSchema.optional(),
+  priority: PublicIssuePrioritySchema.optional(),
+  assignee_id: z.string().uuid().or(z.literal('unassigned')).optional(),
+});
+
+const PublicIssueSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  state: PublicIssueStateSchema,
+  priority: PublicIssuePrioritySchema,
+  assignee_id: z.string().uuid().nullable(),
+  estimate: z.number().nullable(),
+  source: z.string(),
+  ticket_number: z.number().int().nullable(),
+  display_id: z.string().nullable(),
+  content: z.unknown().nullable(),
+  belongs_to: z.array(PublicBelongsToEntrySchema),
+  created_at: z.string().datetime(),
+  updated_at: z.string().datetime(),
+  started_at: z.string().datetime().nullable(),
+  completed_at: z.string().datetime().nullable(),
+  cancelled_at: z.string().datetime().nullable(),
+  reopened_at: z.string().datetime().nullable(),
+});
+
+const PublicIssuesListResponseSchema = z.object({
+  data: z.array(PublicIssueSchema),
+  next_cursor: z.string().nullable(),
+});
+
+const CreatePublicIssueBodySchema = z.object({
+  title: z.string().min(1).max(500),
+  state: PublicIssueStateSchema.optional().default('backlog'),
+  priority: PublicIssuePrioritySchema.optional().default('medium'),
+  assignee_id: z.string().uuid().nullable().optional(),
+  estimate: z.number().positive().nullable().optional(),
+  content: z.unknown().optional(),
+  belongs_to: z.array(PublicBelongsToEntrySchema).optional().default([]),
+}).strict();
+
+const UpdatePublicIssueBodySchema = z.object({
+  title: z.string().min(1).max(500).optional(),
+  state: PublicIssueStateSchema.optional(),
+  priority: PublicIssuePrioritySchema.optional(),
+  assignee_id: z.string().uuid().nullable().optional(),
+  estimate: z.number().positive().nullable().optional(),
+  content: z.unknown().optional(),
+  belongs_to: z.array(PublicBelongsToEntrySchema).optional(),
+}).strict();
+
+const UpdatePublicIssueStatusBodySchema = z.object({
+  state: PublicIssueStateSchema,
+}).strict();
+
+const PublicSprintsQuerySchema = z.object({
+  limit: z.preprocess(
+    (value) => value === undefined ? undefined : Number(value),
+    z.number().int().min(1).max(100).optional().default(50)
+  ),
+  cursor: z.string().min(1).optional(),
+  status: PublicSprintStatusSchema.optional(),
+});
+
+const PublicSprintSchema = z.object({
+  id: z.string().uuid(),
+  title: z.string(),
+  sprint_number: z.number().int().positive(),
+  status: PublicSprintStatusSchema,
+  owner_id: z.string().uuid().nullable(),
+  program_id: z.string().uuid().nullable(),
+  issue_count: z.number().int().nonnegative(),
+  completed_count: z.number().int().nonnegative(),
+  started_count: z.number().int().nonnegative(),
+  planned_issue_ids: z.array(z.string().uuid()).nullable(),
+  snapshot_taken_at: z.string().datetime().nullable(),
+  created_at: z.string().datetime(),
+  updated_at: z.string().datetime(),
+  started_at: z.string().datetime().nullable(),
+  completed_at: z.string().datetime().nullable(),
+});
+
+const PublicSprintsListResponseSchema = z.object({
+  data: z.array(PublicSprintSchema),
+  next_cursor: z.string().nullable(),
+});
+
+const PublicSprintTransitionResponseSchema = PublicSprintSchema.extend({
+  snapshot_issue_count: z.number().int().nonnegative().optional(),
+});
 
 const PublicWebhookSubscriptionSchema = z.object({
   id: z.string().uuid(),
@@ -364,6 +479,119 @@ export const publicDocumentCreateRoute = definePublicRoute({
   paginated: false,
 });
 
+export const publicIssuesListRoute = definePublicRoute({
+  method: 'GET',
+  path: '/issues',
+  operationId: 'list_public_issues',
+  summary: 'List public issues',
+  description: 'Lists active workspace-visible issues through the public API.',
+  tags: ['Issues'],
+  requiredScope: 'issues:read',
+  authRequired: true,
+  schemas: {
+    query: PublicIssuesQuerySchema,
+    response: PublicIssuesListResponseSchema,
+  },
+  errorResponses: [
+    { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
+    { status: 403, code: 'forbidden', description: 'OAuth token is missing issues:read' },
+    { status: 400, code: 'validation_failed', description: 'Query parameters are invalid' },
+  ],
+  paginated: true,
+});
+
+export const publicIssueGetRoute = definePublicRoute({
+  method: 'GET',
+  path: '/issues/:id',
+  operationId: 'get_public_issue',
+  summary: 'Get public issue',
+  description: 'Gets an active workspace-visible issue through the public API.',
+  tags: ['Issues'],
+  requiredScope: 'issues:read',
+  authRequired: true,
+  schemas: {
+    params: PublicIssueIdParamsSchema,
+    response: PublicIssueSchema,
+  },
+  errorResponses: [
+    { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
+    { status: 403, code: 'forbidden', description: 'OAuth token is missing issues:read' },
+    { status: 404, code: 'not_found', description: 'Issue is not available through the public API' },
+    { status: 400, code: 'validation_failed', description: 'Route parameters are invalid' },
+  ],
+  paginated: false,
+});
+
+export const publicIssueCreateRoute = definePublicRoute({
+  method: 'POST',
+  path: '/issues',
+  operationId: 'create_public_issue',
+  summary: 'Create public issue',
+  description: 'Creates a workspace-visible issue through the public API.',
+  tags: ['Issues'],
+  requiredScope: 'issues:write',
+  authRequired: true,
+  successStatus: 201,
+  schemas: {
+    body: CreatePublicIssueBodySchema,
+    response: PublicIssueSchema,
+  },
+  errorResponses: [
+    { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
+    { status: 403, code: 'forbidden', description: 'OAuth token is missing issues:write' },
+    { status: 400, code: 'validation_failed', description: 'Request body is invalid' },
+  ],
+  paginated: false,
+});
+
+export const publicIssueUpdateRoute = definePublicRoute({
+  method: 'PATCH',
+  path: '/issues/:id',
+  operationId: 'update_public_issue',
+  summary: 'Update public issue',
+  description: 'Updates an active workspace-visible issue through the public API.',
+  tags: ['Issues'],
+  requiredScope: 'issues:write',
+  authRequired: true,
+  schemas: {
+    params: PublicIssueIdParamsSchema,
+    body: UpdatePublicIssueBodySchema,
+    response: PublicIssueSchema,
+  },
+  errorResponses: [
+    { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
+    { status: 403, code: 'forbidden', description: 'OAuth token is missing issues:write' },
+    { status: 404, code: 'not_found', description: 'Issue is not available through the public API' },
+    { status: 409, code: 'validation_failed', description: 'Issue workflow precondition failed' },
+    { status: 400, code: 'validation_failed', description: 'Route parameters or request body are invalid' },
+  ],
+  paginated: false,
+});
+
+export const publicIssueStatusRoute = definePublicRoute({
+  method: 'PATCH',
+  path: '/issues/:id/status',
+  operationId: 'update_public_issue_status',
+  summary: 'Update public issue status',
+  description: 'Updates issue workflow status through the public API.',
+  tags: ['Issues'],
+  requiredScope: 'issues:write',
+  authRequired: true,
+  schemas: {
+    params: PublicIssueIdParamsSchema,
+    body: UpdatePublicIssueStatusBodySchema,
+    response: PublicIssueSchema,
+  },
+  errorResponses: [
+    { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
+    { status: 403, code: 'forbidden', description: 'OAuth token is missing issues:write' },
+    { status: 404, code: 'not_found', description: 'Issue is not available through the public API' },
+    { status: 409, code: 'validation_failed', description: 'Issue workflow precondition failed' },
+    { status: 400, code: 'validation_failed', description: 'Route parameters or request body are invalid' },
+  ],
+  paginated: false,
+});
+
 export const publicIssueAssignRoute = definePublicRoute({
   method: 'POST',
   path: '/issues/:id/assign',
@@ -404,6 +632,93 @@ export const publicIssueAssignRoute = definePublicRoute({
       code: 'validation_failed',
       description: 'Route parameters or request body are invalid',
     },
+  ],
+  paginated: false,
+});
+
+export const publicSprintsListRoute = definePublicRoute({
+  method: 'GET',
+  path: '/sprints',
+  operationId: 'list_public_sprints',
+  summary: 'List public sprints',
+  description: 'Lists active workspace-visible sprints through the public API.',
+  tags: ['Sprints'],
+  requiredScope: 'sprints:read',
+  authRequired: true,
+  schemas: {
+    query: PublicSprintsQuerySchema,
+    response: PublicSprintsListResponseSchema,
+  },
+  errorResponses: [
+    { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
+    { status: 403, code: 'forbidden', description: 'OAuth token is missing sprints:read' },
+    { status: 400, code: 'validation_failed', description: 'Query parameters are invalid' },
+  ],
+  paginated: true,
+});
+
+export const publicSprintGetRoute = definePublicRoute({
+  method: 'GET',
+  path: '/sprints/:id',
+  operationId: 'get_public_sprint',
+  summary: 'Get public sprint',
+  description: 'Gets an active workspace-visible sprint through the public API.',
+  tags: ['Sprints'],
+  requiredScope: 'sprints:read',
+  authRequired: true,
+  schemas: {
+    params: PublicSprintIdParamsSchema,
+    response: PublicSprintSchema,
+  },
+  errorResponses: [
+    { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
+    { status: 403, code: 'forbidden', description: 'OAuth token is missing sprints:read' },
+    { status: 404, code: 'not_found', description: 'Sprint is not available through the public API' },
+    { status: 400, code: 'validation_failed', description: 'Route parameters are invalid' },
+  ],
+  paginated: false,
+});
+
+export const publicSprintStartRoute = definePublicRoute({
+  method: 'POST',
+  path: '/sprints/:id/start',
+  operationId: 'start_public_sprint',
+  summary: 'Start public sprint',
+  description: 'Starts a planning sprint and snapshots its current issue scope.',
+  tags: ['Sprints'],
+  requiredScope: 'sprints:write',
+  authRequired: true,
+  schemas: {
+    params: PublicSprintIdParamsSchema,
+    response: PublicSprintTransitionResponseSchema,
+  },
+  errorResponses: [
+    { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
+    { status: 403, code: 'forbidden', description: 'OAuth token is missing sprints:write' },
+    { status: 404, code: 'not_found', description: 'Sprint is not available through the public API' },
+    { status: 400, code: 'validation_failed', description: 'Sprint transition or route parameters are invalid' },
+  ],
+  paginated: false,
+});
+
+export const publicSprintCompleteRoute = definePublicRoute({
+  method: 'POST',
+  path: '/sprints/:id/complete',
+  operationId: 'complete_public_sprint',
+  summary: 'Complete public sprint',
+  description: 'Completes a public sprint.',
+  tags: ['Sprints'],
+  requiredScope: 'sprints:write',
+  authRequired: true,
+  schemas: {
+    params: PublicSprintIdParamsSchema,
+    response: PublicSprintTransitionResponseSchema,
+  },
+  errorResponses: [
+    { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
+    { status: 403, code: 'forbidden', description: 'OAuth token is missing sprints:write' },
+    { status: 404, code: 'not_found', description: 'Sprint is not available through the public API' },
+    { status: 400, code: 'validation_failed', description: 'Sprint transition or route parameters are invalid' },
   ],
   paginated: false,
 });
@@ -666,6 +981,100 @@ router.post(
   }
 );
 
+router.get(
+  publicIssuesListRoute.path,
+  oauthBearerMiddleware,
+  requireScope('issues:read'),
+  validatePublicRequest(publicIssuesListRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const query = req.query as unknown as z.infer<typeof PublicIssuesQuerySchema>;
+      const cursor = query.cursor ? decodeStableDocumentCursor(query.cursor) : undefined;
+      const page = await PublicIssueService.list({
+        workspaceId: publicAuth.workspace.id,
+        limit: query.limit,
+        cursor,
+        state: query.state,
+        priority: query.priority,
+        assigneeId: query.assignee_id === 'unassigned' ? null : query.assignee_id,
+      });
+
+      res.json({
+        data: page.issues,
+        next_cursor: page.nextCursorSource ? encodeStableDocumentCursor(page.nextCursorSource) : null,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.post(
+  publicIssueCreateRoute.path,
+  oauthBearerMiddleware,
+  requireScope('issues:write'),
+  validatePublicRequest(publicIssueCreateRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const body = req.body as z.infer<typeof CreatePublicIssueBodySchema>;
+      const issue = await PublicIssueService.create({
+        workspaceId: publicAuth.workspace.id,
+        actorUserId: publicAuth.user.id,
+        automatedBy: publicAuth.app.clientId,
+        title: body.title,
+        state: body.state,
+        priority: body.priority,
+        assigneeId: body.assignee_id,
+        estimate: body.estimate,
+        content: body.content,
+        belongsTo: body.belongs_to,
+      });
+
+      res.status(201).json(issue);
+    } catch (error) {
+      next(toPublicIssueError(error));
+    }
+  }
+);
+
+router.patch(
+  publicIssueStatusRoute.path,
+  oauthBearerMiddleware,
+  requireScope('issues:write'),
+  validatePublicRequest(publicIssueStatusRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const body = req.body as z.infer<typeof UpdatePublicIssueStatusBodySchema>;
+      const issue = await PublicIssueService.updateStatus({
+        workspaceId: publicAuth.workspace.id,
+        issueId: String(req.params.id),
+        actorUserId: publicAuth.user.id,
+        automatedBy: publicAuth.app.clientId,
+        state: body.state,
+      });
+
+      res.json(issue);
+    } catch (error) {
+      next(toPublicIssueError(error));
+    }
+  }
+);
+
 router.post(
   publicIssueAssignRoute.path,
   oauthBearerMiddleware,
@@ -691,6 +1100,175 @@ router.post(
       res.json(issue);
     } catch (error) {
       next(toPublicIssueError(error));
+    }
+  }
+);
+
+router.patch(
+  publicIssueUpdateRoute.path,
+  oauthBearerMiddleware,
+  requireScope('issues:write'),
+  validatePublicRequest(publicIssueUpdateRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const body = req.body as z.infer<typeof UpdatePublicIssueBodySchema>;
+      const issue = await PublicIssueService.update({
+        workspaceId: publicAuth.workspace.id,
+        issueId: String(req.params.id),
+        actorUserId: publicAuth.user.id,
+        automatedBy: publicAuth.app.clientId,
+        title: body.title,
+        state: body.state,
+        priority: body.priority,
+        assigneeId: body.assignee_id,
+        estimate: body.estimate,
+        content: body.content,
+        belongsTo: body.belongs_to,
+      });
+
+      res.json(issue);
+    } catch (error) {
+      next(toPublicIssueError(error));
+    }
+  }
+);
+
+router.get(
+  publicIssueGetRoute.path,
+  oauthBearerMiddleware,
+  requireScope('issues:read'),
+  validatePublicRequest(publicIssueGetRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const issue = await PublicIssueService.get({
+        workspaceId: publicAuth.workspace.id,
+        issueId: String(req.params.id),
+      });
+      if (!issue) {
+        next(new ApiError('not_found', 'Issue not found'));
+        return;
+      }
+
+      res.json(issue);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.get(
+  publicSprintsListRoute.path,
+  oauthBearerMiddleware,
+  requireScope('sprints:read'),
+  validatePublicRequest(publicSprintsListRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const query = req.query as unknown as z.infer<typeof PublicSprintsQuerySchema>;
+      const cursor = query.cursor ? decodeStableDocumentCursor(query.cursor) : undefined;
+      const page = await SprintService.list({
+        workspaceId: publicAuth.workspace.id,
+        limit: query.limit,
+        cursor,
+        status: query.status,
+      });
+
+      res.json({
+        data: page.sprints,
+        next_cursor: page.nextCursorSource ? encodeStableDocumentCursor(page.nextCursorSource) : null,
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.post(
+  publicSprintStartRoute.path,
+  oauthBearerMiddleware,
+  requireScope('sprints:write'),
+  validatePublicRequest(publicSprintStartRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const result = await SprintService.start({
+        workspaceId: publicAuth.workspace.id,
+        sprintId: String(req.params.id),
+      });
+
+      res.json({ ...result.sprint, snapshot_issue_count: result.snapshot_issue_count });
+    } catch (error) {
+      next(toPublicSprintError(error));
+    }
+  }
+);
+
+router.post(
+  publicSprintCompleteRoute.path,
+  oauthBearerMiddleware,
+  requireScope('sprints:write'),
+  validatePublicRequest(publicSprintCompleteRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const result = await SprintService.complete({
+        workspaceId: publicAuth.workspace.id,
+        sprintId: String(req.params.id),
+      });
+
+      res.json(result.sprint);
+    } catch (error) {
+      next(toPublicSprintError(error));
+    }
+  }
+);
+
+router.get(
+  publicSprintGetRoute.path,
+  oauthBearerMiddleware,
+  requireScope('sprints:read'),
+  validatePublicRequest(publicSprintGetRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const sprint = await SprintService.get({
+        workspaceId: publicAuth.workspace.id,
+        sprintId: String(req.params.id),
+      });
+      if (!sprint) {
+        next(new ApiError('not_found', 'Sprint not found'));
+        return;
+      }
+
+      res.json(sprint);
+    } catch (error) {
+      next(error);
     }
   }
 );
@@ -867,13 +1445,31 @@ function toPublicIssueError(error: unknown): unknown {
   if (error instanceof IssueServiceError) {
     if (error.statusCode === 404) {
       return new ApiError('not_found', 'Issue not found', {
-        details: { service_code: error.code },
+        details: { service_code: error.code, ...error.details },
       });
     }
 
     if (error.statusCode === 409) {
       return new ApiError('validation_failed', error.message, {
         status: 409,
+        details: { service_code: error.code, ...error.details },
+      });
+    }
+
+    if (error.statusCode === 400) {
+      return new ApiError('validation_failed', error.message, {
+        details: { service_code: error.code, ...error.details },
+      });
+    }
+  }
+
+  return error;
+}
+
+function toPublicSprintError(error: unknown): unknown {
+  if (error instanceof SprintServiceError) {
+    if (error.statusCode === 404) {
+      return new ApiError('not_found', 'Sprint not found', {
         details: { service_code: error.code },
       });
     }

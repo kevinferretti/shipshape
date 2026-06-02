@@ -1,6 +1,7 @@
 export { ShipClient } from './ShipClient.js';
 export { DocumentsClient } from './documents/DocumentsClient.js';
 export { IssuesClient } from './issues/IssuesClient.js';
+export { SprintsClient } from './sprints/SprintsClient.js';
 export { WebhooksClient } from './webhooks/WebhooksClient.js';
 export { verifyWebhook } from './webhooks.js';
 export {
@@ -23,6 +24,7 @@ export type {
   AssignIssueInput,
   CreatedShipWebhookSubscription,
   CreateDocumentInput,
+  CreateIssueInput,
   CreateWebhookSubscriptionInput,
   DeviceLoginOptions,
   DeviceLoginPrompt,
@@ -30,15 +32,28 @@ export type {
   JsonValue,
   ListDocumentsOptions,
   ListDocumentsResponse,
+  ListIssuesOptions,
+  ListIssuesResponse,
+  ListSprintsOptions,
+  ListSprintsResponse,
   ListWebhookDeliveriesOptions,
   ListWebhookDeliveriesResponse,
   ListWebhookSubscriptionsResponse,
   ShipClientOptions,
+  ShipBelongsToEntry,
   ShipDocument,
+  ShipIssue,
+  ShipIssuePriority,
+  ShipIssueState,
   ShipMe,
+  ShipSprint,
+  ShipSprintStatus,
+  ShipSprintTransition,
   ShipTokenSet,
   ShipWebhookDelivery,
   ShipWebhookSubscription,
+  UpdateIssueInput,
+  UpdateIssueStatusInput,
   WebhookDeliveryStatus,
   WebhookEventType,
 } from './types.js';

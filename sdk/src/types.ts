@@ -102,11 +102,119 @@ export type AssignIssueInput = {
   assignee_id: string;
 };
 
+export type ShipIssueState =
+  | 'triage'
+  | 'backlog'
+  | 'todo'
+  | 'in_progress'
+  | 'in_review'
+  | 'done'
+  | 'cancelled';
+
+export type ShipIssuePriority = 'urgent' | 'high' | 'medium' | 'low' | 'none';
+
+export type ShipBelongsToEntry = {
+  id: string;
+  type: 'program' | 'project' | 'sprint' | 'parent';
+};
+
+export type ShipIssue = {
+  id: string;
+  title: string;
+  state: ShipIssueState;
+  priority: ShipIssuePriority;
+  assignee_id: string | null;
+  estimate: number | null;
+  source: string;
+  ticket_number: number | null;
+  display_id: string | null;
+  content: unknown;
+  belongs_to: ShipBelongsToEntry[];
+  created_at: string;
+  updated_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+  cancelled_at: string | null;
+  reopened_at: string | null;
+};
+
+export type ListIssuesOptions = {
+  limit?: number;
+  cursor?: string;
+  state?: ShipIssueState;
+  priority?: ShipIssuePriority;
+  assignee_id?: string | 'unassigned';
+};
+
+export type ListIssuesResponse = {
+  data: ShipIssue[];
+  next_cursor: string | null;
+};
+
+export type CreateIssueInput = {
+  title: string;
+  state?: ShipIssueState;
+  priority?: ShipIssuePriority;
+  assignee_id?: string | null;
+  estimate?: number | null;
+  content?: unknown;
+  belongs_to?: ShipBelongsToEntry[];
+};
+
+export type UpdateIssueInput = {
+  title?: string;
+  state?: ShipIssueState;
+  priority?: ShipIssuePriority;
+  assignee_id?: string | null;
+  estimate?: number | null;
+  content?: unknown;
+  belongs_to?: ShipBelongsToEntry[];
+};
+
+export type UpdateIssueStatusInput = {
+  state: ShipIssueState;
+};
+
 export type AssignedShipIssue = {
   id: string;
   title: string;
   assignee_id: string;
   updated_at: string;
+};
+
+export type ShipSprintStatus = 'planning' | 'active' | 'completed';
+
+export type ShipSprint = {
+  id: string;
+  title: string;
+  sprint_number: number;
+  status: ShipSprintStatus;
+  owner_id: string | null;
+  program_id: string | null;
+  issue_count: number;
+  completed_count: number;
+  started_count: number;
+  planned_issue_ids: string[] | null;
+  snapshot_taken_at: string | null;
+  created_at: string;
+  updated_at: string;
+  started_at: string | null;
+  completed_at: string | null;
+};
+
+export type ListSprintsOptions = {
+  limit?: number;
+  cursor?: string;
+  status?: ShipSprintStatus;
+};
+
+export type ListSprintsResponse = {
+  data: ShipSprint[];
+  next_cursor: string | null;
+};
+
+export type ShipSprintTransition = ShipSprint & {
+  snapshot_issue_count?: number;
 };
 
 export type WebhookEventType = 'document.created';

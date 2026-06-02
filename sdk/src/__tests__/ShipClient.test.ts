@@ -74,32 +74,118 @@ describe('ShipClient', () => {
     });
   });
 
-  it('sends issue assignment requests through the public API', async () => {
-    const fetchMock = vi.fn(async () => jsonResponse({
-      id: 'issue-id',
-      title: 'Unowned issue',
-      assignee_id: 'assignee-id',
-      updated_at: '2026-01-01T00:00:00.000Z',
-    }));
+  it('sends issue resource requests through the public API', async () => {
+    const fetchMock = vi.fn(async (input: URL | RequestInfo, init?: RequestInit) => {
+      const url = input instanceof URL ? input : new URL(String(input));
+      if (url.pathname === '/api/v1/issues/issue%2Fid/assign') {
+        return jsonResponse({
+          id: 'issue-id',
+          title: 'Unowned issue',
+          assignee_id: 'assignee-id',
+          updated_at: '2026-01-01T00:00:00.000Z',
+        });
+      }
+      if (url.pathname === '/api/v1/issues/issue%2Fid/status') {
+        return jsonResponse(shipIssue({ state: 'done' }));
+      }
+      if (url.pathname === '/api/v1/issues/issue%2Fid' && init?.method === 'PATCH') {
+        return jsonResponse(shipIssue({ priority: 'urgent' }));
+      }
+      if (url.pathname === '/api/v1/issues/issue%2Fid') {
+        return jsonResponse(shipIssue());
+      }
+      if (url.pathname === '/api/v1/issues' && init?.method === 'POST') {
+        return jsonResponse(shipIssue({ id: 'created-issue-id' }), { status: 201 });
+      }
+      return jsonResponse({ data: [shipIssue()], next_cursor: 'next' });
+    });
     const client = new ShipClient({
       baseUrl: 'https://ship.example.com',
       token: 'pf_at_test',
       fetch: fetchMock as unknown as typeof fetch,
     });
 
+    await expect(client.issues.list({ limit: 25, state: 'todo', assignee_id: 'unassigned' })).resolves.toMatchObject({
+      next_cursor: 'next',
+      data: [{ id: 'issue-id' }],
+    });
+    await expect(client.issues.get('issue/id')).resolves.toMatchObject({ id: 'issue-id' });
+    await expect(client.issues.create({ title: 'Created issue' })).resolves.toMatchObject({ id: 'created-issue-id' });
+    await expect(client.issues.update('issue/id', {
+      priority: 'urgent',
+      content: { type: 'doc', content: [{ type: 'paragraph' }] },
+    })).resolves.toMatchObject({ priority: 'urgent' });
+    await expect(client.issues.updateStatus('issue/id', { state: 'done' })).resolves.toMatchObject({ state: 'done' });
     await expect(client.issues.assign('issue/id', { assignee_id: 'assignee-id' })).resolves.toMatchObject({
       id: 'issue-id',
       assignee_id: 'assignee-id',
     });
 
-    expect(fetchMock).toHaveBeenCalledWith(new URL('https://ship.example.com/api/v1/issues/issue%2Fid/assign'), {
-      method: 'POST',
-      headers: {
-        Authorization: 'Bearer pf_at_test',
-        'Content-Type': 'application/json',
-      },
-      body: JSON.stringify({ assignee_id: 'assignee-id' }),
+    const listUrl = fetchMock.mock.calls[0]?.[0] as URL;
+    expect(listUrl.pathname).toBe('/api/v1/issues');
+    expect(listUrl.searchParams.get('limit')).toBe('25');
+    expect(listUrl.searchParams.get('state')).toBe('todo');
+    expect(listUrl.searchParams.get('assignee_id')).toBe('unassigned');
+    expect(fetchMock.mock.calls.map(([url, init]) => [
+      (url as URL).pathname,
+      init?.method,
+      init?.body,
+    ])).toEqual([
+      ['/api/v1/issues', 'GET', undefined],
+      ['/api/v1/issues/issue%2Fid', 'GET', undefined],
+      ['/api/v1/issues', 'POST', JSON.stringify({ title: 'Created issue' })],
+      ['/api/v1/issues/issue%2Fid', 'PATCH', JSON.stringify({
+        priority: 'urgent',
+        content: { type: 'doc', content: [{ type: 'paragraph' }] },
+      })],
+      ['/api/v1/issues/issue%2Fid/status', 'PATCH', JSON.stringify({ state: 'done' })],
+      ['/api/v1/issues/issue%2Fid/assign', 'POST', JSON.stringify({ assignee_id: 'assignee-id' })],
+    ]);
+  });
+
+  it('sends sprint resource requests through the public API', async () => {
+    const fetchMock = vi.fn(async (input: URL | RequestInfo) => {
+      const url = input instanceof URL ? input : new URL(String(input));
+      if (url.pathname === '/api/v1/sprints/sprint%2Fid/start') {
+        return jsonResponse(shipSprint({ status: 'active', snapshot_issue_count: 2 }));
+      }
+      if (url.pathname === '/api/v1/sprints/sprint%2Fid/complete') {
+        return jsonResponse(shipSprint({ status: 'completed' }));
+      }
+      if (url.pathname === '/api/v1/sprints/sprint%2Fid') {
+        return jsonResponse(shipSprint());
+      }
+      return jsonResponse({ data: [shipSprint()], next_cursor: null });
     });
+    const client = new ShipClient({
+      baseUrl: 'https://ship.example.com',
+      token: 'pf_at_test',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.sprints.list({ limit: 10, status: 'planning' })).resolves.toMatchObject({
+      data: [{ id: 'sprint-id' }],
+    });
+    await expect(client.sprints.get('sprint/id')).resolves.toMatchObject({ id: 'sprint-id' });
+    await expect(client.sprints.start('sprint/id')).resolves.toMatchObject({
+      status: 'active',
+      snapshot_issue_count: 2,
+    });
+    await expect(client.sprints.complete('sprint/id')).resolves.toMatchObject({ status: 'completed' });
+
+    const listUrl = fetchMock.mock.calls[0]?.[0] as URL;
+    expect(listUrl.pathname).toBe('/api/v1/sprints');
+    expect(listUrl.searchParams.get('limit')).toBe('10');
+    expect(listUrl.searchParams.get('status')).toBe('planning');
+    expect(fetchMock.mock.calls.map(([url, init]) => [
+      (url as URL).pathname,
+      init?.method,
+    ])).toEqual([
+      ['/api/v1/sprints', 'GET'],
+      ['/api/v1/sprints/sprint%2Fid', 'GET'],
+      ['/api/v1/sprints/sprint%2Fid/start', 'POST'],
+      ['/api/v1/sprints/sprint%2Fid/complete', 'POST'],
+    ]);
   });
 
   it('sends webhook management requests through the public API', async () => {
@@ -376,6 +462,50 @@ function webhookSubscription(overrides: Record<string, unknown> = {}): Record<st
     signing_secret_version: 1,
     created_at: '2026-01-01T00:00:00.000Z',
     updated_at: '2026-01-01T00:00:00.000Z',
+    ...overrides,
+  };
+}
+
+function shipIssue(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'issue-id',
+    title: 'Issue',
+    state: 'todo',
+    priority: 'medium',
+    assignee_id: null,
+    estimate: null,
+    source: 'external',
+    ticket_number: 1,
+    display_id: '#1',
+    content: null,
+    belongs_to: [],
+    created_at: '2026-01-01T00:00:00.000Z',
+    updated_at: '2026-01-01T00:00:00.000Z',
+    started_at: null,
+    completed_at: null,
+    cancelled_at: null,
+    reopened_at: null,
+    ...overrides,
+  };
+}
+
+function shipSprint(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    id: 'sprint-id',
+    title: 'Sprint',
+    sprint_number: 1,
+    status: 'planning',
+    owner_id: null,
+    program_id: null,
+    issue_count: 0,
+    completed_count: 0,
+    started_count: 0,
+    planned_issue_ids: null,
+    snapshot_taken_at: null,
+    created_at: '2026-01-01T00:00:00.000Z',
+    updated_at: '2026-01-01T00:00:00.000Z',
+    started_at: null,
+    completed_at: null,
     ...overrides,
   };
 }
