@@ -72,8 +72,24 @@ Health checks:
 docker compose -f deploy/ovh/docker-compose.yml exec -T api node -e "fetch('http://127.0.0.1/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 docker compose -f deploy/ovh/docker-compose.yml exec -T audit-api node -e "fetch('http://127.0.0.1:4178/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 curl -fsS https://ship.demos.kevinferretti.com/health
+curl -fsS https://ship.demos.kevinferretti.com/api/v1/openapi.json
 curl -fsS https://audit.demos.kevinferretti.com/audit-api/health
 ```
+
+Plugforge grader OAuth app:
+
+```sh
+export GRADER_OAUTH_REDIRECT_URI=https://grader.example.com/oauth/callback
+export GRADER_OAUTH_WORKSPACE_NAME="Ship Workspace"
+export GRADER_OAUTH_OWNER_EMAIL=dev@ship.local
+export GRADER_OAUTH_OUTPUT_PATH=/tmp/ship-grader-oauth.json
+pnpm plugforge:grader-app
+```
+
+The command creates or rotates the read-only `Plugforge Grader Read-Only` OAuth
+app and writes the one-time client secret to the operator-controlled output path.
+Use the safe handoff process in `docs/plugforge-mvp-review.md`; do not copy the
+secret into logs, commits, issues, or MR text.
 
 FleetGraph deployment evidence:
 

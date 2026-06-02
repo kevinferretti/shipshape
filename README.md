@@ -130,6 +130,7 @@ Log in with the demo account:
 | API server | http://localhost:3000 | Backend services |
 | Swagger UI | http://localhost:3000/api/docs | Interactive API documentation |
 | OpenAPI spec | http://localhost:3000/api/openapi.json | OpenAPI 3.0 specification |
+| Public OpenAPI spec | http://localhost:3000/api/v1/openapi.json | OAuth public API, OpenAPI 3.1 |
 | PostgreSQL | localhost:5432 | Database (via Docker) |
 
 ### Common Commands
@@ -142,6 +143,18 @@ pnpm db:seed      # Reset database with sample data
 pnpm db:migrate   # Run database migrations
 pnpm test         # Run tests
 ```
+
+### Public API And Grader Review
+
+Ship exposes an OAuth-only public API under `/api/v1`. The static public OpenAPI
+copy is committed at [docs/openapi.json](docs/openapi.json), and the live
+document is served from `/api/v1/openapi.json`.
+
+For Plugforge MVP grading, use the runbook in
+[docs/plugforge-mvp-review.md](docs/plugforge-mvp-review.md). It documents the
+read-only reviewer OAuth app, redirect URI and scope requirements, safe
+credential handoff, deployed OAuth + SDK smoke tests, and hard-gate evidence
+commands.
 
 ---
 

@@ -22,6 +22,8 @@
     "fleetgraph:stale-smoke": "tsx src/scripts/fleetgraph-stale-smoke.ts",
     "fleetgraph:usecase-smoke": "tsx src/scripts/fleetgraph-usecase-smoke.ts",
     "fleetgraph:deployment-evidence": "tsx src/scripts/fleetgraph-deployment-evidence.ts",
+    "plugforge:openapi": "tsx src/scripts/generate-public-openapi.ts",
+    "plugforge:grader-app": "tsx src/scripts/prepare-grader-oauth-app.ts",
     "mcp": "tsx src/mcp/server.ts"
   },
   "dependencies": {
