@@ -4534,7 +4534,14 @@
                     "items": {
                       "type": "string",
                       "enum": [
-                        "document.created"
+                        "document.created",
+                        "document.updated",
+                        "document.deleted",
+                        "issue.created",
+                        "issue.assigned",
+                        "issue.status_changed",
+                        "sprint.started",
+                        "sprint.completed"
                       ]
                     },
                     "minItems": 1,
@@ -4571,7 +4578,14 @@
                       "items": {
                         "type": "string",
                         "enum": [
-                          "document.created"
+                          "document.created",
+                          "document.updated",
+                          "document.deleted",
+                          "issue.created",
+                          "issue.assigned",
+                          "issue.status_changed",
+                          "sprint.started",
+                          "sprint.completed"
                         ]
                       }
                     },
@@ -4780,7 +4794,14 @@
                             "items": {
                               "type": "string",
                               "enum": [
-                                "document.created"
+                                "document.created",
+                                "document.updated",
+                                "document.deleted",
+                                "issue.created",
+                                "issue.assigned",
+                                "issue.status_changed",
+                                "sprint.started",
+                                "sprint.completed"
                               ]
                             }
                           },
@@ -4957,7 +4978,14 @@
                       "items": {
                         "type": "string",
                         "enum": [
-                          "document.created"
+                          "document.created",
+                          "document.updated",
+                          "document.deleted",
+                          "issue.created",
+                          "issue.assigned",
+                          "issue.status_changed",
+                          "sprint.started",
+                          "sprint.completed"
                         ]
                       }
                     },
@@ -5225,7 +5253,14 @@
                           "event_type": {
                             "type": "string",
                             "enum": [
-                              "document.created"
+                              "document.created",
+                              "document.updated",
+                              "document.deleted",
+                              "issue.created",
+                              "issue.assigned",
+                              "issue.status_changed",
+                              "sprint.started",
+                              "sprint.completed"
                             ]
                           },
                           "signing_secret_version": {
@@ -5500,7 +5535,14 @@
                     "event_type": {
                       "type": "string",
                       "enum": [
-                        "document.created"
+                        "document.created",
+                        "document.updated",
+                        "document.deleted",
+                        "issue.created",
+                        "issue.assigned",
+                        "issue.status_changed",
+                        "sprint.started",
+                        "sprint.completed"
                       ]
                     },
                     "signing_secret_version": {
