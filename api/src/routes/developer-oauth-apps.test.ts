@@ -366,6 +366,27 @@ describe('Developer OAuth apps API', () => {
     }
   });
 
+  it('rejects public API audit log cursors with malformed UUID ids', async () => {
+    const invalidCursor = Buffer.from(JSON.stringify({
+      created_at: '2026-06-02T00:00:00.000Z',
+      id: 'not-a-uuid',
+    }), 'utf8').toString('base64url');
+
+    const response = await request(app)
+      .get('/api/developer/oauth-apps/audit-logs')
+      .query({ cursor: invalidCursor })
+      .set('Cookie', adminSessionCookie);
+
+    expect(response.status).toBe(400);
+    expect(response.body).toEqual({
+      success: false,
+      error: {
+        code: 'VALIDATION_ERROR',
+        message: 'Invalid cursor',
+      },
+    });
+  });
+
   it('rejects non-admins from public API audit logs', async () => {
     const response = await request(app)
       .get('/api/developer/oauth-apps/audit-logs')

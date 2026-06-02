@@ -484,7 +484,7 @@ function decodeAuditCursor(cursor: string): { createdAt: string; id: string } | 
       created_at?: unknown;
       id?: unknown;
     };
-    if (typeof parsed.created_at !== 'string' || typeof parsed.id !== 'string') {
+    if (typeof parsed.created_at !== 'string' || typeof parsed.id !== 'string' || !isUuid(parsed.id)) {
       return null;
     }
     const createdAt = new Date(parsed.created_at);
@@ -499,6 +499,10 @@ function decodeAuditCursor(cursor: string): { createdAt: string; id: string } | 
 
 function escapeLike(value: string): string {
   return value.replace(/[\\%_]/g, (match) => `\\${match}`);
+}
+
+function isUuid(value: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 }
 
 export default router;
