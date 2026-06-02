@@ -161,6 +161,7 @@ const PublicDocumentIdParamsSchema = z.object({
   id: z.string().uuid(),
 });
 const PublicWebhookIdParamsSchema = PublicDocumentIdParamsSchema;
+const PublicWebhookDeliveryIdParamsSchema = PublicDocumentIdParamsSchema;
 
 const PublicDocumentsQuerySchema = z.object({
   limit: z.preprocess(
@@ -230,13 +231,14 @@ const PublicWebhookDeliverySchema = z.object({
   event_type: PublicWebhookEventTypeSchema,
   signing_secret_version: z.number().int().positive(),
   attempt_number: z.number().int().positive(),
-  status: z.enum(['pending', 'success', 'failed']),
+  status: z.enum(['pending', 'success', 'failed', 'dlq']),
   request_url: z.string().url(),
   response_status: z.number().int().min(100).max(599).nullable(),
   response_excerpt: z.string().nullable(),
   error_message: z.string().nullable(),
   latency_ms: z.number().int().nonnegative().nullable(),
   attempted_at: z.string().datetime(),
+  next_attempt_at: z.string().datetime().nullable(),
   completed_at: z.string().datetime().nullable(),
 });
 
@@ -481,6 +483,44 @@ export const publicWebhookDeliveriesListRoute = definePublicRoute({
   paginated: false,
 });
 
+export const publicWebhookDeliveryReplayRoute = definePublicRoute({
+  method: 'POST',
+  path: '/webhooks/deliveries/:id/replay',
+  operationId: 'replay_public_webhook_delivery',
+  summary: 'Replay webhook delivery',
+  description: 'Replays a webhook delivery with the original event idempotency key and recorded signing secret version.',
+  tags: ['Webhooks'],
+  requiredScope: 'webhooks:manage',
+  authRequired: true,
+  schemas: {
+    params: PublicWebhookDeliveryIdParamsSchema,
+    response: PublicWebhookDeliverySchema,
+  },
+  errorResponses: [
+    {
+      status: 401,
+      code: 'missing_bearer',
+      description: 'OAuth bearer token is missing',
+    },
+    {
+      status: 403,
+      code: 'forbidden',
+      description: 'OAuth token is missing webhooks:manage',
+    },
+    {
+      status: 404,
+      code: 'not_found',
+      description: 'Webhook delivery was not found',
+    },
+    {
+      status: 400,
+      code: 'validation_failed',
+      description: 'Route parameters are invalid',
+    },
+  ],
+  paginated: false,
+});
+
 router.get(
   publicDocumentsListRoute.path,
   oauthBearerMiddleware,
@@ -661,6 +701,34 @@ router.get(
       res.json({
         data: await WebhookService.listDeliveries(publicAuth.workspace.id, query.limit),
       });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.post(
+  publicWebhookDeliveryReplayRoute.path,
+  oauthBearerMiddleware,
+  requireScope('webhooks:manage'),
+  validatePublicRequest(publicWebhookDeliveryReplayRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      const replayed = await WebhookService.replayDelivery(
+        publicAuth.workspace.id,
+        String(req.params.id)
+      );
+      if (!replayed) {
+        next(new ApiError('not_found', 'Webhook delivery not found'));
+        return;
+      }
+
+      res.json(replayed);
     } catch (error) {
       next(error);
     }

@@ -6,6 +6,7 @@ import net from 'net';
 import { pool } from '../db/client.js';
 import { inProcessEventBus } from '../platform/events/InProcessEventBus.js';
 import type { DocumentCreatedEvent, PlatformEvent } from '../platform/events/EventRegistry.js';
+import { InProcessWebhookRetryScheduler, WebhookRetrySchedule } from './webhook-retry-scheduler.js';
 
 const SUPPORTED_EVENT_TYPES = ['document.created'] as const;
 const SECRET_PREFIX = 'whsec_';
@@ -14,6 +15,8 @@ const DELIVERY_TIMEOUT_MS = 1500;
 const DNS_TIMEOUT_MS = 1000;
 const RESPONSE_EXCERPT_LIMIT = 4096;
 const MAX_WEBHOOK_REDIRECTS = 3;
+const MAX_WEBHOOK_FAILURES = 6;
+const WEBHOOK_RETRY_BATCH_SIZE = 25;
 
 type SupportedWebhookEventType = typeof SUPPORTED_EVENT_TYPES[number];
 
@@ -39,8 +42,12 @@ type WebhookSubscriptionRow = {
 };
 
 type PendingWebhookDelivery = {
-  subscription: WebhookSubscriptionRow;
   deliveryId: string;
+  targetUrl: string;
+  event: PlatformEvent;
+  signingSecretCiphertext: string;
+  signingSecretKeyId: string;
+  webhookSubscriptionId: string;
 };
 
 type ValidatedWebhookTarget = {
@@ -52,6 +59,32 @@ type WebhookHttpResponse = {
   status: number;
   ok: boolean;
   excerpt: string;
+};
+
+type WebhookDeliveryStatus = 'pending' | 'success' | 'failed' | 'dlq';
+
+type WebhookDeliveryRow = {
+  id: string;
+  workspace_id: string;
+  webhook_subscription_id: string;
+  webhook_event_id: string;
+  signing_secret_version: number;
+  signing_secret_ciphertext: string;
+  signing_secret_key_id: string;
+  attempt_number: number;
+  status: WebhookDeliveryStatus;
+  request_url: string;
+  response_status: number | null;
+  response_excerpt: string | null;
+  error_message: string | null;
+  latency_ms: number | null;
+  attempted_at: Date;
+  next_attempt_at: Date | null;
+  completed_at: Date | null;
+  created_at: Date;
+  event_type: string;
+  payload: PlatformEvent;
+  platform_event_id: string;
 };
 
 export type CreateWebhookSubscriptionInput = {
@@ -84,17 +117,19 @@ export type WebhookDeliveryDto = {
   event_type: string;
   signing_secret_version: number;
   attempt_number: number;
-  status: 'pending' | 'success' | 'failed';
+  status: WebhookDeliveryStatus;
   request_url: string;
   response_status: number | null;
   response_excerpt: string | null;
   error_message: string | null;
   latency_ms: number | null;
   attempted_at: string;
+  next_attempt_at: string | null;
   completed_at: string | null;
 };
 
 let subscribed = false;
+let retryScheduler: InProcessWebhookRetryScheduler | null = null;
 
 export class WebhookService {
   static initializeEventDelivery(): void {
@@ -103,6 +138,23 @@ export class WebhookService {
       await WebhookService.enqueueDocumentCreatedDeliveries(event);
     });
     subscribed = true;
+
+    if (process.env.NODE_ENV !== 'test') {
+      WebhookService.startRetryScheduler();
+    }
+  }
+
+  static startRetryScheduler(): void {
+    if (retryScheduler) return;
+    retryScheduler = new InProcessWebhookRetryScheduler(async () => {
+      await WebhookService.processDueRetries();
+    });
+    retryScheduler.start();
+  }
+
+  static stopRetryScheduler(): void {
+    retryScheduler?.stop();
+    retryScheduler = null;
   }
 
   static async createSubscription(
@@ -207,6 +259,56 @@ export class WebhookService {
     return result.rows.map(toDeliveryDto);
   }
 
+  static async replayDelivery(workspaceId: string, deliveryId: string): Promise<WebhookDeliveryDto | null> {
+    const delivery = await loadDeliveryForAttempt(workspaceId, deliveryId);
+    if (!delivery) return null;
+
+    const nextAttemptNumber = delivery.attempt_number + 1;
+    const attemptedAt = new Date();
+    const result = await pool.query(
+      `UPDATE webhook_deliveries
+       SET status = 'pending',
+           attempt_number = $3,
+           response_status = NULL,
+           response_excerpt = NULL,
+           error_message = NULL,
+           latency_ms = NULL,
+           attempted_at = $4,
+           next_attempt_at = NULL,
+           completed_at = NULL
+       WHERE workspace_id = $1
+         AND id = $2
+       RETURNING *`,
+      [workspaceId, deliveryId, nextAttemptNumber, attemptedAt]
+    );
+    const updated = result.rows[0];
+    if (!updated) return null;
+
+    queueWebhookDelivery(toPendingDelivery(delivery));
+
+    return toDeliveryDto({ ...updated, event_type: delivery.event_type });
+  }
+
+  static async processDueRetries(options: { now?: Date; limit?: number } = {}): Promise<number> {
+    const result = await pool.query<WebhookDeliveryRow>(
+      `SELECT d.*, e.event_type, e.payload, e.platform_event_id
+       FROM webhook_deliveries d
+       JOIN webhook_events e ON e.id = d.webhook_event_id
+       WHERE d.status = 'failed'
+         AND d.next_attempt_at IS NOT NULL
+         AND d.next_attempt_at <= $1
+       ORDER BY d.next_attempt_at ASC, d.id ASC
+       LIMIT $2`,
+      [options.now ?? new Date(), options.limit ?? WEBHOOK_RETRY_BATCH_SIZE]
+    );
+
+    for (const delivery of result.rows) {
+      await deliverToSubscription(toPendingDelivery(delivery));
+    }
+
+    return result.rows.length;
+  }
+
   private static async enqueueDocumentCreatedDeliveries(event: DocumentCreatedEvent): Promise<void> {
     const workspaceId = event.data.document.workspace_id;
     const subscriptions = await pool.query<WebhookSubscriptionRow>(
@@ -222,8 +324,8 @@ export class WebhookService {
     if (subscriptions.rows.length === 0) return;
 
     const eventRow = await pool.query<{ id: string }>(
-      `INSERT INTO webhook_events (workspace_id, event_type, platform_event_id, payload)
-       VALUES ($1, $2, $3, $4)
+      `INSERT INTO webhook_events (workspace_id, event_type, platform_event_id, idempotency_key, payload)
+       VALUES ($1, $2, $3, $3::text, $4)
        ON CONFLICT (platform_event_id) DO UPDATE SET payload = EXCLUDED.payload
        RETURNING id`,
       [workspaceId, event.type, event.id, JSON.stringify(event)]
@@ -246,20 +348,23 @@ export class WebhookService {
 async function createPendingDelivery(
   subscription: WebhookSubscriptionRow,
   webhookEventId: string
-): Promise<PendingWebhookDelivery> {
+): Promise<Omit<PendingWebhookDelivery, 'event'>> {
   const attemptedAt = new Date();
   const delivery = await pool.query<{ id: string }>(
     `INSERT INTO webhook_deliveries (
        workspace_id, webhook_subscription_id, webhook_event_id,
-       signing_secret_version, attempt_number, status, request_url, attempted_at
+       signing_secret_version, signing_secret_ciphertext, signing_secret_key_id,
+       attempt_number, status, request_url, attempted_at
      )
-     VALUES ($1, $2, $3, $4, 1, 'pending', $5, $6)
+     VALUES ($1, $2, $3, $4, $5, $6, 1, 'pending', $7, $8)
      RETURNING id`,
     [
       subscription.workspace_id,
       subscription.id,
       webhookEventId,
       subscription.signing_secret_version,
+      subscription.signing_secret_ciphertext,
+      subscription.signing_secret_key_id,
       subscription.target_url,
       attemptedAt,
     ]
@@ -270,72 +375,192 @@ async function createPendingDelivery(
     throw new Error('Webhook delivery creation did not return a row');
   }
 
-  return { subscription, deliveryId };
+  return {
+    deliveryId,
+    targetUrl: subscription.target_url,
+    signingSecretCiphertext: subscription.signing_secret_ciphertext,
+    signingSecretKeyId: subscription.signing_secret_key_id,
+    webhookSubscriptionId: subscription.id,
+  };
 }
 
-function queueWebhookDelivery(pendingDelivery: PendingWebhookDelivery, event: PlatformEvent): void {
+function queueWebhookDelivery(
+  pendingDelivery: Omit<PendingWebhookDelivery, 'event'> | PendingWebhookDelivery,
+  event?: PlatformEvent
+): void {
+  const queuedDelivery = {
+    ...pendingDelivery,
+    event: event ?? ('event' in pendingDelivery ? pendingDelivery.event : undefined),
+  } as PendingWebhookDelivery;
+
+  if (!queuedDelivery.event) {
+    throw new Error('Webhook delivery event payload is required');
+  }
+
   setImmediate(() => {
-    void deliverToSubscription(pendingDelivery, event).catch((error) => {
+    void deliverToSubscription(queuedDelivery).catch((error) => {
       console.error('Unexpected webhook delivery failure:', error);
     });
   });
 }
 
 async function deliverToSubscription(
-  pendingDelivery: PendingWebhookDelivery,
-  event: PlatformEvent
+  pendingDelivery: PendingWebhookDelivery
 ): Promise<void> {
-  const { subscription, deliveryId } = pendingDelivery;
+  const { deliveryId, event } = pendingDelivery;
   const started = Date.now();
 
   try {
+    await markDeliveryAttemptStarted(deliveryId);
     const rawBody = JSON.stringify(event);
     const timestamp = Math.floor(Date.now() / 1000);
     const secret = decryptSigningSecret({
-      ciphertext: subscription.signing_secret_ciphertext,
-      keyId: subscription.signing_secret_key_id,
+      ciphertext: pendingDelivery.signingSecretCiphertext,
+      keyId: pendingDelivery.signingSecretKeyId,
     });
     const signature = signWebhookPayload(secret, timestamp, rawBody);
 
-    const response = await sendSignedWebhookRequest(subscription.target_url, {
+    const response = await sendSignedWebhookRequest(pendingDelivery.targetUrl, {
       headers: {
         'Content-Type': 'application/json',
         'Ship-Event': event.type,
-        'Ship-Webhook-Id': subscription.id,
+        'Ship-Webhook-Id': pendingDelivery.webhookSubscriptionId,
+        'Ship-Idempotency-Key': event.id,
         [SIGNATURE_HEADER]: signature,
       },
       rawBody,
     });
     const completedAt = new Date();
 
-    await pool.query<never>(
-      `UPDATE webhook_deliveries
-       SET status = $2,
-           response_status = $3,
-           response_excerpt = $4,
-           latency_ms = $5,
-           completed_at = $6
-       WHERE id = $1`,
-      [
-        deliveryId,
-        response.ok ? 'success' : 'failed',
-        response.status,
-        response.excerpt,
-        Date.now() - started,
-        completedAt,
-      ]
-    );
+    if (response.ok) {
+      await markDeliverySuccess(deliveryId, response, Date.now() - started, completedAt);
+      return;
+    }
+
+    await markDeliveryFailure(deliveryId, {
+      response,
+      latencyMs: Date.now() - started,
+      completedAt,
+      errorMessage: null,
+    });
   } catch (error) {
-    await pool.query<never>(
-      `UPDATE webhook_deliveries
-       SET status = 'failed',
-           error_message = $2,
-           latency_ms = $3,
-           completed_at = $4
-       WHERE id = $1`,
-      [deliveryId, errorToMessage(error), Date.now() - started, new Date()]
-    );
+    await markDeliveryFailure(deliveryId, {
+      response: null,
+      latencyMs: Date.now() - started,
+      completedAt: new Date(),
+      errorMessage: errorToMessage(error),
+    });
   }
+}
+
+async function loadDeliveryForAttempt(workspaceId: string, deliveryId: string): Promise<WebhookDeliveryRow | null> {
+  const result = await pool.query<WebhookDeliveryRow>(
+    `SELECT d.*, e.event_type, e.payload, e.platform_event_id
+     FROM webhook_deliveries d
+     JOIN webhook_events e ON e.id = d.webhook_event_id
+     WHERE d.workspace_id = $1
+       AND d.id = $2`,
+    [workspaceId, deliveryId]
+  );
+  return result.rows[0] ?? null;
+}
+
+function toPendingDelivery(delivery: WebhookDeliveryRow): PendingWebhookDelivery {
+  return {
+    deliveryId: delivery.id,
+    targetUrl: delivery.request_url,
+    event: delivery.payload,
+    signingSecretCiphertext: delivery.signing_secret_ciphertext,
+    signingSecretKeyId: delivery.signing_secret_key_id,
+    webhookSubscriptionId: delivery.webhook_subscription_id,
+  };
+}
+
+async function markDeliveryAttemptStarted(deliveryId: string): Promise<void> {
+  await pool.query<never>(
+    `UPDATE webhook_deliveries
+     SET attempt_number = CASE
+           WHEN status = 'failed' THEN attempt_number + 1
+           ELSE attempt_number
+         END,
+         status = 'pending',
+         attempted_at = $2,
+         next_attempt_at = NULL,
+         completed_at = NULL
+     WHERE id = $1`,
+    [deliveryId, new Date()]
+  );
+}
+
+async function markDeliverySuccess(
+  deliveryId: string,
+  response: WebhookHttpResponse,
+  latencyMs: number,
+  completedAt: Date
+): Promise<void> {
+  await pool.query<never>(
+    `UPDATE webhook_deliveries
+     SET status = 'success',
+         response_status = $2,
+         response_excerpt = $3,
+         error_message = NULL,
+         latency_ms = $4,
+         next_attempt_at = NULL,
+         completed_at = $5
+     WHERE id = $1`,
+    [deliveryId, response.status, response.excerpt, latencyMs, completedAt]
+  );
+}
+
+async function markDeliveryFailure(
+  deliveryId: string,
+  failure: {
+    response: WebhookHttpResponse | null;
+    latencyMs: number;
+    completedAt: Date;
+    errorMessage: string | null;
+  }
+): Promise<void> {
+  const current = await pool.query<{ attempt_number: number }>(
+    `SELECT attempt_number
+     FROM webhook_deliveries
+     WHERE id = $1`,
+    [deliveryId]
+  );
+  const attemptNumber = current.rows[0]?.attempt_number ?? 1;
+  const retryable = isRetryableWebhookFailure(failure.response);
+  const schedule = retryable
+    ? new WebhookRetrySchedule().nextDelayForFailure(attemptNumber)
+    : null;
+  const shouldDlq = !retryable || attemptNumber >= MAX_WEBHOOK_FAILURES || !schedule;
+
+  await pool.query<never>(
+    `UPDATE webhook_deliveries
+     SET status = $2,
+         response_status = $3,
+         response_excerpt = $4,
+         error_message = $5,
+         latency_ms = $6,
+         next_attempt_at = $7,
+         completed_at = $8
+     WHERE id = $1`,
+    [
+      deliveryId,
+      shouldDlq ? 'dlq' : 'failed',
+      failure.response?.status ?? null,
+      failure.response?.excerpt ?? null,
+      failure.errorMessage,
+      failure.latencyMs,
+      shouldDlq ? null : schedule.nextAttemptAt,
+      failure.completedAt,
+    ]
+  );
+}
+
+function isRetryableWebhookFailure(response: WebhookHttpResponse | null): boolean {
+  if (!response) return true;
+  // Treat 429 as retryable because subscribers are explicitly asking us to back off.
+  return response.status === 429 || response.status >= 500;
 }
 
 export async function validateWebhookTarget(rawUrl: string): Promise<void> {
@@ -726,6 +951,7 @@ function toDeliveryDto(row: any): WebhookDeliveryDto {
     error_message: row.error_message ?? null,
     latency_ms: row.latency_ms ?? null,
     attempted_at: row.attempted_at.toISOString(),
+    next_attempt_at: row.next_attempt_at ? row.next_attempt_at.toISOString() : null,
     completed_at: row.completed_at ? row.completed_at.toISOString() : null,
   };
 }
