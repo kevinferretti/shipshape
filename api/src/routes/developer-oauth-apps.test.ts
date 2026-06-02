@@ -96,17 +96,47 @@ describe('Developer OAuth apps API', () => {
     expect(response.status).toBe(201);
     expect(response.body.success).toBe(true);
     expect(response.body.data.app.client_id).toMatch(/^ship_oac_/);
+    expect(response.body.data.app.client_type).toBe('confidential');
     expect(response.body.data.app.client_secret).toMatch(/^ship_oas_/);
     expect(response.body.data.app.redirect_uris).toEqual(['https://example.com/oauth/callback']);
 
     const rawSecret = response.body.data.app.client_secret;
     const stored = await pool.query(
-      `SELECT client_secret_hash FROM oauth_apps WHERE id = $1`,
+      `SELECT client_secret_hash, client_type FROM oauth_apps WHERE id = $1`,
       [response.body.data.app.id]
     );
 
+    expect(stored.rows[0].client_type).toBe('confidential');
     expect(stored.rows[0].client_secret_hash).toBe(hashOAuthClientSecret(rawSecret));
     expect(stored.rows[0].client_secret_hash).not.toBe(rawSecret);
+  });
+
+  it('allows a workspace admin to create a public app without a client secret', async () => {
+    const response = await request(app)
+      .post('/api/developer/oauth-apps')
+      .set('Cookie', adminSessionCookie)
+      .set('x-csrf-token', adminCsrfToken)
+      .send({
+        name: 'CLI client',
+        client_type: 'public',
+        redirect_uris: ['https://ship.local/cli-device/oauth-placeholder'],
+        requested_scopes: ['documents:read'],
+      });
+
+    expect(response.status).toBe(201);
+    expect(response.body.success).toBe(true);
+    expect(response.body.data.app.client_type).toBe('public');
+    expect(response.body.data.app).not.toHaveProperty('client_secret');
+    expect(response.body.data.app).not.toHaveProperty('warning');
+
+    const stored = await pool.query(
+      `SELECT client_secret_hash, client_type FROM oauth_apps WHERE id = $1`,
+      [response.body.data.app.id]
+    );
+    expect(stored.rows[0]).toMatchObject({
+      client_secret_hash: null,
+      client_type: 'public',
+    });
   });
 
   it('does not return a client secret from the list endpoint', async () => {
@@ -140,6 +170,7 @@ describe('Developer OAuth apps API', () => {
       .set('x-csrf-token', adminCsrfToken);
 
     expect(rotateResponse.status).toBe(200);
+    expect(rotateResponse.body.data.app.client_type).toBe('confidential');
     expect(rotateResponse.body.data.app.client_secret).toMatch(/^ship_oas_/);
     expect(rotateResponse.body.data.app.client_secret).not.toBe(oldRawSecret);
 
@@ -163,6 +194,29 @@ describe('Developer OAuth apps API', () => {
       .set('Cookie', adminSessionCookie);
     const listedApp = listResponse.body.data.apps.find((appRow: { id: string }) => appRow.id === appId);
     expect(listedApp).not.toHaveProperty('client_secret');
+  });
+
+  it('rejects secret rotation for public apps', async () => {
+    const createResponse = await request(app)
+      .post('/api/developer/oauth-apps')
+      .set('Cookie', adminSessionCookie)
+      .set('x-csrf-token', adminCsrfToken)
+      .send({
+        name: 'Public rotation client',
+        client_type: 'public',
+        redirect_uris: ['https://ship.local/public-rotation-placeholder'],
+      });
+    const appId = createResponse.body.data.app.id;
+
+    const rotateResponse = await request(app)
+      .post(`/api/developer/oauth-apps/${appId}/rotate-secret`)
+      .set('Cookie', adminSessionCookie)
+      .set('x-csrf-token', adminCsrfToken);
+
+    expect(rotateResponse.status).toBe(400);
+    expect(rotateResponse.body.error.message).toBe(
+      'Public OAuth apps do not have client secrets to rotate',
+    );
   });
 
   it('rejects non-admin workspace members', async () => {

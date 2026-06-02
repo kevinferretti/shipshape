@@ -19,6 +19,7 @@ describe('OAuth authorization code + PKCE public API flow', () => {
   const password = 'correct horse battery staple';
   const clientId = `ship_oac_test_${testRunId}`;
   const clientSecret = `ship_oas_test_${testRunId}`;
+  const publicClientId = `ship_oac_public_${testRunId}`;
   const redirectUri = 'https://client.example.com/oauth/callback';
   const verifier =
     'abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789-._~123';
@@ -63,9 +64,11 @@ describe('OAuth authorization code + PKCE public API flow', () => {
     await pool.query<never>(
       `INSERT INTO oauth_apps (
          workspace_id, owner_user_id, name, client_id, client_secret_hash,
-         redirect_uris, requested_scopes
+         client_type, redirect_uris, requested_scopes
        )
-       VALUES ($1, $2, 'Test OAuth Client', $3, $4, $5, $6)`,
+       VALUES
+         ($1, $2, 'Test OAuth Client', $3, $4, 'confidential', $5, $6),
+         ($1, $2, 'Test CLI OAuth Client', $7, NULL, 'public', $8, $6)`,
       [
         workspaceId,
         userId,
@@ -73,6 +76,8 @@ describe('OAuth authorization code + PKCE public API flow', () => {
         hashOAuthClientSecret(clientSecret),
         [redirectUri],
         ['documents:read'],
+        publicClientId,
+        ['https://ship.local/cli-device/oauth-placeholder'],
       ],
     );
 
@@ -153,7 +158,7 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       .post('/oauth/device/code')
       .type('form')
       .send({
-        client_id: clientId,
+        client_id: publicClientId,
         scope: 'documents:read',
       });
 
@@ -187,7 +192,7 @@ describe('OAuth authorization code + PKCE public API flow', () => {
     expect(verify.headers['content-security-policy']).toContain(
       "frame-ancestors 'none'",
     );
-    expect(verify.text).toContain('Authorize Test OAuth Client');
+    expect(verify.text).toContain('Authorize Test CLI OAuth Client');
 
     const approval = await request(app)
       .post('/oauth/device/verify')
@@ -220,8 +225,103 @@ describe('OAuth authorization code + PKCE public API flow', () => {
 
     expect(me.status).toBe(200);
     expect(me.body.user.id).toBe(userId);
-    expect(me.body.app.clientId).toBe(clientId);
+    expect(me.body.app.clientId).toBe(publicClientId);
     expect(me.body.request_id).toBe('req_device_me');
+  });
+
+  it('refreshes a public device token without a client secret and records public token policy', async () => {
+    const device = await approveDeviceCode();
+    const tokenResponse = await exchangeDeviceCode(device.device_code);
+    expect(tokenResponse.status).toBe(200);
+
+    const refreshResponse = await exchangePublicRefreshToken(tokenResponse.body.refresh_token);
+    expect(refreshResponse.status).toBe(200);
+    expect(refreshResponse.body.access_token).toMatch(/^pf_at_/);
+    expect(refreshResponse.body.refresh_token).toMatch(/^pf_rt_/);
+    expect(refreshResponse.body.refresh_token).not.toBe(tokenResponse.body.refresh_token);
+
+    const storedRefresh = await pool.query(
+      `SELECT issued_client_type, consumed_at
+       FROM oauth_refresh_tokens
+       WHERE token_hash = $1`,
+      [hashOAuthToken(tokenResponse.body.refresh_token)],
+    );
+    expect(storedRefresh.rows[0]).toMatchObject({
+      issued_client_type: 'public',
+    });
+    expect(storedRefresh.rows[0]?.consumed_at).toBeTruthy();
+  });
+
+  it('rejects a client secret on public-client device-code token exchange', async () => {
+    const device = await approveDeviceCode();
+
+    const tokenResponse = await request(app).post('/oauth/token').type('form').send({
+      grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+      device_code: device.device_code,
+      client_id: publicClientId,
+      client_secret: 'not-a-real-public-secret',
+    });
+
+    expect(tokenResponse.status).toBe(400);
+    expect(tokenResponse.body).toEqual({
+      error: 'invalid_grant',
+      error_description: 'OAuth client is invalid',
+    });
+  });
+
+  it('revokes the public refresh-token family when an already-rotated token is reused', async () => {
+    const device = await approveDeviceCode();
+    const tokenResponse = await exchangeDeviceCode(device.device_code);
+    expect(tokenResponse.status).toBe(200);
+
+    const firstRefresh = await exchangePublicRefreshToken(tokenResponse.body.refresh_token);
+    expect(firstRefresh.status).toBe(200);
+
+    const reuse = await exchangePublicRefreshToken(tokenResponse.body.refresh_token);
+    expect(reuse.status).toBe(400);
+    expect(reuse.body).toEqual({
+      error: 'invalid_grant',
+      error_description: 'Refresh token has already been used',
+    });
+
+    const familyRows = await pool.query(
+      `SELECT revoked_at
+       FROM oauth_refresh_tokens
+       WHERE family_id = (
+         SELECT family_id FROM oauth_refresh_tokens WHERE token_hash = $1
+       )`,
+      [hashOAuthToken(tokenResponse.body.refresh_token)],
+    );
+    expect(familyRows.rows.length).toBeGreaterThanOrEqual(2);
+    expect(familyRows.rows.every((row) => row.revoked_at)).toBe(true);
+
+    const childAfterFamilyRevocation = await exchangePublicRefreshToken(
+      firstRefresh.body.refresh_token,
+    );
+    expect(childAfterFamilyRevocation.status).toBe(400);
+    expect(childAfterFamilyRevocation.body).toEqual({
+      error: 'invalid_grant',
+      error_description: 'Refresh token has been revoked',
+    });
+  });
+
+  it('rejects a client secret on public-client refresh', async () => {
+    const device = await approveDeviceCode();
+    const tokenResponse = await exchangeDeviceCode(device.device_code);
+    expect(tokenResponse.status).toBe(200);
+
+    const refreshResponse = await request(app).post('/oauth/token').type('form').send({
+      grant_type: 'refresh_token',
+      refresh_token: tokenResponse.body.refresh_token,
+      client_id: publicClientId,
+      client_secret: 'not-a-real-public-secret',
+    });
+
+    expect(refreshResponse.status).toBe(400);
+    expect(refreshResponse.body).toEqual({
+      error: 'invalid_grant',
+      error_description: 'OAuth client is invalid',
+    });
   });
 
   it('returns access_denied for denied device authorization', async () => {
@@ -349,6 +449,22 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       .set('x-request-id', 'req_refresh_rotation');
     expect(me.status).toBe(200);
     expect(me.body.user.id).toBe(userId);
+  });
+
+  it('requires client_secret for confidential-client refresh', async () => {
+    const original = await issueTokenPair('state_confidential_refresh_secret_required');
+
+    const refreshResponse = await request(app).post('/oauth/token').type('form').send({
+      grant_type: 'refresh_token',
+      refresh_token: original.refreshToken,
+      client_id: clientId,
+    });
+
+    expect(refreshResponse.status).toBe(400);
+    expect(refreshResponse.body).toEqual({
+      error: 'invalid_grant',
+      error_description: 'OAuth client is invalid',
+    });
   });
 
   it('invalidates a refresh-token family when an old token is reused', async () => {
@@ -877,7 +993,7 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       .post('/oauth/device/code')
       .type('form')
       .send({
-        client_id: clientId,
+        client_id: publicClientId,
         scope: 'documents:read',
       });
 
@@ -892,8 +1008,45 @@ describe('OAuth authorization code + PKCE public API flow', () => {
     return request(app).post('/oauth/token').type('form').send({
       grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
       device_code: deviceCode,
-      client_id: clientId,
+      client_id: publicClientId,
     });
+  }
+
+  async function exchangePublicRefreshToken(refreshToken: string) {
+    return request(app).post('/oauth/token').type('form').send({
+      grant_type: 'refresh_token',
+      refresh_token: refreshToken,
+      client_id: publicClientId,
+    });
+  }
+
+  async function approveDeviceCode(): Promise<{ device_code: string; user_code: string }> {
+    const device = await createDeviceCode();
+    const verify = await request(app)
+      .get('/oauth/device/verify')
+      .query({ user_code: device.user_code })
+      .set('Cookie', sessionCookie);
+    expect(verify.status).toBe(200);
+
+    const approval = await request(app)
+      .post('/oauth/device/verify')
+      .set('Cookie', sessionCookie)
+      .type('form')
+      .send({
+        user_code: extractHidden(verify.text, 'user_code'),
+        csrf_token: extractHidden(verify.text, 'csrf_token'),
+        decision: 'approve',
+      });
+    expect(approval.status).toBe(200);
+
+    await pool.query<never>(
+      `UPDATE oauth_device_codes
+       SET last_poll_at = NOW() - (poll_interval_seconds * INTERVAL '1 second')
+       WHERE device_code_hash = $1`,
+      [hashOAuthToken(device.device_code)],
+    );
+
+    return device;
   }
 });
 

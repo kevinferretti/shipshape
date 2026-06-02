@@ -291,6 +291,7 @@ async function upsertGraderApp(
         `UPDATE oauth_apps
          SET owner_user_id = $1,
              client_secret_hash = $2,
+             client_type = 'confidential',
              redirect_uris = $3,
              requested_scopes = $4,
              updated_at = NOW()
@@ -311,9 +312,9 @@ async function upsertGraderApp(
       const inserted = await client.query(
         `INSERT INTO oauth_apps (
            workspace_id, owner_user_id, name, client_id, client_secret_hash,
-           redirect_uris, requested_scopes
+           client_type, redirect_uris, requested_scopes
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7)
+         VALUES ($1, $2, $3, $4, $5, 'confidential', $6, $7)
          RETURNING id, client_id, name, redirect_uris, requested_scopes, workspace_id,
                    owner_user_id, created_at, updated_at`,
         [

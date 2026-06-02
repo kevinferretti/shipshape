@@ -10,6 +10,7 @@ import {
 import type {
   DeviceLoginOptions,
   DeviceLoginPrompt,
+  ShipClientFromTokenStoreOptions,
   ShipClientOptions,
   ShipMe,
   ShipTokenSet,
@@ -108,6 +109,7 @@ export class ShipClient {
       const tokenSet: ShipTokenSet = {
         accessToken: tokenResponse.access_token,
         refreshToken: tokenResponse.refresh_token,
+        clientId: options.clientId,
         tokenType: 'Bearer',
         expiresAt: new Date(Date.now() + tokenResponse.expires_in * 1000).toISOString(),
         scope: parseScopeString(tokenResponse.scope),
@@ -125,6 +127,64 @@ export class ShipClient {
     throw new ShipHttpError('OAuth device login expired', 400, {
       error: 'expired_token',
       error_description: 'Device code has expired',
+    });
+  }
+
+  static async fromTokenStore(options: ShipClientFromTokenStoreOptions): Promise<ShipClient> {
+    const baseUrl = normalizeBaseUrl(options.baseUrl ?? 'http://localhost:3000');
+    const fetchImpl = options.fetch ?? globalThis.fetch;
+    if (!fetchImpl) {
+      throw new Error('ShipClient.fromTokenStore requires a fetch implementation');
+    }
+
+    const tokens = await options.tokenStore.load?.();
+    if (!tokens?.accessToken) {
+      throw new Error('No Ship auth token found. Run `ship login` first.');
+    }
+
+    if (!tokenNeedsRefresh(tokens.expiresAt)) {
+      return new ShipClient({
+        baseUrl,
+        token: tokens.accessToken,
+        fetch: fetchImpl,
+      });
+    }
+
+    if (!tokens.refreshToken) {
+      throw new Error('Ship auth token is expired. Run `ship login` again.');
+    }
+
+    const clientId = options.clientId ?? tokens.clientId;
+    if (!clientId) {
+      throw new Error('Ship auth token is expired and has no OAuth client id. Run `ship login` again.');
+    }
+
+    const refreshed = await oauthFormRequest<RefreshTokenResponse>(
+      fetchImpl,
+      baseUrl,
+      '/oauth/token',
+      {
+        grant_type: 'refresh_token',
+        refresh_token: tokens.refreshToken,
+        client_id: clientId,
+      },
+    );
+
+    const refreshedTokenSet: ShipTokenSet = {
+      accessToken: refreshed.access_token,
+      refreshToken: refreshed.refresh_token,
+      clientId,
+      tokenType: 'Bearer',
+      expiresAt: new Date(Date.now() + refreshed.expires_in * 1000).toISOString(),
+      scope: parseScopeString(refreshed.scope),
+      tokenId: refreshed.token_id,
+    };
+    await options.tokenStore.save(refreshedTokenSet);
+
+    return new ShipClient({
+      baseUrl,
+      token: refreshedTokenSet.accessToken,
+      fetch: fetchImpl,
     });
   }
 
@@ -209,6 +269,16 @@ type DeviceTokenSuccessResponse = {
   token_id?: string;
 };
 
+type RefreshTokenResponse = {
+  access_token: string;
+  token_type: 'Bearer';
+  expires_in: number;
+  scope?: string;
+  refresh_token: string;
+  refresh_token_expires_in?: number;
+  token_id?: string;
+};
+
 type DeviceTokenErrorResponse = {
   error: string;
   error_description?: string;
@@ -250,6 +320,15 @@ function numberOrDefault(value: unknown, fallback: number): number {
 
 function parseScopeString(scope: string | undefined): string[] {
   return scope ? scope.trim().split(/\s+/).filter(Boolean) : [];
+}
+
+function tokenNeedsRefresh(expiresAt: string): boolean {
+  const expiresAtMs = Date.parse(expiresAt);
+  if (!Number.isFinite(expiresAtMs)) {
+    return true;
+  }
+
+  return expiresAtMs <= Date.now() + 30_000;
 }
 
 async function defaultSleep(milliseconds: number): Promise<void> {

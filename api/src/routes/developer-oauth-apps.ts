@@ -21,6 +21,7 @@ const router: RouterType = Router();
 
 const createOAuthAppSchema = z.object({
   name: z.string().trim().min(1).max(100),
+  client_type: z.enum(['confidential', 'public']).optional().default('confidential'),
   redirect_uris: z.array(z.string().trim().min(1)).min(1).max(20),
   requested_scopes: z.array(z.string().trim().min(1).max(100)).max(50).optional().default([])
     .superRefine((scopes, ctx) => {
@@ -43,7 +44,7 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
   try {
     assertAuthContext(req);
     const result = await pool.query(
-      `SELECT id, name, client_id, redirect_uris, requested_scopes, revoked_at, created_at, updated_at
+      `SELECT id, name, client_id, client_type, redirect_uris, requested_scopes, revoked_at, created_at, updated_at
        FROM oauth_apps
        WHERE workspace_id = $1
        ORDER BY created_at DESC`,
@@ -57,6 +58,7 @@ router.get('/', async (req: Request, res: Response): Promise<void> => {
           id: row.id,
           name: row.name,
           client_id: row.client_id,
+          client_type: row.client_type,
           redirect_uris: row.redirect_uris,
           requested_scopes: row.requested_scopes,
           revoked_at: row.revoked_at,
@@ -111,20 +113,23 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
   try {
     assertAuthContext(req);
     const clientId = generateOAuthClientId();
-    const { rawSecret, secretHash } = generateOAuthClientSecret();
+    const clientType = parseResult.data.client_type;
+    const generatedSecret = clientType === 'confidential' ? generateOAuthClientSecret() : null;
 
     const result = await pool.query(
       `INSERT INTO oauth_apps (
-         workspace_id, owner_user_id, name, client_id, client_secret_hash, redirect_uris, requested_scopes
+         workspace_id, owner_user_id, name, client_id, client_secret_hash,
+         client_type, redirect_uris, requested_scopes
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
-       RETURNING id, name, client_id, redirect_uris, requested_scopes, revoked_at, created_at, updated_at`,
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+       RETURNING id, name, client_id, client_type, redirect_uris, requested_scopes, revoked_at, created_at, updated_at`,
       [
         req.workspaceId,
         req.userId,
         parseResult.data.name,
         clientId,
-        secretHash,
+        generatedSecret?.secretHash ?? null,
+        clientType,
         redirectUris,
         parseResult.data.requested_scopes,
       ]
@@ -149,13 +154,16 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
           id: app.id,
           name: app.name,
           client_id: app.client_id,
-          client_secret: rawSecret,
+          client_type: app.client_type,
+          ...(generatedSecret ? { client_secret: generatedSecret.rawSecret } : {}),
           redirect_uris: app.redirect_uris,
           requested_scopes: app.requested_scopes,
           revoked_at: app.revoked_at,
           created_at: app.created_at,
           updated_at: app.updated_at,
-          warning: 'Save this client secret now. It will not be shown again.',
+          ...(generatedSecret
+            ? { warning: 'Save this client secret now. It will not be shown again.' }
+            : {}),
         },
       },
     });
@@ -184,7 +192,7 @@ router.post('/:id/rotate-secret', async (req: Request, res: Response): Promise<v
     try {
       await client.query<never>('BEGIN');
       const existingResult = await client.query(
-        `SELECT id, name, client_id, client_secret_hash
+        `SELECT id, name, client_id, client_secret_hash, client_type
          FROM oauth_apps
          WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL
          FOR UPDATE`,
@@ -204,6 +212,18 @@ router.post('/:id/rotate-secret', async (req: Request, res: Response): Promise<v
         return;
       }
 
+      if (existingApp.client_type !== 'confidential') {
+        await client.query<never>('ROLLBACK');
+        res.status(HTTP_STATUS.BAD_REQUEST).json({
+          success: false,
+          error: {
+            code: ERROR_CODES.VALIDATION_ERROR,
+            message: 'Public OAuth apps do not have client secrets to rotate',
+          },
+        });
+        return;
+      }
+
       const { rawSecret, secretHash } = generateOAuthClientSecret();
 
       await client.query<never>(
@@ -217,7 +237,7 @@ router.post('/:id/rotate-secret', async (req: Request, res: Response): Promise<v
         `UPDATE oauth_apps
          SET client_secret_hash = $1, updated_at = NOW()
          WHERE id = $2 AND workspace_id = $3 AND revoked_at IS NULL
-         RETURNING id, name, client_id, redirect_uris, requested_scopes, revoked_at, created_at, updated_at`,
+         RETURNING id, name, client_id, client_type, redirect_uris, requested_scopes, revoked_at, created_at, updated_at`,
         [secretHash, appId, req.workspaceId]
       );
       await client.query<never>('COMMIT');
@@ -241,6 +261,7 @@ router.post('/:id/rotate-secret', async (req: Request, res: Response): Promise<v
             id: app.id,
             name: app.name,
             client_id: app.client_id,
+            client_type: app.client_type,
             client_secret: rawSecret,
             redirect_uris: app.redirect_uris,
             requested_scopes: app.requested_scopes,
