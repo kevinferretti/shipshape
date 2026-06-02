@@ -201,6 +201,31 @@ describe('OAuth authorization code + PKCE public API flow', () => {
     expect(response.status).toBe(403);
   });
 
+  it('opportunistically cleans up expired authorization requests on authorize', async () => {
+    const expiredResult = await pool.query<{ id: string }>(
+      `INSERT INTO oauth_authorization_requests (
+         client_id, redirect_uri, state, scopes, code_challenge, code_challenge_method,
+         csrf_token_hash, expires_at
+       )
+       VALUES ($1, $2, 'expired_state', '{}', $3, 'S256', $4, NOW() - INTERVAL '1 minute')
+       RETURNING id`,
+      [clientId, redirectUri, challenge, hashOAuthToken('expired-csrf')]
+    );
+    const expiredRequestId = expiredResult.rows[0]?.id;
+    expect(expiredRequestId).toBeTruthy();
+
+    const consent = await getConsentPage(sessionCookie, 'state_cleanup_authorize');
+    expect(consent.status).toBe(200);
+
+    const expired = await pool.query(
+      `SELECT id
+       FROM oauth_authorization_requests
+       WHERE id = $1`,
+      [expiredRequestId]
+    );
+    expect(expired.rows).toHaveLength(0);
+  });
+
   it('rejects consent POST when CSRF material is replayed from a different session', async () => {
     const consent = await getConsentPage(sessionCookie, 'state_session_bound_csrf');
     const response = await request(app)

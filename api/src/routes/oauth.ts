@@ -7,6 +7,7 @@ import {
   AUTHORIZATION_CODE_TTL_MS,
   AUTHORIZATION_REQUEST_TTL_MS,
   assertRequestedScopesAllowed,
+  cleanupExpiredOAuthFlowArtifacts,
   findOAuthApp,
   generateAccessToken,
   generateAuthorizationCode,
@@ -181,6 +182,7 @@ router.post('/authorize/consent', async (req, res, next) => {
       }
 
       const code = generateAuthorizationCode();
+      await cleanupExpiredOAuthFlowArtifacts(client);
       await client.query<never>(
         `INSERT INTO oauth_authorization_codes (
            code_hash, client_id, user_id, workspace_id, redirect_uri, scopes,
@@ -355,6 +357,7 @@ type AuthorizationRequestInput = {
 };
 
 async function persistAuthorizationRequest(input: AuthorizationRequestInput): Promise<string> {
+  await cleanupExpiredOAuthFlowArtifacts();
   const result = await pool.query<{ id: string }>(
     `INSERT INTO oauth_authorization_requests (
        client_id, redirect_uri, state, scopes, code_challenge, code_challenge_method,

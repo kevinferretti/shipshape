@@ -122,3 +122,19 @@ export async function userHasWorkspaceMembership(userId: string, workspaceId: st
 
   return Boolean(result.rows[0]);
 }
+
+export async function cleanupExpiredOAuthFlowArtifacts(
+  queryable: Pick<typeof pool, 'query'> = pool
+): Promise<void> {
+  await queryable.query<never>(
+    `DELETE FROM oauth_authorization_requests
+     WHERE expires_at <= NOW()
+        OR consumed_at <= NOW() - INTERVAL '1 day'`
+  );
+
+  await queryable.query<never>(
+    `DELETE FROM oauth_authorization_codes
+     WHERE expires_at <= NOW()
+        OR consumed_at <= NOW() - INTERVAL '1 day'`
+  );
+}

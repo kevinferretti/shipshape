@@ -95,6 +95,10 @@ export default defineConfig(({ mode }) => {
       changeOrigin: true,
       ws: true,
     },
+    '/oauth': {
+      target: `http://localhost:${apiPort}`,
+      changeOrigin: true,
+    },
   };
 
   return {
