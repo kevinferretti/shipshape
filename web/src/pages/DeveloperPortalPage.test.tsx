@@ -191,6 +191,10 @@ describe('DeveloperPortalPage', () => {
     render(<DeveloperPortalPage />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Delivery Log' }));
+    expect(mocks.webhooksListDeliveries).toHaveBeenCalledWith({
+      limit: 50,
+      statuses: ['failed', 'dlq'],
+    });
     fireEvent.click(await screen.findByRole('button', { name: 'Replay' }));
 
     await waitFor(() => expect(mocks.webhooksReplayDelivery).toHaveBeenCalledWith('delivery-1'));

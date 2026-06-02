@@ -11,6 +11,7 @@ type RevealedSecret =
 
 const PUBLIC_SCOPES = ['documents:read', 'documents:write', 'webhooks:manage'];
 const WEBHOOK_EVENTS = ['document.created'];
+const REPLAYABLE_DELIVERY_STATUSES = ['failed', 'dlq'] as const;
 const inputClassName = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-accent';
 
 export function DeveloperPortalPage() {
@@ -40,7 +41,7 @@ export function DeveloperPortalPage() {
     const [appsRes, webhooksRes, deliveriesRes] = await Promise.all([
       api.developer.oauthApps.list(),
       api.developer.webhooks.list(),
-      api.developer.webhooks.listDeliveries(50),
+      api.developer.webhooks.listDeliveries({ limit: 50, statuses: [...REPLAYABLE_DELIVERY_STATUSES] }),
     ]);
 
     if (appsRes.success && appsRes.data) setApps(appsRes.data.apps);

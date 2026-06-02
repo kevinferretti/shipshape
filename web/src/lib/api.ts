@@ -644,8 +644,15 @@ export const api = {
           { method: 'POST' }
         ),
 
-      listDeliveries: (limit = 50) =>
-        request<{ deliveries: DeveloperWebhookDelivery[] }>(`/api/developer/webhooks/deliveries?limit=${limit}`),
+      listDeliveries: (options: { limit?: number; statuses?: DeveloperWebhookDeliveryStatus[] } = {}) => {
+        const params = new URLSearchParams({ limit: String(options.limit ?? 50) });
+        for (const status of options.statuses ?? []) {
+          params.append('status', status);
+        }
+        return request<{ deliveries: DeveloperWebhookDelivery[] }>(
+          `/api/developer/webhooks/deliveries?${params.toString()}`
+        );
+      },
 
       replayDelivery: (deliveryId: string) =>
         request<{ delivery: DeveloperWebhookDelivery }>(`/api/developer/webhooks/deliveries/${deliveryId}/replay`, {

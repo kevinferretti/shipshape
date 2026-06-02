@@ -251,15 +251,20 @@ export class WebhookService {
     };
   }
 
-  static async listDeliveries(workspaceId: string, limit = 50): Promise<WebhookDeliveryDto[]> {
+  static async listDeliveries(
+    workspaceId: string,
+    limit = 50,
+    statuses: WebhookDeliveryStatus[] = []
+  ): Promise<WebhookDeliveryDto[]> {
     const result = await pool.query(
       `SELECT d.*, e.event_type
        FROM webhook_deliveries d
        JOIN webhook_events e ON e.id = d.webhook_event_id
        WHERE d.workspace_id = $1
+         AND (cardinality($3::text[]) = 0 OR d.status = ANY($3::text[]))
        ORDER BY d.attempted_at DESC, d.id DESC
        LIMIT $2`,
-      [workspaceId, limit]
+      [workspaceId, limit, statuses]
     );
 
     return result.rows.map(toDeliveryDto);

@@ -194,6 +194,91 @@ describe('Developer webhooks API', () => {
     expect(tokenResponse.body.error.message).toBe('Webhook management requires session authentication');
   });
 
+  it('can filter delivery logs to replayable failed and DLQ deliveries', async () => {
+    const subscription = await request(app)
+      .post('/api/developer/webhooks')
+      .set('Cookie', adminSessionCookie)
+      .set('x-csrf-token', adminCsrfToken)
+      .send({
+        oauth_app_id: oauthAppId,
+        target_url: listenerUrl,
+        event_types: ['document.created'],
+      });
+    expect(subscription.status).toBe(201);
+
+    const eventId = crypto.randomUUID();
+    const webhookEvent = await pool.query<{ id: string }>(
+      `INSERT INTO webhook_events (workspace_id, event_type, platform_event_id, idempotency_key, payload)
+       VALUES ($1, 'document.created', $2, $3, $4::jsonb)
+       RETURNING id`,
+      [
+        workspaceId,
+        eventId,
+        `delivery-filter-${eventId}`,
+        JSON.stringify({
+          id: eventId,
+          type: 'document.created',
+          data: { document: { id: crypto.randomUUID(), workspace_id: workspaceId } },
+        }),
+      ]
+    );
+    const webhookEventId = webhookEvent.rows[0]?.id;
+    if (!webhookEventId) {
+      throw new Error('Webhook event fixture creation did not return a row');
+    }
+
+    const olderAttemptedAt = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000);
+    const olderDlq = await pool.query<{ id: string }>(
+      `INSERT INTO webhook_deliveries (
+         workspace_id, webhook_subscription_id, webhook_event_id,
+         signing_secret_version, signing_secret_ciphertext, signing_secret_key_id,
+         attempt_number, status, request_url, response_status, attempted_at, completed_at
+       )
+       VALUES ($1, $2, $3, 1, 'ciphertext', 'key-id', 3, 'dlq', $4, 400, $5, $5)
+       RETURNING id`,
+      [
+        workspaceId,
+        subscription.body.data.subscription.id,
+        webhookEventId,
+        listenerUrl,
+        olderAttemptedAt,
+      ]
+    );
+    const olderDlqId = olderDlq.rows[0]?.id;
+    if (!olderDlqId) {
+      throw new Error('DLQ delivery fixture creation did not return a row');
+    }
+
+    await pool.query<never>(
+      `INSERT INTO webhook_deliveries (
+         workspace_id, webhook_subscription_id, webhook_event_id,
+         signing_secret_version, signing_secret_ciphertext, signing_secret_key_id,
+         attempt_number, status, request_url, response_status, attempted_at, completed_at
+       )
+       SELECT $1, $2, $3, 1, 'ciphertext', 'key-id', 1, 'success', $4, 204,
+              now() - (series.index * interval '1 minute'),
+              now() - (series.index * interval '1 minute')
+       FROM generate_series(1, 55) AS series(index)`,
+      [workspaceId, subscription.body.data.subscription.id, webhookEventId, listenerUrl]
+    );
+
+    const filtered = await request(app)
+      .get('/api/developer/webhooks/deliveries')
+      .query({ limit: 50, status: ['failed', 'dlq'] })
+      .set('Cookie', adminSessionCookie);
+
+    expect(filtered.status).toBe(200);
+    expect(filtered.body.data.deliveries.map((row: { id: string }) => row.id)).toContain(olderDlqId);
+    expect(filtered.body.data.deliveries).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ id: olderDlqId, status: 'dlq' }),
+      ])
+    );
+    expect(filtered.body.data.deliveries.every((row: { status: string }) => (
+      row.status === 'failed' || row.status === 'dlq'
+    ))).toBe(true);
+  });
+
   it('lists failed deliveries and replays them', async () => {
     responseStatus = 400;
     receivedReplayHeaders.length = 0;

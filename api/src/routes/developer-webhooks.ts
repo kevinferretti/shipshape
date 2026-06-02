@@ -27,6 +27,14 @@ const deliveriesQuerySchema = z.object({
     (value) => value === undefined ? undefined : Number(value),
     z.number().int().min(1).max(100).optional().default(50)
   ),
+  status: z.preprocess((value) => {
+    if (value === undefined) return undefined;
+    const values = Array.isArray(value) ? value : [value];
+    return values
+      .flatMap((item) => String(item).split(','))
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }, z.array(z.enum(['pending', 'success', 'failed', 'dlq'])).max(4).optional().default([])),
 });
 
 router.use(rejectLegacyApiTokenAuth);
@@ -205,7 +213,11 @@ router.get('/deliveries', async (req: Request, res: Response): Promise<void> => 
 
   try {
     assertAuthContext(req);
-    const deliveries = await WebhookService.listDeliveries(req.workspaceId, parseResult.data.limit);
+    const deliveries = await WebhookService.listDeliveries(
+      req.workspaceId,
+      parseResult.data.limit,
+      parseResult.data.status
+    );
 
     res.json({
       success: true,
