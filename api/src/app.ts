@@ -143,6 +143,14 @@ const oauthTokenLimiter = rateLimit({
   handler: oauthRateLimitHandler,
 });
 
+const oauthDeviceCodeLimiter = rateLimit({
+  windowMs: apiRateLimitWindowMs,
+  max: isTestEnv ? 10000 : isDevEnv ? 1000 : 30,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: oauthRateLimitHandler,
+});
+
 const oauthDeviceVerifyLimiter = rateLimit({
   windowMs: apiRateLimitWindowMs,
   max: isTestEnv ? 10000 : isDevEnv ? 1000 : 30,
@@ -268,6 +276,7 @@ export function createApp(corsOrigin: string = 'http://localhost:5173'): express
   // Public platform routes. These are intentionally isolated from legacy /api routes.
   app.use('/oauth/authorize', oauthAuthorizeLimiter);
   app.use('/oauth/token', oauthTokenLimiter);
+  app.use('/oauth/device/code', oauthDeviceCodeLimiter);
   app.use('/oauth/device/verify', oauthDeviceVerifyLimiter);
   app.use('/oauth', oauthRoutes);
   app.use('/api/v1', publicV1Routes);
