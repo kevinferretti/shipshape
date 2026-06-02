@@ -1,21 +1,21 @@
-import { chmodSync, writeFileSync } from 'node:fs';
-import pg from 'pg';
-import { config } from 'dotenv';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { getDatabaseSslConfig } from '../db/ssl.js';
+import { chmodSync, writeFileSync } from "node:fs";
+import pg from "pg";
+import { config } from "dotenv";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { getDatabaseSslConfig } from "../db/ssl.js";
 import {
   generateOAuthClientId,
   generateOAuthClientSecret,
   normalizeRedirectUris,
-} from '../services/oauth-apps.js';
-import { scopeRegistry } from '../platform/scopes/ScopeRegistry.js';
+} from "../services/oauth-apps.js";
+import { scopeRegistry } from "../platform/scopes/ScopeRegistry.js";
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 
-config({ path: join(__dirname, '../../.env.local') });
-config({ path: join(__dirname, '../../.env') });
+config({ path: join(__dirname, "../../.env.local") });
+config({ path: join(__dirname, "../../.env") });
 
 const { Pool } = pg;
 
@@ -41,8 +41,16 @@ async function main(): Promise<void> {
   });
 
   try {
-    const workspaceId = await resolveWorkspaceId(pool, config.workspaceId, config.workspaceName);
-    const ownerUserId = await resolveOwnerUserId(pool, workspaceId, config.ownerEmail);
+    const workspaceId = await resolveWorkspaceId(
+      pool,
+      config.workspaceId,
+      config.workspaceName,
+    );
+    const ownerUserId = await resolveOwnerUserId(
+      pool,
+      workspaceId,
+      config.ownerEmail,
+    );
     const result = await upsertGraderApp(pool, {
       ...config,
       workspaceId,
@@ -50,7 +58,9 @@ async function main(): Promise<void> {
     });
 
     writeSecretOutput(config.outputPath, result);
-    process.stdout.write(`${JSON.stringify(toSafeSummary(result, config.outputPath), null, 2)}\n`);
+    process.stdout.write(
+      `${JSON.stringify(toSafeSummary(result, config.outputPath), null, 2)}\n`,
+    );
   } finally {
     await pool.end();
   }
@@ -65,26 +75,43 @@ function parseConfig(): {
   workspaceId?: string;
   workspaceName?: string;
 } {
-  const appName = process.env.GRADER_OAUTH_APP_NAME || 'Plugforge Grader Read-Only';
-  const redirectUriInput = process.env.GRADER_OAUTH_REDIRECT_URIS || process.env.GRADER_OAUTH_REDIRECT_URI;
+  const appName =
+    process.env.GRADER_OAUTH_APP_NAME || "Plugforge Grader Read-Only";
+  const redirectUriInput =
+    process.env.GRADER_OAUTH_REDIRECT_URIS ||
+    process.env.GRADER_OAUTH_REDIRECT_URI;
   if (!redirectUriInput) {
-    throw new Error('Set GRADER_OAUTH_REDIRECT_URI or GRADER_OAUTH_REDIRECT_URIS before preparing the grader app');
+    throw new Error(
+      "Set GRADER_OAUTH_REDIRECT_URI or GRADER_OAUTH_REDIRECT_URIS before preparing the grader app",
+    );
   }
 
   const redirectUris = normalizeRedirectUris(splitCsv(redirectUriInput));
-  const requestedScopes = splitCsv(process.env.GRADER_OAUTH_SCOPES || 'documents:read');
+  const requestedScopes = splitCsv(
+    process.env.GRADER_OAUTH_SCOPES || "documents:read",
+  );
   const unknownScopes = scopeRegistry.unregistered(requestedScopes);
   if (unknownScopes.length > 0) {
-    throw new Error(`Unknown public scopes for grader app: ${unknownScopes.join(', ')}`);
+    throw new Error(
+      `Unknown public scopes for grader app: ${unknownScopes.join(", ")}`,
+    );
   }
 
-  if (requestedScopes.some((scope) => scope.endsWith(':write') || scope === 'webhooks:manage')) {
-    throw new Error('The grader OAuth app must remain read-only; remove write or manage scopes');
+  if (
+    requestedScopes.some(
+      (scope) => scope.endsWith(":write") || scope === "webhooks:manage",
+    )
+  ) {
+    throw new Error(
+      "The grader OAuth app must remain read-only; remove write or manage scopes",
+    );
   }
 
   const outputPath = process.env.GRADER_OAUTH_OUTPUT_PATH;
   if (!outputPath) {
-    throw new Error('Set GRADER_OAUTH_OUTPUT_PATH to an operator-controlled secret file; raw client secrets are never written to stdout');
+    throw new Error(
+      "Set GRADER_OAUTH_OUTPUT_PATH to an operator-controlled secret file; raw client secrets are never written to stdout",
+    );
   }
 
   return {
@@ -99,11 +126,17 @@ function parseConfig(): {
 }
 
 function writeSecretOutput(outputPath: string, result: GraderAppOutput): void {
-  writeFileSync(outputPath, `${JSON.stringify(result, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 });
+  writeFileSync(outputPath, `${JSON.stringify(result, null, 2)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
   chmodSync(outputPath, 0o600);
 }
 
-function toSafeSummary(result: GraderAppOutput, outputPath: string): Omit<GraderAppOutput, 'client_secret'> & {
+function toSafeSummary(
+  result: GraderAppOutput,
+  outputPath: string,
+): Omit<GraderAppOutput, "client_secret"> & {
   credentials_output_path: string;
 } {
   return {
@@ -122,32 +155,54 @@ function toSafeSummary(result: GraderAppOutput, outputPath: string): Omit<Grader
 }
 
 function splitCsv(value: string): string[] {
-  return value.split(',').map((entry) => entry.trim()).filter(Boolean);
+  return value
+    .split(",")
+    .map((entry) => entry.trim())
+    .filter(Boolean);
 }
 
-async function resolveWorkspaceId(
+export async function resolveWorkspaceId(
   pool: pg.Pool,
   workspaceId?: string,
-  workspaceName?: string
+  workspaceName?: string,
 ): Promise<string> {
   if (workspaceId) {
-    const result = await pool.query('SELECT id FROM workspaces WHERE id = $1', [workspaceId]);
+    const result = await pool.query("SELECT id FROM workspaces WHERE id = $1", [
+      workspaceId,
+    ]);
     if (!result.rows[0]) {
-      throw new Error(`No workspace exists for GRADER_OAUTH_WORKSPACE_ID=${workspaceId}`);
+      throw new Error(
+        `No workspace exists for GRADER_OAUTH_WORKSPACE_ID=${workspaceId}`,
+      );
     }
     return workspaceId;
   }
 
   const result = workspaceName
-    ? await pool.query('SELECT id FROM workspaces WHERE name = $1 ORDER BY created_at ASC LIMIT 1', [workspaceName])
-    : await pool.query('SELECT id FROM workspaces ORDER BY created_at ASC LIMIT 2');
+    ? await pool.query(
+        "SELECT id FROM workspaces WHERE name = $1 ORDER BY created_at ASC LIMIT 2",
+        [workspaceName],
+      )
+    : await pool.query(
+        "SELECT id FROM workspaces ORDER BY created_at ASC LIMIT 2",
+      );
 
   if (result.rows.length === 0) {
-    throw new Error('No workspace exists; create a workspace before preparing the grader app');
+    throw new Error(
+      "No workspace exists; create a workspace before preparing the grader app",
+    );
   }
 
   if (!workspaceName && result.rows.length > 1) {
-    throw new Error('Multiple workspaces exist; set GRADER_OAUTH_WORKSPACE_ID or GRADER_OAUTH_WORKSPACE_NAME');
+    throw new Error(
+      "Multiple workspaces exist; set GRADER_OAUTH_WORKSPACE_ID or GRADER_OAUTH_WORKSPACE_NAME",
+    );
+  }
+
+  if (workspaceName && result.rows.length > 1) {
+    throw new Error(
+      `Multiple workspaces exist for GRADER_OAUTH_WORKSPACE_NAME=${workspaceName}; set GRADER_OAUTH_WORKSPACE_ID`,
+    );
   }
 
   return result.rows[0].id;
@@ -156,7 +211,7 @@ async function resolveWorkspaceId(
 async function resolveOwnerUserId(
   pool: pg.Pool,
   workspaceId: string,
-  ownerEmail?: string
+  ownerEmail?: string,
 ): Promise<string> {
   const result = ownerEmail
     ? await pool.query(
@@ -166,7 +221,7 @@ async function resolveOwnerUserId(
          WHERE wm.workspace_id = $1 AND lower(u.email) = lower($2)
          ORDER BY u.created_at ASC
          LIMIT 1`,
-        [workspaceId, ownerEmail]
+        [workspaceId, ownerEmail],
       )
     : await pool.query(
         `SELECT u.id
@@ -175,17 +230,21 @@ async function resolveOwnerUserId(
          WHERE wm.workspace_id = $1 AND wm.role = 'admin'
          ORDER BY u.created_at ASC
          LIMIT 2`,
-        [workspaceId]
+        [workspaceId],
       );
 
   if (result.rows.length === 0) {
-    throw new Error(ownerEmail
-      ? `No workspace member exists for GRADER_OAUTH_OWNER_EMAIL=${ownerEmail}`
-      : 'No workspace admin exists; set GRADER_OAUTH_OWNER_EMAIL or create an admin member');
+    throw new Error(
+      ownerEmail
+        ? `No workspace member exists for GRADER_OAUTH_OWNER_EMAIL=${ownerEmail}`
+        : "No workspace admin exists; set GRADER_OAUTH_OWNER_EMAIL or create an admin member",
+    );
   }
 
   if (!ownerEmail && result.rows.length > 1) {
-    throw new Error('Multiple workspace admins exist; set GRADER_OAUTH_OWNER_EMAIL');
+    throw new Error(
+      "Multiple workspace admins exist; set GRADER_OAUTH_OWNER_EMAIL",
+    );
   }
 
   return result.rows[0].id;
@@ -199,13 +258,13 @@ async function upsertGraderApp(
     redirectUris: string[];
     requestedScopes: string[];
     workspaceId: string;
-  }
+  },
 ): Promise<GraderAppOutput> {
   const client = await pool.connect();
   const { rawSecret, secretHash } = generateOAuthClientSecret();
 
   try {
-    await client.query<never>('BEGIN');
+    await client.query<never>("BEGIN");
     const existing = await client.query(
       `SELECT id, client_id, client_secret_hash
        FROM oauth_apps
@@ -213,7 +272,7 @@ async function upsertGraderApp(
        ORDER BY created_at ASC
        LIMIT 1
        FOR UPDATE`,
-      [input.workspaceId, input.appName]
+      [input.workspaceId, input.appName],
     );
 
     const existingApp = existing.rows[0];
@@ -226,7 +285,7 @@ async function upsertGraderApp(
            oauth_app_id, rotated_by_user_id, previous_client_secret_hash
          )
          VALUES ($1, $2, $3)`,
-        [existingApp.id, input.ownerUserId, existingApp.client_secret_hash]
+        [existingApp.id, input.ownerUserId, existingApp.client_secret_hash],
       );
       const updated = await client.query(
         `UPDATE oauth_apps
@@ -244,7 +303,7 @@ async function upsertGraderApp(
           input.redirectUris,
           input.requestedScopes,
           existingApp.id,
-        ]
+        ],
       );
       app = updated.rows[0];
       rotatedExistingSecret = true;
@@ -265,12 +324,12 @@ async function upsertGraderApp(
           secretHash,
           input.redirectUris,
           input.requestedScopes,
-        ]
+        ],
       );
       app = inserted.rows[0];
     }
 
-    await client.query<never>('COMMIT');
+    await client.query<never>("COMMIT");
 
     return {
       app_id: app.id,
@@ -286,14 +345,16 @@ async function upsertGraderApp(
       updated_at: new Date(app.updated_at).toISOString(),
     };
   } catch (error) {
-    await client.query<never>('ROLLBACK');
+    await client.query<never>("ROLLBACK");
     throw error;
   } finally {
     client.release();
   }
 }
 
-main().catch((error) => {
-  console.error(error instanceof Error ? error.message : error);
-  process.exit(1);
-});
+if (process.argv[1] === __filename) {
+  main().catch((error) => {
+    console.error(error instanceof Error ? error.message : error);
+    process.exit(1);
+  });
+}

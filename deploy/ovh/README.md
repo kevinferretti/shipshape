@@ -18,11 +18,11 @@ The public origins for Ship and the audit viewer live in `api.env` and
 The public-facing app services attach to the external Docker network
 `edge-proxy` with stable aliases:
 
-| Service | Edge proxy alias |
-| --- | --- |
-| Ship web | `shipshape-web` |
-| Ship API | `shipshape-api` |
-| Audit API | `shipshape-audit-api` |
+| Service      | Edge proxy alias         |
+| ------------ | ------------------------ |
+| Ship web     | `shipshape-web`          |
+| Ship API     | `shipshape-api`          |
+| Audit API    | `shipshape-audit-api`    |
 | Audit viewer | `shipshape-audit-viewer` |
 
 Start or update the stack:
@@ -80,7 +80,7 @@ Plugforge grader OAuth app:
 
 ```sh
 export GRADER_OAUTH_REDIRECT_URI=https://grader.example.com/oauth/callback
-export GRADER_OAUTH_WORKSPACE_NAME="Ship Workspace"
+export GRADER_OAUTH_WORKSPACE_ID="<deployment workspace UUID>"
 export GRADER_OAUTH_OWNER_EMAIL=dev@ship.local
 export GRADER_OAUTH_OUTPUT_PATH=/tmp/ship-grader-oauth.json
 pnpm plugforge:grader-app
@@ -93,6 +93,10 @@ output path. Stdout contains only non-secret metadata, and the credential file i
 forced to mode `0600`. Use the safe handoff process in
 `docs/plugforge-mvp-review.md`; do not copy the secret into logs, commits,
 issues, or MR text.
+
+Use the workspace UUID for deployment preparation. Name-based selection is only
+for controlled single-workspace environments and fails if duplicate workspace
+names exist.
 
 FleetGraph deployment evidence:
 

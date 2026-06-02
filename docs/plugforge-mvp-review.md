@@ -71,7 +71,7 @@ access:
 
 ```sh
 export GRADER_OAUTH_REDIRECT_URI=https://grader.example.com/oauth/callback
-export GRADER_OAUTH_WORKSPACE_NAME="Ship Workspace"
+export GRADER_OAUTH_WORKSPACE_ID="<deployment workspace UUID>"
 export GRADER_OAUTH_OWNER_EMAIL=dev@ship.local
 export GRADER_OAUTH_OUTPUT_PATH=/tmp/ship-grader-oauth.json
 pnpm plugforge:grader-app
@@ -82,8 +82,13 @@ The command creates `Plugforge Grader Read-Only` if missing, or rotates its
 secret if it already exists. `GRADER_OAUTH_OUTPUT_PATH` is required because the
 output JSON contains the only display of the raw client secret. The command
 prints only non-secret metadata to stdout and forces the credential file to mode
-`0600`. Send the following fields to the reviewer through the approved secret
-channel:
+`0600`.
+
+Use `GRADER_OAUTH_WORKSPACE_ID` for deployment preparation. The fallback
+`GRADER_OAUTH_WORKSPACE_NAME` exists only for controlled single-workspace
+environments; the script fails closed if more than one workspace has that name.
+
+Send the following fields to the reviewer through the approved secret channel:
 
 - `client_id`
 - `client_secret`
@@ -148,3 +153,9 @@ Tokens and OAuth secrets must not be written to those artifacts.
 No proof-loop or final/core-PRD work should be used to mark this hard gate as
 passing. If a hard-gate command fails, record the failure and fix the deployed
 path before presenting evidence.
+
+The MR must not be treated as satisfying the Plugforge MVP hard gate until
+[docs/plugforge-mvp-evidence.md](./plugforge-mvp-evidence.md) contains passing
+live-deployment entries for public OpenAPI fetch, grader OAuth app preparation,
+OAuth Authorization Code + PKCE smoke, SDK `me()`, latency, bundle size, query
+count, and audit test evidence.
