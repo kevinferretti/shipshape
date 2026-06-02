@@ -1,5 +1,6 @@
 import type { AnyZodObject, z } from 'zod';
 import type { ApiErrorCode } from '../api-errors/ApiError.js';
+import { scopeRegistry, type PublicScope } from '../scopes/ScopeRegistry.js';
 import { publicRouteRegistry } from './publicRegistry.js';
 
 export type PublicHttpMethod = 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -24,8 +25,8 @@ export type PublicRouteMetadata = {
   summary: string;
   description?: string;
   tags?: string[];
-  requiredScope: string | null;
-  authRequired?: boolean;
+  requiredScope: PublicScope | null;
+  authRequired: boolean;
   schemas?: PublicRouteSchema;
   successStatus?: number;
   errorResponses: readonly PublicRouteErrorResponse[];
@@ -37,6 +38,14 @@ export function definePublicRoute(metadata: PublicRouteMetadata): PublicRouteMet
     throw new Error(
       `Public route path must use Express parameter syntax like "/resources/:id": ${metadata.path}`
     );
+  }
+
+  if (metadata.requiredScope) {
+    scopeRegistry.assertRegistered(metadata.requiredScope);
+  }
+
+  if (metadata.requiredScope && !metadata.authRequired) {
+    throw new Error(`Public route with required scope must require auth: ${metadata.method} ${metadata.path}`);
   }
 
   return publicRouteRegistry.register(metadata);

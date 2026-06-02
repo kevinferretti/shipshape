@@ -1,5 +1,6 @@
 import express, { Request, Response, NextFunction } from 'express';
 import cookie from 'cookie';
+import { z } from 'zod';
 import { ApiError } from '../../platform/api-errors/ApiError.js';
 import { publicErrorMiddleware } from '../../platform/api-errors/publicErrorMiddleware.js';
 import {
@@ -46,6 +47,7 @@ export const publicOpenApiRoute = definePublicRoute({
   description: 'Returns the OpenAPI 3.1 contract for the public Ship API.',
   tags: ['Metadata'],
   requiredScope: null,
+  authRequired: false,
   schemas: {
     response: PublicOpenApiResponseSchema,
   },
@@ -66,6 +68,27 @@ router.get(publicOpenApiRoute.path, (_req, res) => {
   res.send(generatePublicOpenApiDocument(publicRouteRegistry.list()));
 });
 
+export const PublicMeResponseSchema = z.object({
+  app: z.object({
+    id: z.string().uuid(),
+    clientId: z.string(),
+    name: z.string(),
+  }),
+  user: z.object({
+    id: z.string().uuid(),
+    email: z.string().email(),
+    name: z.string(),
+  }),
+  workspace: z.object({
+    id: z.string().uuid(),
+    name: z.string(),
+    role: z.string(),
+  }),
+  scopes: z.array(z.string()),
+  token_id: z.string().uuid(),
+  request_id: z.string(),
+});
+
 export const publicMeRoute = definePublicRoute({
   method: 'GET',
   path: '/me',
@@ -75,7 +98,9 @@ export const publicMeRoute = definePublicRoute({
   tags: ['Identity'],
   requiredScope: null,
   authRequired: true,
-  schemas: {},
+  schemas: {
+    response: PublicMeResponseSchema,
+  },
   errorResponses: [
     {
       status: 401,

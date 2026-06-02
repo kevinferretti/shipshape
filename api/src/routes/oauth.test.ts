@@ -1,10 +1,15 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import express from 'express';
 import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { createApp } from '../app.js';
 import { pool } from '../db/client.js';
 import { hashOAuthClientSecret } from '../services/oauth-apps.js';
 import { hashOAuthToken, sha256Base64Url } from '../services/oauth-flow.js';
+import { publicErrorMiddleware } from '../platform/api-errors/publicErrorMiddleware.js';
+import { publicRequestIdMiddleware } from '../platform/api-errors/requestId.js';
+import { oauthBearerMiddleware } from '../platform/auth/oauthBearer.js';
+import { requireScope } from '../platform/scopes/requireScope.js';
 
 describe('OAuth authorization code + PKCE public API flow', () => {
   const app = createApp();
@@ -363,6 +368,13 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       .set('x-request-id', 'req_malformed');
     expect(malformed.status).toBe(401);
     expect(malformed.body.code).toBe('malformed_bearer');
+
+    const invalid = await request(app)
+      .get('/api/v1/me')
+      .set('Authorization', 'Bearer pf_at_invalid')
+      .set('x-request-id', 'req_invalid');
+    expect(invalid.status).toBe(401);
+    expect(invalid.body.code).toBe('invalid_token');
   });
 
   it('accepts a valid OAuth bearer request when an incidental Ship session cookie is present', async () => {
@@ -378,6 +390,35 @@ describe('OAuth authorization code + PKCE public API flow', () => {
     expect(me.body.user.id).toBe(userId);
     expect(me.body.workspace.id).toBe(workspaceId);
     expect(me.body.request_id).toBe('req_bearer_with_cookie');
+  });
+
+  it('returns 403 ApiError shape when an OAuth token lacks a required scope', async () => {
+    const token = await issueAccessToken('state_insufficient_scope');
+    const scopedApp = express();
+
+    scopedApp.use(publicRequestIdMiddleware);
+    scopedApp.get(
+      '/api/v1/scope-probe',
+      oauthBearerMiddleware,
+      requireScope('documents:write'),
+      (_req, res) => {
+        res.json({ ok: true });
+      }
+    );
+    scopedApp.use(publicErrorMiddleware);
+
+    const response = await request(scopedApp)
+      .get('/api/v1/scope-probe')
+      .set('Authorization', `Bearer ${token}`)
+      .set('x-request-id', 'req_insufficient_scope');
+
+    expect(response.status).toBe(403);
+    expect(response.body).toEqual({
+      code: 'forbidden',
+      message: 'Missing required scope: documents:write',
+      details: { required_scope: 'documents:write' },
+      request_id: 'req_insufficient_scope',
+    });
   });
 
   async function getConsentPage(cookie: string | undefined, state: string) {

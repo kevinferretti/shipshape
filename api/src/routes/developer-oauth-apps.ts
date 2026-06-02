@@ -15,13 +15,22 @@ import {
   generateOAuthClientSecret,
   normalizeRedirectUris,
 } from '../services/oauth-apps.js';
+import { scopeRegistry } from '../platform/scopes/ScopeRegistry.js';
 
 const router: RouterType = Router();
 
 const createOAuthAppSchema = z.object({
   name: z.string().trim().min(1).max(100),
   redirect_uris: z.array(z.string().trim().min(1)).min(1).max(20),
-  requested_scopes: z.array(z.string().trim().min(1).max(100)).max(50).optional().default([]),
+  requested_scopes: z.array(z.string().trim().min(1).max(100)).max(50).optional().default([])
+    .superRefine((scopes, ctx) => {
+      for (const scope of scopeRegistry.unregistered(scopes)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `Unknown public scope: ${scope}`,
+        });
+      }
+    }),
 });
 
 router.use(rejectLegacyApiTokenAuth);

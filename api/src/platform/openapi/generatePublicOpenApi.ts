@@ -63,12 +63,29 @@ function toRouteConfig(route: PublicRouteMetadata): RouteConfig {
     },
   };
 
+  const errorResponsesByStatus = new Map<string, {
+    descriptions: string[];
+    codes: ApiErrorCode[];
+  }>();
+
   for (const errorResponse of route.errorResponses) {
-    responses[String(errorResponse.status)] = {
-      description: errorResponse.description,
+    const status = String(errorResponse.status);
+    const group = errorResponsesByStatus.get(status) ?? {
+      descriptions: [],
+      codes: [],
+    };
+
+    group.descriptions.push(errorResponse.description);
+    group.codes.push(errorResponse.code);
+    errorResponsesByStatus.set(status, group);
+  }
+
+  for (const [status, errorResponse] of errorResponsesByStatus.entries()) {
+    responses[status] = {
+      description: [...new Set(errorResponse.descriptions)].join(' / '),
       content: {
         'application/json': {
-          schema: publicApiErrorSchemaForCode(errorResponse.code),
+          schema: publicApiErrorSchemaForCodes(errorResponse.codes),
         },
       },
     };
@@ -101,6 +118,23 @@ function toRouteConfig(route: PublicRouteMetadata): RouteConfig {
     'x-required-scope': route.requiredScope,
     'x-paginated': route.paginated,
   };
+}
+
+function publicApiErrorSchemaForCodes(codes: ApiErrorCode[]): z.ZodTypeAny {
+  const uniqueCodes = [...new Set(codes)];
+  const [firstCode, ...remainingCodes] = uniqueCodes;
+
+  if (!firstCode) {
+    return PublicApiErrorSchema;
+  }
+
+  if (remainingCodes.length === 0) {
+    return publicApiErrorSchemaForCode(firstCode);
+  }
+
+  return PublicApiErrorSchema.extend({
+    code: z.enum([firstCode, ...remainingCodes]),
+  });
 }
 
 function publicApiErrorSchemaForCode(code: ApiErrorCode): z.ZodTypeAny {
