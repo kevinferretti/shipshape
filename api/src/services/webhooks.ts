@@ -1,5 +1,7 @@
 import crypto from 'crypto';
 import dns from 'dns/promises';
+import http from 'http';
+import https from 'https';
 import net from 'net';
 import { pool } from '../db/client.js';
 import { inProcessEventBus } from '../platform/events/InProcessEventBus.js';
@@ -9,7 +11,9 @@ const SUPPORTED_EVENT_TYPES = ['document.created'] as const;
 const SECRET_PREFIX = 'whsec_';
 const SIGNATURE_HEADER = 'Ship-Signature';
 const DELIVERY_TIMEOUT_MS = 1500;
+const DNS_TIMEOUT_MS = 1000;
 const RESPONSE_EXCERPT_LIMIT = 4096;
+const MAX_WEBHOOK_REDIRECTS = 3;
 
 type SupportedWebhookEventType = typeof SUPPORTED_EVENT_TYPES[number];
 
@@ -32,6 +36,22 @@ type WebhookSubscriptionRow = {
   active: boolean;
   created_at: Date;
   updated_at: Date;
+};
+
+type PendingWebhookDelivery = {
+  subscription: WebhookSubscriptionRow;
+  deliveryId: string;
+};
+
+type ValidatedWebhookTarget = {
+  url: URL;
+  address: string;
+};
+
+type WebhookHttpResponse = {
+  status: number;
+  ok: boolean;
+  excerpt: string;
 };
 
 export type CreateWebhookSubscriptionInput = {
@@ -80,7 +100,7 @@ export class WebhookService {
   static initializeEventDelivery(): void {
     if (subscribed) return;
     inProcessEventBus.subscribe<DocumentCreatedEvent>('document.created', async (event) => {
-      await WebhookService.deliverDocumentCreated(event);
+      await WebhookService.enqueueDocumentCreatedDeliveries(event);
     });
     subscribed = true;
   }
@@ -187,7 +207,7 @@ export class WebhookService {
     return result.rows.map(toDeliveryDto);
   }
 
-  private static async deliverDocumentCreated(event: DocumentCreatedEvent): Promise<void> {
+  private static async enqueueDocumentCreatedDeliveries(event: DocumentCreatedEvent): Promise<void> {
     const workspaceId = event.data.document.workspace_id;
     const subscriptions = await pool.query<WebhookSubscriptionRow>(
       `SELECT *
@@ -213,17 +233,20 @@ export class WebhookService {
       throw new Error('Webhook event creation did not return a row');
     }
 
-    await Promise.all(subscriptions.rows.map((subscription) => (
-      deliverToSubscription(subscription, webhookEventId, event)
+    const pendingDeliveries = await Promise.all(subscriptions.rows.map((subscription) => (
+      createPendingDelivery(subscription, webhookEventId)
     )));
+
+    for (const pendingDelivery of pendingDeliveries) {
+      queueWebhookDelivery(pendingDelivery, event);
+    }
   }
 }
 
-async function deliverToSubscription(
+async function createPendingDelivery(
   subscription: WebhookSubscriptionRow,
-  webhookEventId: string,
-  event: PlatformEvent
-): Promise<void> {
+  webhookEventId: string
+): Promise<PendingWebhookDelivery> {
   const attemptedAt = new Date();
   const delivery = await pool.query<{ id: string }>(
     `INSERT INTO webhook_deliveries (
@@ -246,10 +269,26 @@ async function deliverToSubscription(
   if (!deliveryId) {
     throw new Error('Webhook delivery creation did not return a row');
   }
+
+  return { subscription, deliveryId };
+}
+
+function queueWebhookDelivery(pendingDelivery: PendingWebhookDelivery, event: PlatformEvent): void {
+  setImmediate(() => {
+    void deliverToSubscription(pendingDelivery, event).catch((error) => {
+      console.error('Unexpected webhook delivery failure:', error);
+    });
+  });
+}
+
+async function deliverToSubscription(
+  pendingDelivery: PendingWebhookDelivery,
+  event: PlatformEvent
+): Promise<void> {
+  const { subscription, deliveryId } = pendingDelivery;
   const started = Date.now();
 
   try {
-    await validateWebhookTarget(subscription.target_url);
     const rawBody = JSON.stringify(event);
     const timestamp = Math.floor(Date.now() / 1000);
     const secret = decryptSigningSecret({
@@ -258,18 +297,15 @@ async function deliverToSubscription(
     });
     const signature = signWebhookPayload(secret, timestamp, rawBody);
 
-    const response = await fetch(subscription.target_url, {
-      method: 'POST',
+    const response = await sendSignedWebhookRequest(subscription.target_url, {
       headers: {
         'Content-Type': 'application/json',
         'Ship-Event': event.type,
         'Ship-Webhook-Id': subscription.id,
         [SIGNATURE_HEADER]: signature,
       },
-      body: rawBody,
-      signal: AbortSignal.timeout(DELIVERY_TIMEOUT_MS),
+      rawBody,
     });
-    const excerpt = capResponseExcerpt(await response.text());
     const completedAt = new Date();
 
     await pool.query<never>(
@@ -284,7 +320,7 @@ async function deliverToSubscription(
         deliveryId,
         response.ok ? 'success' : 'failed',
         response.status,
-        excerpt,
+        response.excerpt,
         Date.now() - started,
         completedAt,
       ]
@@ -303,6 +339,10 @@ async function deliverToSubscription(
 }
 
 export async function validateWebhookTarget(rawUrl: string): Promise<void> {
+  await getValidatedWebhookTarget(rawUrl);
+}
+
+async function getValidatedWebhookTarget(rawUrl: string): Promise<ValidatedWebhookTarget> {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -334,6 +374,127 @@ export async function validateWebhookTarget(rawUrl: string): Promise<void> {
       throw new Error('Webhook target_url resolves to a blocked private or metadata address');
     }
   }
+
+  const address = addresses[0];
+  if (!address) {
+    throw new Error('Webhook target_url host did not resolve');
+  }
+
+  return { url, address };
+}
+
+async function sendSignedWebhookRequest(
+  rawUrl: string,
+  request: { headers: Record<string, string>; rawBody: string }
+): Promise<WebhookHttpResponse> {
+  let nextUrl = rawUrl;
+
+  for (let redirectCount = 0; redirectCount <= MAX_WEBHOOK_REDIRECTS; redirectCount += 1) {
+    const target = await getValidatedWebhookTarget(nextUrl);
+    const response = await sendWebhookRequestToValidatedTarget(target, request);
+    const location = response.headers.location;
+
+    if (!isRedirectStatus(response.status) || !location) {
+      return {
+        status: response.status,
+        ok: response.status >= 200 && response.status < 300,
+        excerpt: response.excerpt,
+      };
+    }
+
+    nextUrl = new URL(location, target.url).toString();
+  }
+
+  throw new Error('Webhook target_url exceeded redirect limit');
+}
+
+async function sendWebhookRequestToValidatedTarget(
+  target: ValidatedWebhookTarget,
+  request: { headers: Record<string, string>; rawBody: string }
+): Promise<WebhookHttpResponse & { headers: http.IncomingHttpHeaders }> {
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    const transport = target.url.protocol === 'https:' ? https : http;
+    const body = Buffer.from(request.rawBody, 'utf8');
+    const headers = {
+      ...request.headers,
+      Host: target.url.host,
+      'Content-Length': String(body.length),
+    };
+    const requestOptions: http.RequestOptions & { servername?: string } = {
+      protocol: target.url.protocol,
+      hostname: target.address,
+      port: target.url.port || (target.url.protocol === 'https:' ? 443 : 80),
+      path: `${target.url.pathname}${target.url.search}`,
+      method: 'POST',
+      headers,
+      timeout: DELIVERY_TIMEOUT_MS,
+    };
+
+    if (target.url.protocol === 'https:') {
+      requestOptions.servername = target.url.hostname;
+    }
+
+    const finish = (callback: () => void) => {
+      if (settled) return;
+      settled = true;
+      callback();
+    };
+
+    const req = transport.request(requestOptions, (res) => {
+      let excerpt = '';
+      res.setEncoding('utf8');
+
+      res.on('data', (chunk: string) => {
+        if (excerpt.length >= RESPONSE_EXCERPT_LIMIT) return;
+        excerpt = capResponseExcerpt(`${excerpt}${chunk}`);
+        if (excerpt.length >= RESPONSE_EXCERPT_LIMIT) {
+          finish(() => {
+            req.destroy();
+            resolve({
+              status: res.statusCode ?? 0,
+              ok: Boolean(res.statusCode && res.statusCode >= 200 && res.statusCode < 300),
+              headers: res.headers,
+              excerpt,
+            });
+          });
+        }
+      });
+
+      res.on('end', () => {
+        finish(() => {
+          resolve({
+            status: res.statusCode ?? 0,
+            ok: Boolean(res.statusCode && res.statusCode >= 200 && res.statusCode < 300),
+            headers: res.headers,
+            excerpt,
+          });
+        });
+      });
+    });
+
+    req.on('timeout', () => {
+      finish(() => {
+        req.destroy();
+        reject(new Error('Webhook delivery timed out'));
+      });
+    });
+
+    req.on('error', (error) => {
+      finish(() => reject(error));
+    });
+
+    req.write(body);
+    req.end();
+  });
+}
+
+function isRedirectStatus(status: number): boolean {
+  return status === 301
+    || status === 302
+    || status === 303
+    || status === 307
+    || status === 308;
 }
 
 export function signWebhookPayload(secret: string, timestamp: number, rawBody: string): string {
@@ -428,11 +589,28 @@ async function resolveHostAddresses(host: string): Promise<string[]> {
   const ipVersion = net.isIP(host);
   if (ipVersion !== 0) return [host];
 
-  const records = await dns.lookup(host, { all: true, verbatim: true });
+  const records = await withTimeout(
+    dns.lookup(host, { all: true, verbatim: true }),
+    DNS_TIMEOUT_MS,
+    'Webhook target_url DNS lookup timed out'
+  );
   if (records.length === 0) {
     throw new Error('Webhook target_url host did not resolve');
   }
   return records.map((record) => record.address);
+}
+
+async function withTimeout<T>(promise: Promise<T>, timeoutMs: number, message: string): Promise<T> {
+  let timeout: NodeJS.Timeout | undefined;
+  const timeoutPromise = new Promise<never>((_resolve, reject) => {
+    timeout = setTimeout(() => reject(new Error(message)), timeoutMs);
+  });
+
+  try {
+    return await Promise.race([promise, timeoutPromise]);
+  } finally {
+    if (timeout) clearTimeout(timeout);
+  }
 }
 
 function isBlockedAddress(address: string): boolean {

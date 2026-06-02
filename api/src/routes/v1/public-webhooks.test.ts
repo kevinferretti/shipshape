@@ -193,10 +193,10 @@ describe('public v1 webhooks API', () => {
       .send({ title: 'Webhook delivery document' });
 
     expect(created.status).toBe(201);
-    const received = receivedDeliveries.find((delivery) => {
+    const received = await waitFor(() => receivedDeliveries.find((delivery) => {
       const body = JSON.parse(delivery.rawBody);
       return body.data?.document?.id === created.body.id;
-    });
+    }));
     expect(received).toBeDefined();
     expect(received!.receivedAt - started).toBeLessThan(2000);
     expect(received!.headers['ship-event']).toBe('document.created');
@@ -205,15 +205,17 @@ describe('public v1 webhooks API', () => {
     expect(verifySignature(received!.rawBody, signatureHeader, subscription.body.signing_secret)).toBe(true);
     expect(verifySignature(`${received!.rawBody} `, signatureHeader, subscription.body.signing_secret)).toBe(false);
 
-    const deliveries = await request(app)
-      .get('/api/v1/webhooks/deliveries')
-      .query({ limit: 10 })
-      .set('Authorization', `Bearer ${manageToken}`);
+    const delivery = await waitFor(async () => {
+      const deliveries = await request(app)
+        .get('/api/v1/webhooks/deliveries')
+        .query({ limit: 10 })
+        .set('Authorization', `Bearer ${manageToken}`);
 
-    expect(deliveries.status).toBe(200);
-    const delivery = deliveries.body.data.find((row: { webhook_subscription_id: string }) => (
-      row.webhook_subscription_id === subscription.body.id
-    ));
+      expect(deliveries.status).toBe(200);
+      return deliveries.body.data.find((row: { webhook_subscription_id: string; status: string }) => (
+        row.webhook_subscription_id === subscription.body.id && row.status === 'success'
+      ));
+    });
     expect(delivery).toEqual(expect.objectContaining({
       status: 'success',
       response_status: 202,
@@ -276,4 +278,18 @@ function verifySignature(rawBody: string, header: string, secret: string): boole
     .update(`${parts.t}.${rawBody}`)
     .digest('hex');
   return parts.v1 === expected;
+}
+
+async function waitFor<T>(getValue: () => T | Promise<T>, timeoutMs = 2000): Promise<NonNullable<T>> {
+  const started = Date.now();
+  let lastValue: T;
+
+  do {
+    lastValue = await getValue();
+    if (lastValue) return lastValue;
+    await new Promise((resolve) => setTimeout(resolve, 25));
+  } while (Date.now() - started < timeoutMs);
+
+  expect(lastValue).toBeTruthy();
+  return lastValue as NonNullable<T>;
 }
