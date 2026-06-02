@@ -1,5 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { ShipClient, ShipApiError, ShipHttpError } from '../index.js';
+import {
+  ShipClient,
+  ShipApiError,
+  ShipHttpError,
+  SUPPORTED_WEBHOOK_EVENT_TYPES,
+} from '../index.js';
 
 describe('ShipClient', () => {
   it('calls me through the public API with bearer auth', async () => {
@@ -213,7 +218,7 @@ describe('ShipClient', () => {
 
     await expect(client.webhooks.create({
       target_url: 'https://hooks.example.com/ship',
-      event_types: ['document.created'],
+      event_types: [...SUPPORTED_WEBHOOK_EVENT_TYPES],
     })).resolves.toMatchObject({ signing_secret: 'whsec_created' });
     await expect(client.webhooks.list()).resolves.toMatchObject({ data: [{ id: 'subscription-id' }] });
     await expect(client.webhooks.listDeliveries({ limit: 25 })).resolves.toMatchObject({
@@ -240,6 +245,10 @@ describe('ShipClient', () => {
       ['/api/v1/webhooks/subscription-id/rotate', 'POST'],
       ['/api/v1/webhooks/deliveries/delivery-id/replay', 'POST'],
     ]);
+    expect(fetchMock.mock.calls[0]?.[1]?.body).toBe(JSON.stringify({
+      target_url: 'https://hooks.example.com/ship',
+      event_types: SUPPORTED_WEBHOOK_EVENT_TYPES,
+    }));
   });
 
   it('maps public ApiError responses to typed SDK errors', async () => {

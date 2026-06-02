@@ -10,7 +10,16 @@ type RevealedSecret =
   | { kind: 'webhook'; label: string; value: string; warning: string };
 
 const PUBLIC_SCOPES = ['documents:read', 'documents:write', 'webhooks:manage'];
-const WEBHOOK_EVENTS = ['document.created'];
+const WEBHOOK_EVENTS = [
+  'document.created',
+  'document.updated',
+  'document.deleted',
+  'issue.created',
+  'issue.assigned',
+  'issue.status_changed',
+  'sprint.started',
+  'sprint.completed',
+];
 const REPLAYABLE_DELIVERY_STATUSES: DeveloperWebhookDelivery['status'][] = ['failed', 'dlq'];
 const inputClassName = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-accent';
 
@@ -420,7 +429,7 @@ function CreateAppForm({
           className={`${inputClassName} min-h-24`}
         />
       </Field>
-      <CheckboxGroup values={PUBLIC_SCOPES} selected={scopes} onChange={setScopes} />
+      <CheckboxGroup label="Scopes" values={PUBLIC_SCOPES} selected={scopes} onChange={setScopes} />
       <button type="submit" disabled={submitting} className="mt-4 rounded-md bg-accent px-3 py-2 text-sm text-white disabled:opacity-60">
         Create App
       </button>
@@ -437,6 +446,7 @@ function CreateWebhookForm({
 }) {
   const [oauthAppId, setOauthAppId] = useState('');
   const [targetUrl, setTargetUrl] = useState('');
+  const [events, setEvents] = useState<string[]>(['document.created']);
   const [submitting, setSubmitting] = useState(false);
 
   useEffect(() => {
@@ -446,7 +456,7 @@ function CreateWebhookForm({
   async function handleSubmit(event: FormEvent) {
     event.preventDefault();
     setSubmitting(true);
-    await onCreate({ oauthAppId, targetUrl: targetUrl.trim(), events: WEBHOOK_EVENTS });
+    await onCreate({ oauthAppId, targetUrl: targetUrl.trim(), events });
     setTargetUrl('');
     setSubmitting(false);
   }
@@ -463,8 +473,8 @@ function CreateWebhookForm({
       <Field label="Target URL">
         <input required value={targetUrl} onChange={(event) => setTargetUrl(event.target.value)} className={inputClassName} />
       </Field>
-      <div className="mt-3 text-xs text-muted">Event: document.created</div>
-      <button type="submit" disabled={submitting || !oauthAppId} className="mt-4 rounded-md bg-accent px-3 py-2 text-sm text-white disabled:opacity-60">
+      <CheckboxGroup label="Event Types" values={WEBHOOK_EVENTS} selected={events} onChange={setEvents} />
+      <button type="submit" disabled={submitting || !oauthAppId || events.length === 0} className="mt-4 rounded-md bg-accent px-3 py-2 text-sm text-white disabled:opacity-60">
         Create Webhook
       </button>
     </form>
@@ -536,17 +546,19 @@ function Field({ label, children }: { label: string; children: ReactNode }) {
 }
 
 function CheckboxGroup({
+  label,
   values,
   selected,
   onChange,
 }: {
+  label: string;
   values: string[];
   selected: string[];
   onChange: (values: string[]) => void;
 }) {
   return (
     <div className="mt-3 space-y-2">
-      <div className="text-xs font-medium text-muted">Scopes</div>
+      <div className="text-xs font-medium text-muted">{label}</div>
       {values.map((value) => (
         <label key={value} className="flex items-center gap-2 text-sm">
           <input

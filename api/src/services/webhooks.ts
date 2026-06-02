@@ -6,10 +6,13 @@ import net from 'net';
 import type { PoolClient } from 'pg';
 import { pool } from '../db/client.js';
 import { inProcessEventBus } from '../platform/events/InProcessEventBus.js';
-import type { DocumentCreatedEvent, PlatformEvent } from '../platform/events/EventRegistry.js';
+import {
+  REQUIRED_EVENT_TYPES,
+  type PlatformEvent,
+  type PlatformEventType,
+} from '../platform/events/EventRegistry.js';
 import { InProcessWebhookRetryScheduler, WebhookRetrySchedule } from './webhook-retry-scheduler.js';
 
-const SUPPORTED_EVENT_TYPES = ['document.created'] as const;
 const SECRET_PREFIX = 'whsec_';
 const SIGNATURE_HEADER = 'Ship-Signature';
 const DELIVERY_TIMEOUT_MS = 1500;
@@ -18,7 +21,7 @@ const RESPONSE_EXCERPT_LIMIT = 4096;
 const MAX_WEBHOOK_REDIRECTS = 3;
 const WEBHOOK_RETRY_BATCH_SIZE = 25;
 
-type SupportedWebhookEventType = typeof SUPPORTED_EVENT_TYPES[number];
+type SupportedWebhookEventType = PlatformEventType;
 
 type EncryptedSecret = {
   ciphertext: string;
@@ -140,8 +143,8 @@ let retryScheduler: InProcessWebhookRetryScheduler | null = null;
 export class WebhookService {
   static initializeEventDelivery(): void {
     if (subscribed) return;
-    inProcessEventBus.subscribe<DocumentCreatedEvent>('document.created', async (event) => {
-      await WebhookService.enqueueDocumentCreatedDeliveries(event);
+    inProcessEventBus.subscribeAll(async (event) => {
+      await WebhookService.enqueueDeliveries(event);
     });
     subscribed = true;
 
@@ -313,8 +316,8 @@ export class WebhookService {
     return processed;
   }
 
-  private static async enqueueDocumentCreatedDeliveries(event: DocumentCreatedEvent): Promise<void> {
-    const workspaceId = event.data.document.workspace_id;
+  private static async enqueueDeliveries(event: PlatformEvent): Promise<void> {
+    const workspaceId = getEventWorkspaceId(event);
     const subscriptions = await pool.query<WebhookSubscriptionRow>(
       `SELECT *
        FROM webhook_subscriptions
@@ -838,11 +841,28 @@ function normalizeEventTypes(eventTypes: string[]): SupportedWebhookEventType[] 
     throw new Error('At least one webhook event type is required');
   }
   for (const eventType of unique) {
-    if (!(SUPPORTED_EVENT_TYPES as readonly string[]).includes(eventType)) {
+    if (!(REQUIRED_EVENT_TYPES as readonly string[]).includes(eventType)) {
       throw new Error(`Unsupported webhook event type: ${eventType}`);
     }
   }
   return unique as SupportedWebhookEventType[];
+}
+
+function getEventWorkspaceId(event: PlatformEvent): string {
+  switch (event.type) {
+    case 'document.created':
+    case 'document.updated':
+      return event.data.document.workspace_id;
+    case 'document.deleted':
+      return event.data.document.workspace_id;
+    case 'issue.created':
+    case 'issue.assigned':
+    case 'issue.status_changed':
+      return event.data.issue.workspace_id;
+    case 'sprint.started':
+    case 'sprint.completed':
+      return event.data.sprint.workspace_id;
+  }
 }
 
 function generateSigningSecret(): string {

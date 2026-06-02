@@ -16,6 +16,7 @@ import { definePublicRoute } from '../../platform/openapi/publicRoute.js';
 import { validatePublicRequest } from '../../platform/api-errors/validatePublicRequest.js';
 import { requireScope } from '../../platform/scopes/requireScope.js';
 import { decodeStableDocumentCursor, encodeStableDocumentCursor } from '../../platform/pagination/cursor.js';
+import { REQUIRED_EVENT_TYPES } from '../../platform/events/EventRegistry.js';
 import { DocumentService } from '../../services/documents.js';
 import { WebhookService } from '../../services/webhooks.js';
 import {
@@ -186,7 +187,7 @@ const PublicDocumentsQuerySchema = z.object({
 });
 
 const PublicDocumentContentSchema = z.unknown().nullable();
-const PublicWebhookEventTypeSchema = z.enum(['document.created']);
+const PublicWebhookEventTypeSchema = z.enum(REQUIRED_EVENT_TYPES);
 const PublicIssueStateSchema = z.enum(PUBLIC_ISSUE_STATES);
 const PublicIssuePrioritySchema = z.enum(PUBLIC_ISSUE_PRIORITIES);
 const PublicSprintStatusSchema = z.enum(PUBLIC_SPRINT_STATUSES);

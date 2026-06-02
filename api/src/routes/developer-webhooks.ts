@@ -9,12 +9,13 @@ import {
   assertUserContext,
 } from '../middleware/auth.js';
 import { ERROR_CODES, HTTP_STATUS } from '@ship/shared';
+import { REQUIRED_EVENT_TYPES } from '../platform/events/EventRegistry.js';
 import { WebhookService } from '../services/webhooks.js';
 import { logAuditEvent } from '../services/audit.js';
 
 const router: RouterType = Router();
 
-const webhookEventTypeSchema = z.enum(['document.created']);
+const webhookEventTypeSchema = z.enum(REQUIRED_EVENT_TYPES);
 
 const createWebhookSubscriptionSchema = z.object({
   oauth_app_id: z.string().uuid(),

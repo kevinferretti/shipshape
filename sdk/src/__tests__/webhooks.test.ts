@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { describe, expect, it } from 'vitest';
-import { verifyWebhook } from '../webhooks.js';
+import { SUPPORTED_WEBHOOK_EVENT_TYPES, verifyWebhook } from '../index.js';
 
 const secret = 'whsec_test_secret';
 
@@ -25,6 +25,21 @@ describe('verifyWebhook', () => {
       now: (timestamp + 301) * 1000,
       toleranceSeconds: 300,
     })).toBe(false);
+  });
+});
+
+describe('SUPPORTED_WEBHOOK_EVENT_TYPES', () => {
+  it('exposes every PRD webhook event type', () => {
+    expect(SUPPORTED_WEBHOOK_EVENT_TYPES).toEqual([
+      'document.created',
+      'document.updated',
+      'document.deleted',
+      'issue.created',
+      'issue.assigned',
+      'issue.status_changed',
+      'sprint.started',
+      'sprint.completed',
+    ]);
   });
 });
 

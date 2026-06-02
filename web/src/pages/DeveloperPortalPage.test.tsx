@@ -169,16 +169,20 @@ describe('DeveloperPortalPage', () => {
     render(<DeveloperPortalPage />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Webhooks' }));
+    expect(screen.getByLabelText('document.updated')).toBeInTheDocument();
+    expect(screen.getByLabelText('issue.assigned')).toBeInTheDocument();
+    expect(screen.getByLabelText('sprint.completed')).toBeInTheDocument();
     fireEvent.change(screen.getByLabelText('Target URL'), {
       target: { value: 'https://hooks.example.com/ship' },
     });
+    fireEvent.click(screen.getByLabelText('issue.assigned'));
     fireEvent.click(screen.getByRole('button', { name: 'Create Webhook' }));
 
     await screen.findByText('whsec_once');
     expect(mocks.webhooksCreate).toHaveBeenCalledWith({
       oauth_app_id: 'app-1',
       target_url: 'https://hooks.example.com/ship',
-      event_types: ['document.created'],
+      event_types: ['document.created', 'issue.assigned'],
     });
     expect(screen.getByText(/fp_123/)).toBeInTheDocument();
   });
