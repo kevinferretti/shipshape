@@ -167,6 +167,7 @@ export type UpdateIssueInput = {
   priority?: ShipIssuePriority;
   assignee_id?: string | null;
   estimate?: number | null;
+  content?: unknown;
   belongs_to?: ShipBelongsToEntry[];
 };
 

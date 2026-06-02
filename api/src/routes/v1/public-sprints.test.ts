@@ -19,7 +19,9 @@ describe('public v1 sprints API', () => {
   let userId: string;
   let sprintId: string;
   let privateSprintId: string;
+  let directCompleteSprintId: string;
   let issueId: string;
+  let privateIssueId: string;
 
   beforeAll(async () => {
     const workspace = await pool.query(
@@ -67,7 +69,8 @@ describe('public v1 sprints API', () => {
        )
        VALUES
          ($1, 'sprint', 'Public planning sprint', $2, 'workspace', $4),
-         ($1, 'sprint', 'Private planning sprint', $3, 'private', $4)
+         ($1, 'sprint', 'Private planning sprint', $3, 'private', $4),
+         ($1, 'sprint', 'Direct complete sprint', $2, 'workspace', $4)
        RETURNING id, title`,
       [
         workspaceId,
@@ -78,21 +81,30 @@ describe('public v1 sprints API', () => {
     );
     sprintId = sprints.rows.find((sprint) => sprint.title === 'Public planning sprint').id;
     privateSprintId = sprints.rows.find((sprint) => sprint.title === 'Private planning sprint').id;
+    directCompleteSprintId = sprints.rows.find((sprint) => sprint.title === 'Direct complete sprint').id;
 
-    const issue = await pool.query(
+    const issues = await pool.query(
       `INSERT INTO documents (
          workspace_id, document_type, title, properties, visibility, created_by
        )
-       VALUES ($1, 'issue', 'Sprint scoped issue', $2, 'workspace', $3)
-       RETURNING id`,
-      [workspaceId, JSON.stringify({ state: 'todo', priority: 'medium' }), userId]
+       VALUES
+         ($1, 'issue', 'Sprint scoped issue', $2, 'workspace', $4),
+         ($1, 'issue', 'Private sprint scoped issue', $3, 'private', $4)
+       RETURNING id, title`,
+      [
+        workspaceId,
+        JSON.stringify({ state: 'todo', priority: 'medium' }),
+        JSON.stringify({ state: 'done', priority: 'medium' }),
+        userId,
+      ]
     );
-    issueId = issue.rows[0].id;
+    issueId = issues.rows.find((issue) => issue.title === 'Sprint scoped issue').id;
+    privateIssueId = issues.rows.find((issue) => issue.title === 'Private sprint scoped issue').id;
 
     await pool.query<never>(
       `INSERT INTO document_associations (document_id, related_id, relationship_type)
-       VALUES ($1, $2, 'sprint')`,
-      [issueId, sprintId]
+       VALUES ($1, $3, 'sprint'), ($2, $3, 'sprint')`,
+      [issueId, privateIssueId, sprintId]
     );
   });
 
@@ -132,6 +144,7 @@ describe('public v1 sprints API', () => {
       sprint_number: 1,
       status: 'planning',
       issue_count: 1,
+      completed_count: 0,
     });
   });
 
@@ -148,6 +161,7 @@ describe('public v1 sprints API', () => {
       snapshot_issue_count: 1,
       planned_issue_ids: [issueId],
     });
+    expect(startResponse.body.planned_issue_ids).not.toContain(privateIssueId);
     expect(startResponse.body.started_at).toEqual(expect.any(String));
 
     const completeResponse = await request(app)
@@ -161,6 +175,20 @@ describe('public v1 sprints API', () => {
       status: 'completed',
     });
     expect(completeResponse.body.completed_at).toEqual(expect.any(String));
+  });
+
+  it('rejects completing a sprint before it has started', async () => {
+    const response = await request(app)
+      .post(`/api/v1/sprints/${directCompleteSprintId}/complete`)
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({});
+
+    expect(response.status).toBe(400);
+    expect(response.body).toMatchObject({
+      code: 'validation_failed',
+      message: 'Cannot complete sprint from planning',
+      details: { service_code: 'INVALID_SPRINT_TRANSITION' },
+    });
   });
 
   it('does not expose private sprints through public transitions', async () => {

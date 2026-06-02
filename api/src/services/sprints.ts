@@ -142,12 +142,12 @@ async function transitionSprint(
     if (nextStatus === 'active' && currentStatus !== 'planning') {
       throw new SprintServiceError(400, 'INVALID_SPRINT_TRANSITION', `Cannot start sprint from ${currentStatus}`);
     }
-    if (nextStatus === 'completed' && currentStatus === 'completed') {
-      throw new SprintServiceError(400, 'INVALID_SPRINT_TRANSITION', 'Sprint is already completed');
+    if (nextStatus === 'completed' && currentStatus !== 'active') {
+      throw new SprintServiceError(400, 'INVALID_SPRINT_TRANSITION', `Cannot complete sprint from ${currentStatus}`);
     }
 
     const plannedIssueIds = nextStatus === 'active'
-      ? await takeSprintSnapshot(client, input.sprintId)
+      ? await takeSprintSnapshot(client, input.workspaceId, input.sprintId)
       : null;
     const now = new Date().toISOString();
     const nextProps = {
@@ -188,7 +188,7 @@ async function transitionSprint(
   }
 }
 
-async function takeSprintSnapshot(client: PoolClient, sprintId: string): Promise<string[]> {
+async function takeSprintSnapshot(client: PoolClient, workspaceId: string, sprintId: string): Promise<string[]> {
   const result = await client.query(
     `SELECT d.id
      FROM documents d
@@ -196,11 +196,13 @@ async function takeSprintSnapshot(client: PoolClient, sprintId: string): Promise
        ON da.document_id = d.id
       AND da.related_id = $1
       AND da.relationship_type = 'sprint'
-     WHERE d.document_type = 'issue'
+     WHERE d.workspace_id = $2
+       AND d.document_type = 'issue'
+       AND d.visibility = 'workspace'
        AND d.archived_at IS NULL
        AND d.deleted_at IS NULL
      ORDER BY d.updated_at DESC, d.id DESC`,
-    [sprintId]
+    [sprintId, workspaceId]
   );
 
   return result.rows.map((row) => row.id);
@@ -216,7 +218,9 @@ function publicSprintSelectSql(whereClause: string): string {
               ON ida.document_id = i.id
              AND ida.related_id = d.id
              AND ida.relationship_type = 'sprint'
-            WHERE i.document_type = 'issue'
+            WHERE i.workspace_id = d.workspace_id
+              AND i.document_type = 'issue'
+              AND i.visibility = 'workspace'
               AND i.archived_at IS NULL
               AND i.deleted_at IS NULL) AS issue_count,
            (SELECT COUNT(*)
@@ -225,7 +229,9 @@ function publicSprintSelectSql(whereClause: string): string {
               ON ida.document_id = i.id
              AND ida.related_id = d.id
              AND ida.relationship_type = 'sprint'
-            WHERE i.document_type = 'issue'
+            WHERE i.workspace_id = d.workspace_id
+              AND i.document_type = 'issue'
+              AND i.visibility = 'workspace'
               AND i.properties->>'state' = 'done'
               AND i.archived_at IS NULL
               AND i.deleted_at IS NULL) AS completed_count,
@@ -235,7 +241,9 @@ function publicSprintSelectSql(whereClause: string): string {
               ON ida.document_id = i.id
              AND ida.related_id = d.id
              AND ida.relationship_type = 'sprint'
-            WHERE i.document_type = 'issue'
+            WHERE i.workspace_id = d.workspace_id
+              AND i.document_type = 'issue'
+              AND i.visibility = 'workspace'
               AND i.properties->>'state' IN ('in_progress', 'in_review')
               AND i.archived_at IS NULL
               AND i.deleted_at IS NULL) AS started_count

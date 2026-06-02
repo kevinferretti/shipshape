@@ -111,7 +111,10 @@ describe('ShipClient', () => {
     });
     await expect(client.issues.get('issue/id')).resolves.toMatchObject({ id: 'issue-id' });
     await expect(client.issues.create({ title: 'Created issue' })).resolves.toMatchObject({ id: 'created-issue-id' });
-    await expect(client.issues.update('issue/id', { priority: 'urgent' })).resolves.toMatchObject({ priority: 'urgent' });
+    await expect(client.issues.update('issue/id', {
+      priority: 'urgent',
+      content: { type: 'doc', content: [{ type: 'paragraph' }] },
+    })).resolves.toMatchObject({ priority: 'urgent' });
     await expect(client.issues.updateStatus('issue/id', { state: 'done' })).resolves.toMatchObject({ state: 'done' });
     await expect(client.issues.assign('issue/id', { assignee_id: 'assignee-id' })).resolves.toMatchObject({
       id: 'issue-id',
@@ -131,7 +134,10 @@ describe('ShipClient', () => {
       ['/api/v1/issues', 'GET', undefined],
       ['/api/v1/issues/issue%2Fid', 'GET', undefined],
       ['/api/v1/issues', 'POST', JSON.stringify({ title: 'Created issue' })],
-      ['/api/v1/issues/issue%2Fid', 'PATCH', JSON.stringify({ priority: 'urgent' })],
+      ['/api/v1/issues/issue%2Fid', 'PATCH', JSON.stringify({
+        priority: 'urgent',
+        content: { type: 'doc', content: [{ type: 'paragraph' }] },
+      })],
       ['/api/v1/issues/issue%2Fid/status', 'PATCH', JSON.stringify({ state: 'done' })],
       ['/api/v1/issues/issue%2Fid/assign', 'POST', JSON.stringify({ assignee_id: 'assignee-id' })],
     ]);

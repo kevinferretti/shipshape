@@ -116,6 +116,7 @@ export type UpdatePublicIssueInput = {
   priority?: PublicIssuePriority;
   assigneeId?: string | null;
   estimate?: number | null;
+  content?: unknown;
   belongsTo?: BelongsToEntry[];
 };
 
@@ -393,6 +394,16 @@ async function updatePublicIssue(input: UpdatePublicIssueInput): Promise<PublicI
       updates.push(`title = $${paramIndex++}`);
       values.push(input.title);
       changes.push({ field: 'title', oldValue: row.title, newValue: input.title });
+    }
+
+    if (input.content !== undefined && JSON.stringify(input.content) !== JSON.stringify(row.content ?? null)) {
+      updates.push(`content = $${paramIndex++}::jsonb`);
+      values.push(JSON.stringify(input.content));
+      changes.push({
+        field: 'content',
+        oldValue: row.content === undefined || row.content === null ? null : JSON.stringify(row.content),
+        newValue: JSON.stringify(input.content),
+      });
     }
 
     if (input.state !== undefined && input.state !== (currentProps.state ?? 'backlog')) {

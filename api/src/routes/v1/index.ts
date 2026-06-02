@@ -266,6 +266,7 @@ const UpdatePublicIssueBodySchema = z.object({
   priority: PublicIssuePrioritySchema.optional(),
   assignee_id: z.string().uuid().nullable().optional(),
   estimate: z.number().positive().nullable().optional(),
+  content: z.unknown().optional(),
   belongs_to: z.array(PublicBelongsToEntrySchema).optional(),
 }).strict();
 
@@ -1124,6 +1125,7 @@ router.patch(
         priority: body.priority,
         assigneeId: body.assignee_id,
         estimate: body.estimate,
+        content: body.content,
         belongsTo: body.belongs_to,
       });
 

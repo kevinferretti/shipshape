@@ -140,6 +140,7 @@ describe('public v1 issues API', () => {
         priority: 'medium',
         assignee_id: assigneeId,
         estimate: 2,
+        content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Initial body' }] }] },
       });
 
     expect(createResponse.status).toBe(201);
@@ -150,18 +151,24 @@ describe('public v1 issues API', () => {
       source: 'external',
       assignee_id: assigneeId,
       estimate: 2,
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Initial body' }] }] },
     });
 
     const updateResponse = await request(app)
       .patch(`/api/v1/issues/${createResponse.body.id}`)
       .set('Authorization', `Bearer ${writeToken}`)
-      .send({ title: 'External issue updated', priority: 'urgent' });
+      .send({
+        title: 'External issue updated',
+        priority: 'urgent',
+        content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Updated body' }] }] },
+      });
 
     expect(updateResponse.status).toBe(200);
     expect(updateResponse.body).toMatchObject({
       id: createResponse.body.id,
       title: 'External issue updated',
       priority: 'urgent',
+      content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Updated body' }] }] },
     });
 
     const statusResponse = await request(app)

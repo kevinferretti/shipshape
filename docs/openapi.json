@@ -2148,6 +2148,7 @@
                     ],
                     "exclusiveMinimum": 0
                   },
+                  "content": {},
                   "belongs_to": {
                     "type": "array",
                     "items": {
