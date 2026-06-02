@@ -116,6 +116,21 @@ export class SprintService {
     return result.rows[0] ? toPublicSprint(result.rows[0]) : null;
   }
 
+  static async getCommitted(input: { workspaceId: string; sprintId: string }): Promise<PublicSprint | null> {
+    const result = await pool.query(
+      publicSprintSelectSql(`
+        WHERE d.id = $1
+          AND d.workspace_id = $2
+          AND d.document_type = 'sprint'
+          AND d.archived_at IS NULL
+          AND d.deleted_at IS NULL
+      `),
+      [input.sprintId, input.workspaceId]
+    );
+
+    return result.rows[0] ? toPublicSprint(result.rows[0]) : null;
+  }
+
   static async start(input: { workspaceId: string; sprintId: string; actorUserId?: string | null }): Promise<PublicSprintTransitionResult> {
     return transitionSprint(input, 'active');
   }

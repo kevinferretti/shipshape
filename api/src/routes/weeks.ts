@@ -1215,7 +1215,7 @@ router.patch('/:id', authMiddleware, async (req: ApiRequest, res: ApiResponse) =
     );
 
     if (data.status && data.status !== previousStatus && (data.status === 'active' || data.status === 'completed')) {
-      const sprint = await SprintService.get({ workspaceId, sprintId: id as string });
+      const sprint = await SprintService.getCommitted({ workspaceId, sprintId: id as string });
       if (sprint) {
         await SprintService.publishCommittedTransition({
           workspaceId,
@@ -1334,7 +1334,7 @@ router.post('/:id/start', authMiddleware, async (req: ApiRequest, res: ApiRespon
     );
 
     const sprint = extractSprintFromRow(result.rows[0]);
-    const publicSprint = await SprintService.get({ workspaceId, sprintId });
+    const publicSprint = await SprintService.getCommitted({ workspaceId, sprintId });
     if (publicSprint) {
       await SprintService.publishCommittedTransition({
         workspaceId,

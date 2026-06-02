@@ -662,6 +662,12 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
 
     await client.query<never>('COMMIT');
 
+    await PublicIssueService.publishCommittedCreate({
+      workspaceId: req.workspaceId,
+      row: result.rows[0],
+      belongsTo: belongs_to,
+    });
+
     // Auto-complete sprint_issues accountability when first issue is created in a sprint
     const sprintAssociations = belongs_to.filter(bt => bt.type === 'sprint');
     for (const sprintAssoc of sprintAssociations) {
@@ -678,12 +684,6 @@ router.post('/', authMiddleware, async (req: Request, res: Response) => {
         broadcastToUser(req.userId, 'accountability:updated', { type: 'week_issues', targetId: sprintAssoc.id });
       }
     }
-
-    await PublicIssueService.publishCommittedCreate({
-      workspaceId: req.workspaceId,
-      row: result.rows[0],
-      belongsTo: belongs_to,
-    });
 
     // Get the belongs_to associations with display info
     const belongsToResult = await getBelongsToAssociations(newIssueId);

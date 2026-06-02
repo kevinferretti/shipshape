@@ -23,6 +23,23 @@ describe('SprintService events', () => {
     SprintService.resetEventBusForTesting();
   });
 
+  it('loads committed sprints for internal event publishing without public visibility filtering', async () => {
+    vi.mocked(pool.query).mockResolvedValueOnce({
+      rows: [sprintRow({ properties: { sprint_number: 3, status: 'active' } })],
+    } as never);
+
+    const sprint = await SprintService.getCommitted({ workspaceId, sprintId });
+
+    expect(sprint).toEqual(expect.objectContaining({
+      id: sprintId,
+      status: 'active',
+    }));
+    const firstQuery = vi.mocked(pool.query).mock.calls[0];
+    expect(firstQuery).toBeDefined();
+    const queryText = firstQuery![0] as string;
+    expect(queryText).not.toContain('AND d.visibility =');
+  });
+
   it('publishes sprint.started after start commits', async () => {
     const eventBus = new CapturingEventBus();
     SprintService.setEventBusForTesting(eventBus);
