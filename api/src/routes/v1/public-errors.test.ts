@@ -6,6 +6,7 @@ import { publicErrorMiddleware } from '../../platform/api-errors/publicErrorMidd
 import { publicRequestIdMiddleware } from '../../platform/api-errors/requestId.js';
 import { validatePublicRequest } from '../../platform/api-errors/validatePublicRequest.js';
 import { requireScope } from '../../platform/scopes/requireScope.js';
+import { publicRateLimitHandler } from '../../app.js';
 import { publicRouteNotFound } from './index.js';
 
 describe('public v1 ApiError boundary', () => {
@@ -111,6 +112,22 @@ describe('public v1 ApiError boundary', () => {
       message: 'Authorization code is invalid',
       details: { reason: 'expired' },
       request_id: 'req_explicit_error_test',
+    });
+  });
+
+  it('returns public ApiError shape for rate-limit failures', () => {
+    const req = publicRequest({ 'x-request-id': 'req_rate_limit_test' });
+    const res = publicResponse();
+
+    publicRequestIdMiddleware(req, res, () => undefined);
+    publicRateLimitHandler(req, res, vi.fn());
+
+    expect(res.status).toHaveBeenCalledWith(429);
+    expect(res.json).toHaveBeenCalledWith({
+      code: 'rate_limited',
+      message: 'Too many requests. Please slow down.',
+      details: {},
+      request_id: 'req_rate_limit_test',
     });
   });
 });

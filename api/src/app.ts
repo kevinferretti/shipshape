@@ -36,6 +36,7 @@ import weeklyPlansRoutes, { weeklyRetrosRouter } from './routes/weekly-plans.js'
 import { documentCommentsRouter, commentsRouter } from './routes/comments.js';
 import oauthRoutes from './routes/oauth.js';
 import publicV1Routes from './routes/v1/index.js';
+import { ApiError } from './platform/api-errors/ApiError.js';
 import { publicErrorMiddleware } from './platform/api-errors/publicErrorMiddleware.js';
 import { publicRequestIdMiddleware } from './platform/api-errors/requestId.js';
 import { setupSwagger } from './swagger.js';
@@ -85,12 +86,37 @@ const loginLimiter = rateLimit({
 });
 
 // General API rate limit (100 req/min in prod, 1000 in dev)
+const apiRateLimitWindowMs = 60 * 1000; // 1 minute
+const apiRateLimitMax = isTestEnv ? 10000 : isDevEnv ? 1000 : 100; // High limit for tests/dev
+
 const apiLimiter = rateLimit({
-  windowMs: 60 * 1000, // 1 minute
-  max: isTestEnv ? 10000 : isDevEnv ? 1000 : 100, // High limit for tests/dev
+  windowMs: apiRateLimitWindowMs,
+  max: apiRateLimitMax,
   standardHeaders: true,
   legacyHeaders: false,
   message: { error: 'Too many requests. Please slow down.' },
+  skip: (req) => isPublicV1Request(req.originalUrl),
+});
+
+function isPublicV1Request(originalUrl: string): boolean {
+  return originalUrl === '/api/v1' || originalUrl.startsWith('/api/v1/');
+}
+
+export function publicRateLimitHandler(req: Request, res: Response, next: NextFunction): void {
+  publicErrorMiddleware(
+    new ApiError('rate_limited', 'Too many requests. Please slow down.'),
+    req,
+    res,
+    next
+  );
+}
+
+const publicApiLimiter = rateLimit({
+  windowMs: apiRateLimitWindowMs,
+  max: apiRateLimitMax,
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: publicRateLimitHandler,
 });
 
 
@@ -160,13 +186,14 @@ export function createApp(corsOrigin: string = 'http://localhost:5173'): express
     },
   }));
 
-  // Apply rate limiting to all API routes
+  app.use('/api/v1', publicRequestIdMiddleware);
+  app.use('/api/v1', publicApiLimiter);
+  // Apply legacy rate limiting to non-public API routes.
   app.use('/api/', apiLimiter);
   app.use(cors({
     origin: corsOrigin,
     credentials: true,
   }));
-  app.use('/api/v1', publicRequestIdMiddleware);
   app.use(express.json({ limit: '10mb' }));  // Large wiki documents can be several MB
   app.use(express.urlencoded({ extended: true, limit: '10mb' })); // For HTML form submissions
   app.use((error: unknown, req: Request, res: Response, next: NextFunction) => {
