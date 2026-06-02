@@ -153,41 +153,66 @@ router.post('/authorize/consent', async (req, res, next) => {
       return;
     }
 
-    await pool.query<never>(
-      `UPDATE oauth_authorization_requests
-       SET consumed_at = NOW()
-       WHERE id = $1`,
-      [parsed.request_id]
-    );
+    const client = await pool.connect();
+    let transactionOpen = false;
+    try {
+      await client.query<never>('BEGIN');
+      transactionOpen = true;
+      const consumeResult = await client.query<{ id: string }>(
+        `UPDATE oauth_authorization_requests
+         SET consumed_at = NOW()
+         WHERE id = $1 AND expires_at > NOW() AND consumed_at IS NULL
+         RETURNING id`,
+        [parsed.request_id]
+      );
 
-    if (parsed.decision === 'deny') {
-      redirectWithOAuthError(res, authRequest.redirect_uri, 'access_denied', authRequest.state);
-      return;
+      if (!consumeResult.rows[0]) {
+        await client.query<never>('ROLLBACK');
+        transactionOpen = false;
+        res.status(400).send('Authorization request is invalid or expired');
+        return;
+      }
+
+      if (parsed.decision === 'deny') {
+        await client.query<never>('COMMIT');
+        transactionOpen = false;
+        redirectWithOAuthError(res, authRequest.redirect_uri, 'access_denied', authRequest.state);
+        return;
+      }
+
+      const code = generateAuthorizationCode();
+      await client.query<never>(
+        `INSERT INTO oauth_authorization_codes (
+           code_hash, client_id, user_id, workspace_id, redirect_uri, scopes,
+           code_challenge, code_challenge_method, expires_at
+         )
+         VALUES ($1, $2, $3, $4, $5, $6, $7, 'S256', $8)`,
+        [
+          hashOAuthToken(code),
+          authRequest.client_id,
+          session.userId,
+          app.workspace_id,
+          authRequest.redirect_uri,
+          authRequest.scopes,
+          authRequest.code_challenge,
+          new Date(Date.now() + AUTHORIZATION_CODE_TTL_MS),
+        ]
+      );
+      await client.query<never>('COMMIT');
+      transactionOpen = false;
+
+      const redirectUrl = new URL(authRequest.redirect_uri);
+      redirectUrl.searchParams.set('code', code);
+      redirectUrl.searchParams.set('state', authRequest.state);
+      res.redirect(302, redirectUrl.toString());
+    } catch (error) {
+      if (transactionOpen) {
+        await client.query<never>('ROLLBACK');
+      }
+      throw error;
+    } finally {
+      client.release();
     }
-
-    const code = generateAuthorizationCode();
-    await pool.query<never>(
-      `INSERT INTO oauth_authorization_codes (
-         code_hash, client_id, user_id, workspace_id, redirect_uri, scopes,
-         code_challenge, code_challenge_method, expires_at
-       )
-       VALUES ($1, $2, $3, $4, $5, $6, $7, 'S256', $8)`,
-      [
-        hashOAuthToken(code),
-        authRequest.client_id,
-        session.userId,
-        app.workspace_id,
-        authRequest.redirect_uri,
-        authRequest.scopes,
-        authRequest.code_challenge,
-        new Date(Date.now() + AUTHORIZATION_CODE_TTL_MS),
-      ]
-    );
-
-    const redirectUrl = new URL(authRequest.redirect_uri);
-    redirectUrl.searchParams.set('code', code);
-    redirectUrl.searchParams.set('state', authRequest.state);
-    res.redirect(302, redirectUrl.toString());
   } catch (error) {
     next(error);
   }

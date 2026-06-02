@@ -217,6 +217,37 @@ describe('OAuth authorization code + PKCE public API flow', () => {
     expect(response.text).toContain('Consent session does not match');
   });
 
+  it('rejects replayed consent approval after the authorization request is consumed', async () => {
+    const consent = await getConsentPage(sessionCookie, 'state_replayed_consent');
+    const requestId = extractHidden(consent.text, 'request_id');
+    const csrfToken = extractHidden(consent.text, 'csrf_token');
+    const approval = await request(app)
+      .post('/oauth/authorize/consent')
+      .set('Cookie', sessionCookie)
+      .type('form')
+      .send({
+        request_id: requestId,
+        csrf_token: csrfToken,
+        decision: 'approve',
+      });
+
+    expect(approval.status).toBe(302);
+    expect(getAuthorizationCode(approval.headers.location)).toMatch(/^pf_code_/);
+
+    const replay = await request(app)
+      .post('/oauth/authorize/consent')
+      .set('Cookie', sessionCookie)
+      .type('form')
+      .send({
+        request_id: requestId,
+        csrf_token: csrfToken,
+        decision: 'approve',
+      });
+
+    expect(replay.status).toBe(400);
+    expect(replay.text).toContain('Authorization request is invalid or expired');
+  });
+
   it('returns 400 invalid_grant when client_secret is missing', async () => {
     const consent = await getConsentPage(sessionCookie, 'state_missing_client_secret');
     const approval = await approveConsent(consent.text);
@@ -307,6 +338,21 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       .set('x-request-id', 'req_malformed');
     expect(malformed.status).toBe(401);
     expect(malformed.body.code).toBe('malformed_bearer');
+  });
+
+  it('accepts a valid OAuth bearer request when an incidental Ship session cookie is present', async () => {
+    const token = await issueAccessToken('state_bearer_with_session_cookie');
+
+    const me = await request(app)
+      .get('/api/v1/me')
+      .set('Authorization', `Bearer ${token}`)
+      .set('Cookie', sessionCookie)
+      .set('x-request-id', 'req_bearer_with_cookie');
+
+    expect(me.status).toBe(200);
+    expect(me.body.user.id).toBe(userId);
+    expect(me.body.workspace.id).toBe(workspaceId);
+    expect(me.body.request_id).toBe('req_bearer_with_cookie');
   });
 
   async function getConsentPage(cookie: string | undefined, state: string) {

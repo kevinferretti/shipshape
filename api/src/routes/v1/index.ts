@@ -18,10 +18,11 @@ const router = express.Router();
 export function rejectLegacyPublicAuth(req: Request, res: Response, next: NextFunction): void {
   const authHeader = req.headers.authorization;
   const hasLegacyApiToken = typeof authHeader === 'string' && authHeader.startsWith('Bearer ship_');
+  const hasAuthorizationHeader = typeof authHeader === 'string' && authHeader.length > 0;
   const hasSessionCookie =
     typeof req.cookies?.session_id === 'string' || hasRawSessionCookie(req.headers.cookie);
 
-  if (!hasLegacyApiToken && !hasSessionCookie) {
+  if (!hasLegacyApiToken && (!hasSessionCookie || hasAuthorizationHeader)) {
     next();
     return;
   }
