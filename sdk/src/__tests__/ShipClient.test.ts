@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { chmod, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { describe, expect, it, vi } from 'vitest';
@@ -755,9 +755,13 @@ describe('ShipClient', () => {
     const tempDir = await mkdtemp(join(tmpdir(), 'ship-sdk-token-store-'));
     const filePath = join(tempDir, 'tokens.json');
     try {
+      await writeFile(filePath, '{}\n', { mode: 0o644 });
+      await chmod(filePath, 0o644);
+
       const fileStore = new FileTokenStore(filePath);
       await fileStore.save(tokens);
       expect(JSON.parse(await readFile(filePath, 'utf8'))).toEqual(tokens);
+      expect((await stat(filePath)).mode & 0o777).toBe(0o600);
       await expect(fileStore.load()).resolves.toEqual(tokens);
       await fileStore.clear();
       await expect(fileStore.load()).resolves.toBeNull();

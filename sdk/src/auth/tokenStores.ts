@@ -50,7 +50,7 @@ export class FileTokenStore implements ITokenStore {
   constructor(private readonly filePath: string = defaultTokenPath()) {}
 
   async save(tokens: ShipTokenSet): Promise<void> {
-    const [{ mkdir, writeFile }, { dirname }] = await Promise.all([
+    const [{ chmod, mkdir, writeFile }, { dirname }] = await Promise.all([
       import('node:fs/promises'),
       import('node:path'),
     ]);
@@ -59,6 +59,7 @@ export class FileTokenStore implements ITokenStore {
     await writeFile(this.filePath, `${JSON.stringify(tokens, null, 2)}\n`, {
       mode: 0o600,
     });
+    await chmod(this.filePath, 0o600);
   }
 
   async load(): Promise<ShipTokenSet | null> {
