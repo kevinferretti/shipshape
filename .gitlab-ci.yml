@@ -291,17 +291,7 @@ codex_review_feedback:merge_request:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^skip-codex-review\//'
       when: never
-    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID != $CI_MERGE_REQUEST_TARGET_PROJECT_ID'
-      when: never
-    - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
-      changes:
-        paths:
-          - .gitlab-ci.yml
-          - scripts/codex-auth-pool.sh
-          - scripts/codex-issue-worker.sh
-          - scripts/codex-mr-review.sh
-          - scripts/codex-mr-feedback-worker.sh
-          - scripts/codex-skill-prd-gaps.sh
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID != $CI_PROJECT_ID'
       when: never
     - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
       when: on_success
@@ -325,8 +315,8 @@ codex_review_feedback:merge_request:
       git fetch --no-tags origin "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:refs/remotes/origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"
       if git diff --name-only "origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}...HEAD" |
         grep -Eq '^(\.gitlab-ci\.yml|scripts/codex-(auth-pool|issue-worker|mr-review|mr-feedback-worker|skill-prd-gaps)\.sh)$'; then
-        echo "Codex review feedback worker requires human review for CI/Codex automation changes."
-        exit 1
+        echo "Codex review feedback worker skipped CI/Codex automation changes; human review is required."
+        exit 0
       fi
     - |
       trusted_worker="$(mktemp)"
