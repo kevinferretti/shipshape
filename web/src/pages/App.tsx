@@ -37,11 +37,11 @@ import { ActionItemsModal } from '@/components/ActionItemsModal';
 import { AccountabilityBanner } from '@/components/AccountabilityBanner';
 import { ProjectContextSidebar } from '@/components/sidebars/ProjectContextSidebar';
 
-type Mode = 'docs' | 'issues' | 'projects' | 'programs' | 'sprints' | 'team' | 'settings' | 'dashboard' | 'project-context';
+type Mode = 'docs' | 'issues' | 'projects' | 'programs' | 'sprints' | 'team' | 'settings' | 'developer' | 'dashboard' | 'project-context';
 
 export function AppLayout() {
   const { user, logout, isSuperAdmin, impersonating, endImpersonation } = useAuth();
-  const { currentWorkspace, workspaces, switchWorkspace } = useWorkspace();
+  const { currentWorkspace, workspaces, switchWorkspace, isWorkspaceAdmin } = useWorkspace();
   const location = useLocation();
   const navigate = useNavigate();
   const { documents, createDocument, updateDocument, deleteDocument } = useDocuments();
@@ -179,6 +179,7 @@ export function AppLayout() {
     if (location.pathname.match(/^\/programs\/[^/]+\/sprints/)) return 'sprints';
     if (location.pathname.startsWith('/programs') || location.pathname.startsWith('/feedback')) return 'programs';
     if (location.pathname.startsWith('/team')) return 'team';
+    if (location.pathname.startsWith('/developer')) return 'developer';
     if (location.pathname.startsWith('/settings')) return 'settings';
     return 'dashboard';
   };
@@ -215,6 +216,7 @@ export function AppLayout() {
       case 'programs': navigate('/programs'); break;
       case 'sprints': navigate('/sprints'); break;
       case 'team': navigate('/team'); break;
+      case 'developer': navigate('/developer'); break;
       case 'settings': navigate('/settings'); break;
     }
   };
@@ -396,6 +398,14 @@ export function AppLayout() {
               onClick={() => handleModeClick('team')}
               showBadge={standupDue}
             />
+            {isWorkspaceAdmin && (
+              <RailIcon
+                icon={<DeveloperIcon />}
+                label="Developer"
+                active={activeMode === 'developer'}
+                onClick={() => handleModeClick('developer')}
+              />
+            )}
           </div>
 
           {/* Expand sidebar button (shows when collapsed) */}
@@ -448,6 +458,7 @@ export function AppLayout() {
                 {activeMode === 'programs' && 'Programs'}
                 {activeMode === 'sprints' && 'Weeks'}
                 {activeMode === 'team' && 'Teams'}
+                {activeMode === 'developer' && 'Developer'}
                 {activeMode === 'settings' && 'Settings'}
                 {activeMode === 'project-context' && 'Project'}
               </h2>
@@ -534,6 +545,9 @@ export function AppLayout() {
               )}
               {activeMode === 'settings' && (
                 <div className="px-3 py-2 text-sm text-muted">Settings</div>
+              )}
+              {activeMode === 'developer' && (
+                <div className="px-3 py-2 text-sm text-muted">Developer Portal</div>
               )}
               {activeMode === 'dashboard' && (
                 <DashboardSidebar />
@@ -1818,6 +1832,14 @@ function TeamIcon() {
   return (
     <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+    </svg>
+  );
+}
+
+function DeveloperIcon() {
+  return (
+    <svg className="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M8 9l-4 3 4 3m8-6l4 3-4 3M14 5l-4 14" />
     </svg>
   );
 }

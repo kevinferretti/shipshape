@@ -1,0 +1,636 @@
+import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react';
+import { api, DeveloperOAuthApp, DeveloperWebhookDelivery, DeveloperWebhookSubscription } from '@/lib/api';
+import { useWorkspace } from '@/contexts/WorkspaceContext';
+import { useToast } from '@/components/ui/Toast';
+import { cn } from '@/lib/cn';
+
+type PortalTab = 'apps' | 'webhooks' | 'deliveries';
+type RevealedSecret =
+  | { kind: 'client'; label: string; value: string; warning: string }
+  | { kind: 'webhook'; label: string; value: string; warning: string };
+
+const PUBLIC_SCOPES = ['documents:read', 'documents:write', 'webhooks:manage'];
+const WEBHOOK_EVENTS = ['document.created'];
+const REPLAYABLE_DELIVERY_STATUSES: DeveloperWebhookDelivery['status'][] = ['failed', 'dlq'];
+const inputClassName = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-accent';
+
+export function DeveloperPortalPage() {
+  const { currentWorkspace, isWorkspaceAdmin } = useWorkspace();
+  const { showToast } = useToast();
+  const [activeTab, setActiveTab] = useState<PortalTab>('apps');
+  const [apps, setApps] = useState<DeveloperOAuthApp[]>([]);
+  const [subscriptions, setSubscriptions] = useState<DeveloperWebhookSubscription[]>([]);
+  const [deliveries, setDeliveries] = useState<DeveloperWebhookDelivery[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [revealedSecret, setRevealedSecret] = useState<RevealedSecret | null>(null);
+
+  const webhookCapableApps = useMemo(
+    () => apps.filter((app) => app.requested_scopes.includes('webhooks:manage')),
+    [apps]
+  );
+
+  useEffect(() => {
+    if (!currentWorkspace || !isWorkspaceAdmin) return;
+    loadPortalData();
+  }, [currentWorkspace?.id, isWorkspaceAdmin]);
+
+  async function loadPortalData() {
+    setLoading(true);
+    setError(null);
+    const [appsRes, webhooksRes, deliveriesRes] = await Promise.all([
+      api.developer.oauthApps.list(),
+      api.developer.webhooks.list(),
+      api.developer.webhooks.listDeliveries({ limit: 50 }),
+    ]);
+
+    if (appsRes.success && appsRes.data) setApps(appsRes.data.apps);
+    if (webhooksRes.success && webhooksRes.data) setSubscriptions(webhooksRes.data.subscriptions);
+    if (deliveriesRes.success && deliveriesRes.data) setDeliveries(deliveriesRes.data.deliveries);
+
+    const firstError = appsRes.error || webhooksRes.error || deliveriesRes.error;
+    setError(firstError?.message || null);
+    setLoading(false);
+  }
+
+  async function handleCreateApp(data: { name: string; redirectUris: string[]; scopes: string[] }) {
+    const response = await api.developer.oauthApps.create({
+      name: data.name,
+      redirect_uris: data.redirectUris,
+      requested_scopes: data.scopes,
+    });
+
+    if (!response.success || !response.data) {
+      showToast(response.error?.message || 'Failed to create app', 'error');
+      return;
+    }
+
+    setApps((current) => [withoutSecret(response.data!.app), ...current]);
+    setRevealedSecret({
+      kind: 'client',
+      label: `${response.data.app.name} client secret`,
+      value: response.data.app.client_secret,
+      warning: response.data.app.warning,
+    });
+    showToast('App created');
+  }
+
+  async function handleRotateAppSecret(app: DeveloperOAuthApp) {
+    if (!confirm(`Rotate the client secret for ${app.name}? Existing integrations using the old secret must be updated.`)) {
+      return;
+    }
+
+    const response = await api.developer.oauthApps.rotateSecret(app.id);
+    if (!response.success || !response.data) {
+      showToast(response.error?.message || 'Failed to rotate secret', 'error');
+      return;
+    }
+
+    setApps((current) => current.map((row) => row.id === app.id ? withoutSecret(response.data!.app) : row));
+    setRevealedSecret({
+      kind: 'client',
+      label: `${response.data.app.name} rotated client secret`,
+      value: response.data.app.client_secret,
+      warning: response.data.app.warning,
+    });
+    showToast('Client secret rotated');
+  }
+
+  async function handleCreateWebhook(data: { oauthAppId: string; targetUrl: string; events: string[] }) {
+    const response = await api.developer.webhooks.create({
+      oauth_app_id: data.oauthAppId,
+      target_url: data.targetUrl,
+      event_types: data.events,
+    });
+
+    if (!response.success || !response.data) {
+      showToast(response.error?.message || 'Failed to create webhook', 'error');
+      return;
+    }
+
+    setSubscriptions((current) => [withoutWebhookSecret(response.data!.subscription), ...current]);
+    setRevealedSecret({
+      kind: 'webhook',
+      label: 'Webhook signing secret',
+      value: response.data.subscription.signing_secret,
+      warning: response.data.subscription.warning,
+    });
+    showToast('Webhook subscription created');
+  }
+
+  async function handleRotateWebhookSecret(subscription: DeveloperWebhookSubscription) {
+    if (!confirm('Rotate this webhook signing secret? Subscribers must update their verification secret.')) {
+      return;
+    }
+
+    const response = await api.developer.webhooks.rotateSecret(subscription.id);
+    if (!response.success || !response.data) {
+      showToast(response.error?.message || 'Failed to rotate webhook secret', 'error');
+      return;
+    }
+
+    setSubscriptions((current) => current.map((row) => (
+      row.id === subscription.id ? withoutWebhookSecret(response.data!.subscription) : row
+    )));
+    setRevealedSecret({
+      kind: 'webhook',
+      label: 'Rotated webhook signing secret',
+      value: response.data.subscription.signing_secret,
+      warning: response.data.subscription.warning,
+    });
+    showToast('Webhook signing secret rotated');
+  }
+
+  async function handleReplay(delivery: DeveloperWebhookDelivery) {
+    if (!isReplayableDelivery(delivery)) return;
+
+    const response = await api.developer.webhooks.replayDelivery(delivery.id);
+    if (!response.success || !response.data) {
+      showToast(response.error?.message || 'Failed to replay delivery', 'error');
+      return;
+    }
+
+    setDeliveries((current) => current.map((row) => (
+      row.id === delivery.id ? response.data!.delivery : row
+    )));
+    showToast('Delivery replayed');
+  }
+
+  if (!currentWorkspace) {
+    return <CenteredMessage title="Developer Portal" message="No workspace selected" />;
+  }
+
+  if (!isWorkspaceAdmin) {
+    return <CenteredMessage title="Developer Portal" message="Workspace admin access is required." />;
+  }
+
+  return (
+    <div className="flex h-full flex-col">
+      <header className="flex h-14 items-center justify-between border-b border-border px-6">
+        <div>
+          <h1 className="text-lg font-semibold text-foreground">Developer Portal</h1>
+          <p className="text-xs text-muted">{currentWorkspace.name}</p>
+        </div>
+        <button
+          type="button"
+          onClick={() => {
+            setRevealedSecret(null);
+            loadPortalData();
+          }}
+          className="rounded-md border border-border px-3 py-1.5 text-sm text-foreground hover:bg-border/30"
+        >
+          Refresh
+        </button>
+      </header>
+
+      <div className="border-b border-border">
+        <nav className="flex px-6">
+          <TabButton active={activeTab === 'apps'} onClick={() => setActiveTab('apps')}>Apps</TabButton>
+          <TabButton active={activeTab === 'webhooks'} onClick={() => setActiveTab('webhooks')}>Webhooks</TabButton>
+          <TabButton active={activeTab === 'deliveries'} onClick={() => setActiveTab('deliveries')}>Delivery Log</TabButton>
+        </nav>
+      </div>
+
+      <main className="flex-1 overflow-auto p-6 pb-20">
+        {revealedSecret && (
+          <SecretPanel secret={revealedSecret} onDismiss={() => setRevealedSecret(null)} />
+        )}
+
+        {error && (
+          <div className="mb-4 rounded-md border border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-700">
+            {error}
+          </div>
+        )}
+
+        {loading ? (
+          <div className="flex h-32 items-center justify-center text-muted">Loading...</div>
+        ) : (
+          <>
+            {activeTab === 'apps' && (
+              <AppsTab apps={apps} onCreate={handleCreateApp} onRotateSecret={handleRotateAppSecret} />
+            )}
+            {activeTab === 'webhooks' && (
+              <WebhooksTab
+                apps={webhookCapableApps}
+                subscriptions={subscriptions}
+                onCreate={handleCreateWebhook}
+                onRotateSecret={handleRotateWebhookSecret}
+              />
+            )}
+            {activeTab === 'deliveries' && (
+              <DeliveriesTab deliveries={deliveries} onReplay={handleReplay} />
+            )}
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
+
+function AppsTab({
+  apps,
+  onCreate,
+  onRotateSecret,
+}: {
+  apps: DeveloperOAuthApp[];
+  onCreate: (data: { name: string; redirectUris: string[]; scopes: string[] }) => Promise<void>;
+  onRotateSecret: (app: DeveloperOAuthApp) => Promise<void>;
+}) {
+  return (
+    <div className="grid gap-6 xl:grid-cols-[minmax(20rem,24rem)_1fr]">
+      <CreateAppForm onCreate={onCreate} />
+      <section>
+        <SectionHeader title="Apps" count={apps.length} />
+        <div className="overflow-hidden rounded-lg border border-border">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border bg-border/20 text-xs uppercase text-muted">
+              <tr>
+                <th className="px-4 py-3 font-medium">Name</th>
+                <th className="px-4 py-3 font-medium">Client ID</th>
+                <th className="px-4 py-3 font-medium">Scopes</th>
+                <th className="px-4 py-3 font-medium">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {apps.map((app) => (
+                <tr key={app.id} className="border-b border-border last:border-0">
+                  <td className="px-4 py-3 font-medium text-foreground">{app.name}</td>
+                  <td className="px-4 py-3 font-mono text-xs text-muted">{app.client_id}</td>
+                  <td className="px-4 py-3"><PillList values={app.requested_scopes} /></td>
+                  <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => onRotateSecret(app)}
+                      className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30"
+                    >
+                      Rotate Secret
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {apps.length === 0 && <EmptyRow colSpan={4} message="No apps registered" />}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function WebhooksTab({
+  apps,
+  subscriptions,
+  onCreate,
+  onRotateSecret,
+}: {
+  apps: DeveloperOAuthApp[];
+  subscriptions: DeveloperWebhookSubscription[];
+  onCreate: (data: { oauthAppId: string; targetUrl: string; events: string[] }) => Promise<void>;
+  onRotateSecret: (subscription: DeveloperWebhookSubscription) => Promise<void>;
+}) {
+  return (
+    <div className="grid gap-6 xl:grid-cols-[minmax(20rem,24rem)_1fr]">
+      <CreateWebhookForm apps={apps} onCreate={onCreate} />
+      <section>
+        <SectionHeader title="Webhook Subscriptions" count={subscriptions.length} />
+        <div className="overflow-hidden rounded-lg border border-border">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border bg-border/20 text-xs uppercase text-muted">
+              <tr>
+                <th className="px-4 py-3 font-medium">Target URL</th>
+                <th className="px-4 py-3 font-medium">Events</th>
+                <th className="px-4 py-3 font-medium">Secret</th>
+                <th className="px-4 py-3 font-medium">Actions</th>
+              </tr>
+            </thead>
+            <tbody>
+              {subscriptions.map((subscription) => (
+                <tr key={subscription.id} className="border-b border-border last:border-0">
+                  <td className="max-w-md truncate px-4 py-3 font-mono text-xs">{subscription.target_url}</td>
+                  <td className="px-4 py-3"><PillList values={subscription.event_types} /></td>
+                  <td className="px-4 py-3 text-xs text-muted">
+                    v{subscription.signing_secret_version} · {subscription.signing_secret_fingerprint}
+                  </td>
+                  <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      onClick={() => onRotateSecret(subscription)}
+                      className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30"
+                    >
+                      Rotate Secret
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {subscriptions.length === 0 && <EmptyRow colSpan={4} message="No webhook subscriptions" />}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function DeliveriesTab({
+  deliveries,
+  onReplay,
+}: {
+  deliveries: DeveloperWebhookDelivery[];
+  onReplay: (delivery: DeveloperWebhookDelivery) => Promise<void>;
+}) {
+  return (
+    <section>
+      <SectionHeader title="Delivery Log" count={deliveries.length} />
+      <div className="overflow-hidden rounded-lg border border-border">
+        <table className="w-full text-left text-sm">
+          <thead className="border-b border-border bg-border/20 text-xs uppercase text-muted">
+            <tr>
+              <th className="px-4 py-3 font-medium">Status</th>
+              <th className="px-4 py-3 font-medium">Event</th>
+              <th className="px-4 py-3 font-medium">Target</th>
+              <th className="px-4 py-3 font-medium">Response</th>
+              <th className="px-4 py-3 font-medium">Attempted</th>
+              <th className="px-4 py-3 font-medium">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {deliveries.map((delivery) => (
+              <tr key={delivery.id} className="border-b border-border last:border-0">
+                <td className="px-4 py-3"><StatusBadge status={delivery.status} /></td>
+                <td className="px-4 py-3">{delivery.event_type}</td>
+                <td className="max-w-xs truncate px-4 py-3 font-mono text-xs">{delivery.request_url}</td>
+                <td className="px-4 py-3 text-xs text-muted">
+                  {delivery.response_status || delivery.error_message || 'Pending'}
+                </td>
+                <td className="px-4 py-3 text-xs text-muted">{formatDate(delivery.attempted_at)}</td>
+                <td className="px-4 py-3">
+                  <button
+                    type="button"
+                    disabled={!isReplayableDelivery(delivery)}
+                    onClick={() => onReplay(delivery)}
+                    className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30 disabled:cursor-not-allowed disabled:opacity-50"
+                  >
+                    Replay
+                  </button>
+                </td>
+              </tr>
+            ))}
+            {deliveries.length === 0 && <EmptyRow colSpan={6} message="No deliveries recorded" />}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  );
+}
+
+function CreateAppForm({
+  onCreate,
+}: {
+  onCreate: (data: { name: string; redirectUris: string[]; scopes: string[] }) => Promise<void>;
+}) {
+  const [name, setName] = useState('');
+  const [redirectUris, setRedirectUris] = useState('');
+  const [scopes, setScopes] = useState<string[]>(['documents:read', 'webhooks:manage']);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setSubmitting(true);
+    await onCreate({
+      name: name.trim(),
+      redirectUris: splitLines(redirectUris),
+      scopes,
+    });
+    setName('');
+    setRedirectUris('');
+    setSubmitting(false);
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="rounded-lg border border-border p-4">
+      <h2 className="text-sm font-semibold text-foreground">Create App</h2>
+      <Field label="Name">
+        <input required value={name} onChange={(event) => setName(event.target.value)} className={inputClassName} />
+      </Field>
+      <Field label="Redirect URIs">
+        <textarea
+          required
+          value={redirectUris}
+          onChange={(event) => setRedirectUris(event.target.value)}
+          className={`${inputClassName} min-h-24`}
+        />
+      </Field>
+      <CheckboxGroup values={PUBLIC_SCOPES} selected={scopes} onChange={setScopes} />
+      <button type="submit" disabled={submitting} className="mt-4 rounded-md bg-accent px-3 py-2 text-sm text-white disabled:opacity-60">
+        Create App
+      </button>
+    </form>
+  );
+}
+
+function CreateWebhookForm({
+  apps,
+  onCreate,
+}: {
+  apps: DeveloperOAuthApp[];
+  onCreate: (data: { oauthAppId: string; targetUrl: string; events: string[] }) => Promise<void>;
+}) {
+  const [oauthAppId, setOauthAppId] = useState('');
+  const [targetUrl, setTargetUrl] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    if (!oauthAppId && apps[0]) setOauthAppId(apps[0].id);
+  }, [apps, oauthAppId]);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setSubmitting(true);
+    await onCreate({ oauthAppId, targetUrl: targetUrl.trim(), events: WEBHOOK_EVENTS });
+    setTargetUrl('');
+    setSubmitting(false);
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="rounded-lg border border-border p-4">
+      <h2 className="text-sm font-semibold text-foreground">Create Subscription</h2>
+      <Field label="Owning App">
+        <select required value={oauthAppId} onChange={(event) => setOauthAppId(event.target.value)} className={inputClassName}>
+          <option value="" disabled>Select app</option>
+          {apps.map((app) => <option key={app.id} value={app.id}>{app.name}</option>)}
+        </select>
+      </Field>
+      <Field label="Target URL">
+        <input required value={targetUrl} onChange={(event) => setTargetUrl(event.target.value)} className={inputClassName} />
+      </Field>
+      <div className="mt-3 text-xs text-muted">Event: document.created</div>
+      <button type="submit" disabled={submitting || !oauthAppId} className="mt-4 rounded-md bg-accent px-3 py-2 text-sm text-white disabled:opacity-60">
+        Create Webhook
+      </button>
+    </form>
+  );
+}
+
+function SecretPanel({ secret, onDismiss }: { secret: RevealedSecret; onDismiss: () => void }) {
+  const { showToast } = useToast();
+
+  return (
+    <section className="mb-6 rounded-lg border border-amber-500/40 bg-amber-500/10 p-4">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h2 className="text-sm font-semibold text-foreground">{secret.label}</h2>
+          <p className="mt-1 text-sm text-muted">{secret.warning}</p>
+        </div>
+        <button type="button" onClick={onDismiss} className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30">
+          Dismiss
+        </button>
+      </div>
+      <div className="mt-3 flex flex-wrap items-center gap-2 rounded-md border border-border bg-background p-3">
+        <code className="break-all font-mono text-sm text-foreground">{secret.value}</code>
+        <button
+          type="button"
+          onClick={() => {
+            navigator.clipboard?.writeText(secret.value);
+            showToast('Secret copied');
+          }}
+          className="ml-auto rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30"
+        >
+          Copy
+        </button>
+      </div>
+    </section>
+  );
+}
+
+function TabButton({ active, onClick, children }: { active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={cn(
+        'border-b-2 px-4 py-3 text-sm font-medium transition-colors',
+        active ? 'border-accent text-accent' : 'border-transparent text-muted hover:border-border/50 hover:text-foreground'
+      )}
+    >
+      {children}
+    </button>
+  );
+}
+
+function SectionHeader({ title, count }: { title: string; count: number }) {
+  return (
+    <div className="mb-3 flex items-center gap-2">
+      <h2 className="text-sm font-semibold text-foreground">{title}</h2>
+      <span className="rounded-full bg-border px-2 py-0.5 text-xs text-muted">{count}</span>
+    </div>
+  );
+}
+
+function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="mt-3 block text-sm">
+      <span className="mb-1 block text-xs font-medium text-muted">{label}</span>
+      {children}
+    </label>
+  );
+}
+
+function CheckboxGroup({
+  values,
+  selected,
+  onChange,
+}: {
+  values: string[];
+  selected: string[];
+  onChange: (values: string[]) => void;
+}) {
+  return (
+    <div className="mt-3 space-y-2">
+      <div className="text-xs font-medium text-muted">Scopes</div>
+      {values.map((value) => (
+        <label key={value} className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={selected.includes(value)}
+            onChange={(event) => {
+              onChange(event.target.checked
+                ? [...selected, value]
+                : selected.filter((scope) => scope !== value));
+            }}
+          />
+          <span>{value}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
+function PillList({ values }: { values: string[] }) {
+  return (
+    <div className="flex flex-wrap gap-1">
+      {values.map((value) => (
+        <span key={value} className="rounded-full bg-border/60 px-2 py-0.5 text-xs text-muted">{value}</span>
+      ))}
+    </div>
+  );
+}
+
+function StatusBadge({ status }: { status: DeveloperWebhookDelivery['status'] }) {
+  return (
+    <span className={cn(
+      'rounded-full px-2 py-0.5 text-xs font-medium',
+      status === 'success' && 'bg-green-500/15 text-green-700',
+      status === 'failed' && 'bg-amber-500/15 text-amber-700',
+      status === 'dlq' && 'bg-red-500/15 text-red-700',
+      status === 'pending' && 'bg-border text-muted'
+    )}>
+      {status}
+    </span>
+  );
+}
+
+function EmptyRow({ colSpan, message }: { colSpan: number; message: string }) {
+  return (
+    <tr>
+      <td colSpan={colSpan} className="px-4 py-8 text-center text-sm text-muted">{message}</td>
+    </tr>
+  );
+}
+
+function CenteredMessage({ title, message }: { title: string; message: string }) {
+  return (
+    <div className="flex h-full flex-col items-center justify-center gap-2">
+      <h1 className="text-xl font-medium text-foreground">{title}</h1>
+      <p className="text-muted">{message}</p>
+    </div>
+  );
+}
+
+function splitLines(value: string): string[] {
+  return value.split(/\r?\n|,/).map((item) => item.trim()).filter(Boolean);
+}
+
+function formatDate(value: string): string {
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(value));
+}
+
+function isReplayableDelivery(delivery: DeveloperWebhookDelivery): boolean {
+  return REPLAYABLE_DELIVERY_STATUSES.includes(delivery.status);
+}
+
+function withoutSecret(app: DeveloperOAuthApp & { client_secret?: string; warning?: string }): DeveloperOAuthApp {
+  const { client_secret: _clientSecret, warning: _warning, ...safeApp } = app;
+  return safeApp;
+}
+
+function withoutWebhookSecret(
+  subscription: DeveloperWebhookSubscription & { signing_secret?: string; warning?: string }
+): DeveloperWebhookSubscription {
+  const { signing_secret: _signingSecret, warning: _warning, ...safeSubscription } = subscription;
+  return safeSubscription;
+}

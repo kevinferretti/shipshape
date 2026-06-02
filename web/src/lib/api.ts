@@ -266,6 +266,58 @@ export interface WorkspaceInvite {
   createdAt: string;
 }
 
+export interface DeveloperOAuthApp {
+  id: string;
+  name: string;
+  client_id: string;
+  redirect_uris: string[];
+  requested_scopes: string[];
+  revoked_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DeveloperOAuthAppWithSecret extends DeveloperOAuthApp {
+  client_secret: string;
+  warning: string;
+}
+
+export interface DeveloperWebhookSubscription {
+  id: string;
+  target_url: string;
+  event_types: string[];
+  active: boolean;
+  signing_secret_fingerprint: string;
+  signing_secret_version: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface DeveloperWebhookSubscriptionWithSecret extends DeveloperWebhookSubscription {
+  signing_secret: string;
+  warning: string;
+}
+
+export type DeveloperWebhookDeliveryStatus = 'pending' | 'success' | 'failed' | 'dlq';
+
+export interface DeveloperWebhookDelivery {
+  id: string;
+  webhook_subscription_id: string;
+  webhook_event_id: string;
+  event_type: string;
+  signing_secret_version: number;
+  attempt_number: number;
+  status: DeveloperWebhookDeliveryStatus;
+  request_url: string;
+  response_status: number | null;
+  response_excerpt: string | null;
+  error_message: string | null;
+  latency_ms: number | null;
+  attempted_at: string;
+  next_attempt_at: string | null;
+  completed_at: string | null;
+}
+
 export interface AuditLog {
   id: string;
   workspaceId: string | null;
@@ -557,5 +609,55 @@ export const api = {
       request('/api/api-tokens/' + tokenId, {
         method: 'DELETE',
       }),
+  },
+
+  developer: {
+    oauthApps: {
+      list: () =>
+        request<{ apps: DeveloperOAuthApp[] }>('/api/developer/oauth-apps'),
+
+      create: (data: { name: string; redirect_uris: string[]; requested_scopes: string[] }) =>
+        request<{ app: DeveloperOAuthAppWithSecret }>('/api/developer/oauth-apps', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+
+      rotateSecret: (appId: string) =>
+        request<{ app: DeveloperOAuthAppWithSecret }>(`/api/developer/oauth-apps/${appId}/rotate-secret`, {
+          method: 'POST',
+        }),
+    },
+
+    webhooks: {
+      list: () =>
+        request<{ subscriptions: DeveloperWebhookSubscription[] }>('/api/developer/webhooks'),
+
+      create: (data: { oauth_app_id: string; target_url: string; event_types: string[] }) =>
+        request<{ subscription: DeveloperWebhookSubscriptionWithSecret }>('/api/developer/webhooks', {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+
+      rotateSecret: (subscriptionId: string) =>
+        request<{ subscription: DeveloperWebhookSubscriptionWithSecret }>(
+          `/api/developer/webhooks/${subscriptionId}/rotate-secret`,
+          { method: 'POST' }
+        ),
+
+      listDeliveries: (options: { limit?: number; statuses?: DeveloperWebhookDeliveryStatus[] } = {}) => {
+        const params = new URLSearchParams({ limit: String(options.limit ?? 50) });
+        for (const status of options.statuses ?? []) {
+          params.append('status', status);
+        }
+        return request<{ deliveries: DeveloperWebhookDelivery[] }>(
+          `/api/developer/webhooks/deliveries?${params.toString()}`
+        );
+      },
+
+      replayDelivery: (deliveryId: string) =>
+        request<{ delivery: DeveloperWebhookDelivery }>(`/api/developer/webhooks/deliveries/${deliveryId}/replay`, {
+          method: 'POST',
+        }),
+    },
   },
 };
