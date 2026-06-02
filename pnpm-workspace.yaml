@@ -3,6 +3,7 @@ packages:
   - 'web'
   - 'shared'
   - 'sdk'
+  - 'integrations/*'
   - 'audit/packages/*'
 
 overrides:

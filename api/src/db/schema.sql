@@ -357,6 +357,47 @@ CREATE TABLE IF NOT EXISTS oauth_refresh_tokens (
   revoked_at TIMESTAMPTZ
 );
 
+CREATE TABLE IF NOT EXISTS oauth_device_codes (
+  id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  device_code_hash TEXT NOT NULL UNIQUE,
+  user_code_hash TEXT NOT NULL UNIQUE,
+  client_id TEXT NOT NULL,
+  workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
+  scopes TEXT[] NOT NULL DEFAULT '{}',
+  poll_interval_seconds INTEGER NOT NULL DEFAULT 5,
+  last_poll_at TIMESTAMPTZ,
+  verification_attempt_count INTEGER NOT NULL DEFAULT 0,
+  verification_locked_until TIMESTAMPTZ,
+  csrf_token_hash TEXT,
+  verification_session_hash TEXT,
+  verification_user_id UUID REFERENCES users(id) ON DELETE SET NULL,
+  approved_user_id UUID REFERENCES users(id) ON DELETE CASCADE,
+  approved_at TIMESTAMPTZ,
+  denied_at TIMESTAMPTZ,
+  consumed_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  expires_at TIMESTAMPTZ NOT NULL,
+
+  CONSTRAINT oauth_device_codes_poll_interval_positive
+    CHECK (poll_interval_seconds > 0),
+  CONSTRAINT oauth_device_codes_single_terminal_state
+    CHECK (
+      (approved_at IS NULL OR denied_at IS NULL)
+      AND (consumed_at IS NULL OR approved_at IS NOT NULL)
+    )
+);
+
+CREATE TABLE IF NOT EXISTS oauth_device_verification_attempts (
+  user_code_hash TEXT NOT NULL,
+  client_id TEXT NOT NULL DEFAULT '',
+  attempt_count INTEGER NOT NULL DEFAULT 0,
+  locked_until TIMESTAMPTZ,
+  first_attempt_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+
+  PRIMARY KEY (user_code_hash, client_id)
+);
+
 -- Sprint iterations (tracking work progress per sprint)
 CREATE TABLE IF NOT EXISTS sprint_iterations (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -582,6 +623,13 @@ CREATE INDEX IF NOT EXISTS idx_oauth_refresh_tokens_token_hash ON oauth_refresh_
 CREATE INDEX IF NOT EXISTS idx_oauth_refresh_tokens_family_id ON oauth_refresh_tokens(family_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_refresh_tokens_user_workspace ON oauth_refresh_tokens(user_id, workspace_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_refresh_tokens_expires_at ON oauth_refresh_tokens(expires_at);
+CREATE INDEX IF NOT EXISTS idx_oauth_device_codes_device_code_hash ON oauth_device_codes(device_code_hash);
+CREATE INDEX IF NOT EXISTS idx_oauth_device_codes_user_code_hash ON oauth_device_codes(user_code_hash);
+CREATE INDEX IF NOT EXISTS idx_oauth_device_codes_client_id ON oauth_device_codes(client_id);
+CREATE INDEX IF NOT EXISTS idx_oauth_device_codes_expires_at ON oauth_device_codes(expires_at);
+CREATE INDEX IF NOT EXISTS idx_oauth_device_verification_attempts_locked_until
+  ON oauth_device_verification_attempts(locked_until)
+  WHERE locked_until IS NOT NULL;
 
 -- Sprint iterations indexes
 CREATE INDEX IF NOT EXISTS idx_sprint_iterations_sprint_id ON sprint_iterations(sprint_id);

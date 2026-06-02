@@ -7,6 +7,8 @@ import { scopeRegistry } from '../platform/scopes/ScopeRegistry.js';
 
 export const AUTHORIZATION_REQUEST_TTL_MS = 10 * 60 * 1000;
 export const AUTHORIZATION_CODE_TTL_MS = 10 * 60 * 1000;
+export const DEVICE_CODE_TTL_MS = 15 * 60 * 1000;
+export const DEVICE_CODE_DEFAULT_INTERVAL_SECONDS = 5;
 export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 export const REFRESH_TOKEN_TTL_MS = 30 * 24 * 60 * 60 * 1000;
 
@@ -37,6 +39,20 @@ export function hashOAuthToken(token: string): string {
 
 export function generateAuthorizationCode(): string {
   return `pf_code_${crypto.randomBytes(32).toString('base64url')}`;
+}
+
+export function generateDeviceCode(): string {
+  return `pf_dc_${crypto.randomBytes(32).toString('base64url')}`;
+}
+
+export function generateUserCode(): string {
+  const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const characters = Array.from({ length: 8 }, () => {
+    const index = crypto.randomInt(0, alphabet.length);
+    return alphabet[index];
+  });
+
+  return `${characters.slice(0, 4).join('')}-${characters.slice(4).join('')}`;
 }
 
 export function generateAccessToken(): string {
@@ -166,5 +182,12 @@ export async function cleanupExpiredOAuthFlowArtifacts(
     `DELETE FROM oauth_refresh_tokens
      WHERE expires_at <= NOW()
         OR revoked_at <= NOW() - INTERVAL '30 days'`,
+  );
+
+  await queryable.query<never>(
+    `DELETE FROM oauth_device_codes
+     WHERE expires_at <= NOW()
+        OR consumed_at <= NOW() - INTERVAL '1 day'
+        OR denied_at <= NOW() - INTERVAL '1 day'`,
   );
 }

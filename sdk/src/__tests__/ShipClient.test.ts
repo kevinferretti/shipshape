@@ -110,6 +110,95 @@ describe('ShipClient', () => {
 
     await expect(client.me()).rejects.toBeInstanceOf(ShipHttpError);
   });
+
+  it('polls device login, honors slow_down interval, and stores the token', async () => {
+    const fetchMock = vi.fn(async (input: URL | RequestInfo) => {
+      const url = input instanceof URL ? input : new URL(String(input));
+      if (url.pathname === '/oauth/device/code') {
+        return jsonResponse({
+          device_code: 'pf_dc_test',
+          user_code: 'ABCD-EFGH',
+          verification_uri: 'https://ship.example.com/oauth/device/verify',
+          verification_uri_complete: 'https://ship.example.com/oauth/device/verify?user_code=ABCD-EFGH',
+          expires_in: 60,
+          interval: 1,
+        });
+      }
+
+      if (url.pathname === '/oauth/token' && fetchMock.mock.calls.length === 2) {
+        return jsonResponse({
+          error: 'authorization_pending',
+          error_description: 'Device authorization is pending',
+          interval: 1,
+        }, { status: 400 });
+      }
+
+      if (url.pathname === '/oauth/token' && fetchMock.mock.calls.length === 3) {
+        return jsonResponse({
+          error: 'slow_down',
+          error_description: 'Polling interval is too fast',
+          interval: 6,
+        }, { status: 400 });
+      }
+
+      if (url.pathname === '/api/v1/me') {
+        return jsonResponse({
+          app: { id: 'app-id', clientId: 'ship_oac_cli', name: 'CLI app' },
+          user: { id: 'user-id', email: 'cli@example.com', name: 'CLI User' },
+          workspace: { id: 'workspace-id', name: 'Workspace', role: 'admin' },
+          scopes: ['documents:read'],
+          token_id: 'token-id',
+          request_id: 'req_sdk_device_login',
+        });
+      }
+
+      return jsonResponse({
+        access_token: 'pf_at_device',
+        token_type: 'Bearer',
+        expires_in: 900,
+        scope: 'documents:read',
+        refresh_token: 'pf_rt_device',
+        refresh_token_expires_in: 2592000,
+        token_id: 'token-id',
+      });
+    });
+    const saved: unknown[] = [];
+    const sleeps: number[] = [];
+
+    const client = await ShipClient.deviceLogin({
+      baseUrl: 'https://ship.example.com',
+      clientId: 'ship_oac_cli',
+      scope: ['documents:read'],
+      fetch: fetchMock as unknown as typeof fetch,
+      tokenStore: {
+        async save(tokens) {
+          saved.push(tokens);
+        },
+      },
+      sleep: async (milliseconds) => {
+        sleeps.push(milliseconds);
+      },
+    });
+
+    expect(sleeps).toEqual([1000, 1000, 6000]);
+    expect(saved).toMatchObject([
+      {
+        accessToken: 'pf_at_device',
+        refreshToken: 'pf_rt_device',
+        tokenType: 'Bearer',
+        scope: ['documents:read'],
+        tokenId: 'token-id',
+      },
+    ]);
+    await expect(client.me()).resolves.toMatchObject({
+      user: { email: 'cli@example.com' },
+    });
+    expect(fetchMock.mock.calls.at(-1)?.[1]).toMatchObject({
+      headers: {
+        Authorization: 'Bearer pf_at_device',
+      },
+    });
+  });
 });
 
 function jsonResponse(body: unknown, init: { status?: number } = {}): Response {

@@ -12,6 +12,39 @@ export type ShipClientOptions = {
   fetch?: typeof fetch;
 };
 
+export type ShipTokenSet = {
+  accessToken: string;
+  refreshToken?: string;
+  tokenType: 'Bearer';
+  expiresAt: string;
+  scope: string[];
+  tokenId?: string;
+};
+
+export interface ITokenStore {
+  save(tokens: ShipTokenSet): Promise<void>;
+  load?(): Promise<ShipTokenSet | null>;
+  clear?(): Promise<void>;
+}
+
+export type DeviceLoginPrompt = {
+  userCode: string;
+  verificationUri: string;
+  verificationUriComplete: string;
+  expiresIn: number;
+  interval: number;
+};
+
+export type DeviceLoginOptions = {
+  baseUrl?: string;
+  clientId: string;
+  scope?: string[];
+  tokenStore: ITokenStore;
+  fetch?: typeof fetch;
+  onVerificationRequired?: (prompt: DeviceLoginPrompt) => void | Promise<void>;
+  sleep?: (milliseconds: number) => Promise<void>;
+};
+
 export type ShipMe = {
   app: {
     id: string;
