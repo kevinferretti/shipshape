@@ -251,6 +251,8 @@ codex_review:merge_request:
   tags:
     - shipshape-codex-auth
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^skip-codex-review\//'
+      when: never
     - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $CODEX_REVIEW_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
       when: on_success
     - when: never
@@ -281,6 +283,8 @@ codex_review_feedback:merge_request:
     - shipshape-codex-auth
   resource_group: codex-review-feedback
   rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^skip-codex-review\//'
+      when: never
     - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^codex\/issue-/'
       changes:
         paths:

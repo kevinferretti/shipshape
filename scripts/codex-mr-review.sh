@@ -224,9 +224,6 @@ Before concluding there are no findings:
 4. Inspect nearby callers and downstream consumers, not just the changed lines.
 5. Ask: “What would break in production if this assumption is wrong?”
 
-Human confirmation needed:
-List any ambiguity in the original request or implementation choice that a human should explicitly confirm before merge. If none, say “None.”
-
 Do not modify files and do not post to GitLab. This CI job will post your final answer.
 
 Return Markdown suitable for one GitLab merge request comment.

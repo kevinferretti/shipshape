@@ -36,6 +36,16 @@ If you find a bug or have a feature request:
 - Ensure CI checks pass
 - Be responsive to feedback
 
+### Automated Codex Review
+
+Merge requests targeting `main` receive an automated Codex review by default. For intentionally low-risk changes where the automated review would add noise, name the source branch with the `skip-codex-review/` prefix, for example:
+
+```bash
+git checkout -b skip-codex-review/docs-typo
+```
+
+This only skips the automated Codex review jobs. Normal CI, required approvals, and human review expectations still apply.
+
 ## Development Setup
 
 ```bash

@@ -1,0 +1,1617 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>OAuth Consent CSRF Lab</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --ink: #f5f0e8;
+        --muted: #bdb6a8;
+        --quiet: #8e897d;
+        --page: #090a0c;
+        --panel: #111319;
+        --panel-2: #171a20;
+        --line: rgba(245, 240, 232, 0.12);
+        --line-strong: rgba(245, 240, 232, 0.28);
+        --blue: #7eb6ff;
+        --green: #65e0a1;
+        --amber: #f0c76d;
+        --red: #ff7a7a;
+        --violet: #c7a7ff;
+        --steel: #93a4b8;
+        --radius: 24px;
+        --curve: cubic-bezier(0.32, 0.72, 0, 1);
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html {
+        min-height: 100%;
+        background: var(--page);
+      }
+
+      body {
+        min-height: 100%;
+        margin: 0;
+        color: var(--ink);
+        font-family:
+          "Plus Jakarta Sans",
+          "Aptos",
+          "Segoe UI",
+          ui-sans-serif,
+          system-ui,
+          sans-serif;
+        letter-spacing: 0;
+        background:
+          linear-gradient(120deg, rgba(126, 182, 255, 0.12), transparent 32%),
+          linear-gradient(245deg, rgba(101, 224, 161, 0.1), transparent 30%),
+          linear-gradient(180deg, #0d1016 0%, #08090c 100%);
+      }
+
+      body::before {
+        position: fixed;
+        inset: 0;
+        z-index: 0;
+        pointer-events: none;
+        content: "";
+        opacity: 0.05;
+        background-image:
+          linear-gradient(rgba(255, 255, 255, 0.9) 1px, transparent 1px),
+          linear-gradient(90deg, rgba(255, 255, 255, 0.9) 1px, transparent 1px);
+        background-size: 48px 48px;
+        mask-image: linear-gradient(to bottom, black, transparent 78%);
+      }
+
+      button,
+      input,
+      select {
+        font: inherit;
+      }
+
+      button {
+        cursor: pointer;
+      }
+
+      .app {
+        position: relative;
+        z-index: 1;
+        width: min(1540px, 100%);
+        margin: 0 auto;
+        padding: 28px;
+      }
+
+      .mast {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        gap: 24px;
+        align-items: end;
+        margin-bottom: 20px;
+      }
+
+      .eyebrow {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        width: fit-content;
+        padding: 7px 11px;
+        border: 1px solid rgba(245, 240, 232, 0.16);
+        border-radius: 999px;
+        color: var(--green);
+        background: rgba(101, 224, 161, 0.08);
+        font-size: 10px;
+        font-weight: 700;
+        letter-spacing: 0.18em;
+        text-transform: uppercase;
+      }
+
+      .pulse {
+        width: 7px;
+        height: 7px;
+        border-radius: 999px;
+        background: var(--green);
+        box-shadow: 0 0 0 5px rgba(101, 224, 161, 0.12);
+      }
+
+      h1 {
+        max-width: 920px;
+        margin: 15px 0 0;
+        font-size: clamp(40px, 7vw, 96px);
+        line-height: 0.92;
+        letter-spacing: 0;
+      }
+
+      .mast p {
+        max-width: 720px;
+        margin: 16px 0 0;
+        color: var(--muted);
+        font-size: 17px;
+        line-height: 1.55;
+      }
+
+      .scoreboard {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(150px, 1fr));
+        gap: 10px;
+        width: min(420px, 100%);
+      }
+
+      .metric {
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: rgba(17, 19, 25, 0.72);
+      }
+
+      .metric span {
+        display: block;
+        color: var(--quiet);
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .metric strong {
+        display: block;
+        margin-top: 7px;
+        font-size: 20px;
+        letter-spacing: 0;
+      }
+
+      .workspace {
+        display: grid;
+        grid-template-columns: minmax(280px, 0.8fr) minmax(420px, 1.45fr) minmax(300px, 0.9fr);
+        gap: 18px;
+        align-items: start;
+      }
+
+      .shell {
+        padding: 6px;
+        border: 1px solid rgba(245, 240, 232, 0.11);
+        border-radius: calc(var(--radius) + 8px);
+        background: rgba(255, 255, 255, 0.045);
+      }
+
+      .core {
+        min-height: 100%;
+        border: 1px solid rgba(245, 240, 232, 0.11);
+        border-radius: var(--radius);
+        background:
+          linear-gradient(180deg, rgba(255, 255, 255, 0.045), transparent 42%),
+          var(--panel);
+        box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.08);
+      }
+
+      .panel {
+        padding: 18px;
+      }
+
+      .panel-title {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 14px;
+      }
+
+      h2,
+      h3 {
+        margin: 0;
+        letter-spacing: 0;
+      }
+
+      h2 {
+        font-size: 20px;
+      }
+
+      h3 {
+        font-size: 15px;
+      }
+
+      .subtle {
+        margin: 8px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .pill-row {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 9px;
+        min-height: 42px;
+        padding: 10px 14px;
+        border: 1px solid rgba(245, 240, 232, 0.16);
+        border-radius: 999px;
+        color: var(--ink);
+        background: rgba(245, 240, 232, 0.06);
+        transition:
+          transform 520ms var(--curve),
+          border-color 520ms var(--curve),
+          background 520ms var(--curve);
+      }
+
+      .btn:hover {
+        transform: translateY(-1px);
+        border-color: rgba(245, 240, 232, 0.3);
+        background: rgba(245, 240, 232, 0.1);
+      }
+
+      .btn:active {
+        transform: scale(0.98);
+      }
+
+      .btn.primary {
+        color: #07100c;
+        border-color: rgba(101, 224, 161, 0.65);
+        background: var(--green);
+        font-weight: 800;
+      }
+
+      .btn.danger {
+        color: #160707;
+        border-color: rgba(255, 122, 122, 0.72);
+        background: var(--red);
+        font-weight: 800;
+      }
+
+      .btn.warn {
+        color: #151006;
+        border-color: rgba(240, 199, 109, 0.72);
+        background: var(--amber);
+        font-weight: 800;
+      }
+
+      .btn.ghost {
+        color: var(--muted);
+      }
+
+      .btn .mini-icon {
+        display: grid;
+        width: 24px;
+        height: 24px;
+        place-items: center;
+        border-radius: 999px;
+        background: rgba(0, 0, 0, 0.1);
+        transition: transform 520ms var(--curve);
+      }
+
+      .btn:hover .mini-icon {
+        transform: translateX(2px) translateY(-1px);
+      }
+
+      .step-stack {
+        display: grid;
+        gap: 10px;
+        margin-top: 14px;
+      }
+
+      .step {
+        display: grid;
+        grid-template-columns: 34px 1fr;
+        gap: 10px;
+        align-items: start;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.035);
+      }
+
+      .step-num {
+        display: grid;
+        width: 28px;
+        height: 28px;
+        place-items: center;
+        border-radius: 999px;
+        color: var(--quiet);
+        background: rgba(245, 240, 232, 0.08);
+        font-size: 12px;
+        font-weight: 800;
+      }
+
+      .step.active {
+        border-color: rgba(126, 182, 255, 0.42);
+        background: rgba(126, 182, 255, 0.08);
+      }
+
+      .step.success {
+        border-color: rgba(101, 224, 161, 0.45);
+        background: rgba(101, 224, 161, 0.08);
+      }
+
+      .step.fail {
+        border-color: rgba(255, 122, 122, 0.46);
+        background: rgba(255, 122, 122, 0.08);
+      }
+
+      .step strong {
+        display: block;
+        font-size: 13px;
+      }
+
+      .step p {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.4;
+      }
+
+      .control-block {
+        margin-top: 18px;
+        padding-top: 16px;
+        border-top: 1px solid var(--line);
+      }
+
+      .segmented {
+        display: grid;
+        grid-template-columns: repeat(3, 1fr);
+        gap: 6px;
+        padding: 5px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        background: rgba(0, 0, 0, 0.18);
+      }
+
+      .segmented button {
+        min-height: 36px;
+        border: 0;
+        border-radius: 999px;
+        color: var(--muted);
+        background: transparent;
+        transition:
+          transform 520ms var(--curve),
+          color 520ms var(--curve),
+          background 520ms var(--curve);
+      }
+
+      .segmented button[aria-pressed="true"] {
+        color: #07100c;
+        background: var(--green);
+        font-weight: 800;
+      }
+
+      .switches {
+        display: grid;
+        gap: 9px;
+        margin-top: 12px;
+      }
+
+      .switch {
+        display: grid;
+        grid-template-columns: 42px 1fr;
+        gap: 10px;
+        align-items: center;
+        padding: 10px;
+        border: 1px solid var(--line);
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.035);
+      }
+
+      .switch input {
+        width: 42px;
+        height: 24px;
+        appearance: none;
+        border: 1px solid rgba(245, 240, 232, 0.2);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.08);
+        transition:
+          background 520ms var(--curve),
+          border-color 520ms var(--curve);
+      }
+
+      .switch input::before {
+        display: block;
+        width: 18px;
+        height: 18px;
+        margin: 2px;
+        border-radius: 999px;
+        background: var(--quiet);
+        content: "";
+        transition:
+          transform 520ms var(--curve),
+          background 520ms var(--curve);
+      }
+
+      .switch input:checked {
+        border-color: rgba(101, 224, 161, 0.54);
+        background: rgba(101, 224, 161, 0.18);
+      }
+
+      .switch input:checked::before {
+        transform: translateX(18px);
+        background: var(--green);
+      }
+
+      .switch span {
+        color: var(--ink);
+        font-size: 13px;
+        font-weight: 700;
+      }
+
+      .switch small {
+        display: block;
+        margin-top: 2px;
+        color: var(--quiet);
+        font-size: 11px;
+        line-height: 1.35;
+      }
+
+      .stage {
+        overflow: hidden;
+      }
+
+      .stage-header {
+        display: flex;
+        gap: 10px;
+        align-items: center;
+        justify-content: space-between;
+        padding: 16px 18px;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .outcome {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-height: 34px;
+        padding: 7px 11px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        color: var(--muted);
+        background: rgba(255, 255, 255, 0.04);
+        font-size: 12px;
+        font-weight: 800;
+      }
+
+      .outcome.success {
+        color: var(--green);
+        border-color: rgba(101, 224, 161, 0.4);
+        background: rgba(101, 224, 161, 0.08);
+      }
+
+      .outcome.fail {
+        color: var(--red);
+        border-color: rgba(255, 122, 122, 0.42);
+        background: rgba(255, 122, 122, 0.08);
+      }
+
+      .browser-grid {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 12px;
+        padding: 18px;
+      }
+
+      .browser {
+        min-height: 242px;
+        overflow: hidden;
+        border: 1px solid var(--line);
+        border-radius: 20px;
+        background: #0d0f13;
+        transition:
+          transform 640ms var(--curve),
+          border-color 640ms var(--curve),
+          background 640ms var(--curve);
+      }
+
+      .browser.active {
+        transform: translateY(-4px);
+        border-color: rgba(126, 182, 255, 0.58);
+        background: #111723;
+      }
+
+      .browser.success {
+        border-color: rgba(101, 224, 161, 0.5);
+      }
+
+      .browser.fail {
+        border-color: rgba(255, 122, 122, 0.5);
+      }
+
+      .browser-bar {
+        display: flex;
+        gap: 6px;
+        align-items: center;
+        padding: 10px;
+        border-bottom: 1px solid var(--line);
+        background: rgba(255, 255, 255, 0.035);
+      }
+
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 999px;
+        background: rgba(245, 240, 232, 0.18);
+      }
+
+      .url {
+        min-width: 0;
+        margin-left: 4px;
+        overflow: hidden;
+        color: var(--muted);
+        font-size: 11px;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .browser-body {
+        padding: 14px;
+      }
+
+      .site-label {
+        display: inline-flex;
+        margin-bottom: 10px;
+        padding: 5px 8px;
+        border-radius: 999px;
+        color: var(--quiet);
+        background: rgba(255, 255, 255, 0.06);
+        font-size: 10px;
+        font-weight: 800;
+        letter-spacing: 0.12em;
+        text-transform: uppercase;
+      }
+
+      .screen-title {
+        margin: 0 0 8px;
+        font-size: 19px;
+        line-height: 1.1;
+      }
+
+      .screen-copy {
+        min-height: 54px;
+        margin: 0;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.45;
+      }
+
+      .mini-code {
+        display: grid;
+        gap: 5px;
+        margin-top: 12px;
+        padding: 10px;
+        border: 1px solid rgba(126, 182, 255, 0.18);
+        border-radius: 13px;
+        color: #c9dfff;
+        background: rgba(126, 182, 255, 0.07);
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 11px;
+        line-height: 1.35;
+      }
+
+      .network {
+        padding: 0 18px 18px;
+      }
+
+      .network-map {
+        width: 100%;
+        height: auto;
+        min-height: 170px;
+        border: 1px solid var(--line);
+        border-radius: 22px;
+        background: rgba(0, 0, 0, 0.16);
+      }
+
+      .route-line {
+        fill: none;
+        stroke: rgba(245, 240, 232, 0.18);
+        stroke-width: 4;
+        stroke-linecap: round;
+        transition: stroke 640ms var(--curve);
+      }
+
+      .route-line.active {
+        stroke: var(--blue);
+      }
+
+      .route-line.success {
+        stroke: var(--green);
+      }
+
+      .route-line.fail {
+        stroke: var(--red);
+      }
+
+      .node-circle {
+        fill: #151923;
+        stroke: rgba(245, 240, 232, 0.22);
+        stroke-width: 2;
+        transition:
+          fill 640ms var(--curve),
+          stroke 640ms var(--curve),
+          transform 640ms var(--curve);
+        transform-box: fill-box;
+        transform-origin: center;
+      }
+
+      .map-node.active .node-circle {
+        fill: rgba(126, 182, 255, 0.22);
+        stroke: var(--blue);
+        transform: scale(1.04);
+      }
+
+      .map-node.success .node-circle {
+        fill: rgba(101, 224, 161, 0.18);
+        stroke: var(--green);
+      }
+
+      .map-node.fail .node-circle {
+        fill: rgba(255, 122, 122, 0.18);
+        stroke: var(--red);
+      }
+
+      .map-label {
+        fill: var(--ink);
+        font-size: 15px;
+        font-weight: 800;
+      }
+
+      .map-sub {
+        fill: var(--muted);
+        font-size: 11px;
+      }
+
+      .packet {
+        opacity: 0;
+        fill: var(--blue);
+        transition: opacity 520ms var(--curve);
+      }
+
+      .packet.show {
+        opacity: 1;
+      }
+
+      .inspector-list {
+        display: grid;
+        gap: 9px;
+      }
+
+      .state-row {
+        display: grid;
+        grid-template-columns: 118px 1fr;
+        gap: 10px;
+        align-items: start;
+        padding: 10px 0;
+        border-bottom: 1px solid var(--line);
+      }
+
+      .state-row:last-child {
+        border-bottom: 0;
+      }
+
+      .state-row span {
+        color: var(--quiet);
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.1em;
+        text-transform: uppercase;
+      }
+
+      .state-row strong {
+        min-width: 0;
+        overflow-wrap: anywhere;
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 12px;
+        line-height: 1.4;
+      }
+
+      .badge {
+        display: inline-flex;
+        width: fit-content;
+        padding: 5px 8px;
+        border: 1px solid var(--line);
+        border-radius: 999px;
+        color: var(--muted);
+        background: rgba(255, 255, 255, 0.04);
+        font-size: 11px;
+        font-weight: 800;
+      }
+
+      .badge.ok {
+        color: var(--green);
+        border-color: rgba(101, 224, 161, 0.38);
+        background: rgba(101, 224, 161, 0.08);
+      }
+
+      .badge.bad {
+        color: var(--red);
+        border-color: rgba(255, 122, 122, 0.4);
+        background: rgba(255, 122, 122, 0.08);
+      }
+
+      .badge.warn {
+        color: var(--amber);
+        border-color: rgba(240, 199, 109, 0.4);
+        background: rgba(240, 199, 109, 0.08);
+      }
+
+      .lesson-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 12px;
+        margin-top: 18px;
+      }
+
+      .lesson {
+        padding: 14px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: rgba(255, 255, 255, 0.035);
+      }
+
+      .lesson strong {
+        display: block;
+        margin-bottom: 6px;
+        font-size: 13px;
+      }
+
+      .lesson p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.45;
+      }
+
+      .log {
+        display: grid;
+        gap: 8px;
+        max-height: 310px;
+        overflow: auto;
+        padding-right: 4px;
+      }
+
+      .log-entry {
+        display: grid;
+        grid-template-columns: 68px 1fr;
+        gap: 10px;
+        padding: 9px;
+        border: 1px solid var(--line);
+        border-radius: 14px;
+        background: rgba(255, 255, 255, 0.03);
+      }
+
+      .log-entry time {
+        color: var(--quiet);
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 11px;
+      }
+
+      .log-entry p {
+        margin: 0;
+        color: var(--muted);
+        font-size: 12px;
+        line-height: 1.38;
+      }
+
+      .callout {
+        margin-top: 14px;
+        padding: 13px;
+        border: 1px solid rgba(240, 199, 109, 0.32);
+        border-radius: 18px;
+        color: #f5dfad;
+        background: rgba(240, 199, 109, 0.075);
+        font-size: 12px;
+        line-height: 1.45;
+      }
+
+      .footer-actions {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        margin-top: 14px;
+      }
+
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        overflow: hidden;
+        clip: rect(0, 0, 0, 0);
+        white-space: nowrap;
+        border: 0;
+      }
+
+      @media (max-width: 1180px) {
+        .workspace {
+          grid-template-columns: 1fr;
+        }
+
+        .browser-grid,
+        .lesson-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+
+        .mast {
+          grid-template-columns: 1fr;
+        }
+      }
+
+      @media (max-width: 720px) {
+        .app {
+          padding: 16px;
+        }
+
+        h1 {
+          font-size: clamp(36px, 13vw, 58px);
+        }
+
+        .browser-grid,
+        .lesson-grid,
+        .scoreboard {
+          grid-template-columns: 1fr;
+        }
+
+        .stage-header,
+        .panel-title {
+          align-items: flex-start;
+          flex-direction: column;
+        }
+
+        .state-row {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main class="app">
+      <header class="mast">
+        <div>
+          <div class="eyebrow"><span class="pulse" aria-hidden="true"></span>Interactive Security Lab</div>
+          <h1>OAuth consent CSRF, felt in the browser.</h1>
+          <p>
+            Drive the vulnerable flow, watch Ship issue a victim-owned authorization code, then flip the hardening
+            switches and replay the exact same attack.
+          </p>
+        </div>
+        <div class="scoreboard" aria-label="Current lab score">
+          <div class="metric">
+            <span>Victim session</span>
+            <strong id="metric-session">Ready</strong>
+          </div>
+          <div class="metric">
+            <span>Attack status</span>
+            <strong id="metric-status">Idle</strong>
+          </div>
+        </div>
+      </header>
+
+      <section class="workspace" aria-label="OAuth CSRF interactive workspace">
+        <aside class="shell">
+          <div class="core panel">
+            <div class="panel-title">
+              <div>
+                <h2>Attack Driver</h2>
+                <p class="subtle">Click through the exploit one browser move at a time.</p>
+              </div>
+            </div>
+
+            <div class="pill-row">
+              <button class="btn danger" id="startAttack">
+                <span>1. Open attacker page</span>
+                <span class="mini-icon" aria-hidden="true">1</span>
+              </button>
+              <button class="btn warn" id="forgeConsent">
+                <span>2. Forge consent POST</span>
+                <span class="mini-icon" aria-hidden="true">2</span>
+              </button>
+              <button class="btn primary" id="exchangeCode">
+                <span>3. Exchange code</span>
+                <span class="mini-icon" aria-hidden="true">3</span>
+              </button>
+            </div>
+
+            <div class="control-block">
+              <h3>Cookie mode</h3>
+              <p class="subtle" id="cookieNote">SameSite=None sends the session on a cross-site POST.</p>
+              <div class="segmented" role="group" aria-label="SameSite cookie mode">
+                <button data-cookie="strict" aria-pressed="false">Strict</button>
+                <button data-cookie="lax" aria-pressed="false">Lax</button>
+                <button data-cookie="none" aria-pressed="true">None</button>
+              </div>
+            </div>
+
+            <div class="control-block">
+              <h3>Ship hardening switches</h3>
+              <div class="switches">
+                <label class="switch">
+                  <input type="checkbox" id="csrfToggle" />
+                  <span>CSRF token on consent POST <small>Attacker cannot read the token from Ship.</small></span>
+                </label>
+                <label class="switch">
+                  <input type="checkbox" id="bindingToggle" />
+                  <span>Server-stored auth request <small>Consent POST must reference a request bound to the session.</small></span>
+                </label>
+                <label class="switch">
+                  <input type="checkbox" id="redirectToggle" />
+                  <span>Exact redirect revalidation <small>Prevents callback swapping, but not consent CSRF alone.</small></span>
+                </label>
+                <label class="switch">
+                  <input type="checkbox" id="frameToggle" />
+                  <span>Frame blocking <small>Stops clickjacking around the consent screen.</small></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="footer-actions">
+              <button class="btn primary" id="applyFix">Apply safe OAuth shape</button>
+              <button class="btn ghost" id="honestFlow">Run honest user flow</button>
+              <button class="btn ghost" id="resetLab">Reset lab</button>
+            </div>
+
+            <div class="callout">
+              PKCE protects the token exchange. It does not prove the victim meant to approve the attacker app.
+            </div>
+          </div>
+        </aside>
+
+        <section class="shell stage">
+          <div class="core">
+            <div class="stage-header">
+              <div>
+                <h2>Browser Stage</h2>
+                <p class="subtle" id="stageNarration">A logged-in Ship user is browsing normally. No grant exists yet.</p>
+              </div>
+              <div class="outcome" id="outcomeBadge">No request</div>
+            </div>
+
+            <div class="browser-grid">
+              <article class="browser" id="attackerBrowser" aria-label="Attacker page">
+                <div class="browser-bar">
+                  <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+                  <span class="url">https://attacker.example/free-plugin</span>
+                </div>
+                <div class="browser-body">
+                  <span class="site-label">Attacker</span>
+                  <h3 class="screen-title" id="attackerTitle">Free productivity plugin</h3>
+                  <p class="screen-copy" id="attackerCopy">
+                    The page prepares an OAuth request for evil-plugin and a PKCE challenge the attacker controls.
+                  </p>
+                  <div class="mini-code" id="attackerCode">
+                    <span>client_id=evil-plugin</span>
+                    <span>scope=documents:read</span>
+                    <span>code_challenge=made_by_attacker</span>
+                  </div>
+                </div>
+              </article>
+
+              <article class="browser" id="shipBrowser" aria-label="Ship authorization server">
+                <div class="browser-bar">
+                  <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+                  <span class="url">https://ship.example/oauth/authorize</span>
+                </div>
+                <div class="browser-body">
+                  <span class="site-label">Ship</span>
+                  <h3 class="screen-title" id="shipTitle">Consent is waiting</h3>
+                  <p class="screen-copy" id="shipCopy">
+                    If Ship trusts cookies alone, a forged consent POST can look like the victim approved the app.
+                  </p>
+                  <div class="mini-code" id="shipCode">
+                    <span>session=victim-user</span>
+                    <span>csrf_token=missing</span>
+                    <span>grant=none</span>
+                  </div>
+                </div>
+              </article>
+
+              <article class="browser" id="callbackBrowser" aria-label="Attacker callback">
+                <div class="browser-bar">
+                  <span class="dot"></span><span class="dot"></span><span class="dot"></span>
+                  <span class="url">https://evil.example/callback</span>
+                </div>
+                <div class="browser-body">
+                  <span class="site-label">Callback</span>
+                  <h3 class="screen-title" id="callbackTitle">No code yet</h3>
+                  <p class="screen-copy" id="callbackCopy">
+                    When a code lands here, the attacker can exchange it because they chose the PKCE verifier.
+                  </p>
+                  <div class="mini-code" id="callbackCode">
+                    <span>code=none</span>
+                    <span>verifier=known_to_attacker</span>
+                    <span>access_token=none</span>
+                  </div>
+                </div>
+              </article>
+            </div>
+
+            <div class="network">
+              <svg class="network-map" viewBox="0 0 900 210" role="img" aria-labelledby="mapTitle mapDesc">
+                <title id="mapTitle">OAuth attack route map</title>
+                <desc id="mapDesc">Attacker, Ship, and callback nodes show request and token movement.</desc>
+                <path id="lineAuthorize" class="route-line" d="M160 85 C280 25, 360 25, 450 85" />
+                <path id="lineConsent" class="route-line" d="M450 105 C330 170, 250 170, 160 105" />
+                <path id="lineCallback" class="route-line" d="M500 95 C610 35, 705 35, 785 86" />
+                <path id="lineToken" class="route-line" d="M785 112 C650 185, 535 185, 470 120" />
+                <circle id="packet" class="packet" cx="160" cy="85" r="8" />
+                <g class="map-node" id="nodeAttacker">
+                  <circle class="node-circle" cx="130" cy="100" r="58" />
+                  <text class="map-label" x="130" y="96" text-anchor="middle">attacker</text>
+                  <text class="map-sub" x="130" y="116" text-anchor="middle">forges approval</text>
+                </g>
+                <g class="map-node" id="nodeShip">
+                  <circle class="node-circle" cx="450" cy="100" r="58" />
+                  <text class="map-label" x="450" y="96" text-anchor="middle">Ship</text>
+                  <text class="map-sub" x="450" y="116" text-anchor="middle">consent server</text>
+                </g>
+                <g class="map-node" id="nodeCallback">
+                  <circle class="node-circle" cx="780" cy="100" r="58" />
+                  <text class="map-label" x="780" y="96" text-anchor="middle">callback</text>
+                  <text class="map-sub" x="780" y="116" text-anchor="middle">gets code</text>
+                </g>
+              </svg>
+            </div>
+
+            <div class="lesson-grid" aria-label="Core lessons">
+              <div class="lesson">
+                <strong>Consent is the target</strong>
+                <p>The attacker wants Ship to record that the victim approved evil-plugin.</p>
+              </div>
+              <div class="lesson">
+                <strong>CSRF is about intent</strong>
+                <p>A valid session cookie says who the user is, not what they meant to submit.</p>
+              </div>
+              <div class="lesson">
+                <strong>PKCE is not enough</strong>
+                <p>If the attacker started the flow, they know the verifier for the issued code.</p>
+              </div>
+              <div class="lesson">
+                <strong>SameSite is not a design</strong>
+                <p>It helps, but OAuth launch paths often pressure teams to loosen cookie behavior.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <aside class="shell">
+          <div class="core panel">
+            <div class="panel-title">
+              <div>
+                <h2>State Inspector</h2>
+                <p class="subtle">The things the server believes after each click.</p>
+              </div>
+            </div>
+
+            <div class="inspector-list">
+              <div class="state-row">
+                <span>Cookie sent</span>
+                <strong id="stateCookie"><span class="badge ok">yes on cross-site POST</span></strong>
+              </div>
+              <div class="state-row">
+                <span>Auth request</span>
+                <strong id="stateRequest">none</strong>
+              </div>
+              <div class="state-row">
+                <span>CSRF token</span>
+                <strong id="stateCsrf"><span class="badge bad">not required</span></strong>
+              </div>
+              <div class="state-row">
+                <span>Grant</span>
+                <strong id="stateGrant">none</strong>
+              </div>
+              <div class="state-row">
+                <span>Auth code</span>
+                <strong id="stateCode">none</strong>
+              </div>
+              <div class="state-row">
+                <span>Access token</span>
+                <strong id="stateToken">none</strong>
+              </div>
+            </div>
+
+            <div class="control-block">
+              <h3>Event Log</h3>
+              <div class="log" id="eventLog" aria-live="polite"></div>
+            </div>
+          </div>
+        </aside>
+      </section>
+    </main>
+
+    <script>
+      const cookieModes = {
+        strict: {
+          label: "Strict",
+          postSent: false,
+          launchSent: false,
+          note: "Strict blocks cookies on cross-site OAuth launches and cross-site POSTs. Safer, but it can break app-initiated OAuth entry."
+        },
+        lax: {
+          label: "Lax",
+          postSent: false,
+          launchSent: true,
+          note: "Lax sends cookies on top-level GET navigation, but blocks cross-site POST. Good help, not a replacement for CSRF tokens."
+        },
+        none: {
+          label: "None",
+          postSent: true,
+          launchSent: true,
+          note: "None sends the session on a cross-site POST. Without CSRF, the forged approval can land as the victim."
+        }
+      };
+
+      const state = {
+        cookieMode: "none",
+        csrf: false,
+        binding: false,
+        redirect: false,
+        frame: false,
+        request: null,
+        csrfToken: null,
+        grant: null,
+        code: null,
+        token: null,
+        status: "Idle",
+        active: "none",
+        lines: {},
+        log: []
+      };
+
+      const els = {
+        metricSession: document.querySelector("#metric-session"),
+        metricStatus: document.querySelector("#metric-status"),
+        cookieNote: document.querySelector("#cookieNote"),
+        stageNarration: document.querySelector("#stageNarration"),
+        outcomeBadge: document.querySelector("#outcomeBadge"),
+        csrfToggle: document.querySelector("#csrfToggle"),
+        bindingToggle: document.querySelector("#bindingToggle"),
+        redirectToggle: document.querySelector("#redirectToggle"),
+        frameToggle: document.querySelector("#frameToggle"),
+        stateCookie: document.querySelector("#stateCookie"),
+        stateRequest: document.querySelector("#stateRequest"),
+        stateCsrf: document.querySelector("#stateCsrf"),
+        stateGrant: document.querySelector("#stateGrant"),
+        stateCode: document.querySelector("#stateCode"),
+        stateToken: document.querySelector("#stateToken"),
+        eventLog: document.querySelector("#eventLog"),
+        attackerBrowser: document.querySelector("#attackerBrowser"),
+        shipBrowser: document.querySelector("#shipBrowser"),
+        callbackBrowser: document.querySelector("#callbackBrowser"),
+        attackerTitle: document.querySelector("#attackerTitle"),
+        attackerCopy: document.querySelector("#attackerCopy"),
+        attackerCode: document.querySelector("#attackerCode"),
+        shipTitle: document.querySelector("#shipTitle"),
+        shipCopy: document.querySelector("#shipCopy"),
+        shipCode: document.querySelector("#shipCode"),
+        callbackTitle: document.querySelector("#callbackTitle"),
+        callbackCopy: document.querySelector("#callbackCopy"),
+        callbackCode: document.querySelector("#callbackCode"),
+        lineAuthorize: document.querySelector("#lineAuthorize"),
+        lineConsent: document.querySelector("#lineConsent"),
+        lineCallback: document.querySelector("#lineCallback"),
+        lineToken: document.querySelector("#lineToken"),
+        nodeAttacker: document.querySelector("#nodeAttacker"),
+        nodeShip: document.querySelector("#nodeShip"),
+        nodeCallback: document.querySelector("#nodeCallback"),
+        packet: document.querySelector("#packet")
+      };
+
+      function badge(text, kind) {
+        return `<span class="badge ${kind || ""}">${text}</span>`;
+      }
+
+      function nowStamp() {
+        const d = new Date();
+        return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      }
+
+      function log(message) {
+        state.log.unshift({ at: nowStamp(), message });
+        state.log = state.log.slice(0, 12);
+        render();
+      }
+
+      function codeBlock(lines) {
+        return lines.map((line) => `<span>${line}</span>`).join("");
+      }
+
+      function setCookieMode(mode) {
+        state.cookieMode = mode;
+        log(`Cookie mode set to SameSite=${cookieModes[mode].label}.`);
+        render();
+      }
+
+      function syncToggles() {
+        state.csrf = els.csrfToggle.checked;
+        state.binding = els.bindingToggle.checked;
+        state.redirect = els.redirectToggle.checked;
+        state.frame = els.frameToggle.checked;
+        render();
+      }
+
+      function resetLab({ silent = false } = {}) {
+        state.cookieMode = "none";
+        state.csrf = false;
+        state.binding = false;
+        state.redirect = false;
+        state.frame = false;
+        state.request = null;
+        state.csrfToken = null;
+        state.grant = null;
+        state.code = null;
+        state.token = null;
+        state.status = "Idle";
+        state.active = "none";
+        state.lines = {};
+        state.log = [];
+        els.csrfToggle.checked = false;
+        els.bindingToggle.checked = false;
+        els.redirectToggle.checked = false;
+        els.frameToggle.checked = false;
+        if (!silent) log("Lab reset to the deliberately vulnerable shape.");
+        render();
+      }
+
+      function startAttack() {
+        state.request = {
+          client: "evil-plugin",
+          redirect: "https://evil.example/callback",
+          scope: "documents:read",
+          challenge: "made_by_attacker",
+          bound: state.binding
+        };
+        state.grant = null;
+        state.code = null;
+        state.token = null;
+        state.status = cookieModes[state.cookieMode].launchSent ? "Authorize loaded" : "Strict login wall";
+        state.active = "authorize";
+        state.lines = { authorize: "active" };
+        if (state.csrf) {
+          state.csrfToken = "csrf_ship_page_8d1a";
+        }
+        const launchText = cookieModes[state.cookieMode].launchSent
+          ? "The browser sends the victim session to /oauth/authorize."
+          : "The victim session is not sent on the cross-site launch, so Ship shows login or loses context.";
+        log(`Attacker created an OAuth request for evil-plugin. ${launchText}`);
+        render();
+      }
+
+      function forgeConsent() {
+        if (!state.request) {
+          startAttack();
+        }
+
+        state.active = "consent";
+        state.lines = { authorize: "active", consent: "active" };
+
+        if (!cookieModes[state.cookieMode].postSent) {
+          state.status = "Attack blocked";
+          state.grant = null;
+          state.code = null;
+          state.token = null;
+          state.lines.consent = "fail";
+          log("Hidden consent POST arrived without the victim session cookie. Ship cannot treat it as the victim.");
+          render();
+          return;
+        }
+
+        if (state.csrf) {
+          state.status = "Attack blocked";
+          state.grant = null;
+          state.code = null;
+          state.token = null;
+          state.lines.consent = "fail";
+          log("Hidden consent POST failed: missing CSRF token from the real Ship consent page.");
+          render();
+          return;
+        }
+
+        if (state.binding && !state.request.bound) {
+          state.status = "Attack blocked";
+          state.grant = null;
+          state.code = null;
+          state.token = null;
+          state.lines.consent = "fail";
+          log("Consent POST failed: no server-stored authorization request was bound to this session.");
+          render();
+          return;
+        }
+
+        state.grant = {
+          user: "victim-user",
+          client: state.request.client,
+          scope: state.request.scope
+        };
+        state.code = "code_victim_4f9c";
+        state.status = "Code issued";
+        state.lines.consent = "success";
+        state.lines.callback = "success";
+        log("Ship recorded victim-user approved evil-plugin, then redirected an authorization code to evil.example.");
+        render();
+      }
+
+      function exchangeCode() {
+        if (!state.code) {
+          log("No authorization code exists yet. Forge or honestly approve consent first.");
+          render();
+          return;
+        }
+        state.active = "token";
+        state.lines.token = "success";
+        const client = state.grant ? state.grant.client : "calendar-sync";
+        const tokenPrefix = client === "evil-plugin" ? "atk_evil" : "atk_calendar";
+        state.token = `${tokenPrefix}_victim_docs`;
+        state.status = client === "evil-plugin" ? "Token stolen" : "Legit token";
+        log(
+          client === "evil-plugin"
+            ? "Token exchange succeeded. PKCE accepted because the attacker generated the code_challenge and knows the verifier."
+            : "Token exchange succeeded for the legitimate app after an intentional user approval."
+        );
+        render();
+      }
+
+      function applyFix() {
+        state.csrf = true;
+        state.binding = true;
+        state.redirect = true;
+        state.frame = true;
+        state.cookieMode = "lax";
+        els.csrfToggle.checked = true;
+        els.bindingToggle.checked = true;
+        els.redirectToggle.checked = true;
+        els.frameToggle.checked = true;
+        state.grant = null;
+        state.code = null;
+        state.token = null;
+        state.status = "Hardened";
+        state.active = "ship";
+        state.lines = {};
+        state.csrfToken = "csrf_ship_page_8d1a";
+        log("Safe shape applied: CSRF token, stored request binding, redirect revalidation, frame blocking, and SameSite=Lax.");
+        render();
+      }
+
+      function honestFlow() {
+        state.cookieMode = "lax";
+        state.csrf = true;
+        state.binding = true;
+        state.redirect = true;
+        state.frame = true;
+        els.csrfToggle.checked = true;
+        els.bindingToggle.checked = true;
+        els.redirectToggle.checked = true;
+        els.frameToggle.checked = true;
+        state.request = {
+          client: "calendar-sync",
+          redirect: "https://calendar.example/oauth/callback",
+          scope: "documents:read",
+          challenge: "made_by_calendar_app",
+          bound: true
+        };
+        state.csrfToken = "csrf_ship_page_8d1a";
+        state.grant = {
+          user: "victim-user",
+          client: "calendar-sync",
+          scope: "documents:read"
+        };
+        state.code = "code_calendar_81b2";
+        state.token = null;
+        state.status = "User approved";
+        state.active = "callback";
+        state.lines = { authorize: "success", consent: "success", callback: "success" };
+        log("Honest flow: user saw Ship's consent page, submitted the CSRF token, and Ship sent a code to the registered calendar callback.");
+        render();
+      }
+
+      function renderBrowsers() {
+        for (const browser of [els.attackerBrowser, els.shipBrowser, els.callbackBrowser]) {
+          browser.classList.remove("active", "success", "fail");
+        }
+        if (state.active === "authorize" || state.active === "consent") {
+          els.attackerBrowser.classList.add("active");
+          els.shipBrowser.classList.add(state.status === "Attack blocked" ? "fail" : "active");
+        } else if (state.active === "token") {
+          els.callbackBrowser.classList.add(state.token && state.token.startsWith("atk_evil") ? "success" : "active");
+        } else if (state.active === "callback") {
+          els.shipBrowser.classList.add("success");
+          els.callbackBrowser.classList.add("success");
+        } else if (state.active === "ship") {
+          els.shipBrowser.classList.add("active");
+        }
+
+        const req = state.request;
+        els.attackerTitle.textContent = req && req.client === "calendar-sync" ? "Calendar Sync app" : "Free productivity plugin";
+        els.attackerCopy.textContent =
+          req && req.client === "calendar-sync"
+            ? "A legitimate app starts OAuth and sends the user to Ship for visible consent."
+            : "The attacker prepares an OAuth request for evil-plugin and a PKCE challenge they control.";
+        els.attackerCode.innerHTML = codeBlock([
+          `client_id=${req ? req.client : "evil-plugin"}`,
+          `scope=${req ? req.scope : "documents:read"}`,
+          `code_challenge=${req ? req.challenge : "made_by_attacker"}`
+        ]);
+
+        if (state.status === "Attack blocked") {
+          els.shipTitle.textContent = "Ship rejects the forged POST";
+          els.shipCopy.textContent = state.csrf
+            ? "No CSRF token came from the rendered consent page, so the consent decision is not trusted."
+            : "The cross-site POST did not carry a usable victim session.";
+        } else if (state.grant && state.grant.client === "evil-plugin") {
+          els.shipTitle.textContent = "Ship grants evil-plugin";
+          els.shipCopy.textContent = "The server confused a browser cookie with intentional consent and created a victim-owned grant.";
+        } else if (state.grant) {
+          els.shipTitle.textContent = "Ship records real consent";
+          els.shipCopy.textContent = "The grant follows a stored authorization request and a consent POST with the CSRF token.";
+        } else if (state.csrf) {
+          els.shipTitle.textContent = "Consent page has a secret";
+          els.shipCopy.textContent = "The rendered page includes a CSRF token and a request handle bound to the victim session.";
+        } else {
+          els.shipTitle.textContent = "Consent is waiting";
+          els.shipCopy.textContent = "If Ship trusts cookies alone, a forged consent POST can look like the victim approved the app.";
+        }
+
+        els.shipCode.innerHTML = codeBlock([
+          `session=${cookieModes[state.cookieMode].postSent ? "victim-user" : "not_on_cross_site_post"}`,
+          `csrf_token=${state.csrf ? state.csrfToken || "required" : "not_required"}`,
+          `grant=${state.grant ? `${state.grant.user}->${state.grant.client}` : "none"}`
+        ]);
+
+        if (state.token) {
+          els.callbackTitle.textContent = state.token.startsWith("atk_evil") ? "Access token stolen" : "Legitimate app token";
+          els.callbackCopy.textContent = state.token.startsWith("atk_evil")
+            ? "The authorization code was valid, and the attacker knew the PKCE verifier."
+            : "The code and verifier belong to the app the user intentionally approved.";
+        } else if (state.code) {
+          els.callbackTitle.textContent = "Authorization code received";
+          els.callbackCopy.textContent = "The callback holds a code. The next click exchanges it at /oauth/token.";
+        } else {
+          els.callbackTitle.textContent = "No code yet";
+          els.callbackCopy.textContent = "When a code lands here, the attacker can exchange it because they chose the PKCE verifier.";
+        }
+
+        els.callbackCode.innerHTML = codeBlock([
+          `code=${state.code || "none"}`,
+          `verifier=${state.request && state.request.client === "calendar-sync" ? "calendar_app_secret" : "known_to_attacker"}`,
+          `access_token=${state.token || "none"}`
+        ]);
+      }
+
+      function renderMap() {
+        const lines = {
+          authorize: els.lineAuthorize,
+          consent: els.lineConsent,
+          callback: els.lineCallback,
+          token: els.lineToken
+        };
+        Object.values(lines).forEach((line) => line.classList.remove("active", "success", "fail"));
+        for (const [name, kind] of Object.entries(state.lines)) {
+          if (lines[name]) lines[name].classList.add(kind);
+        }
+        for (const node of [els.nodeAttacker, els.nodeShip, els.nodeCallback]) {
+          node.classList.remove("active", "success", "fail");
+        }
+        if (state.active === "authorize") {
+          els.nodeAttacker.classList.add("active");
+          els.nodeShip.classList.add("active");
+        } else if (state.active === "consent") {
+          els.nodeAttacker.classList.add("active");
+          els.nodeShip.classList.add(state.status === "Attack blocked" ? "fail" : "success");
+          if (state.code) els.nodeCallback.classList.add("success");
+        } else if (state.active === "token") {
+          els.nodeCallback.classList.add("success");
+          els.nodeShip.classList.add("success");
+        } else if (state.active === "callback") {
+          els.nodeShip.classList.add("success");
+          els.nodeCallback.classList.add("success");
+        } else if (state.active === "ship") {
+          els.nodeShip.classList.add("active");
+        }
+        els.packet.classList.toggle("show", state.active !== "none" && state.active !== "ship");
+        const packetPositions = {
+          authorize: [330, 48],
+          consent: [300, 158],
+          token: [630, 168],
+          callback: [650, 48]
+        };
+        const pos = packetPositions[state.active] || [160, 85];
+        els.packet.setAttribute("cx", pos[0]);
+        els.packet.setAttribute("cy", pos[1]);
+      }
+
+      function renderInspector() {
+        const mode = cookieModes[state.cookieMode];
+        els.metricSession.textContent = mode.postSent ? "Sent on POST" : "Blocked on POST";
+        els.metricStatus.textContent = state.status;
+        els.cookieNote.textContent = mode.note;
+
+        const cookieKind = mode.postSent ? "ok" : state.cookieMode === "strict" ? "warn" : "";
+        els.stateCookie.innerHTML = badge(
+          mode.postSent ? "yes on cross-site POST" : "no on cross-site POST",
+          cookieKind
+        );
+        els.stateRequest.textContent = state.request
+          ? `${state.request.client} -> ${state.request.redirect} (${state.request.scope})`
+          : "none";
+        els.stateCsrf.innerHTML = state.csrf
+          ? badge(state.csrfToken ? state.csrfToken : "required", "ok")
+          : badge("not required", "bad");
+        els.stateGrant.textContent = state.grant ? `${state.grant.user} approved ${state.grant.client}` : "none";
+        els.stateCode.textContent = state.code || "none";
+        els.stateToken.textContent = state.token || "none";
+
+        document.querySelectorAll("[data-cookie]").forEach((button) => {
+          button.setAttribute("aria-pressed", String(button.dataset.cookie === state.cookieMode));
+        });
+      }
+
+      function renderOutcome() {
+        els.outcomeBadge.classList.remove("success", "fail");
+        if (state.status === "Token stolen" || state.status === "Code issued") {
+          els.outcomeBadge.textContent = state.status === "Token stolen" ? "Exploit completed" : "Code leaked";
+          els.outcomeBadge.classList.add("success");
+        } else if (state.status === "Attack blocked") {
+          els.outcomeBadge.textContent = "Attack blocked";
+          els.outcomeBadge.classList.add("fail");
+        } else if (state.status === "User approved" || state.status === "Legit token") {
+          els.outcomeBadge.textContent = "Honest flow";
+          els.outcomeBadge.classList.add("success");
+        } else {
+          els.outcomeBadge.textContent = state.request ? state.status : "No request";
+        }
+
+        const narration = {
+          Idle: "A logged-in Ship user is browsing normally. No grant exists yet.",
+          "Authorize loaded": "The attacker has staged an OAuth request. The next move tries to submit consent without user intent.",
+          "Strict login wall": "Strict cookies blocked the launch session. This is safer for CSRF but rough for app-initiated OAuth.",
+          "Code issued": "Ship has created the sensitive thing: an authorization code for the victim and attacker app.",
+          "Token stolen": "The attacker turned the victim-owned authorization code into an access token.",
+          "Attack blocked": "Ship refused to treat the forged browser action as user consent.",
+          Hardened: "Hardening is on. Replay the forged POST and watch it fail.",
+          "User approved": "This is the safe path: the user saw the page and sent the CSRF token from Ship.",
+          "Legit token": "A token was issued after real consent, not a hidden cross-site submission."
+        };
+        els.stageNarration.textContent = narration[state.status] || narration.Idle;
+      }
+
+      function renderLog() {
+        if (!state.log.length) {
+          els.eventLog.innerHTML =
+            '<div class="log-entry"><time>ready</time><p>Start with the vulnerable default, or apply the safe OAuth shape first.</p></div>';
+          return;
+        }
+        els.eventLog.innerHTML = state.log
+          .map((entry) => `<div class="log-entry"><time>${entry.at}</time><p>${entry.message}</p></div>`)
+          .join("");
+      }
+
+      function render() {
+        els.csrfToggle.checked = state.csrf;
+        els.bindingToggle.checked = state.binding;
+        els.redirectToggle.checked = state.redirect;
+        els.frameToggle.checked = state.frame;
+        renderBrowsers();
+        renderMap();
+        renderInspector();
+        renderOutcome();
+        renderLog();
+      }
+
+      document.querySelectorAll("[data-cookie]").forEach((button) => {
+        button.addEventListener("click", () => setCookieMode(button.dataset.cookie));
+      });
+      els.csrfToggle.addEventListener("change", syncToggles);
+      els.bindingToggle.addEventListener("change", syncToggles);
+      els.redirectToggle.addEventListener("change", syncToggles);
+      els.frameToggle.addEventListener("change", syncToggles);
+      document.querySelector("#startAttack").addEventListener("click", startAttack);
+      document.querySelector("#forgeConsent").addEventListener("click", forgeConsent);
+      document.querySelector("#exchangeCode").addEventListener("click", exchangeCode);
+      document.querySelector("#applyFix").addEventListener("click", applyFix);
+      document.querySelector("#honestFlow").addEventListener("click", honestFlow);
+      document.querySelector("#resetLab").addEventListener("click", () => resetLab());
+
+      resetLab({ silent: true });
+    </script>
+  </body>
+</html>
