@@ -358,7 +358,7 @@ codex_issue_worker:
       bash "$trusted_worker"
 
 codex_issue_merge_labeler:
-  stage: audit
+  stage: build
   image: node:20-bookworm
   rules:
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -467,6 +467,8 @@ deploy_api:lite:
   extends: .lite_cd_rules
   needs:
     - build_api:lite
+    - job: codex_issue_merge_labeler
+      optional: true
   id_tokens:
     GITLAB_OIDC_TOKEN:
       aud: "$GITLAB_OIDC_AUDIENCE"
@@ -504,6 +506,8 @@ deploy_web:lite:
   extends: .lite_cd_rules
   needs:
     - verify:lite
+    - job: codex_issue_merge_labeler
+      optional: true
   id_tokens:
     GITLAB_OIDC_TOKEN:
       aud: "$GITLAB_OIDC_AUDIENCE"
@@ -568,6 +572,8 @@ deploy_audit_api:static:
   extends: .audit_api_deploy_rules
   needs:
     - build_audit_api:static
+    - job: codex_issue_merge_labeler
+      optional: true
   id_tokens:
     GITLAB_OIDC_TOKEN:
       aud: "$GITLAB_OIDC_AUDIENCE"
@@ -657,6 +663,8 @@ deploy:ovh:
   extends: .ovh_cd_rules
   needs:
     - verify:ovh
+    - job: codex_issue_merge_labeler
+      optional: true
   resource_group: shipshape-ovh-production
   environment:
     name: production
