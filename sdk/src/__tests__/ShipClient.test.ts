@@ -260,6 +260,90 @@ describe('ShipClient', () => {
     }));
   });
 
+  it('iterates webhook subscription pages until the cursor is exhausted', async () => {
+    const fetchMock = vi.fn(async (input: URL | RequestInfo) => {
+      const url = input instanceof URL ? input : new URL(String(input));
+
+      if (url.searchParams.get('cursor') === 'next-subscription-cursor') {
+        return jsonResponse({
+          data: [webhookSubscription({ id: 'subscription-id-2' })],
+          next_cursor: null,
+        });
+      }
+
+      return jsonResponse({
+        data: [webhookSubscription({ id: 'subscription-id-1' })],
+        next_cursor: 'next-subscription-cursor',
+      });
+    });
+    const client = new ShipClient({
+      baseUrl: 'https://ship.example.com',
+      token: 'pf_at_test',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const subscriptions: Array<{ id: string }> = [];
+    for await (const subscription of client.webhooks.iterate({ limit: 1 })) {
+      subscriptions.push(subscription);
+    }
+
+    expect(subscriptions.map((subscription) => subscription.id)).toEqual([
+      'subscription-id-1',
+      'subscription-id-2',
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const firstUrl = fetchMock.mock.calls[0]?.[0] as URL;
+    const secondUrl = fetchMock.mock.calls[1]?.[0] as URL;
+    expect(firstUrl.pathname).toBe('/api/v1/webhooks');
+    expect(firstUrl.searchParams.get('limit')).toBe('1');
+    expect(firstUrl.searchParams.has('cursor')).toBe(false);
+    expect(secondUrl.pathname).toBe('/api/v1/webhooks');
+    expect(secondUrl.searchParams.get('limit')).toBe('1');
+    expect(secondUrl.searchParams.get('cursor')).toBe('next-subscription-cursor');
+  });
+
+  it('iterates webhook delivery pages until the cursor is exhausted', async () => {
+    const fetchMock = vi.fn(async (input: URL | RequestInfo) => {
+      const url = input instanceof URL ? input : new URL(String(input));
+
+      if (url.searchParams.get('cursor') === 'next-delivery-cursor') {
+        return jsonResponse({
+          data: [webhookDelivery({ id: 'delivery-id-2' })],
+          next_cursor: null,
+        });
+      }
+
+      return jsonResponse({
+        data: [webhookDelivery({ id: 'delivery-id-1' })],
+        next_cursor: 'next-delivery-cursor',
+      });
+    });
+    const client = new ShipClient({
+      baseUrl: 'https://ship.example.com',
+      token: 'pf_at_test',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    const deliveries: Array<{ id: string }> = [];
+    for await (const delivery of client.webhooks.iterateDeliveries({ limit: 1 })) {
+      deliveries.push(delivery);
+    }
+
+    expect(deliveries.map((delivery) => delivery.id)).toEqual([
+      'delivery-id-1',
+      'delivery-id-2',
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const firstUrl = fetchMock.mock.calls[0]?.[0] as URL;
+    const secondUrl = fetchMock.mock.calls[1]?.[0] as URL;
+    expect(firstUrl.pathname).toBe('/api/v1/webhooks/deliveries');
+    expect(firstUrl.searchParams.get('limit')).toBe('1');
+    expect(firstUrl.searchParams.has('cursor')).toBe(false);
+    expect(secondUrl.pathname).toBe('/api/v1/webhooks/deliveries');
+    expect(secondUrl.searchParams.get('limit')).toBe('1');
+    expect(secondUrl.searchParams.get('cursor')).toBe('next-delivery-cursor');
+  });
+
   it('maps public ApiError responses to typed SDK errors', async () => {
     const fetchMock = vi.fn(async () => jsonResponse({
       code: 'forbidden',

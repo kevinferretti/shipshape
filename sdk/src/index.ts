@@ -3,6 +3,7 @@ export { DocumentsClient } from './documents/DocumentsClient.js';
 export { IssuesClient } from './issues/IssuesClient.js';
 export { SprintsClient } from './sprints/SprintsClient.js';
 export { WebhooksClient } from './webhooks/WebhooksClient.js';
+export { paginateCursor } from './pagination.js';
 export { verifyWebhook } from './webhooks.js';
 export {
   SHIP_API_ERROR_CODES,
@@ -38,6 +39,7 @@ export type {
   ListSprintsResponse,
   ListWebhookDeliveriesOptions,
   ListWebhookDeliveriesResponse,
+  ListWebhookSubscriptionsOptions,
   ListWebhookSubscriptionsResponse,
   ShipClientOptions,
   ShipBelongsToEntry,
@@ -57,5 +59,9 @@ export type {
   WebhookDeliveryStatus,
   WebhookEventType,
 } from './types.js';
+export type {
+  CursorPage,
+  CursorPageOptions,
+} from './pagination.js';
 export { SUPPORTED_WEBHOOK_EVENT_TYPES } from './types.js';
 export type { VerifyWebhookOptions } from './webhooks.js';

@@ -1,4 +1,5 @@
 import type { ShipClient } from '../ShipClient.js';
+import { paginateCursor } from '../pagination.js';
 import type {
   CreatedShipWebhookSubscription,
   CreateWebhookSubscriptionInput,
@@ -7,6 +8,7 @@ import type {
   ListWebhookSubscriptionsOptions,
   ListWebhookSubscriptionsResponse,
   ShipWebhookDelivery,
+  ShipWebhookSubscription,
 } from '../types.js';
 
 export class WebhooksClient {
@@ -24,6 +26,10 @@ export class WebhooksClient {
     }
 
     return this.client.request<ListWebhookSubscriptionsResponse>('GET', '/webhooks', { query });
+  }
+
+  iterate(options: ListWebhookSubscriptionsOptions = {}): AsyncGenerator<ShipWebhookSubscription, void, unknown> {
+    return paginateCursor(options, (pageOptions) => this.list(pageOptions));
   }
 
   async create(input: CreateWebhookSubscriptionInput): Promise<CreatedShipWebhookSubscription> {
@@ -46,6 +52,10 @@ export class WebhooksClient {
     }
 
     return this.client.request<ListWebhookDeliveriesResponse>('GET', '/webhooks/deliveries', { query });
+  }
+
+  iterateDeliveries(options: ListWebhookDeliveriesOptions = {}): AsyncGenerator<ShipWebhookDelivery, void, unknown> {
+    return paginateCursor(options, (pageOptions) => this.listDeliveries(pageOptions));
   }
 
   async replayDelivery(id: string): Promise<ShipWebhookDelivery> {
