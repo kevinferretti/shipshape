@@ -11,7 +11,7 @@ type RevealedSecret =
 
 const PUBLIC_SCOPES = ['documents:read', 'documents:write', 'webhooks:manage'];
 const WEBHOOK_EVENTS = ['document.created'];
-const REPLAYABLE_DELIVERY_STATUSES = ['failed', 'dlq'] as const;
+const REPLAYABLE_DELIVERY_STATUSES: DeveloperWebhookDelivery['status'][] = ['failed', 'dlq'];
 const inputClassName = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-accent';
 
 export function DeveloperPortalPage() {
@@ -41,7 +41,7 @@ export function DeveloperPortalPage() {
     const [appsRes, webhooksRes, deliveriesRes] = await Promise.all([
       api.developer.oauthApps.list(),
       api.developer.webhooks.list(),
-      api.developer.webhooks.listDeliveries({ limit: 50, statuses: [...REPLAYABLE_DELIVERY_STATUSES] }),
+      api.developer.webhooks.listDeliveries({ limit: 50 }),
     ]);
 
     if (appsRes.success && appsRes.data) setApps(appsRes.data.apps);
@@ -142,6 +142,8 @@ export function DeveloperPortalPage() {
   }
 
   async function handleReplay(delivery: DeveloperWebhookDelivery) {
+    if (!isReplayableDelivery(delivery)) return;
+
     const response = await api.developer.webhooks.replayDelivery(delivery.id);
     if (!response.success || !response.data) {
       showToast(response.error?.message || 'Failed to replay delivery', 'error');
@@ -364,7 +366,7 @@ function DeliveriesTab({
                 <td className="px-4 py-3">
                   <button
                     type="button"
-                    disabled={delivery.status === 'pending'}
+                    disabled={!isReplayableDelivery(delivery)}
                     onClick={() => onReplay(delivery)}
                     className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30 disabled:cursor-not-allowed disabled:opacity-50"
                   >
@@ -615,6 +617,10 @@ function formatDate(value: string): string {
     hour: 'numeric',
     minute: '2-digit',
   }).format(new Date(value));
+}
+
+function isReplayableDelivery(delivery: DeveloperWebhookDelivery): boolean {
+  return REPLAYABLE_DELIVERY_STATUSES.includes(delivery.status);
 }
 
 function withoutSecret(app: DeveloperOAuthApp & { client_secret?: string; warning?: string }): DeveloperOAuthApp {

@@ -70,23 +70,42 @@ describe('DeveloperPortalPage', () => {
     mocks.webhooksListDeliveries.mockResolvedValue({
       success: true,
       data: {
-        deliveries: [{
-          id: 'delivery-1',
-          webhook_subscription_id: 'subscription-1',
-          webhook_event_id: 'event-1',
-          event_type: 'document.created',
-          signing_secret_version: 1,
-          attempt_number: 1,
-          status: 'dlq',
-          request_url: 'https://hooks.example.com/ship',
-          response_status: 400,
-          response_excerpt: 'bad request',
-          error_message: null,
-          latency_ms: 12,
-          attempted_at: new Date().toISOString(),
-          next_attempt_at: null,
-          completed_at: new Date().toISOString(),
-        }],
+        deliveries: [
+          {
+            id: 'delivery-1',
+            webhook_subscription_id: 'subscription-1',
+            webhook_event_id: 'event-1',
+            event_type: 'document.created',
+            signing_secret_version: 1,
+            attempt_number: 1,
+            status: 'dlq',
+            request_url: 'https://hooks.example.com/ship',
+            response_status: 400,
+            response_excerpt: 'bad request',
+            error_message: null,
+            latency_ms: 12,
+            attempted_at: new Date().toISOString(),
+            next_attempt_at: null,
+            completed_at: new Date().toISOString(),
+          },
+          {
+            id: 'delivery-2',
+            webhook_subscription_id: 'subscription-1',
+            webhook_event_id: 'event-2',
+            event_type: 'document.created',
+            signing_secret_version: 1,
+            attempt_number: 1,
+            status: 'success',
+            request_url: 'https://hooks.example.com/ship',
+            response_status: 202,
+            response_excerpt: 'accepted',
+            error_message: null,
+            latency_ms: 10,
+            attempted_at: new Date().toISOString(),
+            next_attempt_at: null,
+            completed_at: new Date().toISOString(),
+          },
+        ],
       },
     });
   });
@@ -193,11 +212,17 @@ describe('DeveloperPortalPage', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Delivery Log' }));
     expect(mocks.webhooksListDeliveries).toHaveBeenCalledWith({
       limit: 50,
-      statuses: ['failed', 'dlq'],
     });
-    fireEvent.click(await screen.findByRole('button', { name: 'Replay' }));
+    expect(await screen.findByText('success')).toBeInTheDocument();
+    expect(screen.getByText('202')).toBeInTheDocument();
+    const replayButtons = screen.getAllByRole('button', { name: 'Replay' });
+    expect(replayButtons[1]).toBeDisabled();
+    fireEvent.click(replayButtons[0]);
 
     await waitFor(() => expect(mocks.webhooksReplayDelivery).toHaveBeenCalledWith('delivery-1'));
-    expect(await screen.findByText('success')).toBeInTheDocument();
+    await waitFor(() => {
+      expect(screen.getAllByRole('button', { name: 'Replay' })).toHaveLength(2);
+      expect(screen.getAllByRole('button', { name: 'Replay' })[0]).toBeDisabled();
+    });
   });
 });
