@@ -285,7 +285,7 @@ codex_review_feedback:merge_request:
   rules:
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^skip-codex-review\//'
       when: never
-    - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^codex\/issue-/'
+    - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
       changes:
         paths:
           - .gitlab-ci.yml
@@ -295,7 +295,7 @@ codex_review_feedback:merge_request:
           - scripts/codex-mr-feedback-worker.sh
           - scripts/codex-skill-prd-gaps.sh
       when: never
-    - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main" && $CI_MERGE_REQUEST_SOURCE_BRANCH_NAME =~ /^codex\/issue-/'
+    - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $CODEX_REVIEW_ENABLED == "true" && $CODEX_REVIEW_FIXUP_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
       when: on_success
     - when: never
   variables:
