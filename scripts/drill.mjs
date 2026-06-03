@@ -20,6 +20,8 @@ const timings = [];
 const runId = `${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
 const databaseUrl = process.env.DATABASE_URL;
 const pnpmBin = process.env.SHIP_PNPM_BIN ?? 'pnpm';
+const cliCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_CLI_TIMEOUT_MS, 30_000);
+const tailCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_TAIL_TIMEOUT_MS, 20_000);
 
 if (!databaseUrl) {
   console.error('DATABASE_URL is required for `pnpm drill ttfe`.');
@@ -109,7 +111,11 @@ try {
       }
     });
 
-    const result = await waitForChild(login, { redact: true });
+    const result = await waitForChild(login, {
+      label: 'ship login device flow',
+      redact: true,
+      timeoutMs: cliCommandTimeoutMs,
+    });
     if (result.code !== 0) {
       throw new Error(`ship login failed: ${result.stderr || result.stdout}`);
     }
@@ -183,12 +189,18 @@ try {
           ...process.env,
           SHIP_TOKEN_STORE_PATH: tokenPath,
         },
+        label: 'ship docs create',
+        timeoutMs: cliCommandTimeoutMs,
       },
     );
     return JSON.parse(result.stdout);
   });
 
-  const tailResult = await timed('run ship webhooks tail', () => waitForChild(tailProcess, { redact: true }));
+  const tailResult = await timed('run ship webhooks tail', () => waitForChild(tailProcess, {
+    label: 'ship webhooks tail',
+    redact: true,
+    timeoutMs: tailCommandTimeoutMs,
+  }));
   tailProcess = undefined;
   if (tailResult.code !== 0) {
     throw new Error(`ship webhooks tail failed: ${tailResult.stderr || tailResult.stdout}`);
@@ -460,7 +472,11 @@ async function runCommand(commandName, args, options = {}) {
     env: { ...(options.env ?? process.env), TMPDIR: normalizedTmpdir() },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const result = await waitForChild(child, { redact: options.redact ?? false });
+  const result = await waitForChild(child, {
+    label: options.label ?? `${commandName} ${args.join(' ')}`,
+    redact: options.redact ?? false,
+    timeoutMs: options.timeoutMs,
+  });
   if (result.code !== 0) {
     throw new Error(`${commandName} ${args.join(' ')} failed: ${result.stderr || result.stdout}`);
   }
@@ -470,6 +486,9 @@ async function runCommand(commandName, args, options = {}) {
 function waitForChild(child, options = {}) {
   let stdout = '';
   let stderr = '';
+  let timedOut = false;
+  let timeoutHandle;
+  let killHandle;
   child.stdout.setEncoding('utf8');
   child.stderr.setEncoding('utf8');
   child.stdout.on('data', (chunk) => {
@@ -480,8 +499,25 @@ function waitForChild(child, options = {}) {
     stderr += chunk;
     if (!options.redact) process.stderr.write(chunk);
   });
+  if (options.timeoutMs) {
+    timeoutHandle = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGTERM');
+      killHandle = setTimeout(() => {
+        child.kill('SIGKILL');
+      }, 2_000);
+    }, options.timeoutMs);
+  }
   return new Promise((resolve) => {
-    child.on('close', (code) => resolve({ code, stdout, stderr }));
+    child.on('close', (code, signal) => {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
+      if (killHandle) clearTimeout(killHandle);
+      if (timedOut) {
+        const label = options.label ?? 'child process';
+        stderr = `${stderr}${stderr ? '\n' : ''}${label} timed out after ${options.timeoutMs}ms`;
+      }
+      resolve({ code: timedOut ? 124 : code, signal, stdout, stderr });
+    });
   });
 }
 
@@ -491,6 +527,15 @@ function delay(milliseconds) {
 
 function normalizedTmpdir() {
   return tmpdir().replace(/^"|"$/g, '');
+}
+
+function parsePositiveInteger(value, fallback) {
+  if (value === undefined || value === '') return fallback;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`Expected a positive integer, received: ${value}`);
+  }
+  return parsed;
 }
 
 function closeServer(server) {

@@ -407,6 +407,7 @@ verify:sdk_footprint:
 verify:ttfe:
   stage: verify
   image: node:20-bookworm
+  timeout: 15m
   services:
     - name: postgres:16
       alias: postgres
