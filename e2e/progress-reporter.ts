@@ -6,6 +6,8 @@
  *
  * Progress file: test-results/progress.jsonl
  * Error logs: test-results/errors/{test-file}.log
+ *
+ * Set AUDIT_PLAYWRIGHT_PROGRESS_DIR to isolate reporter output for sharded runs.
  */
 
 import type {
@@ -28,7 +30,7 @@ interface ProgressEntry {
   error?: string;
 }
 
-const RESULTS_DIR = 'test-results';
+const RESULTS_DIR = process.env.AUDIT_PLAYWRIGHT_PROGRESS_DIR || 'test-results';
 const PROGRESS_FILE = path.join(RESULTS_DIR, 'progress.jsonl');
 const ERRORS_DIR = path.join(RESULTS_DIR, 'errors');
 

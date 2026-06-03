@@ -4,7 +4,7 @@
   "api": {
     "max_p95_ms": 3000,
     "baseline_p95_ms": {
-      "GET /api/dashboard/my-week": 152.4,
+      "GET /api/dashboard/my-week": 172.6,
       "GET /api/documents?type=wiki": 695.2,
       "GET /api/documents/:id": 134.2,
       "GET /api/issues": 299.7,

@@ -391,6 +391,7 @@ async function runStructuredPlaywright({ run }) {
           AUDIT_PLAYWRIGHT_JSON_OUTPUT: outputPath,
           AUDIT_PLAYWRIGHT_HTML_OUTPUT: htmlOutputPath,
           AUDIT_PLAYWRIGHT_WORKERS: String(e2eWorkersPerShard),
+          AUDIT_PLAYWRIGHT_RUN: String(run),
         },
         maxBuffer: 50 * 1024 * 1024,
         ...timeoutOption(e2eCommandTimeoutMs),
@@ -429,6 +430,7 @@ async function runStructuredPlaywright({ run }) {
     const shardIndex = index + 1;
     const outputPath = path.join(runDir, `e2e-test-run-${run}-shard-${shardIndex}-of-${shardCount}.json`);
     const htmlOutputPath = path.join(runDir, `playwright-report-run-${run}-shard-${shardIndex}-of-${shardCount}`);
+    const progressDir = path.join('test-results', `run-${run}-shard-${shardIndex}-of-${shardCount}`);
     return {
       shard: `${shardIndex}/${shardCount}`,
       json_output_file: relativeRepo(outputPath),
@@ -441,6 +443,10 @@ async function runStructuredPlaywright({ run }) {
           AUDIT_PLAYWRIGHT_HTML_OUTPUT: htmlOutputPath,
           AUDIT_PLAYWRIGHT_WORKERS: String(e2eWorkersPerShard),
           AUDIT_PLAYWRIGHT_SKIP_GLOBAL_SETUP: 'true',
+          AUDIT_PLAYWRIGHT_RUN: String(run),
+          AUDIT_PLAYWRIGHT_SHARD_INDEX: String(shardIndex),
+          AUDIT_PLAYWRIGHT_SHARD_TOTAL: String(shardCount),
+          AUDIT_PLAYWRIGHT_PROGRESS_DIR: progressDir,
         },
         maxBuffer: 50 * 1024 * 1024,
         ...timeoutOption(e2eCommandTimeoutMs),
@@ -1245,7 +1251,16 @@ function buildTestCommandMatrix({
         ? `${e2eBaseCommand} --shard=<1..${e2eShardCount}>/${e2eShardCount}`
         : e2eBaseCommand,
       scope: e2eScope,
-      env: ['AUDIT_PLAYWRIGHT_JSON_OUTPUT', 'AUDIT_PLAYWRIGHT_HTML_OUTPUT', 'AUDIT_PLAYWRIGHT_WORKERS', 'AUDIT_PLAYWRIGHT_SHARDS'],
+      env: [
+        'AUDIT_PLAYWRIGHT_JSON_OUTPUT',
+        'AUDIT_PLAYWRIGHT_HTML_OUTPUT',
+        'AUDIT_PLAYWRIGHT_WORKERS',
+        'AUDIT_PLAYWRIGHT_SHARDS',
+        'AUDIT_PLAYWRIGHT_RUN',
+        'AUDIT_PLAYWRIGHT_SHARD_INDEX',
+        'AUDIT_PLAYWRIGHT_SHARD_TOTAL',
+        'AUDIT_PLAYWRIGHT_PROGRESS_DIR',
+      ],
       shards: includeE2E ? e2eShardCount : null,
       total_worker_budget: includeE2E ? e2eWorkerCount : null,
       workers_per_shard: includeE2E ? e2eWorkersPerShard : null,

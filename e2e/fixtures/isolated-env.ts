@@ -286,7 +286,7 @@ async function startExternalPostgresDatabase(
   const adminUrl = new URL(baseDatabaseUrl);
   adminUrl.pathname = '/postgres';
   const baseName = new URL(baseDatabaseUrl).pathname.replace(/^\//, '') || 'ship_e2e';
-  const uniqueName = normalizeDatabaseName(`${baseName}_${process.env.CI_JOB_ID || process.pid}_${workerIndex}`);
+  const uniqueName = buildExternalPostgresDatabaseName(baseName, workerIndex);
   const workerUrl = new URL(baseDatabaseUrl);
   workerUrl.pathname = `/${uniqueName}`;
   const adminPool = new Pool({ connectionString: adminUrl.toString() });
@@ -312,6 +312,20 @@ async function startExternalPostgresDatabase(
       }
     },
   };
+}
+
+function buildExternalPostgresDatabaseName(baseName: string, workerIndex: number): string {
+  const normalizedBase = normalizeDatabaseName(baseName).replace(/^_+|_+$/g, '') || 'ship_e2e';
+  const shardIndex = process.env.AUDIT_PLAYWRIGHT_SHARD_INDEX || process.env.AUDIT_PLAYWRIGHT_SHARD_ID;
+  const identityParts = [
+    process.env.CI_JOB_ID || String(process.pid),
+    process.env.AUDIT_PLAYWRIGHT_RUN ? `r${process.env.AUDIT_PLAYWRIGHT_RUN}` : null,
+    shardIndex ? `s${shardIndex}` : null,
+    `w${workerIndex}`,
+  ].filter((part): part is string => Boolean(part));
+  const suffix = normalizeDatabaseName(identityParts.join('_'));
+  const maxBaseLength = Math.max(1, 63 - suffix.length - 1);
+  return `${normalizedBase.slice(0, maxBaseLength)}_${suffix}`.slice(0, 63);
 }
 
 function normalizeDatabaseName(value: string): string {
