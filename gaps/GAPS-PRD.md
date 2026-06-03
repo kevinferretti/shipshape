@@ -222,11 +222,11 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **PRD expectation:** TTFE runtime in CI P95 < 60s, clean-machine docs-only <= 30 min, and 0 flakes over 20 consecutive CI runs.
 
-**Current evidence:** `scripts/drill.mjs` records per-stage timings but does not fail on total elapsed > 60s and does not run repeated flake checks.
+**Current evidence:** `scripts/drill.mjs` records per-stage timings, records total elapsed milliseconds, and fails when total elapsed meets or exceeds `SHIP_TTFE_MAX_ELAPSED_MS` (default `60000`). `.gitlab-ci.yml` sets the CI threshold, declares `retry: 0`, archives `artifacts/ttfe-drill.log` and `artifacts/ttfe-drill.json`, and documents a zero-automatic-retry flake policy in the job log. The JSON artifact records the threshold check and flake policy.
 
-**Gap:** Timing is observed, not enforced.
+**Gap:** Historical P95 and 20-consecutive-run flake evidence still has to be collected from CI history; the per-run gate is enforced.
 
-**Needed:** Add total and stage thresholds, artifact output, and a repeated-run stability job or documented evidence.
+**Needed:** Keep the per-run threshold gate required for PRs and publish 20-run CI stability evidence when enough TTFE job history exists.
 
 ### 21. Mandatory Playwright negative PKCE case is missing
 

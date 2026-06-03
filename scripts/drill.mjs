@@ -18,10 +18,12 @@ if (command !== 'ttfe') {
 
 const timings = [];
 const runId = `${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
+const drillStartedAtMs = performance.now();
 const databaseUrl = process.env.DATABASE_URL;
 const pnpmBin = process.env.SHIP_PNPM_BIN ?? 'pnpm';
 const cliCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_CLI_TIMEOUT_MS, 30_000);
 const tailCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_TAIL_TIMEOUT_MS, 20_000);
+const maxElapsedMs = parsePositiveInteger(process.env.SHIP_TTFE_MAX_ELAPSED_MS, 60_000);
 const evidencePath = process.env.SHIP_TTFE_EVIDENCE_PATH;
 
 if (!databaseUrl) {
@@ -252,7 +254,18 @@ try {
   await rm(tempDir, { recursive: true, force: true });
   tempDir = undefined;
 
+  const totalElapsedMs = getTotalElapsedMs();
+  recordCheck('total_elapsed_threshold', totalElapsedMs < maxElapsedMs ? 'passed' : 'failed', {
+    total_elapsed_ms: totalElapsedMs,
+    threshold_ms: maxElapsedMs,
+  });
+  if (totalElapsedMs >= maxElapsedMs) {
+    throw new Error(`TTFE drill exceeded ${maxElapsedMs}ms threshold: ${totalElapsedMs}ms`);
+  }
+
   console.log('TTFE drill passed');
+  console.log(`total_elapsed_ms=${totalElapsedMs}`);
+  console.log(`threshold_ms=${maxElapsedMs}`);
   console.log(`document_id=${created.id}`);
   console.log(`webhook_subscription_id=${subscription.id}`);
   console.log(`replay_delivery_status=${replayed.status}`);
@@ -308,10 +321,21 @@ async function writeEvidence(status, details = {}) {
     run_id: runId,
     started_at: evidenceStartedAt,
     completed_at: new Date().toISOString(),
+    total_elapsed_ms: getTotalElapsedMs(),
+    threshold_ms: maxElapsedMs,
+    flake_policy: {
+      automatic_retries: 0,
+      target_consecutive_ci_passes: 20,
+      failure_policy: 'Any TTFE drill failure or threshold breach is a product or drill bug and must fail the job.',
+    },
     checks: evidenceChecks,
     timings_ms: Object.fromEntries(timings.map((item) => [item.name, item.ms])),
     ...details,
   }, null, 2)}\n`);
+}
+
+function getTotalElapsedMs() {
+  return Math.round(performance.now() - drillStartedAtMs);
 }
 
 function safeFailureMessage(error) {
