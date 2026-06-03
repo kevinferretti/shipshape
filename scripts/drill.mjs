@@ -31,6 +31,7 @@ if (!databaseUrl) {
 const pool = new pg.Pool({ connectionString: databaseUrl });
 let apiProcess;
 let tailProcess;
+let tailResultPromise;
 let tempDir;
 let workspaceId;
 let userId;
@@ -170,6 +171,13 @@ try {
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
+  // Arm the child wait immediately so a fast webhook receipt cannot exit before
+  // the parent observes the close event.
+  tailResultPromise = waitForChild(tailProcess, {
+    label: 'ship webhooks tail',
+    redact: true,
+    timeoutMs: tailCommandTimeoutMs,
+  });
   await timed('wait for ship webhooks tail listener', () => waitForTcp('127.0.0.1', tailPort, 5000));
 
   const created = await timed('run ship docs create --title hello', async () => {
@@ -196,12 +204,9 @@ try {
     return JSON.parse(result.stdout);
   });
 
-  const tailResult = await timed('run ship webhooks tail', () => waitForChild(tailProcess, {
-    label: 'ship webhooks tail',
-    redact: true,
-    timeoutMs: tailCommandTimeoutMs,
-  }));
+  const tailResult = await timed('run ship webhooks tail', () => tailResultPromise);
   tailProcess = undefined;
+  tailResultPromise = undefined;
   if (tailResult.code !== 0) {
     throw new Error(`ship webhooks tail failed: ${tailResult.stderr || tailResult.stdout}`);
   }
