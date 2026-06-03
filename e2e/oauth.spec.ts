@@ -91,6 +91,38 @@ test.describe('OAuth authorization code + PKCE browser flow', () => {
     expect(body.user.email).toBe('dev@ship.local');
     expect(body.request_id).toBe('e2e_oauth_third_party_continue');
   });
+
+  test('rejects a browser authorization code exchange with a wrong PKCE verifier', async ({ page }) => {
+    await login(page);
+    const shipOrigin = new URL(page.url()).origin;
+    const oauthApp = await createOAuthApp(page, shipOrigin);
+    await registerClientCallback(page);
+
+    const pkce = createPkce();
+    await page.goto(buildAuthorizeUrl(shipOrigin, oauthApp.client_id, pkce.challenge, 'browser_bad_pkce'));
+
+    await expect(page.getByRole('heading', { name: /authorize e2e oauth client/i })).toBeVisible({ timeout: 10000 });
+    await page.getByRole('button', { name: 'Authorize' }).click();
+
+    await expect(page).toHaveURL(new RegExp(`${escapeRegExp(redirectUri)}\\?code=pf_code_.*state=browser_bad_pkce`));
+    const authorizationCode = new URL(page.url()).searchParams.get('code');
+    expect(authorizationCode).toBeTruthy();
+
+    const badVerifierResponse = await exchangeCodeForTokenResponse(
+      shipOrigin,
+      oauthApp,
+      `wrong-${pkce.verifier}`,
+      authorizationCode!
+    );
+    expect(badVerifierResponse.status).toBe(400);
+    const badVerifierBody = await badVerifierResponse.json();
+    expect(badVerifierBody).toEqual({
+      error: 'invalid_grant',
+      error_description: 'PKCE verifier is invalid',
+    });
+    expect(badVerifierBody.access_token).toBeUndefined();
+    expect(badVerifierBody.refresh_token).toBeUndefined();
+  });
 });
 
 async function login(page: import('@playwright/test').Page): Promise<void> {
@@ -158,7 +190,21 @@ async function exchangeCodeForToken(
   verifier: string,
   authorizationCode: string
 ): Promise<string> {
-  const response = await fetch(`${shipOrigin}/oauth/token`, {
+  const response = await exchangeCodeForTokenResponse(shipOrigin, oauthApp, verifier, authorizationCode);
+
+  expect(response.status).toBe(200);
+  const body = await response.json();
+  expect(body.access_token).toMatch(/^pf_at_/);
+  return body.access_token;
+}
+
+async function exchangeCodeForTokenResponse(
+  shipOrigin: string,
+  oauthApp: OAuthApp,
+  verifier: string,
+  authorizationCode: string
+): Promise<Response> {
+  return fetch(`${shipOrigin}/oauth/token`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({
@@ -170,11 +216,6 @@ async function exchangeCodeForToken(
       code_verifier: verifier,
     }),
   });
-
-  expect(response.status).toBe(200);
-  const body = await response.json();
-  expect(body.access_token).toMatch(/^pf_at_/);
-  return body.access_token;
 }
 
 function createPkce(): { verifier: string; challenge: string } {
