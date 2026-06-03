@@ -479,7 +479,7 @@ verify:prd_performance:
     SESSION_SECRET: prd-performance-ci-session-secret-change-me
     WEBHOOK_SIGNING_SECRET_ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000001"
     AUDIT_TEST_REPEAT_COUNT: "2"
-    AUDIT_TEST_E2E_REPEAT_COUNT: "1"
+    AUDIT_TEST_E2E_REPEAT_COUNT: "2"
     AUDIT_TEST_SETUP_TIMEOUT_MS: "300000"
     AUDIT_TEST_VITEST_TIMEOUT_MS: "600000"
     AUDIT_TEST_E2E_TIMEOUT_MS: "2700000"
@@ -525,7 +525,6 @@ verify:prd_performance:
     paths:
       - artifacts/prd-performance-api.log
       - audit/artifacts/baseline/
-      - audit/tmp/db-query-events.ndjson
       - test-results/
 
 verify:lite:
