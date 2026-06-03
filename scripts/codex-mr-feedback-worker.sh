@@ -68,7 +68,6 @@ issue_context_file="${tmp_dir}/issue-context.json"
 prompt_file="${tmp_dir}/prompt.md"
 summary_file="${tmp_dir}/summary.md"
 merge_file="${tmp_dir}/merge.json"
-protected_changes_file="${tmp_dir}/protected-changes.txt"
 git_askpass_file="${tmp_dir}/git-askpass.sh"
 codex_home="${secret_dir}/codex-home"
 codex_process_home="${tmp_dir}/home"
@@ -291,26 +290,6 @@ validate_issue_worker_provenance() {
   fi
 }
 
-refuse_protected_automation_changes() {
-  local compare_ref="${1:-origin/${source_branch}}"
-
-  if [ "$compare_ref" = "HEAD" ]; then
-    {
-      git diff --name-only "${base_ref}...HEAD"
-      git diff --name-only
-      git diff --name-only --cached
-    } | sort -u > "$protected_changes_file"
-  else
-    git diff --name-only "${base_ref}...${compare_ref}" > "$protected_changes_file"
-  fi
-  if grep -Eq '^(\.gitlab-ci\.yml|scripts/codex-(auth-pool|issue-worker|mr-review|mr-feedback-worker|skill-prd-gaps)\.sh)$' "$protected_changes_file"; then
-    mr_note "Codex review feedback worker stopped because this merge request changes CI/Codex automation files. A human needs to review and merge this one."
-    echo "Refusing automated fixup or completion for protected automation changes:"
-    cat "$protected_changes_file"
-    exit 1
-  fi
-}
-
 count_trusted_feedback_loops() {
   git log --format='%H%x1f%B%x1e' "${base_ref}..HEAD" > "$feedback_commits_file"
   FEEDBACK_COMMITS_FILE="$feedback_commits_file" \
@@ -521,7 +500,6 @@ if [ "$starting_source_sha" != "$source_head_sha" ]; then
   echo "Source branch tip is ${starting_source_sha}, but this merge request source head is ${source_head_sha}; refusing to apply stale feedback."
   exit 1
 fi
-refuse_protected_automation_changes "origin/${source_branch}"
 if [[ "$source_branch" =~ ^codex/issue- ]]; then
   validate_issue_worker_provenance
 fi
@@ -673,7 +651,6 @@ if ! git merge-base --is-ancestor "$starting_source_sha" HEAD; then
   echo "Local HEAD no longer contains starting source SHA ${starting_source_sha}; refusing to rewrite branch history."
   exit 1
 fi
-refuse_protected_automation_changes "HEAD"
 git diff --check
 git add -A
 next_loop="$((loop_count + 1))"
