@@ -30,6 +30,7 @@ const e2eRepeatCount = includeE2E
   : 0;
 const maxRepeatCount = Math.max(repeatCount, e2eRepeatCount);
 const e2eWorkerCount = normalizePositiveInteger(process.env.AUDIT_PLAYWRIGHT_WORKERS || '2', 2);
+const e2eScopeName = process.env.AUDIT_TEST_E2E_SCOPE || (process.env.AUDIT_TEST_E2E_FILES ? 'explicit-files' : 'full');
 const defaultCommandTimeoutMs = normalizeNonNegativeInteger(process.env.AUDIT_TEST_COMMAND_TIMEOUT_MS || '0', 0);
 const setupCommandTimeoutMs = normalizeNonNegativeInteger(
   process.env.AUDIT_TEST_SETUP_TIMEOUT_MS || String(defaultCommandTimeoutMs),
@@ -55,6 +56,9 @@ const commandTimeoutsEnabled = [
 ].some((value) => value > 0);
 const apiTestDatabaseUrl = process.env.AUDIT_TEST_DATABASE_URL || 'postgres://ship:ship_dev_password@localhost:5433/ship_test';
 const testFlowMapPath = path.join(repoRoot, 'audit/test-flow-map.json');
+const e2eScope = includeE2E
+  ? await buildE2EScope({ scopeName: e2eScopeName, flowMapPath: testFlowMapPath })
+  : { name: 'disabled', label: 'not run', files: [], missing_files: [], errors: [] };
 const { runId, runDir, git } = await createRun(phase, suite);
 const apiCoverageDir = path.join(runDir, 'api-coverage');
 const webCoverageDir = path.join(runDir, 'web-coverage');
@@ -67,6 +71,7 @@ const testCommandMatrix = buildTestCommandMatrix({
   includeE2E,
   requireE2E,
   e2eWorkerCount,
+  e2eScope,
   commandTimeouts: {
     setup_ms: setupCommandTimeoutMs || null,
     vitest_ms: vitestCommandTimeoutMs || null,
@@ -212,6 +217,7 @@ for (const kind of includeE2E ? ['api-test', 'web-test', 'e2e-test'] : ['api-tes
   if (!latest?.total_tests) missing.push(`${kind} test counts were not parsed from structured runner output.`);
 }
 if (!includeE2E && requireE2E) missing.push('Playwright E2E was skipped; Category 5 full-suite metrics are incomplete.');
+if (includeE2E && e2eScope.errors.length > 0) missing.push(...e2eScope.errors);
 if (timeoutAbort) {
   missing.push(`Stopped remaining test audit commands after ${timeoutAbort.kind}#${timeoutAbort.run} timed out after ${timeoutAbort.timeout_ms}ms.`);
 }
@@ -234,7 +240,7 @@ const values = {
 const coverageScope = {
   api: 'full api Vitest suite',
   web: 'full web Vitest suite',
-  e2e: includeE2E ? 'full Playwright suite, chromium project, retries disabled' : 'not run',
+  e2e: includeE2E ? e2eScope.label : 'not run',
 };
 const metrics = {
   status: missing.length === 0 ? 'complete' : 'incomplete',
@@ -298,6 +304,7 @@ const runContext = await buildRunContext({
       path.join(repoRoot, 'e2e/progress-reporter.ts'),
     ]),
     critical_flow_map_hash: await hashFile(testFlowMapPath),
+    e2e_scope: e2eScope,
     playwright_workers: includeE2E ? e2eWorkerCount : null,
     playwright_retries: includeE2E ? 0 : null,
     e2e_included: includeE2E,
@@ -320,7 +327,7 @@ The suite runs API Vitest and web Vitest ${repeatCount} time(s)${includeE2E ? `,
 
 API tests use \`AUDIT_TEST_DATABASE_URL\` when provided, or \`postgres://ship:ship_dev_password@localhost:5433/ship_test\` by default, so test cleanup does not truncate the seeded benchmark database.
 
-${includeE2E ? `Playwright uses \`audit/playwright.audit.config.ts\`, which preserves the application E2E fixture setup but disables retries and pins the worker count to \`${e2eWorkerCount}\` by default. Retries are disabled because retry-passed tests would hide flakiness in audit metrics.` : `Playwright E2E was not run in this profile. E2E completeness is ${requireE2E ? 'required, so this artifact is incomplete.' : 'not required for this bounded CI profile.'}`}
+${includeE2E ? `Playwright uses \`audit/playwright.audit.config.ts\`, which preserves the application E2E fixture setup but disables retries and pins the worker count to \`${e2eWorkerCount}\` by default. The E2E audit scope is \`${e2eScope.name}\`: ${e2eScope.label}. Retries are disabled because retry-passed tests would hide flakiness in audit metrics.` : `Playwright E2E was not run in this profile. E2E completeness is ${requireE2E ? 'required, so this artifact is incomplete.' : 'not required for this bounded CI profile.'}`}
 
 Command timeouts are ${commandTimeoutsEnabled ? `enabled; the effective per-command limits are recorded in \`run-context.json\`. When any timed command expires, the audit stops remaining test and coverage commands and records the abort in \`metrics.json\`.` : 'not configured for this run.'}
 
@@ -358,13 +365,22 @@ function runStructuredVitest({ run, kind, packageFilter, env = {} }) {
 function runStructuredPlaywright({ run }) {
   const outputPath = path.join(runDir, `e2e-test-run-${run}.json`);
   const htmlOutputPath = path.join(runDir, `playwright-report-run-${run}`);
+  const args = [
+    'exec',
+    'playwright',
+    'test',
+    '--config',
+    'audit/playwright.audit.config.ts',
+    ...e2eScope.files,
+  ];
   return {
     run,
     kind: 'e2e-test',
     framework: 'playwright',
+    e2e_scope: e2eScope,
     json_output_file: relativeRepo(outputPath),
     html_output_dir: relativeRepo(htmlOutputPath),
-    ...runMeasuredCommand('pnpm', ['exec', 'playwright', 'test', '--config', 'audit/playwright.audit.config.ts'], {
+    ...runMeasuredCommand('pnpm', args, {
       env: {
         AUDIT_PLAYWRIGHT_JSON_OUTPUT: outputPath,
         AUDIT_PLAYWRIGHT_HTML_OUTPUT: htmlOutputPath,
@@ -798,6 +814,75 @@ async function evaluateCriticalFlowCoverage(flowMapPath, runs) {
   return { flows, errors };
 }
 
+async function buildE2EScope({ scopeName, flowMapPath }) {
+  if (scopeName === 'full') {
+    return {
+      name: 'full',
+      label: 'full Playwright suite, chromium project, retries disabled',
+      files: [],
+      missing_files: [],
+      errors: [],
+    };
+  }
+
+  if (scopeName === 'critical-flow') {
+    if (!(await pathExists(flowMapPath))) {
+      return {
+        name: scopeName,
+        label: 'critical-flow Playwright files from audit/test-flow-map.json',
+        files: [],
+        missing_files: [],
+        errors: ['Critical-flow E2E scope requested, but audit/test-flow-map.json is missing.'],
+      };
+    }
+    const flowMap = await readJson(flowMapPath);
+    if (!Array.isArray(flowMap.critical_flows)) {
+      return {
+        name: scopeName,
+        label: 'critical-flow Playwright files from audit/test-flow-map.json',
+        files: [],
+        missing_files: [],
+        errors: ['Critical-flow E2E scope requested, but audit/test-flow-map.json does not contain a critical_flows array.'],
+      };
+    }
+    const files = uniqueSorted(flowMap.critical_flows
+      .flatMap((flow) => flow.tests || [])
+      .filter((testRef) => testRef.suite === 'e2e')
+      .map((testRef) => normalizeRepoRelativePath(testRef.file)));
+    return buildExplicitE2EScope(scopeName, files, 'critical-flow Playwright files from audit/test-flow-map.json');
+  }
+
+  if (scopeName === 'explicit-files') {
+    const files = uniqueSorted(parseList(process.env.AUDIT_TEST_E2E_FILES).map(normalizeRepoRelativePath));
+    return buildExplicitE2EScope(scopeName, files, 'explicit Playwright files from AUDIT_TEST_E2E_FILES');
+  }
+
+  return {
+    name: scopeName,
+    label: `unknown E2E scope ${scopeName}`,
+    files: [],
+    missing_files: [],
+    errors: [`Unknown AUDIT_TEST_E2E_SCOPE value "${scopeName}". Expected full, critical-flow, or explicit-files.`],
+  };
+}
+
+async function buildExplicitE2EScope(name, files, labelPrefix) {
+  const missingFiles = [];
+  for (const file of files) {
+    if (!(await pathExists(path.join(repoRoot, file)))) missingFiles.push(file);
+  }
+  const errors = [];
+  if (files.length === 0) errors.push(`${name} E2E scope selected no Playwright files.`);
+  if (missingFiles.length > 0) errors.push(`${name} E2E scope references missing files: ${missingFiles.join(', ')}`);
+  return {
+    name,
+    label: `${labelPrefix} (${files.length} file${files.length === 1 ? '' : 's'}), chromium project, retries disabled`,
+    files,
+    missing_files: missingFiles,
+    errors,
+  };
+}
+
 function testsByRelativeFile(runs) {
   const byFile = new Map();
   for (const run of runs) {
@@ -846,7 +931,7 @@ function buildTimeoutAbort(command) {
   };
 }
 
-function buildTestCommandMatrix({ repeatCount, e2eRepeatCount, includeE2E, requireE2E, e2eWorkerCount, commandTimeouts }) {
+function buildTestCommandMatrix({ repeatCount, e2eRepeatCount, includeE2E, requireE2E, e2eWorkerCount, e2eScope, commandTimeouts }) {
   return {
     command_timeouts_ms: commandTimeouts,
     completeness: {
@@ -873,7 +958,10 @@ function buildTestCommandMatrix({ repeatCount, e2eRepeatCount, includeE2E, requi
     e2e_test: {
       framework: 'playwright',
       repeated_runs: includeE2E ? e2eRepeatCount : 0,
-      command: 'pnpm exec playwright test --config audit/playwright.audit.config.ts',
+      command: e2eScope.files.length > 0
+        ? `pnpm exec playwright test --config audit/playwright.audit.config.ts ${e2eScope.files.join(' ')}`
+        : 'pnpm exec playwright test --config audit/playwright.audit.config.ts',
+      scope: e2eScope,
       env: ['AUDIT_PLAYWRIGHT_JSON_OUTPUT', 'AUDIT_PLAYWRIGHT_HTML_OUTPUT', 'AUDIT_PLAYWRIGHT_WORKERS'],
       workers: includeE2E ? e2eWorkerCount : null,
       retries: includeE2E ? 0 : null,
@@ -910,6 +998,17 @@ function relativeRepo(filePath) {
 
 function numberOrNull(value) {
   return typeof value === 'number' && Number.isFinite(value) ? value : null;
+}
+
+function parseList(value) {
+  return String(value || '')
+    .split(',')
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function uniqueSorted(values) {
+  return Array.from(new Set(values)).sort();
 }
 
 function normalizePositiveInteger(value, fallback) {

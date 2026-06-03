@@ -226,6 +226,7 @@ export const test = base.extend<
       const debug = process.env.DEBUG === '1';
       // Use worker-specific port range (separate from API port)
       const port = await getWorkerPort(workerInfo.workerIndex);
+      const startupTimeoutMs = readPositiveIntegerEnv('E2E_WEB_SERVER_TIMEOUT_MS', 30000);
 
       // Extract API port from URL
       const apiPort = new URL(apiServer.url).port;
@@ -252,23 +253,11 @@ export const test = base.extend<
         },
         stdio: ['pipe', 'pipe', 'pipe'],
       });
+      const processState = trackServerProcess(proc, `${workerTag} Vite preview`, debug);
 
       try {
-        // Log output for debugging
-        proc.stdout?.on('data', (data) => {
-          if (process.env.DEBUG) {
-            console.log(`${workerTag} Preview: ${data.toString().trim()}`);
-          }
-        });
-        proc.stderr?.on('data', (data) => {
-          // Vite uses stderr for some normal output
-          if (process.env.DEBUG) {
-            console.log(`${workerTag} Preview: ${data.toString().trim()}`);
-          }
-        });
-
         const webUrl = `http://localhost:${port}`;
-        await waitForServer(webUrl, 30000); // Preview starts much faster than dev
+        await waitForServer(webUrl, startupTimeoutMs, { processState });
         if (debug) console.log(`${workerTag} Vite preview server ready at ${webUrl}`);
 
         await use({ url: webUrl, process: proc });
@@ -853,13 +842,87 @@ async function seedMinimalTestData(pool: Pool): Promise<void> {
 /**
  * Wait for a server to respond successfully
  */
-async function waitForServer(url: string, timeout: number): Promise<void> {
+type TrackedProcessState = {
+  label: string;
+  exited: boolean;
+  exitCode: number | null;
+  signal: string | null;
+  error: Error | null;
+  output: () => string;
+};
+
+function trackServerProcess(proc: ChildProcess, label: string, debug: boolean): TrackedProcessState {
+  const outputBuffer = createProcessOutputBuffer();
+  const state: TrackedProcessState = {
+    label,
+    exited: false,
+    exitCode: null,
+    signal: null,
+    error: null,
+    output: outputBuffer.read,
+  };
+
+  proc.stdout?.on('data', (data) => {
+    const text = outputBuffer.append('stdout', data);
+    if (debug && text) console.log(`${label}: ${text}`);
+  });
+  proc.stderr?.on('data', (data) => {
+    const text = outputBuffer.append('stderr', data);
+    if (debug && text) console.log(`${label}: ${text}`);
+  });
+  proc.on('exit', (code, signal) => {
+    state.exited = true;
+    state.exitCode = code;
+    state.signal = signal;
+  });
+  proc.on('error', (error) => {
+    state.error = error;
+  });
+
+  return state;
+}
+
+function createProcessOutputBuffer(maxChars = 12000) {
+  let value = '';
+
+  return {
+    append(stream: 'stdout' | 'stderr', data: Buffer | string): string {
+      const text = String(data).trim();
+      if (!text) return '';
+      value = `${value}${value ? '\n' : ''}[${stream}] ${text}`;
+      if (value.length > maxChars) value = value.slice(value.length - maxChars);
+      return text;
+    },
+    read(): string {
+      return value.trim() || '(no process output captured)';
+    },
+  };
+}
+
+function readPositiveIntegerEnv(name: string, fallback: number): number {
+  const parsed = Number(process.env[name]);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+async function waitForServer(
+  url: string,
+  timeout: number,
+  options: { processState?: TrackedProcessState } = {}
+): Promise<void> {
   const start = Date.now();
   let lastError: Error | null = null;
 
   while (Date.now() - start < timeout) {
+    const processFailure = describeProcessStartupFailure(options.processState);
+    if (processFailure) {
+      throw new Error(
+        `Server at ${url} did not start because ${processFailure}. ` +
+        `Process output:\n${options.processState?.output()}`
+      );
+    }
+
     try {
-      const res = await fetch(url);
+      const res = await fetchWithTimeout(url, 2000);
       if (res.ok || res.status === 401 || res.status === 403) {
         // 401/403 means server is running, just needs auth
         return;
@@ -870,7 +933,34 @@ async function waitForServer(url: string, timeout: number): Promise<void> {
     await new Promise((r) => setTimeout(r, 200));
   }
 
-  throw new Error(`Server at ${url} did not start within ${timeout}ms. Last error: ${lastError?.message}`);
+  throw new Error(
+    `Server at ${url} did not start within ${timeout}ms. Last error: ${lastError?.message}.` +
+    formatProcessOutput(options.processState)
+  );
+}
+
+async function fetchWithTimeout(url: string, timeout: number): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function describeProcessStartupFailure(processState?: TrackedProcessState): string | null {
+  if (!processState) return null;
+  if (processState.error) return `${processState.label} failed: ${processState.error.message}`;
+  if (processState.exited) {
+    return `${processState.label} exited with code ${processState.exitCode ?? 'null'} signal ${processState.signal ?? 'null'}`;
+  }
+  return null;
+}
+
+function formatProcessOutput(processState?: TrackedProcessState): string {
+  if (!processState) return '';
+  return ` Process output:\n${processState.output()}`;
 }
 
 // Re-export expect for convenience
