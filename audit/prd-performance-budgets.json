@@ -8,7 +8,7 @@
       "GET /api/documents?type=wiki": 695.2,
       "GET /api/documents/:id": 134.2,
       "GET /api/issues": 299.7,
-      "GET /api/search/mentions?q=Audit": 84
+      "GET /api/search/mentions?q=Audit": 93
     }
   },
   "bundle": {
