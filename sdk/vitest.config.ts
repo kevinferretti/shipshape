@@ -2,7 +2,7 @@ import { defineConfig } from 'vitest/config';
 
 export default defineConfig({
   test: {
-    root: './sdk',
+    root: '.',
     globals: true,
     environment: 'node',
     include: ['src/**/*.test.ts'],

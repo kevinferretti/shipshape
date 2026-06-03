@@ -160,6 +160,41 @@ read-only reviewer OAuth app, redirect URI and scope requirements, safe
 credential handoff, deployed OAuth + SDK smoke tests, and hard-gate evidence
 commands.
 
+### External SDK Install
+
+`@ship/sdk` is packaged for external TypeScript consumers. Once published, a
+clean project can install it directly:
+
+```bash
+pnpm add @ship/sdk
+```
+
+Before registry publication, build and pack the SDK from this repository, then
+install the generated tarball in the external project:
+
+```bash
+pnpm --filter @ship/sdk build
+pnpm --dir sdk pack --pack-destination /tmp/ship-sdk
+pnpm add /tmp/ship-sdk/ship-sdk-0.0.0.tgz
+```
+
+Example consumer code:
+
+```ts
+import { ShipClient } from '@ship/sdk';
+
+const client = new ShipClient({
+  baseUrl: 'https://ship.example.com',
+  token: process.env.SHIP_TOKEN ?? '',
+});
+
+const me = await client.me();
+console.log(me.user.email);
+```
+
+Use `pnpm sdk:external-smoke` to verify the tarball install path from a clean
+temp project.
+
 ---
 
 ## Technical Details

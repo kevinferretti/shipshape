@@ -1,6 +1,6 @@
 import crypto from 'crypto';
 import { describe, expect, it } from 'vitest';
-import { SUPPORTED_WEBHOOK_EVENT_TYPES as SHARED_WEBHOOK_EVENT_TYPES } from '@ship/shared';
+import { SUPPORTED_WEBHOOK_EVENT_TYPES as SHARED_WEBHOOK_EVENT_TYPES } from '../../../shared/src/constants.ts';
 import { SUPPORTED_WEBHOOK_EVENT_TYPES as SDK_WEBHOOK_EVENT_TYPES, verifyWebhook } from '../index.js';
 
 const secret = 'whsec_test_secret';
@@ -84,7 +84,7 @@ describe('verifyWebhook', () => {
 
 describe('SUPPORTED_WEBHOOK_EVENT_TYPES', () => {
   it('exposes the shared public webhook event contract', () => {
-    expect(SDK_WEBHOOK_EVENT_TYPES).toBe(SHARED_WEBHOOK_EVENT_TYPES);
+    expect(SDK_WEBHOOK_EVENT_TYPES).toEqual(SHARED_WEBHOOK_EVENT_TYPES);
   });
 });
 
