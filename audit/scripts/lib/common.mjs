@@ -157,6 +157,19 @@ export function commandVersion(command, args = ['--version']) {
   return { available: true, value: firstLine(result.stdout || result.stderr), error: null };
 }
 
+export function getDatabaseSslConfig() {
+  const mode = (process.env.PGSSLMODE ?? process.env.DATABASE_SSL ?? '').trim().toLowerCase();
+  const disabledValues = new Set(['0', 'false', 'no', 'off', 'disable', 'disabled']);
+  const insecureTlsValues = new Set(['1', 'true', 'yes', 'on', 'require', 'prefer']);
+  const verifiedTlsValues = new Set(['verify-ca', 'verify-full']);
+
+  if (disabledValues.has(mode)) return false;
+  if (insecureTlsValues.has(mode)) return { rejectUnauthorized: false };
+  if (verifiedTlsValues.has(mode)) return { rejectUnauthorized: true };
+
+  return process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false;
+}
+
 export function firstLine(value) {
   return String(value || '').split(/\r?\n/).find(Boolean) || '';
 }

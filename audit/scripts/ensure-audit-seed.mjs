@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { buildManifest, buildRunContext, categoryRequirementReport, createRun, describeError, getArg, hashString, writeStandardRunFiles } from './lib/common.mjs';
+import { buildManifest, buildRunContext, categoryRequirementReport, createRun, describeError, getArg, getDatabaseSslConfig, hashString, writeStandardRunFiles } from './lib/common.mjs';
 
 const phase = getArg('phase', 'baseline');
 const suite = 'seed';
@@ -14,7 +14,7 @@ let missing = [];
 try {
   const pg = await import('pg');
   const { Pool } = pg.default || pg;
-  const pool = new Pool({ connectionString: databaseUrl, ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false });
+  const pool = new Pool({ connectionString: databaseUrl, ssl: getDatabaseSslConfig() });
   try {
     const result = await ensureSeed(pool, databaseTarget);
     seedDataset = result.seed_dataset;
