@@ -21,7 +21,7 @@ const runId = `${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')
 const drillStartedAtMs = performance.now();
 const databaseUrl = process.env.DATABASE_URL;
 const pnpmBin = process.env.SHIP_PNPM_BIN ?? 'pnpm';
-const cliCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_CLI_TIMEOUT_MS, 30_000);
+const cliCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_CLI_TIMEOUT_MS, 45_000);
 const tailCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_TAIL_TIMEOUT_MS, 20_000);
 const maxElapsedMs = parsePositiveInteger(process.env.SHIP_TTFE_MAX_ELAPSED_MS, 60_000);
 const evidencePath = process.env.SHIP_TTFE_EVIDENCE_PATH;
@@ -85,6 +85,7 @@ try {
   const tokenPath = join(tempDir, 'tokens.json');
 
   await timed('run ship login device flow', async () => {
+    let slowDownProofPromise;
     const login = spawn(
       shipBin,
       [
@@ -106,13 +107,23 @@ try {
       },
     );
 
-    let approved = false;
+    let printedUserCode = false;
     login.stdout.setEncoding('utf8');
     login.stdout.on('data', (chunk) => {
       const match = chunk.match(/Code:\s*([A-Z0-9-]+)/);
-      if (!approved && match?.[1]) {
-        approved = true;
-        approveDeviceCode(baseUrl, provisioned.sessionId, match[1]).catch((error) => {
+      if (!slowDownProofPromise && match?.[1]) {
+        slowDownProofPromise = forceDeviceLoginSlowDownThenApprove({
+          baseUrl,
+          sessionId: provisioned.sessionId,
+          userCode: match[1],
+        }).catch((error) => {
+          login.kill('SIGTERM');
+          throw error;
+        });
+      }
+      if (!printedUserCode && match?.[1]) {
+        printedUserCode = true;
+        slowDownProofPromise.catch((error) => {
           login.kill('SIGTERM');
           console.error(error.message);
         });
@@ -127,9 +138,19 @@ try {
     if (result.code !== 0) {
       throw new Error(`ship login failed: ${result.stderr || result.stdout}`);
     }
-    if (!approved) {
+    if (!printedUserCode) {
       throw new Error('ship login did not print a device user code');
     }
+    if (!slowDownProofPromise) {
+      throw new Error('ship login did not start slow_down proof orchestration');
+    }
+    const slowDownProof = await slowDownProofPromise;
+    recordCheck('device_login_slow_down', 'passed', {
+      initial_interval_seconds: 5,
+      slow_down_interval_seconds: slowDownProof.intervalSeconds,
+      elapsed_after_slow_down_seconds: slowDownProof.elapsedAfterSlowDownSeconds,
+      proof: 'real oauth token endpoint returned slow_down and CLI waited for the increased interval before token storage',
+    });
   });
   recordCheck('device_login', 'passed');
 
@@ -484,6 +505,138 @@ async function approveDeviceCode(baseUrl, sessionId, userCode) {
   }
 }
 
+async function forceDeviceLoginSlowDownThenApprove({ baseUrl, sessionId, userCode }) {
+  const firstPoll = await waitForFirstDevicePoll(userCode, 15000);
+  const forcedIntervalSeconds = Math.max(firstPoll.intervalSeconds + 5, 10);
+  await forceNextDevicePollToSlowDown(userCode, forcedIntervalSeconds);
+  const slowDownProof = await waitForDeviceSlowDown(userCode, 15000, forcedIntervalSeconds);
+  await approveDeviceCode(baseUrl, sessionId, userCode);
+  const tokenExchangeProof = await waitForDeviceTokenExchangeAfterSlowDown(userCode, slowDownProof, 25000);
+  return { ...slowDownProof, ...tokenExchangeProof };
+}
+
+async function waitForFirstDevicePoll(userCode, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  const userCodeHash = hashOAuthToken(normalizeUserCode(userCode));
+
+  while (Date.now() < deadline) {
+    const result = await pool.query(
+      `SELECT poll_interval_seconds, last_poll_at
+       FROM oauth_device_codes
+       WHERE user_code_hash = $1
+         AND consumed_at IS NULL
+         AND expires_at > NOW()`,
+      [userCodeHash],
+    );
+    const deviceCode = result.rows[0];
+    if (deviceCode?.last_poll_at) {
+      return { intervalSeconds: Number(deviceCode.poll_interval_seconds) };
+    }
+    await delay(100);
+  }
+
+  throw new Error('Timed out waiting for first OAuth device poll');
+}
+
+async function forceNextDevicePollToSlowDown(userCode, intervalSeconds) {
+  const result = await pool.query(
+    `UPDATE oauth_device_codes
+     SET poll_interval_seconds = $2,
+         last_poll_at = NOW()
+     WHERE user_code_hash = $1
+       AND consumed_at IS NULL
+       AND expires_at > NOW()
+     RETURNING id`,
+    [hashOAuthToken(normalizeUserCode(userCode)), intervalSeconds],
+  );
+  if (!result.rows[0]) {
+    throw new Error('Unable to prime device code for slow_down proof');
+  }
+}
+
+async function waitForDeviceSlowDown(userCode, timeoutMs, forcedIntervalSeconds) {
+  const deadline = Date.now() + timeoutMs;
+  const userCodeHash = hashOAuthToken(normalizeUserCode(userCode));
+
+  while (Date.now() < deadline) {
+    const result = await pool.query(
+      `SELECT poll_interval_seconds, last_poll_at
+       FROM oauth_device_codes
+       WHERE user_code_hash = $1`,
+      [userCodeHash],
+    );
+    const intervalSeconds = Number(result.rows[0]?.poll_interval_seconds);
+    if (intervalSeconds > forcedIntervalSeconds) {
+      const slowDownAtMs = new Date(result.rows[0].last_poll_at).getTime();
+      return { intervalSeconds, slowDownAtMs };
+    }
+    await refreshForcedSlowDownWindow(userCodeHash, forcedIntervalSeconds);
+    await delay(100);
+  }
+
+  throw new Error('Timed out waiting for OAuth device slow_down proof');
+}
+
+async function waitForDeviceTokenExchangeAfterSlowDown(userCode, slowDownProof, timeoutMs) {
+  const userCodeHash = hashOAuthToken(normalizeUserCode(userCode));
+  const requiredWaitMs = slowDownProof.intervalSeconds * 1000;
+  const dueAtMs = slowDownProof.slowDownAtMs + requiredWaitMs;
+  const deadline = dueAtMs + timeoutMs;
+  const clockToleranceMs = 250;
+
+  while (Date.now() < deadline) {
+    const result = await pool.query(
+      `SELECT poll_interval_seconds, consumed_at
+       FROM oauth_device_codes
+       WHERE user_code_hash = $1`,
+      [userCodeHash],
+    );
+    const deviceCode = result.rows[0];
+    if (!deviceCode) {
+      throw new Error('Device code disappeared before slow_down proof completed');
+    }
+
+    const intervalSeconds = Number(deviceCode.poll_interval_seconds);
+    if (
+      !deviceCode.consumed_at
+      && intervalSeconds > slowDownProof.intervalSeconds
+      && Date.now() + clockToleranceMs < dueAtMs
+    ) {
+      throw new Error(
+        `CLI polled too early after slow_down; interval increased from ${slowDownProof.intervalSeconds}s to ${intervalSeconds}s before token exchange`,
+      );
+    }
+
+    if (deviceCode.consumed_at) {
+      const elapsedMs = new Date(deviceCode.consumed_at).getTime() - slowDownProof.slowDownAtMs;
+      const elapsedSeconds = Number((elapsedMs / 1000).toFixed(3));
+      if (elapsedMs + clockToleranceMs < requiredWaitMs) {
+        throw new Error(
+          `Device token exchange completed ${elapsedSeconds}s after slow_down, before required ${slowDownProof.intervalSeconds}s interval`,
+        );
+      }
+      return { elapsedAfterSlowDownSeconds: elapsedSeconds };
+    }
+
+    await delay(100);
+  }
+
+  throw new Error(`Timed out waiting for device token exchange after ${slowDownProof.intervalSeconds}s slow_down interval`);
+}
+
+async function refreshForcedSlowDownWindow(userCodeHash, intervalSeconds) {
+  await pool.query(
+    `UPDATE oauth_device_codes
+     SET poll_interval_seconds = $2,
+         last_poll_at = NOW()
+     WHERE user_code_hash = $1
+       AND consumed_at IS NULL
+       AND expires_at > NOW()
+       AND poll_interval_seconds <= $2`,
+    [userCodeHash, intervalSeconds],
+  );
+}
+
 function extractHiddenInput(html, name) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const match = html.match(new RegExp(`name="${escaped}" value="([^"]*)"`));
@@ -610,6 +763,14 @@ function waitForChild(child, options = {}) {
 
 function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function hashOAuthToken(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function normalizeUserCode(userCode) {
+  return userCode.toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
 function normalizedTmpdir() {
