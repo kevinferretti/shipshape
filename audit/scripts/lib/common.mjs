@@ -90,32 +90,51 @@ export async function hashManyFiles(paths) {
 
 export function runCommand(command, args = [], options = {}) {
   const useShell = options.shell ?? process.platform === 'win32';
+  const timeoutMs = options.timeoutMs || 0;
+  const timeoutWrapper = buildTimeoutWrapper(command, args, { timeoutMs, useShell });
   const executable = useShell ? command : resolveExecutable(command);
-  const spawnCommand = useShell && process.platform === 'win32'
-    ? [command, ...args].map(quoteForCmd).join(' ')
-    : executable;
-  const spawnArgs = useShell && process.platform === 'win32' ? [] : args;
+  const spawnCommand = timeoutWrapper?.command ?? (
+    useShell && process.platform === 'win32'
+      ? [command, ...args].map(quoteForCmd).join(' ')
+      : executable
+  );
+  const spawnArgs = timeoutWrapper?.args ?? (useShell && process.platform === 'win32' ? [] : args);
   const result = spawnSync(spawnCommand, spawnArgs, {
     cwd: options.cwd || repoRoot,
     env: { ...process.env, ...(options.env || {}) },
     encoding: 'utf8',
     maxBuffer: options.maxBuffer || 25 * 1024 * 1024,
-    shell: useShell,
-    timeout: options.timeoutMs || undefined,
+    shell: timeoutWrapper ? false : useShell,
+    timeout: timeoutWrapper ? undefined : timeoutMs || undefined,
   });
-  const timedOut = result.error?.code === 'ETIMEDOUT';
+  const timedOut = result.error?.code === 'ETIMEDOUT' || Boolean(
+    timeoutWrapper && [124, 137].includes(result.status)
+  );
 
   return {
     command: [command, ...args].join(' '),
     cwd: options.cwd || repoRoot,
     status: result.status,
     signal: result.signal,
-    timeout_ms: options.timeoutMs || null,
+    timeout_ms: timeoutMs || null,
     timed_out: timedOut,
     stdout: result.stdout || '',
     stderr: result.stderr || '',
     ok: result.status === 0,
     error: result.error ? String(result.error.message || result.error) : null,
+  };
+}
+
+function buildTimeoutWrapper(command, args, { timeoutMs, useShell }) {
+  if (!timeoutMs || useShell || process.platform === 'win32') return null;
+  return {
+    command: 'timeout',
+    args: [
+      '--kill-after=10s',
+      `${Math.ceil(timeoutMs / 1000)}s`,
+      resolveExecutable(command),
+      ...args,
+    ],
   };
 }
 
