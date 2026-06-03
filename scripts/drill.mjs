@@ -148,7 +148,8 @@ try {
     recordCheck('device_login_slow_down', 'passed', {
       initial_interval_seconds: 5,
       slow_down_interval_seconds: slowDownProof.intervalSeconds,
-      proof: 'real oauth token endpoint returned slow_down before CLI token storage',
+      elapsed_after_slow_down_seconds: slowDownProof.elapsedAfterSlowDownSeconds,
+      proof: 'real oauth token endpoint returned slow_down and CLI waited for the increased interval before token storage',
     });
   });
   recordCheck('device_login', 'passed');
@@ -510,8 +511,8 @@ async function forceDeviceLoginSlowDownThenApprove({ baseUrl, sessionId, userCod
   await forceNextDevicePollToSlowDown(userCode, forcedIntervalSeconds);
   const slowDownProof = await waitForDeviceSlowDown(userCode, 15000, forcedIntervalSeconds);
   await approveDeviceCode(baseUrl, sessionId, userCode);
-  await allowNextDevicePoll(userCode);
-  return slowDownProof;
+  const tokenExchangeProof = await waitForDeviceTokenExchangeAfterSlowDown(userCode, slowDownProof, 25000);
+  return { ...slowDownProof, ...tokenExchangeProof };
 }
 
 async function waitForFirstDevicePoll(userCode, timeoutMs) {
@@ -559,20 +560,68 @@ async function waitForDeviceSlowDown(userCode, timeoutMs, forcedIntervalSeconds)
 
   while (Date.now() < deadline) {
     const result = await pool.query(
-      `SELECT poll_interval_seconds
+      `SELECT poll_interval_seconds, last_poll_at
        FROM oauth_device_codes
        WHERE user_code_hash = $1`,
       [userCodeHash],
     );
     const intervalSeconds = Number(result.rows[0]?.poll_interval_seconds);
     if (intervalSeconds > forcedIntervalSeconds) {
-      return { intervalSeconds };
+      const slowDownAtMs = new Date(result.rows[0].last_poll_at).getTime();
+      return { intervalSeconds, slowDownAtMs };
     }
     await refreshForcedSlowDownWindow(userCodeHash, forcedIntervalSeconds);
     await delay(100);
   }
 
   throw new Error('Timed out waiting for OAuth device slow_down proof');
+}
+
+async function waitForDeviceTokenExchangeAfterSlowDown(userCode, slowDownProof, timeoutMs) {
+  const userCodeHash = hashOAuthToken(normalizeUserCode(userCode));
+  const requiredWaitMs = slowDownProof.intervalSeconds * 1000;
+  const dueAtMs = slowDownProof.slowDownAtMs + requiredWaitMs;
+  const deadline = dueAtMs + timeoutMs;
+  const clockToleranceMs = 250;
+
+  while (Date.now() < deadline) {
+    const result = await pool.query(
+      `SELECT poll_interval_seconds, consumed_at
+       FROM oauth_device_codes
+       WHERE user_code_hash = $1`,
+      [userCodeHash],
+    );
+    const deviceCode = result.rows[0];
+    if (!deviceCode) {
+      throw new Error('Device code disappeared before slow_down proof completed');
+    }
+
+    const intervalSeconds = Number(deviceCode.poll_interval_seconds);
+    if (
+      !deviceCode.consumed_at
+      && intervalSeconds > slowDownProof.intervalSeconds
+      && Date.now() + clockToleranceMs < dueAtMs
+    ) {
+      throw new Error(
+        `CLI polled too early after slow_down; interval increased from ${slowDownProof.intervalSeconds}s to ${intervalSeconds}s before token exchange`,
+      );
+    }
+
+    if (deviceCode.consumed_at) {
+      const elapsedMs = new Date(deviceCode.consumed_at).getTime() - slowDownProof.slowDownAtMs;
+      const elapsedSeconds = Number((elapsedMs / 1000).toFixed(3));
+      if (elapsedMs + clockToleranceMs < requiredWaitMs) {
+        throw new Error(
+          `Device token exchange completed ${elapsedSeconds}s after slow_down, before required ${slowDownProof.intervalSeconds}s interval`,
+        );
+      }
+      return { elapsedAfterSlowDownSeconds: elapsedSeconds };
+    }
+
+    await delay(100);
+  }
+
+  throw new Error(`Timed out waiting for device token exchange after ${slowDownProof.intervalSeconds}s slow_down interval`);
 }
 
 async function refreshForcedSlowDownWindow(userCodeHash, intervalSeconds) {
@@ -585,15 +634,6 @@ async function refreshForcedSlowDownWindow(userCodeHash, intervalSeconds) {
        AND expires_at > NOW()
        AND poll_interval_seconds <= $2`,
     [userCodeHash, intervalSeconds],
-  );
-}
-
-async function allowNextDevicePoll(userCode) {
-  await pool.query(
-    `UPDATE oauth_device_codes
-     SET last_poll_at = NOW() - (poll_interval_seconds * INTERVAL '1 second')
-     WHERE user_code_hash = $1`,
-    [hashOAuthToken(normalizeUserCode(userCode))],
   );
 }
 
