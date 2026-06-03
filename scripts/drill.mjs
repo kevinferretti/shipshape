@@ -34,6 +34,7 @@ let workspaceId;
 let userId;
 let userEmail;
 let ShipClient;
+let shipBin;
 
 try {
   await timed('build cli and sdk packages', async () => {
@@ -41,9 +42,10 @@ try {
     await runCommand('integrations/cli/node_modules/.bin/tsc', ['-p', 'integrations/cli/tsconfig.json']);
   });
   tempDir = await mkdtemp(join(normalizedTmpdir(), 'ship-ttfe-'));
-  ({ ShipClient } = await timed('install sdk tarball in clean temp project', async () => {
-    const installedSdkUrl = await installSdkInTempProject(tempDir);
-    return import(installedSdkUrl);
+  ({ ShipClient, shipBin } = await timed('install SDK and CLI tarballs in clean temp project', async () => {
+    const installed = await installExternalToolsInTempProject(tempDir);
+    const sdk = await import(installed.sdkUrl);
+    return { ShipClient: sdk.ShipClient, shipBin: installed.shipBin };
   }));
 
   const provisioned = await timed('provision clean drill workspace', () => provisionDrillWorkspace());
@@ -74,9 +76,8 @@ try {
 
   await timed('run ship login device flow', async () => {
     const login = spawn(
-      'node',
+      shipBin,
       [
-        'integrations/cli/dist/cli.js',
         'login',
         '--base-url',
         baseUrl,
@@ -86,7 +87,7 @@ try {
         'documents:read documents:write webhooks:manage',
       ],
       {
-        cwd: process.cwd(),
+        cwd: tempDir,
         env: {
           ...process.env,
           SHIP_TOKEN_STORE_PATH: tokenPath,
@@ -136,9 +137,8 @@ try {
   ));
 
   tailProcess = spawn(
-    'node',
+    shipBin,
     [
-      'integrations/cli/dist/cli.js',
       'webhooks',
       'tail',
       '--base-url',
@@ -156,7 +156,7 @@ try {
       '10000',
     ],
     {
-      cwd: process.cwd(),
+      cwd: tempDir,
       env: {
         ...process.env,
         SHIP_TOKEN_STORE_PATH: tokenPath,
@@ -168,9 +168,8 @@ try {
 
   const created = await timed('run ship docs create --title hello', async () => {
     const result = await runCommand(
-      'node',
+      shipBin,
       [
-        'integrations/cli/dist/cli.js',
         'docs',
         'create',
         '--base-url',
@@ -179,6 +178,7 @@ try {
         'hello',
       ],
       {
+        cwd: tempDir,
         env: {
           ...process.env,
           SHIP_TOKEN_STORE_PATH: tokenPath,
@@ -249,11 +249,11 @@ async function timed(name, fn) {
   return result;
 }
 
-async function installSdkInTempProject(projectDir) {
+async function installExternalToolsInTempProject(projectDir) {
   const packDir = join(projectDir, 'pack');
   await mkdir(packDir, { recursive: true });
   await writeFile(join(projectDir, 'package.json'), JSON.stringify({
-    name: 'ship-ttfe-sdk-consumer',
+    name: 'ship-ttfe-external-consumer',
     version: '0.0.0',
     private: true,
     type: 'module',
@@ -263,18 +263,42 @@ async function installSdkInTempProject(projectDir) {
     cwd: join(process.cwd(), 'sdk'),
     redact: true,
   });
+  await runCommand(pnpmBin, ['pack', '--pack-destination', packDir], {
+    cwd: join(process.cwd(), 'integrations', 'cli'),
+    redact: true,
+  });
 
-  const tarball = (await readdir(packDir)).find((entry) => entry.endsWith('.tgz'));
-  if (!tarball) {
-    throw new Error('SDK pack did not produce a .tgz file');
+  const tarballs = await readdir(packDir);
+  const sdkTarball = tarballs.find((entry) => entry.startsWith('ship-sdk-') && entry.endsWith('.tgz'));
+  const cliTarball = tarballs.find((entry) => entry.startsWith('ship-cli-') && entry.endsWith('.tgz'));
+  if (!sdkTarball) {
+    throw new Error('SDK pack did not produce a ship-sdk .tgz file');
+  }
+  if (!cliTarball) {
+    throw new Error('CLI pack did not produce a ship-cli .tgz file');
   }
 
-  await runCommand(pnpmBin, ['add', join(packDir, tarball), '--ignore-scripts'], {
+  await writeFile(join(projectDir, 'package.json'), JSON.stringify({
+    name: 'ship-ttfe-external-consumer',
+    version: '0.0.0',
+    private: true,
+    type: 'module',
+    pnpm: {
+      overrides: {
+        '@ship/sdk': `file:${join(packDir, sdkTarball)}`,
+      },
+    },
+  }, null, 2));
+
+  await runCommand(pnpmBin, ['add', join(packDir, sdkTarball), join(packDir, cliTarball), '--ignore-scripts'], {
     cwd: projectDir,
     redact: true,
   });
 
-  return pathToFileURL(join(projectDir, 'node_modules', '@ship', 'sdk', 'dist', 'index.js')).href;
+  return {
+    sdkUrl: pathToFileURL(join(projectDir, 'node_modules', '@ship', 'sdk', 'dist', 'index.js')).href,
+    shipBin: join(projectDir, 'node_modules', '.bin', 'ship'),
+  };
 }
 
 async function provisionDrillWorkspace() {

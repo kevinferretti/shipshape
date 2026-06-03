@@ -160,22 +160,24 @@ read-only reviewer OAuth app, redirect URI and scope requirements, safe
 credential handoff, deployed OAuth + SDK smoke tests, and hard-gate evidence
 commands.
 
-### External SDK Install
+### External SDK and CLI Install
 
-`@ship/sdk` is packaged for external TypeScript consumers. Once published, a
-clean project can install it directly:
+`@ship/sdk` and `@ship/cli` are packaged for external TypeScript consumers and
+CLI users. Once published, a clean project can install them directly:
 
 ```bash
-pnpm add @ship/sdk
+pnpm add @ship/sdk @ship/cli
 ```
 
-Before registry publication, build and pack the SDK from this repository, then
-install the generated tarball in the external project:
+Before registry publication, build and pack both packages from this repository,
+then install the generated tarballs in the external project:
 
 ```bash
 pnpm --filter @ship/sdk build
+pnpm --filter @ship/cli build
 pnpm --dir sdk pack --pack-destination /tmp/ship-sdk
-pnpm add /tmp/ship-sdk/ship-sdk-0.0.0.tgz
+pnpm --dir integrations/cli pack --pack-destination /tmp/ship-sdk
+pnpm add /tmp/ship-sdk/ship-sdk-0.0.0.tgz /tmp/ship-sdk/ship-cli-0.0.0.tgz
 ```
 
 Example consumer code:
@@ -193,7 +195,10 @@ console.log(me.user.email);
 ```
 
 Use `pnpm sdk:external-smoke` to verify the tarball install path from a clean
-temp project.
+temp project. Use `pnpm drill ttfe` to run the full Time-to-First-Event loop:
+the drill installs SDK and CLI tarballs into a clean temp project, authenticates
+with device flow, creates a webhook subscription, creates a document, and
+verifies the signed webhook received by `ship webhooks tail`.
 
 ---
 

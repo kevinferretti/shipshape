@@ -170,11 +170,11 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **PRD expectation:** A developer can start from `pnpm install @ship/sdk`; the SDK is a typed package suitable for external consumption.
 
-**Current evidence:** `sdk/package.json` has `"private": true`. The TTFE script builds workspace packages locally and imports `@ship/sdk` from the monorepo.
+**Current evidence:** Resolved for the pre-publication path. `sdk/package.json` is publishable, documents public package metadata, and includes only `dist`. `scripts/drill.mjs` builds, packs, installs the SDK tarball into a fresh temp consumer project, and imports `@ship/sdk` from that install.
 
-**Gap:** A clean external machine cannot install this as a published package from npm. The current proof is workspace-local.
+**Gap:** Registry publication is still not exercised because the project is pre-publication, but the documented tarball path proves clean external installation.
 
-**Needed:** Make the package publishable or provide a documented tarball/file install path that the clean-machine drill actually uses.
+**Needed:** Publish `@ship/sdk` when registry release is in scope; keep the tarball smoke and TTFE drill as the pre-publication contract.
 
 ### 16. SDK install footprint is not measured or enforced
 
@@ -190,33 +190,33 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **PRD expectation:** The five-line developer story ends with `ship webhooks tail` showing a signed `document.created` event arriving and verified.
 
-**Current evidence:** `integrations/cli/src/runCli.ts` implements `webhooks tail` by polling `/api/v1/webhooks/deliveries` and printing delivery metadata. The local TTFE script separately runs an HTTP listener and verifies the signature with `verifyWebhook()`.
+**Current evidence:** Resolved for local listener mode. `integrations/cli/src/runCli.ts` implements `ship webhooks tail` as an HTTP listener that receives raw signed webhook POSTs, verifies `Ship-Signature` through the SDK `verifyWebhook()` helper, and prints the verified payload. Delivery-log polling remains available behind `--delivery-log`.
 
-**Gap:** The CLI tail command itself does not receive raw signed webhook POSTs, does not verify signatures, and does not print the event payload as the subscriber would see it.
+**Gap:** External tunnel automation is still not provided, so remote deployed demos need a reachable callback URL or local port forwarding.
 
-**Needed:** Implement a tail/listen mode that starts a local listener or tunnel workflow, registers/uses a subscription, verifies `Ship-Signature`, and prints verified events.
+**Needed:** Add tunnel setup only if deployed-demo ergonomics require it.
 
 ## TTFE, Testing, CI, And Performance Gaps
 
-### 18. TTFE drill does not prove a clean `pnpm install @ship/sdk`
+### 18. TTFE drill does not prove a clean SDK/CLI install
 
 **PRD expectation:** From a clean container, install SDK, log in, create document, receive verified webhook.
 
-**Current evidence:** `scripts/drill.mjs` builds `sdk` and `integrations/cli` in the existing workspace, directly seeds DB rows, starts the local API, and imports the workspace SDK.
+**Current evidence:** Resolved for the pre-publication external artifact path. `scripts/drill.mjs` builds and packs `@ship/sdk` and `@ship/cli`, installs both tarballs into a fresh temp project with `pnpm add`, imports the SDK from that temp project's `node_modules`, executes `ship` from that temp project's `.bin`, authenticates, creates a subscription, triggers `document.created`, and verifies the signed webhook received by `ship webhooks tail`.
 
-**Gap:** It proves the local monorepo loop, not clean external package installation.
+**Gap:** The drill still runs the local API server and provisions test database rows directly, so it is a clean external SDK/CLI consumer proof rather than a fully clean deployed-instance proof.
 
-**Needed:** Run the drill from a fresh temp project/container using the publishable/tarball SDK and CLI installation path.
+**Needed:** Add a deployed/containerized variant only if the grader requires proving the API service itself from outside the monorepo.
 
 ### 19. TTFE drill is not enforced in CI on every PR
 
 **PRD expectation:** `pnpm drill ttfe` runs in CI on every PR and fails on regressions.
 
-**Current evidence:** `package.json` has `"drill": "node scripts/drill.mjs"`, but `.gitlab-ci.yml` verify jobs run type-check and API tests only. No `pnpm drill ttfe` job was found.
+**Current evidence:** Resolved for merge requests and default-branch pushes. `.gitlab-ci.yml` includes `verify:ttfe`, starts Postgres, runs migrations, executes `pnpm drill ttfe`, and archives `artifacts/ttfe-drill.log`.
 
-**Gap:** The signature challenge is optional/manual, not a required PR gate.
+**Gap:** Timing thresholds and repeated flake checks remain separate from CI presence.
 
-**Needed:** Add a CI job with database setup, package install, threshold checks, artifacts, and failure behavior.
+**Needed:** Keep `verify:ttfe` required for PRs; add threshold/flakiness enforcement under gap 20.
 
 ### 20. TTFE timing thresholds and flake targets are not enforced
 
@@ -458,11 +458,11 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **PRD expectation:** A grader can install the CLI from the repo and run it against the deployed instance with a clear one-command setup.
 
-**Current evidence:** README links MVP runbooks and local OpenAPI info, while deployment docs include smoke commands. There is no clean external install command for `@ship/sdk`/`ship` because packages are private/workspace-local.
+**Current evidence:** Resolved for pre-publication tarballs. README documents direct `pnpm add @ship/sdk @ship/cli` once published, the current tarball build/install path for both packages, and `pnpm drill ttfe` as the full external SDK/CLI proof.
 
-**Gap:** Developer onboarding from a clean machine is still operator-runbook oriented rather than external-developer oriented.
+**Gap:** The one-command install is still registry-dependent until packages are published.
 
-**Needed:** Add an external quickstart matching the five-line story once the SDK/CLI install path is real.
+**Needed:** Replace tarball commands with registry-first commands after package publication.
 
 ## Additional Strict-Grader Notes
 

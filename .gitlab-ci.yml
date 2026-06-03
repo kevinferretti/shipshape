@@ -404,6 +404,44 @@ verify:sdk_footprint:
     paths:
       - artifacts/sdk-footprint.json
 
+verify:ttfe:
+  stage: verify
+  image: node:20-bookworm
+  services:
+    - name: postgres:16
+      alias: postgres
+  rules:
+    - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: on_success
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_success
+    - when: never
+  variables:
+    POSTGRES_DB: ship_test
+    POSTGRES_USER: ship
+    POSTGRES_PASSWORD: ship_test_password
+    DATABASE_URL: postgresql://ship:ship_test_password@postgres:5432/ship_test
+    NODE_ENV: test
+  before_script:
+    - apt-get update
+    - apt-get install -y postgresql-client
+    - corepack enable
+    - timeout "${COREPACK_PREPARE_TIMEOUT:-120s}" corepack prepare pnpm@10.27.0 --activate
+    - pnpm install --frozen-lockfile
+    - pnpm build:shared
+    - until pg_isready -h postgres -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 1; done
+    - pnpm --filter @ship/api db:migrate
+  script:
+    - mkdir -p artifacts
+    - set -o pipefail; pnpm drill ttfe | tee artifacts/ttfe-drill.log
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - artifacts/ttfe-drill.log
+
 verify:lite:
   stage: verify
   image: node:20-bookworm
