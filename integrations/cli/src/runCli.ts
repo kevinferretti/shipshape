@@ -279,12 +279,21 @@ async function tailSignedWebhookPayloads(client: ShipClient, args: WebhooksTailA
       subscriptionId = subscription.id;
     }
 
-    const timeout = sleep(args.timeoutMs).then(() => {
-      if (args.once || !receivedAny) {
-        throw new Error(`No signed webhook payload received within ${args.timeoutMs}ms.`);
-      }
+    let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
+    const timeout = new Promise<void>((resolve, reject) => {
+      timeoutHandle = setTimeout(() => {
+        if (args.once || !receivedAny) {
+          reject(new Error(`No signed webhook payload received within ${args.timeoutMs}ms.`));
+          return;
+        }
+        resolve();
+      }, args.timeoutMs);
     });
-    await Promise.race([received.promise, timeout]);
+    try {
+      await Promise.race([received.promise, timeout]);
+    } finally {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
+    }
   } catch (error) {
     runError = error;
     throw error;
