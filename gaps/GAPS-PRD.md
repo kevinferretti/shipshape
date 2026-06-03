@@ -180,11 +180,11 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **PRD expectation:** SDK production install size is under 250 KB minified+gzipped.
 
-**Current evidence:** No package-size script, artifact, or CI check was found for `@ship/sdk`.
+**Current evidence:** `scripts/sdk-footprint.mjs` builds and packs `@ship/sdk`, installs the tarball into a fresh temporary consumer project with `pnpm add --prod --ignore-scripts`, records `artifacts/sdk-footprint.json`, and fails when the production install gzip footprint exceeds the default 250 KB budget. The current measurement recorded in `docs/plugforge-mvp-evidence.md` is 35.69 KB packed SDK tarball, 37.3 KB production install gzip footprint, and 0 production runtime dependency packages.
 
-**Gap:** The install-size target is unproven.
+**Gap:** Resolved for CI-enforced tarball and clean production install footprint measurement.
 
-**Needed:** Add a size check or pack/analyze job and fail CI when the budget is exceeded.
+**Needed:** Keep the threshold current if the PRD budget changes or the SDK intentionally adds runtime production dependencies.
 
 ### 17. CLI `ship webhooks tail` does not stream and verify signed webhook payloads
 

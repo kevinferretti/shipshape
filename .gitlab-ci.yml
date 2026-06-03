@@ -372,6 +372,43 @@ codex_issue_merge_labeler:
   script:
     - bash scripts/codex-merge-labeler.sh
 
+verify:sdk_footprint:
+  stage: verify
+  image: node:20-bookworm
+  rules:
+    - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - .gitlab-ci.yml
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - scripts/sdk-footprint.mjs
+        - sdk/**/*
+      when: on_success
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - .gitlab-ci.yml
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - scripts/sdk-footprint.mjs
+        - sdk/**/*
+      when: on_success
+    - when: never
+  before_script:
+    - corepack enable
+    - timeout "${COREPACK_PREPARE_TIMEOUT:-120s}" corepack prepare pnpm@10.27.0 --activate
+    - pnpm install --frozen-lockfile --ignore-scripts
+  script:
+    - pnpm sdk:footprint
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - artifacts/sdk-footprint.json
+
 verify:lite:
   stage: verify
   image: node:20-bookworm

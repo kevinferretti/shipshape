@@ -37,6 +37,30 @@ These commands were run in the review sandbox on `2026-06-02`.
 | `api/node_modules/.bin/vitest run api/src/scripts/prepare-grader-oauth-app.test.ts api/src/routes/v1/public-openapi.test.ts api/src/routes/v1/sdk-spec-parity.test.ts` | Passed; 3 files and 10 tests.                                                                                                                   |
 | `git diff --check`                                                                                                      | Passed                                                                                                                                         |
 
+## SDK Install Footprint Evidence
+
+Recorded at: `2026-06-03T00:54:46Z`
+
+Command: `pnpm sdk:footprint`
+
+Artifact path: `artifacts/sdk-footprint.json`
+
+Assumptions:
+
+- The SDK is built before packing.
+- The packed tarball is installed into a fresh temporary consumer project with `pnpm add --prod --ignore-scripts`.
+- The enforced budget is the gzip size of the clean production `node_modules` install footprint.
+- The SDK currently has no runtime production dependencies; future production dependencies are included by the same clean install measurement.
+
+| Metric                                      | Current value | Threshold | Result |
+| ------------------------------------------- | ------------- | --------- | ------ |
+| Packed SDK tarball                          | 35.69 KB      | Recorded  | Pass   |
+| Installed SDK package gzip footprint        | 36.27 KB      | Recorded  | Pass   |
+| Production install gzip footprint           | 37.3 KB       | 250 KB    | Pass   |
+| Production runtime dependency package count | 0             | Recorded  | Pass   |
+
+CI enforcement: `.gitlab-ci.yml` runs `verify:sdk_footprint` for SDK/package/CI changes and keeps `artifacts/sdk-footprint.json` for 30 days. The default budget is `250 * 1024` bytes and can be overridden with `SHIP_SDK_FOOTPRINT_LIMIT_BYTES`.
+
 ## Required Live Evidence
 
 The following evidence cannot be produced by this CI worker because it has no
