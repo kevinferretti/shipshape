@@ -9,12 +9,13 @@ const suiteScripts: Record<string, string> = {
   api: 'audit/scripts/api-benchmark.mjs',
   database: 'audit/scripts/db-query-audit.mjs',
   tests: 'audit/scripts/run-tests-audit.mjs',
+  'prd-performance': 'audit/scripts/prd-performance-gate.mjs',
   runtime: 'audit/scripts/runtime-edge-cases.mjs',
   accessibility: 'audit/scripts/accessibility-scan.mjs',
   security: 'audit/scripts/security-probe.mjs',
 };
 
-const coreSuites = ['static', 'bundle', 'seed', 'api', 'database', 'tests', 'runtime', 'accessibility'];
+const coreSuites = ['static', 'bundle', 'seed', 'api', 'database', 'tests', 'prd-performance', 'runtime', 'accessibility'];
 const defaultSuites = [...coreSuites, 'security'];
 
 const suiteAliases: Record<string, string[]> = {
