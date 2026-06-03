@@ -51,6 +51,7 @@ async function getWorkerPort(workerIndex: number): Promise<number> {
 
 // Get project root (fixtures is at e2e/fixtures/, so go up 2 levels)
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
+const LOOPBACK_HOST = '127.0.0.1';
 
 /**
  * Get available system memory in GB.
@@ -202,7 +203,7 @@ export const test = base.extend<
         });
 
         // Wait for server to be ready
-        const apiUrl = `http://localhost:${port}`;
+        const apiUrl = `http://${LOOPBACK_HOST}:${port}`;
         await waitForServer(`${apiUrl}/health`, 30000);
         if (debug) console.log(`${workerTag} API server ready at ${apiUrl}`);
 
@@ -245,18 +246,19 @@ export const test = base.extend<
       // Use vite preview instead of vite dev - much lighter weight
       // We pass the API port via env var so vite.config.ts can set up the proxy
       const viteCliPath = path.join(PROJECT_ROOT, 'web/node_modules/vite/bin/vite.js')
-      const proc = spawn(process.execPath, [viteCliPath, 'preview', '--port', String(port), '--strictPort'], {
+      const proc = spawn(process.execPath, [viteCliPath, 'preview', '--host', LOOPBACK_HOST, '--port', String(port), '--strictPort'], {
         cwd: path.join(PROJECT_ROOT, 'web'),
         env: {
           ...process.env,
           API_PORT: apiPort, // Our env var for Vite proxy
+          API_HOST: LOOPBACK_HOST,
         },
         stdio: ['pipe', 'pipe', 'pipe'],
       });
       const processState = trackServerProcess(proc, `${workerTag} Vite preview`, debug);
 
       try {
-        const webUrl = `http://localhost:${port}`;
+        const webUrl = `http://${LOOPBACK_HOST}:${port}`;
         await waitForServer(webUrl, startupTimeoutMs, { processState });
         if (debug) console.log(`${workerTag} Vite preview server ready at ${webUrl}`);
 

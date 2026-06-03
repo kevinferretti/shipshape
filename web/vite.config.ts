@@ -78,25 +78,26 @@ function normalizeModuleId(id: string | null): string | null {
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, process.cwd(), 'VITE_');
   const apiPort = getApiPort();
+  const apiHost = process.env.API_HOST || '127.0.0.1';
 
   // Proxy configuration shared between dev and preview servers
   const proxyConfig = {
     '/api': {
-      target: `http://localhost:${apiPort}`,
+      target: `http://${apiHost}:${apiPort}`,
       changeOrigin: true,
     },
     '/collaboration': {
-      target: `http://localhost:${apiPort}`,
+      target: `http://${apiHost}:${apiPort}`,
       changeOrigin: true,
       ws: true,
     },
     '/events': {
-      target: `http://localhost:${apiPort}`,
+      target: `http://${apiHost}:${apiPort}`,
       changeOrigin: true,
       ws: true,
     },
     '/oauth': {
-      target: `http://localhost:${apiPort}`,
+      target: `http://${apiHost}:${apiPort}`,
       changeOrigin: true,
     },
   };

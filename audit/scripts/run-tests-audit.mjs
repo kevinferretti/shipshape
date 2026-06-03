@@ -1,4 +1,5 @@
 import path from 'node:path';
+import { spawn } from 'node:child_process';
 import {
   buildManifest,
   buildRunContext,
@@ -30,6 +31,9 @@ const e2eRepeatCount = includeE2E
   : 0;
 const maxRepeatCount = Math.max(repeatCount, e2eRepeatCount);
 const e2eWorkerCount = normalizePositiveInteger(process.env.AUDIT_PLAYWRIGHT_WORKERS || '2', 2);
+const requestedE2EShardCount = includeE2E ? normalizePositiveInteger(process.env.AUDIT_PLAYWRIGHT_SHARDS || '1', 1) : 0;
+const e2eShardCount = includeE2E ? Math.max(1, Math.min(requestedE2EShardCount, e2eWorkerCount)) : 0;
+const e2eWorkersPerShard = includeE2E ? Math.max(1, Math.floor(e2eWorkerCount / Math.max(1, e2eShardCount))) : null;
 const e2eScopeName = process.env.AUDIT_TEST_E2E_SCOPE || (process.env.AUDIT_TEST_E2E_FILES ? 'explicit-files' : 'full');
 const defaultCommandTimeoutMs = normalizeNonNegativeInteger(process.env.AUDIT_TEST_COMMAND_TIMEOUT_MS || '0', 0);
 const setupCommandTimeoutMs = normalizeNonNegativeInteger(
@@ -71,6 +75,8 @@ const testCommandMatrix = buildTestCommandMatrix({
   includeE2E,
   requireE2E,
   e2eWorkerCount,
+  e2eShardCount,
+  e2eWorkersPerShard,
   e2eScope,
   commandTimeouts: {
     setup_ms: setupCommandTimeoutMs || null,
@@ -129,7 +135,7 @@ for (let run = 1; run <= maxRepeatCount && !timeoutAbort; run += 1) {
   }
 
   if (includeE2E && run <= e2eRepeatCount) {
-    const e2eTestCommand = runStructuredPlaywright({ run });
+    const e2eTestCommand = await runStructuredPlaywright({ run });
     commands.push(e2eTestCommand);
     if (e2eTestCommand.timed_out) {
       timeoutAbort = buildTimeoutAbort(e2eTestCommand);
@@ -258,6 +264,7 @@ const metrics = {
     skipped_count: run.skipped_count,
     runtime_seconds: run.runtime_seconds,
     json_output_file: run.json_output_file,
+    json_output_files: run.json_output_files,
   })),
   flaky_tests: flaky,
   test_status_matrix: statusMatrix,
@@ -305,7 +312,9 @@ const runContext = await buildRunContext({
     ]),
     critical_flow_map_hash: await hashFile(testFlowMapPath),
     e2e_scope: e2eScope,
+    playwright_shards: includeE2E ? e2eShardCount : null,
     playwright_workers: includeE2E ? e2eWorkerCount : null,
+    playwright_workers_per_shard: includeE2E ? e2eWorkersPerShard : null,
     playwright_retries: includeE2E ? 0 : null,
     e2e_included: includeE2E,
     command_timeouts_ms: testCommandMatrix.command_timeouts_ms,
@@ -327,7 +336,7 @@ The suite runs API Vitest and web Vitest ${repeatCount} time(s)${includeE2E ? `,
 
 API tests use \`AUDIT_TEST_DATABASE_URL\` when provided, or \`postgres://ship:ship_dev_password@localhost:5433/ship_test\` by default, so test cleanup does not truncate the seeded benchmark database.
 
-${includeE2E ? `Playwright uses \`audit/playwright.audit.config.ts\`, which preserves the application E2E fixture setup but disables retries and pins the worker count to \`${e2eWorkerCount}\` by default. The E2E audit scope is \`${e2eScope.name}\`: ${e2eScope.label}. Retries are disabled because retry-passed tests would hide flakiness in audit metrics.` : `Playwright E2E was not run in this profile. E2E completeness is ${requireE2E ? 'required, so this artifact is incomplete.' : 'not required for this bounded CI profile.'}`}
+${includeE2E ? `Playwright uses \`audit/playwright.audit.config.ts\`, which preserves the application E2E fixture setup but disables retries and pins the total worker budget to \`${e2eWorkerCount}\`. The E2E audit scope is \`${e2eScope.name}\`: ${e2eScope.label}. The run is split into ${e2eShardCount} shard(s), with ${e2eWorkersPerShard} worker(s) per shard, so CI can parallelize test scheduling without increasing total browser concurrency. Retries are disabled because retry-passed tests would hide flakiness in audit metrics.` : `Playwright E2E was not run in this profile. E2E completeness is ${requireE2E ? 'required, so this artifact is incomplete.' : 'not required for this bounded CI profile.'}`}
 
 Command timeouts are ${commandTimeoutsEnabled ? `enabled; the effective per-command limits are recorded in \`run-context.json\`. When any timed command expires, the audit stops remaining test and coverage commands and records the abort in \`metrics.json\`.` : 'not configured for this run.'}
 
@@ -362,34 +371,117 @@ function runStructuredVitest({ run, kind, packageFilter, env = {} }) {
   };
 }
 
-function runStructuredPlaywright({ run }) {
-  const outputPath = path.join(runDir, `e2e-test-run-${run}.json`);
-  const htmlOutputPath = path.join(runDir, `playwright-report-run-${run}`);
-  const args = [
-    'exec',
-    'playwright',
-    'test',
-    '--config',
-    'audit/playwright.audit.config.ts',
-    ...e2eScope.files,
-  ];
+async function runStructuredPlaywright({ run }) {
+  const shardCount = Math.max(1, e2eShardCount);
+  if (shardCount === 1) {
+    const outputPath = path.join(runDir, `e2e-test-run-${run}.json`);
+    const htmlOutputPath = path.join(runDir, `playwright-report-run-${run}`);
+    const args = buildPlaywrightArgs({ shardIndex: null, shardCount });
+    return {
+      run,
+      kind: 'e2e-test',
+      framework: 'playwright',
+      e2e_scope: e2eScope,
+      playwright_shards: shardCount,
+      playwright_workers_per_shard: e2eWorkersPerShard,
+      json_output_file: relativeRepo(outputPath),
+      html_output_dir: relativeRepo(htmlOutputPath),
+      ...runMeasuredCommand('pnpm', args, {
+        env: {
+          AUDIT_PLAYWRIGHT_JSON_OUTPUT: outputPath,
+          AUDIT_PLAYWRIGHT_HTML_OUTPUT: htmlOutputPath,
+          AUDIT_PLAYWRIGHT_WORKERS: String(e2eWorkersPerShard),
+        },
+        maxBuffer: 50 * 1024 * 1024,
+        ...timeoutOption(e2eCommandTimeoutMs),
+      }),
+    };
+  }
+
+  const startedAt = Date.now();
+  const shardCommands = Array.from({ length: shardCount }, (_, index) => {
+    const shardIndex = index + 1;
+    const outputPath = path.join(runDir, `e2e-test-run-${run}-shard-${shardIndex}-of-${shardCount}.json`);
+    const htmlOutputPath = path.join(runDir, `playwright-report-run-${run}-shard-${shardIndex}-of-${shardCount}`);
+    return {
+      shard: `${shardIndex}/${shardCount}`,
+      json_output_file: relativeRepo(outputPath),
+      html_output_dir: relativeRepo(htmlOutputPath),
+      command: 'pnpm',
+      args: buildPlaywrightArgs({ shardIndex, shardCount }),
+      options: {
+        env: {
+          AUDIT_PLAYWRIGHT_JSON_OUTPUT: outputPath,
+          AUDIT_PLAYWRIGHT_HTML_OUTPUT: htmlOutputPath,
+          AUDIT_PLAYWRIGHT_WORKERS: String(e2eWorkersPerShard),
+        },
+        maxBuffer: 50 * 1024 * 1024,
+        ...timeoutOption(e2eCommandTimeoutMs),
+      },
+    };
+  });
+
+  console.log(`[audit:tests] starting Playwright run ${run} across ${shardCount} shard(s) with ${e2eWorkersPerShard} worker(s) per shard`);
+  const shardResults = await Promise.all(shardCommands.map((shardCommand) =>
+    runCommandAsync(shardCommand.command, shardCommand.args, {
+      ...shardCommand.options,
+      label: `playwright shard ${shardCommand.shard}`,
+    }).then((result) => ({ ...shardCommand, ...result }))
+  ));
+  const durationSeconds = roundSeconds((Date.now() - startedAt) / 1000);
+  const failedShards = shardResults.filter((result) => !result.ok);
+  const timedOut = shardResults.some((result) => result.timed_out);
+  const status = failedShards.length === 0
+    ? 'passed'
+    : timedOut
+      ? `timed out in ${failedShards.length} shard(s)`
+      : `failed in ${failedShards.length} shard(s)`;
+  console.log(`[audit:tests] Playwright ${status} (${durationSeconds}s)`);
+
   return {
     run,
     kind: 'e2e-test',
     framework: 'playwright',
     e2e_scope: e2eScope,
-    json_output_file: relativeRepo(outputPath),
-    html_output_dir: relativeRepo(htmlOutputPath),
-    ...runMeasuredCommand('pnpm', args, {
-      env: {
-        AUDIT_PLAYWRIGHT_JSON_OUTPUT: outputPath,
-        AUDIT_PLAYWRIGHT_HTML_OUTPUT: htmlOutputPath,
-        AUDIT_PLAYWRIGHT_WORKERS: String(e2eWorkerCount),
-      },
-      maxBuffer: 50 * 1024 * 1024,
-      ...timeoutOption(e2eCommandTimeoutMs),
-    }),
+    playwright_shards: shardCount,
+    playwright_workers_per_shard: e2eWorkersPerShard,
+    json_output_files: shardResults.map((result) => result.json_output_file),
+    html_output_dirs: shardResults.map((result) => result.html_output_dir),
+    shard_results: shardResults.map((result) => ({
+      shard: result.shard,
+      command: result.command_line,
+      status: result.status,
+      signal: result.signal,
+      timed_out: result.timed_out,
+      timeout_ms: result.timeout_ms,
+      duration_seconds: result.duration_seconds,
+      json_output_file: result.json_output_file,
+      html_output_dir: result.html_output_dir,
+    })),
+    command: `parallel Playwright shards: ${shardResults.map((result) => result.command_line).join(' && ')}`,
+    cwd: repoRoot,
+    status: failedShards.length === 0 ? 0 : failedShards[0].status,
+    signal: failedShards[0]?.signal ?? null,
+    timeout_ms: e2eCommandTimeoutMs || null,
+    timed_out: timedOut,
+    stdout: shardResults.map((result) => `[shard ${result.shard}]\n${result.stdout}`).join('\n'),
+    stderr: shardResults.map((result) => `[shard ${result.shard}]\n${result.stderr}`).join('\n'),
+    ok: failedShards.length === 0,
+    error: failedShards.map((result) => result.error).filter(Boolean).join('\n') || null,
+    duration_seconds: durationSeconds,
   };
+}
+
+function buildPlaywrightArgs({ shardIndex, shardCount }) {
+  return [
+    'exec',
+    'playwright',
+    'test',
+    '--config',
+    'audit/playwright.audit.config.ts',
+    ...(shardIndex ? [`--shard=${shardIndex}/${shardCount}`] : []),
+    ...e2eScope.files,
+  ];
 }
 
 async function prepareApiTestDatabase(databaseUrl) {
@@ -458,8 +550,9 @@ async function parseVitestRun(command) {
 }
 
 async function parsePlaywrightRun(command) {
-  const json = await readCommandJson(command);
-  const tests = json ? collectPlaywrightTests(json, command) : [];
+  const jsonFiles = command.json_output_files || (command.json_output_file ? [command.json_output_file] : []);
+  const jsons = await readCommandJsonFiles(jsonFiles);
+  const tests = jsons.flatMap((json) => collectPlaywrightTests(json, command));
   const counts = countStatuses(tests);
   return {
     kind: command.kind,
@@ -468,11 +561,12 @@ async function parsePlaywrightRun(command) {
     ok: command.ok,
     status: command.status,
     json_output_file: command.json_output_file,
+    json_output_files: command.json_output_files,
     total_tests: counts.total,
     pass_count: counts.pass_count,
     fail_count: counts.fail_count,
     skipped_count: counts.skipped_count,
-    runtime_seconds: json?.stats?.duration ? roundSeconds(Number(json.stats.duration) / 1000) : command.duration_seconds ?? null,
+    runtime_seconds: command.duration_seconds ?? aggregatePlaywrightJsonRuntime(jsons),
     tests,
   };
 }
@@ -499,7 +593,20 @@ function parseTextRun(command) {
 
 async function readCommandJson(command) {
   if (!command.json_output_file) return null;
-  const filePath = path.join(repoRoot, command.json_output_file);
+  return readCommandJsonFile(command.json_output_file);
+}
+
+async function readCommandJsonFiles(relativePaths) {
+  const jsons = [];
+  for (const relativePath of relativePaths || []) {
+    const json = await readCommandJsonFile(relativePath);
+    if (json) jsons.push(json);
+  }
+  return jsons;
+}
+
+async function readCommandJsonFile(relativePath) {
+  const filePath = path.join(repoRoot, relativePath);
   if (!(await pathExists(filePath))) return null;
   try {
     return await readJson(filePath);
@@ -609,6 +716,14 @@ function parseVitestJsonRuntime(json) {
   }
   if (typeof json.duration === 'number') return roundSeconds(json.duration / 1000);
   return null;
+}
+
+function aggregatePlaywrightJsonRuntime(jsons) {
+  const durations = jsons
+    .map((json) => numberOrNull(json?.stats?.duration))
+    .filter((value) => value !== null);
+  if (durations.length === 0) return null;
+  return roundSeconds(Math.max(...durations) / 1000);
 }
 
 function parseVitestSkippedCount(json) {
@@ -920,6 +1035,103 @@ function runMeasuredCommand(command, args = [], options = {}) {
   };
 }
 
+function runCommandAsync(command, args = [], options = {}) {
+  const startedAt = Date.now();
+  const cwd = options.cwd || repoRoot;
+  const env = { ...process.env, ...(options.env || {}) };
+  const maxBuffer = options.maxBuffer || 25 * 1024 * 1024;
+  const timeoutMs = options.timeoutMs || 0;
+  const commandLine = [command, ...args].join(' ');
+  const executable = process.platform === 'win32' && !path.extname(command) ? `${command}.cmd` : command;
+
+  console.log(`[audit:tests] starting ${options.label || commandLine}`);
+
+  return new Promise((resolve) => {
+    let stdout = '';
+    let stderr = '';
+    let spawnError = null;
+    let timedOut = false;
+    let settled = false;
+    let timeoutTimer = null;
+    let killTimer = null;
+
+    const finish = (status, signal) => {
+      if (settled) return;
+      settled = true;
+      if (timeoutTimer) clearTimeout(timeoutTimer);
+      if (killTimer) clearTimeout(killTimer);
+      const duration_seconds = roundSeconds((Date.now() - startedAt) / 1000);
+      const ok = status === 0 && !timedOut && !spawnError;
+      console.log(`[audit:tests] ${ok ? 'passed' : timedOut ? 'timed out' : 'failed'}: ${options.label || commandLine} (${duration_seconds}s)`);
+      resolve({
+        command: commandLine,
+        command_line: commandLine,
+        cwd,
+        status,
+        signal,
+        timeout_ms: timeoutMs || null,
+        timed_out: timedOut,
+        stdout,
+        stderr,
+        ok,
+        error: spawnError ? describeError(spawnError) : null,
+        duration_seconds,
+      });
+    };
+
+    const child = spawn(executable, args, {
+      cwd,
+      env,
+      shell: false,
+      detached: process.platform !== 'win32',
+      stdio: ['ignore', 'pipe', 'pipe'],
+    });
+
+    timeoutTimer = timeoutMs > 0
+      ? setTimeout(() => {
+        timedOut = true;
+        terminateChild(child);
+        killTimer = setTimeout(() => terminateChild(child, 'SIGKILL'), 10000);
+      }, timeoutMs)
+      : null;
+
+    child.stdout?.on('data', (chunk) => {
+      stdout = appendBounded(stdout, chunk, maxBuffer);
+    });
+    child.stderr?.on('data', (chunk) => {
+      stderr = appendBounded(stderr, chunk, maxBuffer);
+    });
+    child.on('error', (error) => {
+      spawnError = error;
+      finish(null, null);
+    });
+    child.on('close', (status, signal) => {
+      finish(status, signal);
+    });
+  });
+}
+
+function terminateChild(child, signal = 'SIGTERM') {
+  if (!child.pid) return;
+  try {
+    if (process.platform === 'win32') child.kill(signal);
+    else process.kill(-child.pid, signal);
+  } catch {
+    try {
+      child.kill(signal);
+    } catch {
+      // Process already exited.
+    }
+  }
+}
+
+function appendBounded(current, chunk, maxLength) {
+  if (current.length >= maxLength) return current;
+  const next = `${current}${chunk.toString()}`;
+  if (next.length <= maxLength) return next;
+  return `${next.slice(0, maxLength)}\n[output truncated]\n`;
+}
+
 function buildTimeoutAbort(command) {
   return {
     reason: 'command_timeout',
@@ -931,7 +1143,20 @@ function buildTimeoutAbort(command) {
   };
 }
 
-function buildTestCommandMatrix({ repeatCount, e2eRepeatCount, includeE2E, requireE2E, e2eWorkerCount, e2eScope, commandTimeouts }) {
+function buildTestCommandMatrix({
+  repeatCount,
+  e2eRepeatCount,
+  includeE2E,
+  requireE2E,
+  e2eWorkerCount,
+  e2eShardCount,
+  e2eWorkersPerShard,
+  e2eScope,
+  commandTimeouts,
+}) {
+  const e2eBaseCommand = e2eScope.files.length > 0
+    ? `pnpm exec playwright test --config audit/playwright.audit.config.ts ${e2eScope.files.join(' ')}`
+    : 'pnpm exec playwright test --config audit/playwright.audit.config.ts';
   return {
     command_timeouts_ms: commandTimeouts,
     completeness: {
@@ -958,12 +1183,14 @@ function buildTestCommandMatrix({ repeatCount, e2eRepeatCount, includeE2E, requi
     e2e_test: {
       framework: 'playwright',
       repeated_runs: includeE2E ? e2eRepeatCount : 0,
-      command: e2eScope.files.length > 0
-        ? `pnpm exec playwright test --config audit/playwright.audit.config.ts ${e2eScope.files.join(' ')}`
-        : 'pnpm exec playwright test --config audit/playwright.audit.config.ts',
+      command: e2eShardCount > 1
+        ? `${e2eBaseCommand} --shard=<1..${e2eShardCount}>/${e2eShardCount}`
+        : e2eBaseCommand,
       scope: e2eScope,
-      env: ['AUDIT_PLAYWRIGHT_JSON_OUTPUT', 'AUDIT_PLAYWRIGHT_HTML_OUTPUT', 'AUDIT_PLAYWRIGHT_WORKERS'],
-      workers: includeE2E ? e2eWorkerCount : null,
+      env: ['AUDIT_PLAYWRIGHT_JSON_OUTPUT', 'AUDIT_PLAYWRIGHT_HTML_OUTPUT', 'AUDIT_PLAYWRIGHT_WORKERS', 'AUDIT_PLAYWRIGHT_SHARDS'],
+      shards: includeE2E ? e2eShardCount : null,
+      total_worker_budget: includeE2E ? e2eWorkerCount : null,
+      workers_per_shard: includeE2E ? e2eWorkersPerShard : null,
       retries: includeE2E ? 0 : null,
     },
     api_coverage: {
