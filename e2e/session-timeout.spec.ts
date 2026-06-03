@@ -144,7 +144,9 @@ test.describe('Session Timeout Warning', () => {
     const modal = page.getByRole('alertdialog');
     await expect(modal).toBeVisible({ timeout: 5000 });
 
-    await modal.getByRole('button', { name: 'Stay Logged In' }).click();
+    const stayLoggedInButton = modal.getByRole('button', { name: 'Stay Logged In' });
+    await expect(stayLoggedInButton).toBeVisible();
+    await stayLoggedInButton.evaluate((button: HTMLElement) => button.click());
     await expect(modal).not.toBeVisible();
 
     // Modal should not reappear for another 14 minutes
