@@ -473,7 +473,11 @@ verify:prd_performance:
     AUDIT_DB_QUERY_LOG_HOST_PATH: audit/tmp/db-query-events.ndjson
     AUDIT_TEST_DATABASE_URL: postgresql://ship:ship_dev_password@postgres:5432/ship_test
     E2E_EXTERNAL_DATABASE_URL: postgresql://ship:ship_dev_password@postgres:5432/ship_e2e
-    NODE_ENV: test
+    LOAD_SECRETS_FROM_SSM: "false"
+    NODE_ENV: production
+    PGSSLMODE: disable
+    SESSION_SECRET: prd-performance-ci-session-secret-change-me
+    WEBHOOK_SIGNING_SECRET_ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000001"
     AUDIT_TEST_REPEAT_COUNT: "2"
     AUDIT_TEST_SETUP_TIMEOUT_MS: "300000"
     AUDIT_TEST_VITEST_TIMEOUT_MS: "600000"

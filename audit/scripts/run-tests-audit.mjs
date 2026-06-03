@@ -86,6 +86,7 @@ for (let run = 1; run <= repeatCount; run += 1) {
     run,
     kind: 'web-test',
     packageFilter: '@ship/web',
+    env: { NODE_ENV: 'test' },
   }));
 
   if (includeE2E) {
@@ -130,6 +131,7 @@ commands.push({
     '--coverage.reporter=json-summary',
     `--coverage.reportsDirectory=${webCoverageDir}`,
   ], {
+    env: { NODE_ENV: 'test' },
     maxBuffer: 50 * 1024 * 1024,
     ...timeoutOption(coverageCommandTimeoutMs),
   }),
