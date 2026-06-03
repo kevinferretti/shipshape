@@ -161,11 +161,16 @@ function checkCurrentHead() {
 function checkApiLatency() {
   const values = loadedRuns.api?.metrics?.deliverable_values?.p95_ms;
   if (!values || typeof values !== 'object') return addCheck('api', 'p95-present', 'fail', 'API p95_ms values are missing.');
-  for (const [endpoint, p95] of Object.entries(values)) {
-    const baseline = budgets.api.baseline_p95_ms?.[endpoint];
+  for (const [endpoint, baseline] of Object.entries(budgets.api.baseline_p95_ms || {})) {
+    if (!Object.hasOwn(values, endpoint)) {
+      addCheck('api', `p95:${endpoint}:present`, 'fail', `${endpoint} P95 measurement is missing from p95_ms.`);
+      continue;
+    }
+    const p95 = values[endpoint];
     const regressionLimit = Number.isFinite(baseline) ? round(baseline * regressionMultiplier) : Infinity;
     const limit = Math.min(Number(budgets.api.max_p95_ms), regressionLimit);
-    addCheck('api', `p95:${endpoint}`, Number(p95) <= limit ? 'pass' : 'fail', `${endpoint} P95 ${p95} ms must be <= ${limit} ms.`);
+    const measured = Number(p95);
+    addCheck('api', `p95:${endpoint}`, Number.isFinite(measured) && measured <= limit ? 'pass' : 'fail', `${endpoint} P95 ${p95} ms must be <= ${limit} ms.`);
   }
 }
 
@@ -179,12 +184,26 @@ function checkBundleSize() {
 function checkDatabaseQueries() {
   const values = loadedRuns.database?.metrics?.deliverable_values;
   if (!values?.total_queries_per_flow) return addCheck('database', 'query-counts-present', 'fail', 'Database query-count values are missing.');
-  for (const [flow, count] of Object.entries(values.total_queries_per_flow)) {
-    const baseline = budgets.database.baseline_total_queries_per_flow?.[flow];
+  for (const [flow, baseline] of Object.entries(budgets.database.baseline_total_queries_per_flow || {})) {
+    if (!Object.hasOwn(values.total_queries_per_flow, flow)) {
+      addCheck('database', `query-count:${flow}:present`, 'fail', `${flow} query-count measurement is missing from total_queries_per_flow.`);
+      continue;
+    }
+    const count = values.total_queries_per_flow[flow];
     const limit = Number.isFinite(baseline) ? Math.ceil(baseline * regressionMultiplier) : Infinity;
-    addCheck('database', `query-count:${flow}`, Number(count) <= limit ? 'pass' : 'fail', `${flow} used ${count} queries, budget is ${limit}.`);
+    const measured = Number(count);
+    addCheck('database', `query-count:${flow}`, Number.isFinite(measured) && measured <= limit ? 'pass' : 'fail', `${flow} used ${count} queries, budget is ${limit}.`);
   }
-  for (const [flow, detected] of Object.entries(values.n_plus_one_detected || {})) {
+  if (!values.n_plus_one_detected || typeof values.n_plus_one_detected !== 'object') {
+    addCheck('database', 'n-plus-one-present', 'fail', 'Database N+1 detection values are missing.');
+    return;
+  }
+  for (const flow of Object.keys(budgets.database.baseline_total_queries_per_flow || {})) {
+    if (!Object.hasOwn(values.n_plus_one_detected, flow)) {
+      addCheck('database', `n-plus-one:${flow}:present`, 'fail', `${flow} N+1 detection result is missing from n_plus_one_detected.`);
+      continue;
+    }
+    const detected = values.n_plus_one_detected[flow];
     addCheck('database', `n-plus-one:${flow}`, detected === false ? 'pass' : 'fail', `${flow} N+1 detection must be false.`);
   }
 }
@@ -192,13 +211,16 @@ function checkDatabaseQueries() {
 function checkTests() {
   const values = loadedRuns.tests?.metrics?.deliverable_values;
   if (!values) return addCheck('tests', 'values-present', 'fail', 'Test deliverable values are missing.');
-  addCheck('tests', 'fail-count', Number(values.fail_count) <= Number(budgets.tests.max_fail_count), `Test fail_count ${values.fail_count} must be <= ${budgets.tests.max_fail_count}.`);
-  addCheck('tests', 'flaky-count', Number(values.flaky_count) <= Number(budgets.tests.max_flaky_count), `Test flaky_count ${values.flaky_count} must be <= ${budgets.tests.max_flaky_count}.`);
+  const failCount = Number(values.fail_count);
+  const flakyCount = Number(values.flaky_count);
+  addCheck('tests', 'fail-count', Number.isFinite(failCount) && failCount <= Number(budgets.tests.max_fail_count), `Test fail_count ${values.fail_count} must be <= ${budgets.tests.max_fail_count}.`);
+  addCheck('tests', 'flaky-count', Number.isFinite(flakyCount) && flakyCount <= Number(budgets.tests.max_flaky_count), `Test flaky_count ${values.flaky_count} must be <= ${budgets.tests.max_flaky_count}.`);
 }
 
 function checkBudgetedNumber(group, key, value, baseline) {
   const limit = round(Number(baseline) * regressionMultiplier);
-  addCheck(group, key, Number(value) <= limit, `${key} ${value} must be <= ${limit}.`);
+  const measured = Number(value);
+  addCheck(group, key, Number.isFinite(measured) && measured <= limit, `${key} ${value} must be <= ${limit}.`);
 }
 
 function addCheck(group, name, statusOrPassed, message) {
