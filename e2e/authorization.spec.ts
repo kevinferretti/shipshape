@@ -156,9 +156,8 @@ test.describe('Authorization - Cross-Workspace Isolation', () => {
     // Try to access a document that doesn't exist (simulates cross-workspace access)
     await page.goto('/documents/00000000-0000-0000-0000-000000000000')
 
-    // The app should show an error state for non-existent documents
-    // UnifiedDocumentPage shows "Document not found" message instead of redirecting
-    await expect(page.getByText('Document not found')).toBeVisible({ timeout: 5000 })
+    // The app should show an error state for non-existent or invalid document links.
+    await expect(page.getByText(/Document not found|Invalid document link/)).toBeVisible({ timeout: 5000 })
 
     // There should be a link to go back to documents
     await expect(page.getByText('Go to Documents')).toBeVisible({ timeout: 3000 })

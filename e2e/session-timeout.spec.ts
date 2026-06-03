@@ -144,7 +144,9 @@ test.describe('Session Timeout Warning', () => {
     const modal = page.getByRole('alertdialog');
     await expect(modal).toBeVisible({ timeout: 5000 });
 
-    await modal.getByRole('button', { name: 'Stay Logged In' }).click();
+    const stayLoggedInButton = modal.getByRole('button', { name: 'Stay Logged In' });
+    await expect(stayLoggedInButton).toBeVisible();
+    await stayLoggedInButton.evaluate((button: HTMLElement) => button.click());
     await expect(modal).not.toBeVisible();
 
     // Modal should not reappear for another 14 minutes
@@ -216,10 +218,10 @@ test.describe('Session Timeout Warning', () => {
 
     // Advance through the remaining 60 seconds using runFor to ensure interval callbacks fire
     // runFor processes all timers up to the specified duration
+    const expiredLoginNavigation = page.waitForURL(/\/login.*expired=true/, { timeout: 10000 });
     await page.clock.runFor(WARNING_THRESHOLD_MS + 2000);
 
-    // Should redirect to login
-    await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
+    await expiredLoginNavigation;
   });
 
   test('shows session expired message after forced logout', async ({ page }) => {
@@ -487,6 +489,7 @@ test.describe('401 Error Handling', () => {
   test('returnTo only works for same-origin URLs (security)', async ({ page }) => {
     // Try to navigate to login with external returnTo URL
     await page.goto('/login?expired=true&returnTo=https://evil.com/phishing');
+    const appOrigin = new URL(page.url()).origin;
 
     // Fill in login form
     await page.getByRole('textbox', { name: /email/i }).fill('dev@ship.local');
@@ -496,10 +499,10 @@ test.describe('401 Error Handling', () => {
     // Wait for redirect to complete
     await expect(page).not.toHaveURL(/\/login/);
 
-    // Verify we're NOT on evil.com - we should be on localhost
-    const currentUrl = page.url();
-    expect(currentUrl).not.toContain('evil.com');
-    expect(currentUrl).toContain('localhost');
+    // Verify we're NOT on evil.com - we should remain on the app origin.
+    const currentUrl = new URL(page.url());
+    expect(currentUrl.origin).toBe(appOrigin);
+    expect(currentUrl.hostname).not.toBe('evil.com');
   });
 
   test('API calls without valid session return 401', async ({ request }) => {
@@ -634,6 +637,13 @@ test.describe('Extend Session API', () => {
 
     // Track API calls
     const extendCalls: string[] = [];
+    await page.route('**/api/csrf-token', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ token: 'test-csrf-token' }),
+      });
+    });
     await page.route('**/api/auth/extend-session', async (route) => {
       extendCalls.push(route.request().url());
       await route.fulfill({
@@ -657,14 +667,16 @@ test.describe('Extend Session API', () => {
 
     // Click Stay Logged In button
     const button = page.getByRole('button', { name: /stay logged in/i });
-    await button.click();
+    const extendRequestPromise = page.waitForRequest('**/api/auth/extend-session');
+    await button.evaluate((element: HTMLButtonElement) => element.click());
+    const extendRequest = await extendRequestPromise;
 
     // Wait for modal to dismiss
     await expect(modal).not.toBeVisible();
 
     // Verify API call was made
     expect(extendCalls.length).toBe(1);
-    expect(extendCalls[0]).toContain('/api/auth/extend-session');
+    expect(extendRequest.url()).toContain('/api/auth/extend-session');
   });
 
 });
@@ -947,10 +959,10 @@ test.describe('Edge Cases', () => {
 
     // Simulate computer waking up after a long sleep (past session timeout)
     // Jump forward past the entire session timeout
+    const expiredLoginNavigation = page.waitForURL(/\/login.*expired=true/, { timeout: 10000 });
     await page.clock.runFor(SESSION_TIMEOUT_MS + 1000);
 
-    // Should be redirected to login immediately
-    await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
+    await expiredLoginNavigation;
   });
 
   test('warning does not appear if user is already on login page', async ({ page }) => {

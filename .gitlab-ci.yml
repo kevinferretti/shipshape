@@ -448,6 +448,91 @@ verify:ttfe:
       - artifacts/ttfe-drill.log
       - artifacts/ttfe-drill.json
 
+verify:prd_performance:
+  stage: verify
+  image: node:20-bookworm
+  timeout: 90m
+  retry: 0
+  services:
+    - name: postgres:16
+      alias: postgres
+  rules:
+    - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: on_success
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_success
+    - when: never
+  variables:
+    POSTGRES_DB: ship_dev
+    POSTGRES_USER: ship
+    POSTGRES_PASSWORD: ship_dev_password
+    DATABASE_URL: postgresql://ship:ship_dev_password@postgres:5432/ship_dev
+    AUDIT_API_BASE_URL: http://127.0.0.1:3000
+    AUDIT_DB_QUERY_LOG_HOST_PATH: audit/tmp/db-query-events.ndjson
+    AUDIT_TEST_DATABASE_URL: postgresql://ship:ship_dev_password@postgres:5432/ship_test
+    E2E_EXTERNAL_DATABASE_URL: postgresql://ship:ship_dev_password@postgres:5432/ship_e2e
+    LOAD_SECRETS_FROM_SSM: "false"
+    NODE_ENV: production
+    PGSSLMODE: disable
+    SESSION_SECRET: prd-performance-ci-session-secret-change-me
+    WEBHOOK_SIGNING_SECRET_ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000001"
+    AUDIT_TEST_REPEAT_COUNT: "2"
+    AUDIT_TEST_E2E_REPEAT_COUNT: "1"
+    AUDIT_TEST_E2E_SCOPE: critical-flow
+    AUDIT_PLAYWRIGHT_SHARDS: "2"
+    AUDIT_PLAYWRIGHT_WORKERS: "4"
+    AUDIT_PLAYWRIGHT_TEST_TIMEOUT_MS: "180000"
+    AUDIT_PLAYWRIGHT_EXPECT_TIMEOUT_MS: "15000"
+    E2E_WEB_SERVER_TIMEOUT_MS: "120000"
+    AUDIT_TEST_SETUP_TIMEOUT_MS: "300000"
+    AUDIT_TEST_VITEST_TIMEOUT_MS: "600000"
+    AUDIT_TEST_E2E_TIMEOUT_MS: "2700000"
+    AUDIT_TEST_COVERAGE_TIMEOUT_MS: "600000"
+  before_script:
+    - apt-get update
+    - apt-get install -y curl postgresql-client
+    - corepack enable
+    - timeout "${COREPACK_PREPARE_TIMEOUT:-120s}" corepack prepare pnpm@10.27.0 --activate
+    - pnpm install --frozen-lockfile
+    - pnpm exec playwright install --with-deps chromium
+    - pnpm build:api
+    - until pg_isready -h postgres -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 1; done
+    - pnpm --filter @ship/api db:migrate
+    - pnpm --filter @ship/api db:seed
+  script:
+    - mkdir -p artifacts audit/tmp
+    - rm -f "$AUDIT_DB_QUERY_LOG_HOST_PATH"
+    - AUDIT_DB_QUERY_CAPTURE_PARAMS=1 AUDIT_DB_QUERY_LOG_PATH="$CI_PROJECT_DIR/$AUDIT_DB_QUERY_LOG_HOST_PATH" E2E_TEST=1 SESSION_COOKIE_SECURE=false PORT=3000 pnpm --filter @ship/api start > artifacts/prd-performance-api.log 2>&1 &
+    - echo "$!" > artifacts/prd-performance-api.pid
+    - |
+      for attempt in $(seq 1 60); do
+        if curl --fail --silent --show-error "$AUDIT_API_BASE_URL/health"; then
+          break
+        fi
+        if [ "$attempt" = "60" ]; then
+          cat artifacts/prd-performance-api.log
+          exit 1
+        fi
+        sleep 1
+      done
+    - pnpm audit:seed
+    - pnpm audit:api
+    - pnpm audit:db
+    - pnpm audit:bundle
+    - pnpm audit:tests
+    - pnpm audit:prd-performance
+  after_script:
+    - if [ -f artifacts/prd-performance-api.pid ]; then kill "$(cat artifacts/prd-performance-api.pid)" 2>/dev/null || true; fi
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - artifacts/prd-performance-api.log
+      - audit/artifacts/baseline/
+      - test-results/
+
 verify:lite:
   stage: verify
   image: node:20-bookworm

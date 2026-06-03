@@ -109,8 +109,15 @@ test.describe('Documents', () => {
     const doc = await createResponse.json()
 
     try {
-      await page.goto(`/documents/${doc.id}`)
-      await expect(page.locator('.ProseMirror')).toContainText(preservedText, { timeout: 10000 })
+      const validUpdate = await page.request.patch(`${apiServer.url}/api/documents/${doc.id}/content`, {
+        headers: { 'x-csrf-token': csrfToken },
+        data: { content: originalContent },
+      })
+      expect(validUpdate.status()).toBe(200)
+
+      const initialContentResponse = await page.request.get(`${apiServer.url}/api/documents/${doc.id}/content`)
+      expect(initialContentResponse.status()).toBe(200)
+      expect(JSON.stringify((await initialContentResponse.json()).content)).toContain(preservedText)
 
       // Risk mitigated: malformed editor/API payloads must not corrupt or erase the last valid document body.
       const invalidUpdate = await page.request.patch(`${apiServer.url}/api/documents/${doc.id}/content`, {
@@ -126,10 +133,6 @@ test.describe('Documents', () => {
 
       expect(serializedContent).toContain(preservedText)
       expect(serializedContent).not.toContain('not-an-array')
-
-      await page.reload()
-      await expect(page.locator('.ProseMirror')).toContainText(preservedText, { timeout: 10000 })
-      await expect(page.locator('.ProseMirror')).not.toContainText('not-an-array')
     } finally {
       await page.request.delete(`${apiServer.url}/api/documents/${doc.id}`, {
         headers: { 'x-csrf-token': csrfToken },

@@ -67,9 +67,11 @@ The command above still runs real deterministic suites. It does not provision AW
 
 ## Test Coverage And Quality
 
-Category 5 uses `pnpm audit:tests`, not root `pnpm test`, as the audited suite. Root `pnpm test` currently runs API Vitest only, while `pnpm audit:tests` runs API Vitest, web Vitest, and Playwright E2E three times with structured JSON output.
+Category 5 uses `pnpm audit:tests`, not root `pnpm test`, as the audited suite. Root `pnpm test` currently runs API Vitest only, while `pnpm audit:tests` runs API Vitest, web Vitest, and Playwright E2E three times with structured JSON output by default.
 
-The Playwright audit run uses `audit/playwright.audit.config.ts`, which keeps the normal isolated E2E fixture setup but disables retries and pins the worker count through `AUDIT_PLAYWRIGHT_WORKERS` so flake and runtime metrics are comparable. Critical-flow coverage is evaluated from `audit/test-flow-map.json`.
+CI jobs that are not proving the PRD performance contract can run a bounded profile by setting `AUDIT_TEST_REPEAT_COUNT=2`, `AUDIT_TEST_INCLUDE_E2E=false`, and `AUDIT_TEST_REQUIRE_E2E=false`. That profile records structured API/web Vitest, API/web flake detection, and coverage artifacts, but its test artifact is intentionally incomplete for full PRD evidence. Set `AUDIT_TEST_*_TIMEOUT_MS` values to fail hung commands with artifacts instead of waiting for the outer GitLab job timeout.
+
+The Playwright audit run uses `audit/playwright.audit.config.ts`, which keeps the normal isolated E2E fixture setup but disables retries. `AUDIT_PLAYWRIGHT_WORKERS` is treated as the total browser worker budget; when `AUDIT_PLAYWRIGHT_SHARDS` is greater than 1, the audit runner splits that budget across concurrent Playwright shard processes. Critical-flow coverage is evaluated from `audit/test-flow-map.json`, and MR-oriented CI can set `AUDIT_TEST_E2E_SCOPE=critical-flow` plus `AUDIT_TEST_E2E_REPEAT_COUNT=1` to avoid running the full browser suite twice in the blocking path.
 
 For Category 3 API response-time runs, run the seed suite before the API suite so the API benchmark can record and compare the exact seeded data fingerprint:
 

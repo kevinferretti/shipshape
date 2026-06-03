@@ -37,6 +37,7 @@
     "audit:api": "node audit/scripts/api-benchmark.mjs --phase baseline",
     "audit:db": "node audit/scripts/db-query-audit.mjs --phase baseline",
     "audit:tests": "node audit/scripts/run-tests-audit.mjs --phase baseline",
+    "audit:prd-performance": "node audit/scripts/prd-performance-gate.mjs --phase baseline",
     "audit:runtime": "node audit/scripts/runtime-edge-cases.mjs --phase baseline",
     "audit:a11y": "node audit/scripts/accessibility-scan.mjs --phase baseline",
     "audit:security": "node audit/scripts/security-probe.mjs --phase baseline",

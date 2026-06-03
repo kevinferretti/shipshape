@@ -401,25 +401,30 @@ describe('OAuth authorization code + PKCE public API flow', () => {
   });
 
   it('rate-limits repeated unknown device verification code lookups', async () => {
-    const unknownUserCode = `ZZZZ-${testRunId.slice(0, 4).toUpperCase()}`;
+    const unknownUserCode = `ZZZZ-${cryptoSafeId().slice(0, 4).toUpperCase()}`;
+    await deleteDeviceVerificationAttempts(unknownUserCode);
 
-    for (let attempt = 0; attempt < 5; attempt += 1) {
-      const response = await request(app)
+    try {
+      for (let attempt = 0; attempt < 5; attempt += 1) {
+        const response = await request(app)
+          .get('/oauth/device/verify')
+          .query({ user_code: unknownUserCode })
+          .set('Cookie', sessionCookie);
+        expect(response.status).toBe(200);
+        expect(response.text).toContain('Device code is invalid or expired.');
+      }
+
+      const locked = await request(app)
         .get('/oauth/device/verify')
         .query({ user_code: unknownUserCode })
         .set('Cookie', sessionCookie);
-      expect(response.status).toBe(200);
-      expect(response.text).toContain('Device code is invalid or expired.');
+      expect(locked.status).toBe(429);
+      expect(locked.text).toContain(
+        'Too many verification attempts. Please try again later.',
+      );
+    } finally {
+      await deleteDeviceVerificationAttempts(unknownUserCode);
     }
-
-    const locked = await request(app)
-      .get('/oauth/device/verify')
-      .query({ user_code: unknownUserCode })
-      .set('Cookie', sessionCookie);
-    expect(locked.status).toBe(429);
-    expect(locked.text).toContain(
-      'Too many verification attempts. Please try again later.',
-    );
   });
 
   it('rotates refresh tokens on one-time use', async () => {
@@ -1106,6 +1111,14 @@ function firstCookie(setCookie: string[] | string | undefined): string {
 
 function cryptoSafeId(): string {
   return Math.random().toString(36).slice(2) + Date.now().toString(36);
+}
+
+async function deleteDeviceVerificationAttempts(userCode: string): Promise<void> {
+  await pool.query<never>(
+    `DELETE FROM oauth_device_verification_attempts
+     WHERE user_code_hash = $1 AND client_id = $2`,
+    [hashOAuthToken(userCode), ''],
+  );
 }
 
 function getAuthorizationCode(location: string | undefined): string {

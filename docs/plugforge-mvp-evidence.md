@@ -61,6 +61,31 @@ Assumptions:
 
 CI enforcement: `.gitlab-ci.yml` runs `verify:sdk_footprint` for SDK/package/CI changes and keeps `artifacts/sdk-footprint.json` for 30 days. The default budget is `250 * 1024` bytes and can be overridden with `SHIP_SDK_FOOTPRINT_LIMIT_BYTES`.
 
+## PRD Performance Evidence Gate
+
+The repository now enforces the PRD performance proof with `pnpm audit:prd-performance`, backed by [`audit/prd-performance-budgets.json`](../audit/prd-performance-budgets.json). The gate consumes the latest same-phase artifacts from:
+
+- `pnpm audit:api`
+- `pnpm audit:bundle`
+- `pnpm audit:db`
+- `pnpm audit:tests`
+
+Thresholds:
+
+| Check | Threshold |
+| --- | --- |
+| API latency P95 | Each measured endpoint must stay below the PRD hard budget of `3000 ms` and within `+10%` of the recorded Part 1/category baseline. |
+| Bundle size | Initial page-load gzip bundle and total production bundle size must stay within `+10%` of the recorded baseline. |
+| Query count | Each audited user flow must stay within `+10%` of the recorded baseline query count, rounded up. |
+| N+1 detection | Every audited user flow must report `false`. |
+| Tests | `fail_count <= 0` and `flaky_count <= 0`. |
+| Artifact freshness | Each source artifact must be complete and measured at current HEAD unless the gate is run with `--allow-stale` for historical review. |
+| Budgeted key coverage | Every endpoint or flow listed in `audit/prd-performance-budgets.json` must be present in the source artifacts before the gate compares values. Missing `p95_ms`, `total_queries_per_flow`, or `n_plus_one_detected` keys fail the gate. |
+
+CI enforcement: `.gitlab-ci.yml` adds `verify:prd_performance`, which runs on merge-request and default-branch pipelines, starts the API with query-audit logging, runs the API, database, bundle, and audited test commands, runs `pnpm audit:prd-performance`, and preserves `audit/artifacts/baseline/` plus the API/query logs for 30 days. Current target SHA, run timestamp, and source artifact paths are recorded in the retained CI artifact manifests for each run rather than as static checked-in values. The blocking CI test profile runs API/web Vitest twice for flake signal, runs the critical-flow Playwright E2E scope once with retries disabled, splits that E2E pass across two shard processes without increasing the total Playwright worker budget, and runs coverage with per-command timeouts. The audit platform runner also includes `prd-performance` in `audit:run -- --suites all`, so full manual audit runs continue to fail when the evidence set breaches these budgets.
+
+Local CI-worker exception: this issue worker could not generate current performance artifacts in the sandbox because `pnpm` requires a Corepack registry download and network access is unavailable, while the API/database audits require a live app/database stack and Docker is not installed. The current local verification recorded this as a blocked execution path rather than substituting deterministic demo output.
+
 ## Required Live Evidence
 
 The following evidence cannot be produced by this CI worker because it has no

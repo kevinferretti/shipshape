@@ -660,6 +660,12 @@ export function TeamModePage() {
                     {/* Program group header */}
                     <button
                       onClick={() => toggleProgramCollapse(group.programId)}
+                      aria-expanded={!isCollapsed}
+                      aria-label={
+                        isCollapsed
+                          ? `${group.programName} (${group.users.length})`
+                          : `${group.programName} ${group.users.length}`
+                      }
                       className="flex h-8 w-[180px] items-center gap-2 border-b border-border bg-border/30 px-3 hover:bg-border/50 transition-colors cursor-pointer"
                     >
                       <ChevronIcon

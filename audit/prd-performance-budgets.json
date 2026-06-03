@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "description": "PRD performance gate budgets for the existing audit suites. Baseline values come from audited CI PRD performance artifacts and limits apply the PRD +10% regression budget unless an explicit PRD hard target is lower.",
+  "api": {
+    "max_p95_ms": 3000,
+    "baseline_p95_ms": {
+      "GET /api/dashboard/my-week": 172.6,
+      "GET /api/documents?type=wiki": 695.2,
+      "GET /api/documents/:id": 134.2,
+      "GET /api/issues": 299.7,
+      "GET /api/search/mentions?q=Audit": 125.5
+    }
+  },
+  "bundle": {
+    "baseline_total_production_bundle_size_kb": 2291.5,
+    "baseline_initial_page_load_bundle_gzip_kb": 101.8
+  },
+  "database": {
+    "baseline_total_queries_per_flow": {
+      "list issues": 4,
+      "load main page": 8,
+      "load sprint board": 14,
+      "search content": 4,
+      "view a document": 3
+    }
+  },
+  "tests": {
+    "max_fail_count": 0,
+    "max_flaky_count": 0
+  },
+  "regression_budget_percent": 10
+}

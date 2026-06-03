@@ -9,12 +9,13 @@ const suiteScripts: Record<string, string> = {
   api: 'audit/scripts/api-benchmark.mjs',
   database: 'audit/scripts/db-query-audit.mjs',
   tests: 'audit/scripts/run-tests-audit.mjs',
+  'prd-performance': 'audit/scripts/prd-performance-gate.mjs',
   runtime: 'audit/scripts/runtime-edge-cases.mjs',
   accessibility: 'audit/scripts/accessibility-scan.mjs',
   security: 'audit/scripts/security-probe.mjs',
 };
 
-const coreSuites = ['static', 'bundle', 'seed', 'api', 'database', 'tests', 'runtime', 'accessibility'];
+const coreSuites = ['static', 'bundle', 'seed', 'api', 'database', 'tests', 'prd-performance', 'runtime', 'accessibility'];
 const defaultSuites = [...coreSuites, 'security'];
 
 const suiteAliases: Record<string, string[]> = {
@@ -48,7 +49,9 @@ async function main(): Promise<void> {
   for (const suite of options.suites) {
     const script = suiteScripts[suite];
     if (!script) throw new Error(`Unknown audit suite: ${suite}`);
-    const suiteResult = runNode([script, '--phase', options.phase], options.repoRoot);
+    const scriptArgs = [script, '--phase', options.phase];
+    if (suite === 'prd-performance' && options.allowIncomplete) scriptArgs.push('--allow-incomplete');
+    const suiteResult = runNode(scriptArgs, options.repoRoot);
     if (suiteResult.status !== 0) {
       throw new Error(`${script} failed with exit code ${suiteResult.status}. Deterministic suite output was not accepted.`);
     }

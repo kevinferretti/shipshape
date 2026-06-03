@@ -15,7 +15,7 @@
  */
 
 import { test as base } from '@playwright/test';
-import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { spawn, ChildProcess } from 'child_process';
 import { Pool } from 'pg';
 import { readdirSync, readFileSync, existsSync } from 'fs';
@@ -49,8 +49,19 @@ async function getWorkerPort(workerIndex: number): Promise<number> {
   return getPort({ port: portNumbers(startPort, endPort) });
 }
 
+function getShardAwareWorkerIndex(workerIndex: number): number {
+  const shardIndex = process.env.AUDIT_PLAYWRIGHT_SHARD_INDEX
+    ? readPositiveIntegerEnv('AUDIT_PLAYWRIGHT_SHARD_INDEX', 1)
+    : 1;
+  const workersPerShard = process.env.AUDIT_PLAYWRIGHT_SHARD_INDEX
+    ? readPositiveIntegerEnv('AUDIT_PLAYWRIGHT_WORKERS', 1)
+    : 0;
+  return workerIndex + ((shardIndex - 1) * workersPerShard);
+}
+
 // Get project root (fixtures is at e2e/fixtures/, so go up 2 levels)
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
+const LOOPBACK_HOST = '127.0.0.1';
 
 /**
  * Get available system memory in GB.
@@ -82,15 +93,19 @@ if (availableMem < 4) {
 
 // Types for our worker-scoped fixtures
 type WorkerFixtures = {
-  dbContainer: StartedPostgreSqlContainer;
+  dbContainer: DatabaseHandle;
   apiServer: { url: string; process: ChildProcess };
   webServer: { url: string; process: ChildProcess };
+};
+
+type DatabaseHandle = {
+  getConnectionUri(): string;
 };
 
 // Extend the base test with our isolated environment
 // Worker fixtures are accessible in tests but live at worker scope
 export const test = base.extend<
-  { apiServer: { url: string; process: ChildProcess } },
+  {},
   WorkerFixtures
 >({
   // Override context to disable action items modal for ALL pages (including multi-page tests)
@@ -109,6 +124,17 @@ export const test = base.extend<
     async ({}, use, workerInfo) => {
       const workerTag = `[Worker ${workerInfo.workerIndex}]`;
       const debug = process.env.DEBUG === '1';
+      const externalDatabaseUrl = process.env.E2E_EXTERNAL_DATABASE_URL;
+      if (externalDatabaseUrl) {
+        const database = await startExternalPostgresDatabase(externalDatabaseUrl, workerInfo.workerIndex, workerTag, debug);
+        try {
+          await use(database.handle);
+        } finally {
+          await database.cleanup();
+        }
+        return;
+      }
+
       if (debug) console.log(`${workerTag} Starting PostgreSQL container...`);
 
       // Retry container startup to handle intermittent Docker port binding failures
@@ -139,7 +165,7 @@ export const test = base.extend<
         await runMigrations(dbUrl);
         if (debug) console.log(`${workerTag} Migrations complete`);
 
-        await use(container);
+        await use({ getConnectionUri: () => container.getConnectionUri() });
       } finally {
         if (debug) console.log(`${workerTag} Stopping PostgreSQL container...`);
         await container.stop();
@@ -154,8 +180,8 @@ export const test = base.extend<
     async ({ dbContainer }, use, workerInfo) => {
       const workerTag = `[Worker ${workerInfo.workerIndex}]`;
       const debug = process.env.DEBUG === '1';
-      // Use worker-specific port range to avoid collisions between parallel workers
-      const port = await getWorkerPort(workerInfo.workerIndex);
+      // Use shard-aware worker port ranges to avoid collisions between parallel workers.
+      const port = await getWorkerPort(getShardAwareWorkerIndex(workerInfo.workerIndex));
       const dbUrl = dbContainer.getConnectionUri();
 
       if (debug) console.log(`${workerTag} Starting API server on port ${port}...`);
@@ -187,7 +213,7 @@ export const test = base.extend<
         });
 
         // Wait for server to be ready
-        const apiUrl = `http://localhost:${port}`;
+        const apiUrl = `http://${LOOPBACK_HOST}:${port}`;
         await waitForServer(`${apiUrl}/health`, 30000);
         if (debug) console.log(`${workerTag} API server ready at ${apiUrl}`);
 
@@ -209,8 +235,9 @@ export const test = base.extend<
     async ({ apiServer }, use, workerInfo) => {
       const workerTag = `[Worker ${workerInfo.workerIndex}]`;
       const debug = process.env.DEBUG === '1';
-      // Use worker-specific port range (separate from API port)
-      const port = await getWorkerPort(workerInfo.workerIndex);
+      // Use the same shard-aware range; getPort skips the API port already in use.
+      const port = await getWorkerPort(getShardAwareWorkerIndex(workerInfo.workerIndex));
+      const startupTimeoutMs = readPositiveIntegerEnv('E2E_WEB_SERVER_TIMEOUT_MS', 30000);
 
       // Extract API port from URL
       const apiPort = new URL(apiServer.url).port;
@@ -229,31 +256,20 @@ export const test = base.extend<
       // Use vite preview instead of vite dev - much lighter weight
       // We pass the API port via env var so vite.config.ts can set up the proxy
       const viteCliPath = path.join(PROJECT_ROOT, 'web/node_modules/vite/bin/vite.js')
-      const proc = spawn(process.execPath, [viteCliPath, 'preview', '--port', String(port), '--strictPort'], {
+      const proc = spawn(process.execPath, [viteCliPath, 'preview', '--host', LOOPBACK_HOST, '--port', String(port), '--strictPort'], {
         cwd: path.join(PROJECT_ROOT, 'web'),
         env: {
           ...process.env,
           API_PORT: apiPort, // Our env var for Vite proxy
+          API_HOST: LOOPBACK_HOST,
         },
         stdio: ['pipe', 'pipe', 'pipe'],
       });
+      const processState = trackServerProcess(proc, `${workerTag} Vite preview`, debug);
 
       try {
-        // Log output for debugging
-        proc.stdout?.on('data', (data) => {
-          if (process.env.DEBUG) {
-            console.log(`${workerTag} Preview: ${data.toString().trim()}`);
-          }
-        });
-        proc.stderr?.on('data', (data) => {
-          // Vite uses stderr for some normal output
-          if (process.env.DEBUG) {
-            console.log(`${workerTag} Preview: ${data.toString().trim()}`);
-          }
-        });
-
-        const webUrl = `http://localhost:${port}`;
-        await waitForServer(webUrl, 30000); // Preview starts much faster than dev
+        const webUrl = `http://${LOOPBACK_HOST}:${port}`;
+        await waitForServer(webUrl, startupTimeoutMs, { processState });
         if (debug) console.log(`${workerTag} Vite preview server ready at ${webUrl}`);
 
         await use({ url: webUrl, process: proc });
@@ -270,6 +286,65 @@ export const test = base.extend<
     await use(webServer.url);
   },
 });
+
+async function startExternalPostgresDatabase(
+  baseDatabaseUrl: string,
+  workerIndex: number,
+  workerTag: string,
+  debug: boolean
+): Promise<{ handle: DatabaseHandle; cleanup: () => Promise<void> }> {
+  const adminUrl = new URL(baseDatabaseUrl);
+  adminUrl.pathname = '/postgres';
+  const baseName = new URL(baseDatabaseUrl).pathname.replace(/^\//, '') || 'ship_e2e';
+  const uniqueName = buildExternalPostgresDatabaseName(baseName, workerIndex);
+  const workerUrl = new URL(baseDatabaseUrl);
+  workerUrl.pathname = `/${uniqueName}`;
+  const adminPool = new Pool({ connectionString: adminUrl.toString() });
+
+  try {
+    if (debug) console.log(`${workerTag} Creating external PostgreSQL database ${uniqueName}...`);
+    await adminPool.query(`DROP DATABASE IF EXISTS ${quoteIdentifier(uniqueName)} WITH (FORCE)`);
+    await adminPool.query(`CREATE DATABASE ${quoteIdentifier(uniqueName)}`);
+    await runMigrations(workerUrl.toString());
+  } catch (error) {
+    await adminPool.end();
+    throw error;
+  }
+
+  return {
+    handle: { getConnectionUri: () => workerUrl.toString() },
+    cleanup: async () => {
+      try {
+        if (debug) console.log(`${workerTag} Dropping external PostgreSQL database ${uniqueName}...`);
+        await adminPool.query(`DROP DATABASE IF EXISTS ${quoteIdentifier(uniqueName)} WITH (FORCE)`);
+      } finally {
+        await adminPool.end();
+      }
+    },
+  };
+}
+
+function buildExternalPostgresDatabaseName(baseName: string, workerIndex: number): string {
+  const normalizedBase = normalizeDatabaseName(baseName).replace(/^_+|_+$/g, '') || 'ship_e2e';
+  const shardIndex = process.env.AUDIT_PLAYWRIGHT_SHARD_INDEX || process.env.AUDIT_PLAYWRIGHT_SHARD_ID;
+  const identityParts = [
+    process.env.CI_JOB_ID || String(process.pid),
+    process.env.AUDIT_PLAYWRIGHT_RUN ? `r${process.env.AUDIT_PLAYWRIGHT_RUN}` : null,
+    shardIndex ? `s${shardIndex}` : null,
+    `w${workerIndex}`,
+  ].filter((part): part is string => Boolean(part));
+  const suffix = normalizeDatabaseName(identityParts.join('_'));
+  const maxBaseLength = Math.max(1, 63 - suffix.length - 1);
+  return `${normalizedBase.slice(0, maxBaseLength)}_${suffix}`.slice(0, 63);
+}
+
+function normalizeDatabaseName(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 63);
+}
+
+function quoteIdentifier(value: string): string {
+  return `"${value.replaceAll('"', '""')}"`;
+}
 
 /**
  * Run database schema, migrations, and seed minimal test data
@@ -793,13 +868,87 @@ async function seedMinimalTestData(pool: Pool): Promise<void> {
 /**
  * Wait for a server to respond successfully
  */
-async function waitForServer(url: string, timeout: number): Promise<void> {
+type TrackedProcessState = {
+  label: string;
+  exited: boolean;
+  exitCode: number | null;
+  signal: string | null;
+  error: Error | null;
+  output: () => string;
+};
+
+function trackServerProcess(proc: ChildProcess, label: string, debug: boolean): TrackedProcessState {
+  const outputBuffer = createProcessOutputBuffer();
+  const state: TrackedProcessState = {
+    label,
+    exited: false,
+    exitCode: null,
+    signal: null,
+    error: null,
+    output: outputBuffer.read,
+  };
+
+  proc.stdout?.on('data', (data) => {
+    const text = outputBuffer.append('stdout', data);
+    if (debug && text) console.log(`${label}: ${text}`);
+  });
+  proc.stderr?.on('data', (data) => {
+    const text = outputBuffer.append('stderr', data);
+    if (debug && text) console.log(`${label}: ${text}`);
+  });
+  proc.on('exit', (code, signal) => {
+    state.exited = true;
+    state.exitCode = code;
+    state.signal = signal;
+  });
+  proc.on('error', (error) => {
+    state.error = error;
+  });
+
+  return state;
+}
+
+function createProcessOutputBuffer(maxChars = 12000) {
+  let value = '';
+
+  return {
+    append(stream: 'stdout' | 'stderr', data: Buffer | string): string {
+      const text = String(data).trim();
+      if (!text) return '';
+      value = `${value}${value ? '\n' : ''}[${stream}] ${text}`;
+      if (value.length > maxChars) value = value.slice(value.length - maxChars);
+      return text;
+    },
+    read(): string {
+      return value.trim() || '(no process output captured)';
+    },
+  };
+}
+
+function readPositiveIntegerEnv(name: string, fallback: number): number {
+  const parsed = Number(process.env[name]);
+  return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+async function waitForServer(
+  url: string,
+  timeout: number,
+  options: { processState?: TrackedProcessState } = {}
+): Promise<void> {
   const start = Date.now();
   let lastError: Error | null = null;
 
   while (Date.now() - start < timeout) {
+    const processFailure = describeProcessStartupFailure(options.processState);
+    if (processFailure) {
+      throw new Error(
+        `Server at ${url} did not start because ${processFailure}. ` +
+        `Process output:\n${options.processState?.output()}`
+      );
+    }
+
     try {
-      const res = await fetch(url);
+      const res = await fetchWithTimeout(url, 2000);
       if (res.ok || res.status === 401 || res.status === 403) {
         // 401/403 means server is running, just needs auth
         return;
@@ -810,7 +959,34 @@ async function waitForServer(url: string, timeout: number): Promise<void> {
     await new Promise((r) => setTimeout(r, 200));
   }
 
-  throw new Error(`Server at ${url} did not start within ${timeout}ms. Last error: ${lastError?.message}`);
+  throw new Error(
+    `Server at ${url} did not start within ${timeout}ms. Last error: ${lastError?.message}.` +
+    formatProcessOutput(options.processState)
+  );
+}
+
+async function fetchWithTimeout(url: string, timeout: number): Promise<Response> {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), timeout);
+  try {
+    return await fetch(url, { signal: controller.signal });
+  } finally {
+    clearTimeout(timeoutId);
+  }
+}
+
+function describeProcessStartupFailure(processState?: TrackedProcessState): string | null {
+  if (!processState) return null;
+  if (processState.error) return `${processState.label} failed: ${processState.error.message}`;
+  if (processState.exited) {
+    return `${processState.label} exited with code ${processState.exitCode ?? 'null'} signal ${processState.signal ?? 'null'}`;
+  }
+  return null;
+}
+
+function formatProcessOutput(processState?: TrackedProcessState): string {
+  if (!processState) return '';
+  return ` Process output:\n${processState.output()}`;
 }
 
 // Re-export expect for convenience

@@ -9,6 +9,7 @@ import {
   describeError,
   ensureDir,
   getArg,
+  getDatabaseSslConfig,
   hashString,
   percentile,
   repoRoot,
@@ -98,7 +99,7 @@ try {
 
   const pg = await import('pg');
   const { Pool } = pg.default || pg;
-  const pool = new Pool({ connectionString: databaseUrl, ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false });
+  const pool = new Pool({ connectionString: databaseUrl, ssl: getDatabaseSslConfig() });
   try {
     metrics = await runQueryAudit(pool);
   } finally {
