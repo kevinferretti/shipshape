@@ -437,7 +437,7 @@ verify:ttfe:
     - pnpm --filter @ship/api db:migrate
   script:
     - mkdir -p artifacts
-    - set -o pipefail; pnpm drill ttfe | tee artifacts/ttfe-drill.log
+    - set -o pipefail; pnpm drill ttfe 2>&1 | tee artifacts/ttfe-drill.log
   artifacts:
     when: always
     expire_in: 30 days
