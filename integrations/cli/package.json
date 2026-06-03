@@ -1,13 +1,18 @@
 {
   "name": "@ship/cli",
   "version": "0.0.0",
-  "private": true,
   "description": "Ship command-line integration",
   "type": "module",
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "bin": {
     "ship": "./dist/cli.js"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "scripts": {
     "build": "pnpm --filter @ship/sdk build && tsc",

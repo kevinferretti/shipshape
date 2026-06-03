@@ -631,10 +631,26 @@ function listen(server: http.Server, args: WebhooksTailArgs): Promise<string> {
 function closeServer(server: http.Server): Promise<void> {
   if (!server.listening) return Promise.resolve();
   return new Promise((resolve, reject) => {
+    let settled = false;
+    const forceClose = setTimeout(() => {
+      server.closeAllConnections?.();
+      server.closeIdleConnections?.();
+    }, 250);
+    const fallback = setTimeout(() => {
+      if (settled) return;
+      settled = true;
+      resolve();
+    }, 2_000);
+
     server.close((error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(forceClose);
+      clearTimeout(fallback);
       if (error) reject(error);
       else resolve();
     });
+    server.closeIdleConnections?.();
   });
 }
 

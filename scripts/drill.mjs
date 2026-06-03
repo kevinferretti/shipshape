@@ -20,6 +20,8 @@ const timings = [];
 const runId = `${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
 const databaseUrl = process.env.DATABASE_URL;
 const pnpmBin = process.env.SHIP_PNPM_BIN ?? 'pnpm';
+const cliCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_CLI_TIMEOUT_MS, 30_000);
+const tailCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_TAIL_TIMEOUT_MS, 20_000);
 
 if (!databaseUrl) {
   console.error('DATABASE_URL is required for `pnpm drill ttfe`.');
@@ -29,11 +31,13 @@ if (!databaseUrl) {
 const pool = new pg.Pool({ connectionString: databaseUrl });
 let apiProcess;
 let tailProcess;
+let tailResultPromise;
 let tempDir;
 let workspaceId;
 let userId;
 let userEmail;
 let ShipClient;
+let shipBin;
 
 try {
   await timed('build cli and sdk packages', async () => {
@@ -41,9 +45,10 @@ try {
     await runCommand('integrations/cli/node_modules/.bin/tsc', ['-p', 'integrations/cli/tsconfig.json']);
   });
   tempDir = await mkdtemp(join(normalizedTmpdir(), 'ship-ttfe-'));
-  ({ ShipClient } = await timed('install sdk tarball in clean temp project', async () => {
-    const installedSdkUrl = await installSdkInTempProject(tempDir);
-    return import(installedSdkUrl);
+  ({ ShipClient, shipBin } = await timed('install SDK and CLI tarballs in clean temp project', async () => {
+    const installed = await installExternalToolsInTempProject(tempDir);
+    const sdk = await import(installed.sdkModuleUrl);
+    return { ShipClient: sdk.ShipClient, shipBin: installed.shipBin };
   }));
 
   const provisioned = await timed('provision clean drill workspace', () => provisionDrillWorkspace());
@@ -74,9 +79,8 @@ try {
 
   await timed('run ship login device flow', async () => {
     const login = spawn(
-      'node',
+      shipBin,
       [
-        'integrations/cli/dist/cli.js',
         'login',
         '--base-url',
         baseUrl,
@@ -86,7 +90,7 @@ try {
         'documents:read documents:write webhooks:manage',
       ],
       {
-        cwd: process.cwd(),
+        cwd: tempDir,
         env: {
           ...process.env,
           SHIP_TOKEN_STORE_PATH: tokenPath,
@@ -108,7 +112,11 @@ try {
       }
     });
 
-    const result = await waitForChild(login, { redact: true });
+    const result = await waitForChild(login, {
+      label: 'ship login device flow',
+      redact: true,
+      timeoutMs: cliCommandTimeoutMs,
+    });
     if (result.code !== 0) {
       throw new Error(`ship login failed: ${result.stderr || result.stdout}`);
     }
@@ -136,9 +144,8 @@ try {
   ));
 
   tailProcess = spawn(
-    'node',
+    shipBin,
     [
-      'integrations/cli/dist/cli.js',
       'webhooks',
       'tail',
       '--base-url',
@@ -156,7 +163,7 @@ try {
       '10000',
     ],
     {
-      cwd: process.cwd(),
+      cwd: tempDir,
       env: {
         ...process.env,
         SHIP_TOKEN_STORE_PATH: tokenPath,
@@ -164,13 +171,19 @@ try {
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
+  // Arm the child wait immediately so a fast webhook receipt cannot exit before
+  // the parent observes the close event.
+  tailResultPromise = waitForChild(tailProcess, {
+    label: 'ship webhooks tail',
+    redact: true,
+    timeoutMs: tailCommandTimeoutMs,
+  });
   await timed('wait for ship webhooks tail listener', () => waitForTcp('127.0.0.1', tailPort, 5000));
 
   const created = await timed('run ship docs create --title hello', async () => {
     const result = await runCommand(
-      'node',
+      shipBin,
       [
-        'integrations/cli/dist/cli.js',
         'docs',
         'create',
         '--base-url',
@@ -179,17 +192,21 @@ try {
         'hello',
       ],
       {
+        cwd: tempDir,
         env: {
           ...process.env,
           SHIP_TOKEN_STORE_PATH: tokenPath,
         },
+        label: 'ship docs create',
+        timeoutMs: cliCommandTimeoutMs,
       },
     );
     return JSON.parse(result.stdout);
   });
 
-  const tailResult = await timed('run ship webhooks tail', () => waitForChild(tailProcess, { redact: true }));
+  const tailResult = await timed('run ship webhooks tail', () => tailResultPromise);
   tailProcess = undefined;
+  tailResultPromise = undefined;
   if (tailResult.code !== 0) {
     throw new Error(`ship webhooks tail failed: ${tailResult.stderr || tailResult.stdout}`);
   }
@@ -249,11 +266,11 @@ async function timed(name, fn) {
   return result;
 }
 
-async function installSdkInTempProject(projectDir) {
+async function installExternalToolsInTempProject(projectDir) {
   const packDir = join(projectDir, 'pack');
   await mkdir(packDir, { recursive: true });
   await writeFile(join(projectDir, 'package.json'), JSON.stringify({
-    name: 'ship-ttfe-sdk-consumer',
+    name: 'ship-ttfe-external-consumer',
     version: '0.0.0',
     private: true,
     type: 'module',
@@ -263,18 +280,45 @@ async function installSdkInTempProject(projectDir) {
     cwd: join(process.cwd(), 'sdk'),
     redact: true,
   });
+  await runCommand(pnpmBin, ['pack', '--pack-destination', packDir], {
+    cwd: join(process.cwd(), 'integrations', 'cli'),
+    redact: true,
+  });
 
-  const tarball = (await readdir(packDir)).find((entry) => entry.endsWith('.tgz'));
-  if (!tarball) {
-    throw new Error('SDK pack did not produce a .tgz file');
+  const tarballs = await readdir(packDir);
+  const sdkTarball = tarballs.find((entry) => entry.startsWith('ship-sdk-') && entry.endsWith('.tgz'));
+  const cliTarball = tarballs.find((entry) => entry.startsWith('ship-cli-') && entry.endsWith('.tgz'));
+  if (!sdkTarball) {
+    throw new Error('SDK pack did not produce a ship-sdk .tgz file');
+  }
+  if (!cliTarball) {
+    throw new Error('CLI pack did not produce a ship-cli .tgz file');
   }
 
-  await runCommand(pnpmBin, ['add', join(packDir, tarball), '--ignore-scripts'], {
+  await writeFile(join(projectDir, 'package.json'), JSON.stringify({
+    name: 'ship-ttfe-external-consumer',
+    version: '0.0.0',
+    private: true,
+    type: 'module',
+    pnpm: {
+      overrides: {
+        '@ship/sdk': `file:${join(packDir, sdkTarball)}`,
+      },
+    },
+  }, null, 2));
+
+  await runCommand(pnpmBin, ['add', join(packDir, sdkTarball), join(packDir, cliTarball), '--ignore-scripts'], {
     cwd: projectDir,
     redact: true,
   });
 
-  return pathToFileURL(join(projectDir, 'node_modules', '@ship', 'sdk', 'dist', 'index.js')).href;
+  const sdkConsumerModulePath = join(projectDir, 'ship-sdk-consumer.mjs');
+  await writeFile(sdkConsumerModulePath, "export { ShipClient } from '@ship/sdk';\n");
+
+  return {
+    sdkModuleUrl: pathToFileURL(sdkConsumerModulePath).href,
+    shipBin: join(projectDir, 'node_modules', '.bin', 'ship'),
+  };
 }
 
 async function provisionDrillWorkspace() {
@@ -436,7 +480,11 @@ async function runCommand(commandName, args, options = {}) {
     env: { ...(options.env ?? process.env), TMPDIR: normalizedTmpdir() },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
-  const result = await waitForChild(child, { redact: options.redact ?? false });
+  const result = await waitForChild(child, {
+    label: options.label ?? `${commandName} ${args.join(' ')}`,
+    redact: options.redact ?? false,
+    timeoutMs: options.timeoutMs,
+  });
   if (result.code !== 0) {
     throw new Error(`${commandName} ${args.join(' ')} failed: ${result.stderr || result.stdout}`);
   }
@@ -446,6 +494,9 @@ async function runCommand(commandName, args, options = {}) {
 function waitForChild(child, options = {}) {
   let stdout = '';
   let stderr = '';
+  let timedOut = false;
+  let timeoutHandle;
+  let killHandle;
   child.stdout.setEncoding('utf8');
   child.stderr.setEncoding('utf8');
   child.stdout.on('data', (chunk) => {
@@ -456,8 +507,25 @@ function waitForChild(child, options = {}) {
     stderr += chunk;
     if (!options.redact) process.stderr.write(chunk);
   });
+  if (options.timeoutMs) {
+    timeoutHandle = setTimeout(() => {
+      timedOut = true;
+      child.kill('SIGTERM');
+      killHandle = setTimeout(() => {
+        child.kill('SIGKILL');
+      }, 2_000);
+    }, options.timeoutMs);
+  }
   return new Promise((resolve) => {
-    child.on('close', (code) => resolve({ code, stdout, stderr }));
+    child.on('close', (code, signal) => {
+      if (timeoutHandle) clearTimeout(timeoutHandle);
+      if (killHandle) clearTimeout(killHandle);
+      if (timedOut) {
+        const label = options.label ?? 'child process';
+        stderr = `${stderr}${stderr ? '\n' : ''}${label} timed out after ${options.timeoutMs}ms`;
+      }
+      resolve({ code: timedOut ? 124 : code, signal, stdout, stderr });
+    });
   });
 }
 
@@ -467,6 +535,15 @@ function delay(milliseconds) {
 
 function normalizedTmpdir() {
   return tmpdir().replace(/^"|"$/g, '');
+}
+
+function parsePositiveInteger(value, fallback) {
+  if (value === undefined || value === '') return fallback;
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed <= 0) {
+    throw new Error(`Expected a positive integer, received: ${value}`);
+  }
+  return parsed;
 }
 
 function closeServer(server) {
