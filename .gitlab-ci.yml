@@ -396,6 +396,8 @@ verify:lite:
     - pnpm --filter @ship/api db:migrate
   script:
     - pnpm type-check
+    - pnpm plugforge:openapi
+    - git diff --exit-code docs/openapi.json
     - pnpm --filter @ship/api test
 
 verify:ovh:
@@ -423,6 +425,8 @@ verify:ovh:
     - pnpm --filter @ship/api db:migrate
   script:
     - pnpm type-check
+    - pnpm plugforge:openapi
+    - git diff --exit-code docs/openapi.json
     - pnpm --filter @ship/api test
 
 build_api:lite:
