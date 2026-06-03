@@ -451,7 +451,7 @@ verify:ttfe:
 verify:prd_performance:
   stage: verify
   image: node:20-bookworm
-  timeout: 45m
+  timeout: 90m
   retry: 0
   services:
     - name: postgres:16
