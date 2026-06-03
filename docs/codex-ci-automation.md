@@ -19,6 +19,31 @@ This is the quick reference for Shipshape's GitLab CI automation around Codex ag
 | Codex runner tag | `shipshape-codex-auth` | Dedicated runner tag for jobs that can access the Codex auth pool. |
 | Corepack prepare timeout | `COREPACK_PREPARE_TIMEOUT=120s` | Bounds pnpm setup so a stuck Corepack download cannot pin the Codex runner indefinitely. |
 
+## TTFE Drill Gate
+
+`verify:ttfe` runs in the `verify` stage for merge request pipelines and default-branch pushes. It starts a Postgres service, installs dependencies, runs API migrations, and executes:
+
+```bash
+pnpm drill ttfe
+```
+
+The job is a blocking GitLab CI job. A failed install, device authorization, webhook subscription, document creation, signed webhook receipt, SDK verification, or replay smoke exits non-zero and prevents the merge request from passing CI.
+
+The job always publishes these artifacts for diagnosis:
+
+- `artifacts/ttfe-drill.log`: terminal output with the pass/fail message, resource IDs, replay status, and per-stage timings.
+- `artifacts/ttfe-drill.json`: redacted structured evidence with drill status, check statuses, resource IDs, replay status, and timing fields. It does not include OAuth tokens, signing secrets, session cookies, database credentials, or CI tokens.
+
+Run the same drill locally from a migrated test database:
+
+```bash
+createdb ship_test
+DATABASE_URL=postgresql://localhost:5432/ship_test pnpm --filter @ship/api db:migrate
+DATABASE_URL=postgresql://localhost:5432/ship_test \
+  SHIP_TTFE_EVIDENCE_PATH=artifacts/ttfe-drill.json \
+  pnpm drill ttfe
+```
+
 ## Branch Names
 
 Use `skip-codex-review/<short-name>` when an MR is intentionally low risk and the automated Codex review would add noise:

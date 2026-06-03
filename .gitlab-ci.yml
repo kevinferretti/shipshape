@@ -425,6 +425,7 @@ verify:ttfe:
     POSTGRES_PASSWORD: ship_test_password
     DATABASE_URL: postgresql://ship:ship_test_password@postgres:5432/ship_test
     NODE_ENV: test
+    SHIP_TTFE_EVIDENCE_PATH: artifacts/ttfe-drill.json
   before_script:
     - apt-get update
     - apt-get install -y postgresql-client
@@ -442,6 +443,7 @@ verify:ttfe:
     expire_in: 30 days
     paths:
       - artifacts/ttfe-drill.log
+      - artifacts/ttfe-drill.json
 
 verify:lite:
   stage: verify

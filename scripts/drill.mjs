@@ -3,7 +3,7 @@ import crypto from 'node:crypto';
 import net from 'node:net';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { spawn } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
@@ -22,6 +22,7 @@ const databaseUrl = process.env.DATABASE_URL;
 const pnpmBin = process.env.SHIP_PNPM_BIN ?? 'pnpm';
 const cliCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_CLI_TIMEOUT_MS, 30_000);
 const tailCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_TAIL_TIMEOUT_MS, 20_000);
+const evidencePath = process.env.SHIP_TTFE_EVIDENCE_PATH;
 
 if (!databaseUrl) {
   console.error('DATABASE_URL is required for `pnpm drill ttfe`.');
@@ -29,6 +30,8 @@ if (!databaseUrl) {
 }
 
 const pool = new pg.Pool({ connectionString: databaseUrl });
+const evidenceStartedAt = new Date().toISOString();
+const evidenceChecks = [];
 let apiProcess;
 let tailProcess;
 let tailResultPromise;
@@ -50,11 +53,13 @@ try {
     const sdk = await import(installed.sdkModuleUrl);
     return { ShipClient: sdk.ShipClient, shipBin: installed.shipBin };
   }));
+  recordCheck('external_install', 'passed');
 
   const provisioned = await timed('provision clean drill workspace', () => provisionDrillWorkspace());
   workspaceId = provisioned.workspaceId;
   userId = provisioned.userId;
   userEmail = provisioned.email;
+  recordCheck('provision_workspace', 'passed', { workspace_id: workspaceId });
 
   const apiPort = await getFreePort();
   const baseUrl = `http://127.0.0.1:${apiPort}`;
@@ -124,6 +129,7 @@ try {
       throw new Error('ship login did not print a device user code');
     }
   });
+  recordCheck('device_login', 'passed');
 
   const tokenSet = JSON.parse(await readFile(tokenPath, 'utf8'));
   const client = new ShipClient({ baseUrl, token: tokenSet.accessToken });
@@ -132,6 +138,7 @@ try {
   if (me.user.email !== userEmail) {
     throw new Error(`SDK me() returned ${me.user.email}, expected ${userEmail}`);
   }
+  recordCheck('sdk_auth', 'passed');
 
   const tailPort = await getFreePort();
   const tailPath = '/ship-webhook-tail';
@@ -142,6 +149,7 @@ try {
       event_types: ['document.created'],
     })
   ));
+  recordCheck('webhook_subscription', 'passed', { webhook_subscription_id: subscription.id });
 
   tailProcess = spawn(
     shipBin,
@@ -203,6 +211,7 @@ try {
     );
     return JSON.parse(result.stdout);
   });
+  recordCheck('document_create', 'passed', { document_id: created.id });
 
   const tailResult = await timed('run ship webhooks tail', () => tailResultPromise);
   tailProcess = undefined;
@@ -220,6 +229,11 @@ try {
   ) {
     throw new Error('ship webhooks tail did not print a verified signed payload with idempotency metadata');
   }
+  recordCheck('webhook_delivery_verification', 'passed', {
+    webhook_subscription_id: subscription.id,
+    document_id: created.id,
+    sdk_helper: tailed.verification.sdk_helper,
+  });
 
   const replayed = await timed('portal replay public API smoke', async () => {
     const deliveries = await client.webhooks.listDeliveries({ limit: 10 });
@@ -229,6 +243,7 @@ try {
     }
     return client.webhooks.replayDelivery(delivery.id);
   });
+  recordCheck('delivery_replay', 'passed', { replay_delivery_status: replayed.status });
 
   await timed('remove drill workspace', () => cleanupDrillRows({ workspaceId, userId, userEmail }));
   workspaceId = undefined;
@@ -244,6 +259,11 @@ try {
   for (const item of timings) {
     console.log(`${item.name}: ${item.ms}ms`);
   }
+  await writeEvidence('passed', {
+    document_id: created.id,
+    webhook_subscription_id: subscription.id,
+    replay_delivery_status: replayed.status,
+  });
 } catch (error) {
   if (apiProcess) apiProcess.kill('SIGTERM');
   if (tailProcess) tailProcess.kill('SIGTERM');
@@ -252,6 +272,9 @@ try {
     await cleanupDrillRows({ workspaceId, userId, userEmail }).catch(() => undefined);
   }
   await pool.end().catch(() => undefined);
+  await writeEvidence('failed', {
+    failure: safeFailureMessage(error),
+  }).catch(() => undefined);
   console.error(error instanceof Error ? error.message : 'TTFE drill failed');
   process.exit(1);
 }
@@ -264,6 +287,38 @@ async function timed(name, fn) {
   const result = await fn();
   timings.push({ name, ms: Math.round(performance.now() - started) });
   return result;
+}
+
+function recordCheck(name, status, details = {}) {
+  evidenceChecks.push({
+    name,
+    status,
+    ...details,
+    completed_at: new Date().toISOString(),
+  });
+}
+
+async function writeEvidence(status, details = {}) {
+  if (!evidencePath) return;
+
+  await mkdir(dirname(evidencePath), { recursive: true });
+  await writeFile(evidencePath, `${JSON.stringify({
+    drill: 'ttfe',
+    status,
+    run_id: runId,
+    started_at: evidenceStartedAt,
+    completed_at: new Date().toISOString(),
+    checks: evidenceChecks,
+    timings_ms: Object.fromEntries(timings.map((item) => [item.name, item.ms])),
+    ...details,
+  }, null, 2)}\n`);
+}
+
+function safeFailureMessage(error) {
+  const message = error instanceof Error ? error.message : 'TTFE drill failed';
+  return message
+    .replace(/(access[_-]?token|refresh[_-]?token|client[_-]?secret|password|authorization)(["'=:\s]+)[^"',\s]+/gi, '$1$2[redacted]')
+    .slice(0, 2000);
 }
 
 async function installExternalToolsInTempProject(projectDir) {
