@@ -399,6 +399,32 @@ async function runStructuredPlaywright({ run }) {
   }
 
   const startedAt = Date.now();
+  const prebuildResults = runPlaywrightShardPrebuild();
+  const failedPrebuild = prebuildResults.find((result) => !result.ok);
+  if (failedPrebuild) {
+    const durationSeconds = roundSeconds((Date.now() - startedAt) / 1000);
+    return {
+      run,
+      kind: 'e2e-test',
+      framework: 'playwright',
+      e2e_scope: e2eScope,
+      playwright_shards: shardCount,
+      playwright_workers_per_shard: e2eWorkersPerShard,
+      prebuild_results: prebuildResults,
+      command: `Playwright shard prebuild failed: ${failedPrebuild.command}`,
+      cwd: repoRoot,
+      status: failedPrebuild.status,
+      signal: failedPrebuild.signal,
+      timeout_ms: failedPrebuild.timeout_ms,
+      timed_out: failedPrebuild.timed_out,
+      stdout: prebuildResults.map((result) => `[${result.step}]\n${result.stdout}`).join('\n'),
+      stderr: prebuildResults.map((result) => `[${result.step}]\n${result.stderr}`).join('\n'),
+      ok: false,
+      error: failedPrebuild.error,
+      duration_seconds: durationSeconds,
+    };
+  }
+
   const shardCommands = Array.from({ length: shardCount }, (_, index) => {
     const shardIndex = index + 1;
     const outputPath = path.join(runDir, `e2e-test-run-${run}-shard-${shardIndex}-of-${shardCount}.json`);
@@ -414,6 +440,7 @@ async function runStructuredPlaywright({ run }) {
           AUDIT_PLAYWRIGHT_JSON_OUTPUT: outputPath,
           AUDIT_PLAYWRIGHT_HTML_OUTPUT: htmlOutputPath,
           AUDIT_PLAYWRIGHT_WORKERS: String(e2eWorkersPerShard),
+          AUDIT_PLAYWRIGHT_SKIP_GLOBAL_SETUP: 'true',
         },
         maxBuffer: 50 * 1024 * 1024,
         ...timeoutOption(e2eCommandTimeoutMs),
@@ -445,6 +472,15 @@ async function runStructuredPlaywright({ run }) {
     e2e_scope: e2eScope,
     playwright_shards: shardCount,
     playwright_workers_per_shard: e2eWorkersPerShard,
+    prebuild_results: prebuildResults.map((result) => ({
+      step: result.step,
+      command: result.command,
+      status: result.status,
+      signal: result.signal,
+      timed_out: result.timed_out,
+      timeout_ms: result.timeout_ms,
+      duration_seconds: result.duration_seconds,
+    })),
     json_output_files: shardResults.map((result) => result.json_output_file),
     html_output_dirs: shardResults.map((result) => result.html_output_dir),
     shard_results: shardResults.map((result) => ({
@@ -470,6 +506,28 @@ async function runStructuredPlaywright({ run }) {
     error: failedShards.map((result) => result.error).filter(Boolean).join('\n') || null,
     duration_seconds: durationSeconds,
   };
+}
+
+function runPlaywrightShardPrebuild() {
+  const setupTimeoutMs = setupCommandTimeoutMs || e2eCommandTimeoutMs;
+  const buildApi = {
+    step: 'build:api',
+    ...runMeasuredCommand('pnpm', ['build:api'], {
+      maxBuffer: 50 * 1024 * 1024,
+      ...timeoutOption(setupTimeoutMs),
+    }),
+  };
+  if (!buildApi.ok) return [buildApi];
+
+  const buildWeb = {
+    step: 'build:web',
+    ...runMeasuredCommand('pnpm', ['build:web'], {
+      env: { VITE_APP_ENV: 'test_e2e' },
+      maxBuffer: 50 * 1024 * 1024,
+      ...timeoutOption(setupTimeoutMs),
+    }),
+  };
+  return [buildApi, buildWeb];
 }
 
 function buildPlaywrightArgs({ shardIndex, shardCount }) {

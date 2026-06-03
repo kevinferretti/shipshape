@@ -6,11 +6,12 @@ const repoRoot = path.resolve(__dirname, '..');
 const workerCount = positiveInteger(process.env.AUDIT_PLAYWRIGHT_WORKERS, 2);
 const testTimeout = positiveInteger(process.env.AUDIT_PLAYWRIGHT_TEST_TIMEOUT_MS, 180000);
 const expectTimeout = positiveInteger(process.env.AUDIT_PLAYWRIGHT_EXPECT_TIMEOUT_MS, 15000);
+const skipGlobalSetup = process.env.AUDIT_PLAYWRIGHT_SKIP_GLOBAL_SETUP === 'true';
 
 export default defineConfig({
   ...baseConfig,
   testDir: path.join(repoRoot, 'e2e'),
-  globalSetup: path.join(repoRoot, 'e2e/global-setup.ts'),
+  globalSetup: skipGlobalSetup ? undefined : path.join(repoRoot, 'e2e/global-setup.ts'),
   forbidOnly: true,
   retries: 0,
   workers: workerCount,
