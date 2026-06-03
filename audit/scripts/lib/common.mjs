@@ -101,13 +101,17 @@ export function runCommand(command, args = [], options = {}) {
     encoding: 'utf8',
     maxBuffer: options.maxBuffer || 25 * 1024 * 1024,
     shell: useShell,
+    timeout: options.timeoutMs || undefined,
   });
+  const timedOut = result.error?.code === 'ETIMEDOUT';
 
   return {
     command: [command, ...args].join(' '),
     cwd: options.cwd || repoRoot,
     status: result.status,
     signal: result.signal,
+    timeout_ms: options.timeoutMs || null,
+    timed_out: timedOut,
     stdout: result.stdout || '',
     stderr: result.stderr || '',
     ok: result.status === 0,

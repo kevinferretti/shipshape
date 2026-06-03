@@ -24,7 +24,25 @@ const phase = getArg('phase', 'baseline');
 const suite = 'tests';
 const repeatCount = normalizePositiveInteger(getArg('repeat', process.env.AUDIT_TEST_REPEAT_COUNT || '3'), 3);
 const includeE2E = !hasFlag('skip-e2e') && process.env.AUDIT_TEST_INCLUDE_E2E !== 'false';
+const requireE2E = process.env.AUDIT_TEST_REQUIRE_E2E !== 'false';
 const e2eWorkerCount = normalizePositiveInteger(process.env.AUDIT_PLAYWRIGHT_WORKERS || '2', 2);
+const defaultCommandTimeoutMs = normalizeNonNegativeInteger(process.env.AUDIT_TEST_COMMAND_TIMEOUT_MS || '0', 0);
+const setupCommandTimeoutMs = normalizeNonNegativeInteger(
+  process.env.AUDIT_TEST_SETUP_TIMEOUT_MS || String(defaultCommandTimeoutMs),
+  defaultCommandTimeoutMs,
+);
+const vitestCommandTimeoutMs = normalizeNonNegativeInteger(
+  process.env.AUDIT_TEST_VITEST_TIMEOUT_MS || String(defaultCommandTimeoutMs),
+  defaultCommandTimeoutMs,
+);
+const e2eCommandTimeoutMs = normalizeNonNegativeInteger(
+  process.env.AUDIT_TEST_E2E_TIMEOUT_MS || String(defaultCommandTimeoutMs),
+  defaultCommandTimeoutMs,
+);
+const coverageCommandTimeoutMs = normalizeNonNegativeInteger(
+  process.env.AUDIT_TEST_COVERAGE_TIMEOUT_MS || String(defaultCommandTimeoutMs),
+  defaultCommandTimeoutMs,
+);
 const apiTestDatabaseUrl = process.env.AUDIT_TEST_DATABASE_URL || 'postgres://ship:ship_dev_password@localhost:5433/ship_test';
 const testFlowMapPath = path.join(repoRoot, 'audit/test-flow-map.json');
 const { runId, runDir, git } = await createRun(phase, suite);
@@ -33,7 +51,18 @@ const webCoverageDir = path.join(runDir, 'web-coverage');
 const apiCoverageSummaryPath = path.join(apiCoverageDir, 'coverage-summary.json');
 const webCoverageSummaryPath = path.join(webCoverageDir, 'coverage-summary.json');
 
-const testCommandMatrix = buildTestCommandMatrix({ repeatCount, includeE2E, e2eWorkerCount });
+const testCommandMatrix = buildTestCommandMatrix({
+  repeatCount,
+  includeE2E,
+  requireE2E,
+  e2eWorkerCount,
+  commandTimeouts: {
+    setup_ms: setupCommandTimeoutMs || null,
+    vitest_ms: vitestCommandTimeoutMs || null,
+    e2e_ms: e2eCommandTimeoutMs || null,
+    coverage_ms: coverageCommandTimeoutMs || null,
+  },
+});
 const commands = [];
 
 commands.push({
@@ -41,6 +70,7 @@ commands.push({
   kind: 'shared-build',
   ...runMeasuredCommand('pnpm', ['--filter', '@ship/shared', 'build'], {
     maxBuffer: 50 * 1024 * 1024,
+    ...timeoutOption(setupCommandTimeoutMs),
   }),
 });
 commands.push({ run: 0, kind: 'api-test-db-setup', ...await prepareApiTestDatabase(apiTestDatabaseUrl) });
@@ -81,6 +111,7 @@ commands.push({
   ], {
     env: { DATABASE_URL: apiTestDatabaseUrl, NODE_ENV: 'test' },
     maxBuffer: 50 * 1024 * 1024,
+    ...timeoutOption(coverageCommandTimeoutMs),
   }),
 });
 commands.push({
@@ -100,6 +131,7 @@ commands.push({
     `--coverage.reportsDirectory=${webCoverageDir}`,
   ], {
     maxBuffer: 50 * 1024 * 1024,
+    ...timeoutOption(coverageCommandTimeoutMs),
   }),
 });
 
@@ -129,7 +161,7 @@ for (const kind of includeE2E ? ['api-test', 'web-test', 'e2e-test'] : ['api-tes
   const latest = latestRuns.find((run) => run.kind === kind);
   if (!latest?.total_tests) missing.push(`${kind} test counts were not parsed from structured runner output.`);
 }
-if (!includeE2E) missing.push('Playwright E2E was skipped; Category 5 full-suite metrics are incomplete.');
+if (!includeE2E && requireE2E) missing.push('Playwright E2E was skipped; Category 5 full-suite metrics are incomplete.');
 if (!apiCoverage.line_percent || !apiCoverage.branch_percent) missing.push('API coverage percentages were not parsed from full-suite coverage output.');
 if (!webCoverage.line_percent || !webCoverage.branch_percent) missing.push('Web coverage percentages were not parsed from full-suite coverage output.');
 if (criticalFlowCoverage.errors.length > 0) missing.push(...criticalFlowCoverage.errors);
@@ -183,6 +215,7 @@ const runContext = await buildRunContext({
   extra: {
     test_database_target: process.env.AUDIT_TEST_DATABASE_URL ? 'env:AUDIT_TEST_DATABASE_URL' : 'local_default',
     repeated_runs_per_suite: repeatCount,
+    e2e_required_for_completeness: requireE2E,
     coverage_scope: coverageScope,
     test_command_matrix_hash: hashString(stableJson(testCommandMatrix)),
     test_config_hash: await hashManyFiles([
@@ -203,6 +236,7 @@ const runContext = await buildRunContext({
     playwright_workers: includeE2E ? e2eWorkerCount : null,
     playwright_retries: includeE2E ? 0 : null,
     e2e_included: includeE2E,
+    command_timeouts_ms: testCommandMatrix.command_timeouts_ms,
   },
 });
 const requirementReport = {
@@ -216,11 +250,13 @@ const methodology = `# Test Audit Methodology
 
 Command: \`node audit/scripts/run-tests-audit.mjs --phase ${phase}\`
 
-The suite runs API Vitest, web Vitest, and Playwright E2E ${repeatCount} times for baseline flake detection. Test commands emit structured JSON artifacts so pass/fail counts, runtimes, and flaky tests are derived per test instead of from aggregate console text.
+The suite runs API Vitest and web Vitest ${repeatCount} time(s)${includeE2E ? `, and Playwright E2E ${repeatCount} time(s),` : ''} for baseline failure${repeatCount > 1 ? ' and flake' : ''} detection. Test commands emit structured JSON artifacts so pass/fail counts, runtimes, and flaky tests are derived per test instead of from aggregate console text.
 
 API tests use \`AUDIT_TEST_DATABASE_URL\` when provided, or \`postgres://ship:ship_dev_password@localhost:5433/ship_test\` by default, so test cleanup does not truncate the seeded benchmark database.
 
-Playwright uses \`audit/playwright.audit.config.ts\`, which preserves the application E2E fixture setup but disables retries and pins the worker count to \`${e2eWorkerCount}\` by default. Retries are disabled because retry-passed tests would hide flakiness in audit metrics.
+${includeE2E ? `Playwright uses \`audit/playwright.audit.config.ts\`, which preserves the application E2E fixture setup but disables retries and pins the worker count to \`${e2eWorkerCount}\` by default. Retries are disabled because retry-passed tests would hide flakiness in audit metrics.` : `Playwright E2E was not run in this profile. E2E completeness is ${requireE2E ? 'required, so this artifact is incomplete.' : 'not required for this bounded CI profile.'}`}
+
+Command timeouts are ${defaultCommandTimeoutMs > 0 ? `enabled; the effective per-command limits are recorded in \`run-context.json\`.` : 'not configured for this run.'}
 
 Critical-flow coverage is evaluated from \`audit/test-flow-map.json\`. A flow is reported as zero coverage only when none of its mapped test files exist with executable test definitions. Per-run pass/fail status for the mapped tests is preserved separately in \`metrics.json\`.
 
@@ -248,6 +284,7 @@ function runStructuredVitest({ run, kind, packageFilter, env = {} }) {
     ], {
       env,
       maxBuffer: 50 * 1024 * 1024,
+      ...timeoutOption(vitestCommandTimeoutMs),
     }),
   };
 }
@@ -268,6 +305,7 @@ function runStructuredPlaywright({ run }) {
         AUDIT_PLAYWRIGHT_WORKERS: String(e2eWorkerCount),
       },
       maxBuffer: 50 * 1024 * 1024,
+      ...timeoutOption(e2eCommandTimeoutMs),
     }),
   };
 }
@@ -710,15 +748,29 @@ async function countTestDefinitions(filePath) {
 
 function runMeasuredCommand(command, args = [], options = {}) {
   const startedAt = Date.now();
+  const label = options.label || [command, ...args].join(' ');
+  console.log(`[audit:tests] starting ${label}`);
   const result = runCommand(command, args, options);
+  const duration_seconds = roundSeconds((Date.now() - startedAt) / 1000);
+  const status = result.timed_out
+    ? `timed out after ${result.timeout_ms}ms`
+    : result.ok
+      ? 'passed'
+      : `failed with status ${result.status ?? result.signal ?? 'unknown'}`;
+  console.log(`[audit:tests] ${status}: ${label} (${duration_seconds}s)`);
   return {
     ...result,
-    duration_seconds: roundSeconds((Date.now() - startedAt) / 1000),
+    duration_seconds,
   };
 }
 
-function buildTestCommandMatrix({ repeatCount, includeE2E, e2eWorkerCount }) {
+function buildTestCommandMatrix({ repeatCount, includeE2E, requireE2E, e2eWorkerCount, commandTimeouts }) {
   return {
+    command_timeouts_ms: commandTimeouts,
+    completeness: {
+      e2e_required: requireE2E,
+      e2e_included: includeE2E,
+    },
     shared_build: {
       framework: 'tsc',
       command: 'pnpm --filter @ship/shared build',
@@ -781,6 +833,15 @@ function numberOrNull(value) {
 function normalizePositiveInteger(value, fallback) {
   const parsed = Number(value);
   return Number.isInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+function normalizeNonNegativeInteger(value, fallback) {
+  const parsed = Number(value);
+  return Number.isInteger(parsed) && parsed >= 0 ? parsed : fallback;
+}
+
+function timeoutOption(milliseconds) {
+  return milliseconds > 0 ? { timeoutMs: milliseconds } : {};
 }
 
 function roundSeconds(value) {
