@@ -216,10 +216,10 @@ test.describe('Session Timeout Warning', () => {
 
     // Advance through the remaining 60 seconds using runFor to ensure interval callbacks fire
     // runFor processes all timers up to the specified duration
+    const expiredLoginNavigation = page.waitForURL(/\/login.*expired=true/, { timeout: 10000 });
     await page.clock.runFor(WARNING_THRESHOLD_MS + 2000);
 
-    // Should redirect to login
-    await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
+    await expiredLoginNavigation;
   });
 
   test('shows session expired message after forced logout', async ({ page }) => {

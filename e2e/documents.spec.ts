@@ -109,6 +109,12 @@ test.describe('Documents', () => {
     const doc = await createResponse.json()
 
     try {
+      const validUpdate = await page.request.patch(`${apiServer.url}/api/documents/${doc.id}/content`, {
+        headers: { 'x-csrf-token': csrfToken },
+        data: { content: originalContent },
+      })
+      expect(validUpdate.status()).toBe(200)
+
       await page.goto(`/documents/${doc.id}`)
       await expect(page.locator('.ProseMirror')).toContainText(preservedText, { timeout: 10000 })
 

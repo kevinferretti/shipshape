@@ -1,4 +1,19 @@
-import { test, expect } from './fixtures/isolated-env'
+import { test, expect, type Page } from './fixtures/isolated-env'
+
+async function firstExpandedProgramHeader(page: Page) {
+  const groupHeader = page.locator('button[aria-expanded="true"]').first()
+  await expect(groupHeader).toBeVisible({ timeout: 5000 })
+
+  const label = await groupHeader.getAttribute('aria-label')
+  const match = label?.match(/^(.*)\s+(\d+)$/)
+  expect(match).not.toBeNull()
+
+  return {
+    groupHeader,
+    groupName: match![1],
+    memberCount: match![2],
+  }
+}
 
 test.describe('Team Mode (Phase 7)', () => {
   test.beforeEach(async ({ page }) => {
@@ -385,23 +400,14 @@ test.describe('Team Mode (Phase 7)', () => {
       // Wait for grid to load
       await expect(page.getByText('Team Member', { exact: true })).toBeVisible({ timeout: 10000 })
 
-      // Find a program group header (Unassigned or a program name)
-      const groupHeader = page.getByRole('button', { name: /Unassigned \d+/ })
-      await expect(groupHeader).toBeVisible({ timeout: 5000 })
-
-      // Get the initial header text to check count
-      const initialText = await groupHeader.textContent()
-      expect(initialText).toMatch(/Unassigned.*\d+/)
-
-      // Count visible user rows before collapse
-      const userRowsBefore = await page.locator('[class*="flex"][class*="items-center"][class*="gap-2"]').filter({ hasText: /^[A-Z]\s/ }).count()
+      const { groupHeader, groupName, memberCount } = await firstExpandedProgramHeader(page)
 
       // Click to collapse
       await groupHeader.click()
 
       // Header should now show "(N)" format in collapsed state
       await page.waitForTimeout(300)
-      const collapsedHeader = page.getByRole('button', { name: /Unassigned \(\d+\)/ })
+      const collapsedHeader = page.getByRole('button', { name: `${groupName} (${memberCount})` })
       await expect(collapsedHeader).toBeVisible({ timeout: 5000 })
     })
 
@@ -412,14 +418,12 @@ test.describe('Team Mode (Phase 7)', () => {
       // Wait for grid to load
       await expect(page.getByText('Team Member', { exact: true })).toBeVisible({ timeout: 10000 })
 
-      // Find and collapse the Unassigned group
-      const groupHeader = page.getByRole('button', { name: /Unassigned \d+/ })
-      await expect(groupHeader).toBeVisible({ timeout: 5000 })
+      const { groupHeader, groupName, memberCount } = await firstExpandedProgramHeader(page)
       await groupHeader.click()
 
       // Wait for collapse
       await page.waitForTimeout(300)
-      const collapsedHeader = page.getByRole('button', { name: /Unassigned \(\d+\)/ })
+      const collapsedHeader = page.getByRole('button', { name: `${groupName} (${memberCount})` })
       await expect(collapsedHeader).toBeVisible({ timeout: 5000 })
 
       // Click to expand
@@ -427,7 +431,7 @@ test.describe('Team Mode (Phase 7)', () => {
 
       // Header should revert to expanded format (without parentheses around count)
       await page.waitForTimeout(300)
-      const expandedHeader = page.getByRole('button', { name: /Unassigned \d+/ }).filter({ hasNotText: /\(\d+\)/ })
+      const expandedHeader = page.getByRole('button', { name: `${groupName} ${memberCount}` })
       await expect(expandedHeader).toBeVisible({ timeout: 5000 })
     })
 
@@ -438,20 +442,14 @@ test.describe('Team Mode (Phase 7)', () => {
       // Wait for grid to load
       await expect(page.getByText('Team Member', { exact: true })).toBeVisible({ timeout: 10000 })
 
-      // Find the Unassigned group header and get its count
-      const groupHeader = page.getByRole('button', { name: /Unassigned \d+/ })
-      await expect(groupHeader).toBeVisible({ timeout: 5000 })
-
-      const headerText = await groupHeader.textContent()
-      const countMatch = headerText?.match(/(\d+)/)
-      const memberCount = countMatch ? countMatch[1] : '0'
+      const { groupHeader, groupName, memberCount } = await firstExpandedProgramHeader(page)
 
       // Collapse the group
       await groupHeader.click()
       await page.waitForTimeout(300)
 
       // Verify collapsed header shows count in parentheses
-      const collapsedHeader = page.getByRole('button', { name: `Unassigned (${memberCount})` })
+      const collapsedHeader = page.getByRole('button', { name: `${groupName} (${memberCount})` })
       await expect(collapsedHeader).toBeVisible({ timeout: 5000 })
     })
   })
