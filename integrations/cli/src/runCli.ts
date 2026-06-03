@@ -37,6 +37,7 @@ type WebhooksArgs = {
 
 type WebhooksTailArgs = WebhooksArgs & {
   mode: 'listen' | 'delivery-log';
+  deliveryLogFlags: string[];
   limit: number;
   pollIntervalMs: number;
   timeoutMs: number;
@@ -189,6 +190,41 @@ async function tailSignedWebhookPayloads(client: ShipClient, args: WebhooksTailA
   let receivedAny = false;
   let signingSecret = args.signingSecret;
   let subscriptionId: string | undefined;
+  let runError: unknown;
+  let cleanupStarted = false;
+
+  const cleanup = async (): Promise<unknown> => {
+    if (cleanupStarted) return undefined;
+    cleanupStarted = true;
+    let cleanupError: unknown;
+    if (subscriptionId) {
+      try {
+        await client.webhooks.delete(subscriptionId);
+      } catch (error) {
+        cleanupError = error;
+      }
+    }
+    try {
+      await closeServer(server);
+    } catch (error) {
+      cleanupError ??= error;
+    }
+    return cleanupError;
+  };
+  const cleanupAndExit = (exitCode: number): void => {
+    void cleanup()
+      .then((cleanupError) => {
+        if (cleanupError) {
+          const message = cleanupError instanceof Error ? cleanupError.message : 'unknown cleanup error';
+          console.error(`Warning: failed to clean up webhook tail resources: ${message}`);
+        }
+      })
+      .finally(() => {
+        process.exit(exitCode);
+      });
+  };
+  const onSigint = (): void => cleanupAndExit(130);
+  const onSigterm = (): void => cleanupAndExit(143);
 
   const server = http.createServer((req, res) => {
     if (req.method !== 'POST' || req.url !== args.listenPath) {
@@ -231,6 +267,8 @@ async function tailSignedWebhookPayloads(client: ShipClient, args: WebhooksTailA
   });
 
   try {
+    process.once('SIGINT', onSigint);
+    process.once('SIGTERM', onSigterm);
     const localUrl = await listen(server, args);
     if (!signingSecret) {
       const subscription = await client.webhooks.create({
@@ -247,8 +285,18 @@ async function tailSignedWebhookPayloads(client: ShipClient, args: WebhooksTailA
       }
     });
     await Promise.race([received.promise, timeout]);
+  } catch (error) {
+    runError = error;
+    throw error;
   } finally {
-    await closeServer(server);
+    process.off('SIGINT', onSigint);
+    process.off('SIGTERM', onSigterm);
+    const cleanupError = await cleanup();
+    if (cleanupError) {
+      if (!runError) throw cleanupError;
+      const message = cleanupError instanceof Error ? cleanupError.message : 'unknown cleanup error';
+      console.error(`Warning: failed to clean up webhook tail resources: ${message}`);
+    }
   }
 
   if (args.once && !receivedAny) {
@@ -380,6 +428,7 @@ function parseWebhooksTailArgs(argv: string[]): WebhooksTailArgs {
   const args: WebhooksTailArgs = {
     baseUrl: process.env.SHIP_BASE_URL ?? 'http://localhost:3000',
     mode: 'listen',
+    deliveryLogFlags: [],
     limit: 20,
     pollIntervalMs: 1000,
     timeoutMs: 30000,
@@ -402,6 +451,7 @@ function parseWebhooksTailArgs(argv: string[]): WebhooksTailArgs {
     }
 
     if (arg === '--limit') {
+      args.deliveryLogFlags.push(arg);
       args.limit = parsePositiveInteger(requireValue(argv, index, arg), arg);
       index += 1;
       continue;
@@ -413,6 +463,7 @@ function parseWebhooksTailArgs(argv: string[]): WebhooksTailArgs {
     }
 
     if (arg === '--poll-interval-ms') {
+      args.deliveryLogFlags.push(arg);
       args.pollIntervalMs = parsePositiveInteger(requireValue(argv, index, arg), arg);
       index += 1;
       continue;
@@ -430,11 +481,13 @@ function parseWebhooksTailArgs(argv: string[]): WebhooksTailArgs {
     }
 
     if (arg === '--ignore-existing') {
+      args.deliveryLogFlags.push(arg);
       args.ignoreExisting = true;
       continue;
     }
 
     if (arg === '--after-attempted-at') {
+      args.deliveryLogFlags.push(arg);
       args.afterAttemptedAt = parseDateTime(requireValue(argv, index, arg), arg);
       index += 1;
       continue;
@@ -465,6 +518,12 @@ function parseWebhooksTailArgs(argv: string[]): WebhooksTailArgs {
     }
 
     throw new Error(`Unknown webhooks tail option: ${arg ?? ''}`);
+  }
+
+  if (args.mode === 'listen' && args.deliveryLogFlags.length > 0) {
+    throw new Error(
+      `${args.deliveryLogFlags.join(', ')} only ${args.deliveryLogFlags.length === 1 ? 'works' : 'work'} with ship webhooks tail --delivery-log.`,
+    );
   }
 
   return args;

@@ -60,7 +60,12 @@ describe('ship webhooks', () => {
   it('listens for signed webhook payloads and verifies them with the SDK helper', async () => {
     const tokenPath = await writeToken();
     process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
-    const fetchMock = vi.fn(async (_url: URL | string, init?: RequestInit) => {
+    const fetchMock = vi.fn(async (url: URL | string, init?: RequestInit) => {
+      const requestUrl = new URL(String(url));
+      if (requestUrl.pathname === '/api/v1/webhooks/subscription-verified' && init?.method === 'DELETE') {
+        return emptyResponse();
+      }
+
       const body = JSON.parse(String(init?.body));
       expect(body.target_url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/ship-webhook-tail$/);
       expect(body.event_types).toEqual(['document.created']);
@@ -98,7 +103,11 @@ describe('ship webhooks', () => {
       expect(response.status).toBe(202);
       await tail;
 
-      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      expect((fetchMock.mock.calls[1]?.[0] as URL).toString()).toBe(
+        'https://ship.example.com/api/v1/webhooks/subscription-verified',
+      );
+      expect(fetchMock.mock.calls[1]?.[1]).toMatchObject({ method: 'DELETE' });
       const printed = JSON.parse(consoleLog.mock.calls[0]?.[0] as string);
       expect(printed).toMatchObject({
         type: 'webhook.received',
@@ -122,7 +131,12 @@ describe('ship webhooks', () => {
   it('prints failed verification for signed webhook payloads with bad signatures', async () => {
     const tokenPath = await writeToken();
     process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
-    globalThis.fetch = vi.fn(async (_url: URL | string, init?: RequestInit) => {
+    globalThis.fetch = vi.fn(async (url: URL | string, init?: RequestInit) => {
+      const requestUrl = new URL(String(url));
+      if (requestUrl.pathname === '/api/v1/webhooks/subscription-failed' && init?.method === 'DELETE') {
+        return emptyResponse();
+      }
+
       const body = JSON.parse(String(init?.body));
       return jsonResponse(webhookSubscription({
         id: 'subscription-failed',
@@ -152,6 +166,8 @@ describe('ship webhooks', () => {
 
       expect(response.status).toBe(400);
       await tail;
+      const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
+      expect(fetchMock.mock.calls.at(-1)?.[1]).toMatchObject({ method: 'DELETE' });
       expect(JSON.parse(consoleLog.mock.calls[0]?.[0] as string)).toMatchObject({
         verification: { ok: false },
         idempotency_key: 'evt_bad',
@@ -159,6 +175,55 @@ describe('ship webhooks', () => {
     } finally {
       await rm(join(tokenPath, '..'), { recursive: true, force: true });
     }
+  });
+
+  it('deletes temporary webhook subscriptions when the listener times out', async () => {
+    const tokenPath = await writeToken();
+    process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
+    const fetchMock = vi.fn(async (url: URL | string, init?: RequestInit) => {
+      const requestUrl = new URL(String(url));
+      if (requestUrl.pathname === '/api/v1/webhooks/subscription-timeout' && init?.method === 'DELETE') {
+        return emptyResponse();
+      }
+
+      return jsonResponse(webhookSubscription({
+        id: 'subscription-timeout',
+        target_url: JSON.parse(String(init?.body)).target_url,
+        signing_secret: 'whsec_timeout',
+      }), { status: 201 });
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+
+    try {
+      await expect(runCli([
+        'webhooks',
+        'tail',
+        '--base-url',
+        'https://ship.example.com',
+        '--once',
+        '--timeout-ms',
+        '5',
+      ])).rejects.toThrow('No signed webhook payload received within 5ms.');
+
+      expect(fetchMock.mock.calls.at(-1)?.[0].toString()).toBe(
+        'https://ship.example.com/api/v1/webhooks/subscription-timeout',
+      );
+      expect(fetchMock.mock.calls.at(-1)?.[1]).toMatchObject({ method: 'DELETE' });
+    } finally {
+      await rm(join(tokenPath, '..'), { recursive: true, force: true });
+    }
+  });
+
+  it('rejects delivery-log-only flags unless delivery-log mode is selected', async () => {
+    await expect(runCli([
+      'webhooks',
+      'tail',
+      '--base-url',
+      'https://ship.example.com',
+      '--once',
+      '--after-attempted-at',
+      '2026-01-01T00:00:00.000Z',
+    ])).rejects.toThrow('--after-attempted-at only works with ship webhooks tail --delivery-log.');
   });
 
   it('tails public webhook delivery logs through the SDK-backed client', async () => {
@@ -499,4 +564,8 @@ function jsonResponse(body: unknown, init: { status?: number } = {}): Response {
       'Content-Type': 'application/json',
     },
   });
+}
+
+function emptyResponse(): Response {
+  return new Response(null, { status: 204 });
 }
