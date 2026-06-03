@@ -43,6 +43,12 @@ const coverageCommandTimeoutMs = normalizeNonNegativeInteger(
   process.env.AUDIT_TEST_COVERAGE_TIMEOUT_MS || String(defaultCommandTimeoutMs),
   defaultCommandTimeoutMs,
 );
+const commandTimeoutsEnabled = [
+  setupCommandTimeoutMs,
+  vitestCommandTimeoutMs,
+  e2eCommandTimeoutMs,
+  coverageCommandTimeoutMs,
+].some((value) => value > 0);
 const apiTestDatabaseUrl = process.env.AUDIT_TEST_DATABASE_URL || 'postgres://ship:ship_dev_password@localhost:5433/ship_test';
 const testFlowMapPath = path.join(repoRoot, 'audit/test-flow-map.json');
 const { runId, runDir, git } = await createRun(phase, suite);
@@ -64,78 +70,108 @@ const testCommandMatrix = buildTestCommandMatrix({
   },
 });
 const commands = [];
+let timeoutAbort = null;
 
-commands.push({
+const sharedBuildCommand = {
   run: 0,
   kind: 'shared-build',
   ...runMeasuredCommand('pnpm', ['--filter', '@ship/shared', 'build'], {
     maxBuffer: 50 * 1024 * 1024,
     ...timeoutOption(setupCommandTimeoutMs),
   }),
-});
-commands.push({ run: 0, kind: 'api-test-db-setup', ...await prepareApiTestDatabase(apiTestDatabaseUrl) });
+};
+commands.push(sharedBuildCommand);
+if (sharedBuildCommand.timed_out) timeoutAbort = buildTimeoutAbort(sharedBuildCommand);
+if (!timeoutAbort) {
+  commands.push({ run: 0, kind: 'api-test-db-setup', ...await prepareApiTestDatabase(apiTestDatabaseUrl) });
+}
 
-for (let run = 1; run <= repeatCount; run += 1) {
-  commands.push(runStructuredVitest({
+for (let run = 1; run <= repeatCount && !timeoutAbort; run += 1) {
+  const apiTestCommand = runStructuredVitest({
     run,
     kind: 'api-test',
     packageFilter: '@ship/api',
     env: { DATABASE_URL: apiTestDatabaseUrl, NODE_ENV: 'test' },
-  }));
-  commands.push(runStructuredVitest({
+  });
+  commands.push(apiTestCommand);
+  if (apiTestCommand.timed_out) {
+    timeoutAbort = buildTimeoutAbort(apiTestCommand);
+    break;
+  }
+
+  const webTestCommand = runStructuredVitest({
     run,
     kind: 'web-test',
     packageFilter: '@ship/web',
     env: { NODE_ENV: 'test' },
-  }));
+  });
+  commands.push(webTestCommand);
+  if (webTestCommand.timed_out) {
+    timeoutAbort = buildTimeoutAbort(webTestCommand);
+    break;
+  }
 
   if (includeE2E) {
-    commands.push(runStructuredPlaywright({ run }));
+    const e2eTestCommand = runStructuredPlaywright({ run });
+    commands.push(e2eTestCommand);
+    if (e2eTestCommand.timed_out) {
+      timeoutAbort = buildTimeoutAbort(e2eTestCommand);
+      break;
+    }
   }
 }
 
-commands.push({
-  run: 1,
-  kind: 'api-coverage',
-  coverage_scope: 'full api Vitest suite',
-  coverage_summary_file: relativeRepo(apiCoverageSummaryPath),
-  ...runMeasuredCommand('pnpm', [
-    '--filter',
-    '@ship/api',
-    'exec',
-    'vitest',
-    'run',
-    '--coverage',
-    '--coverage.reporter=text',
-    '--coverage.reporter=json-summary',
-    `--coverage.reportsDirectory=${apiCoverageDir}`,
-  ], {
-    env: { DATABASE_URL: apiTestDatabaseUrl, NODE_ENV: 'test' },
-    maxBuffer: 50 * 1024 * 1024,
-    ...timeoutOption(coverageCommandTimeoutMs),
-  }),
-});
-commands.push({
-  run: 1,
-  kind: 'web-coverage',
-  coverage_scope: 'full web Vitest suite',
-  coverage_summary_file: relativeRepo(webCoverageSummaryPath),
-  ...runMeasuredCommand('pnpm', [
-    '--filter',
-    '@ship/web',
-    'exec',
-    'vitest',
-    'run',
-    '--coverage',
-    '--coverage.reporter=text',
-    '--coverage.reporter=json-summary',
-    `--coverage.reportsDirectory=${webCoverageDir}`,
-  ], {
-    env: { NODE_ENV: 'test' },
-    maxBuffer: 50 * 1024 * 1024,
-    ...timeoutOption(coverageCommandTimeoutMs),
-  }),
-});
+if (!timeoutAbort) {
+  const apiCoverageCommand = {
+    run: 1,
+    kind: 'api-coverage',
+    coverage_scope: 'full api Vitest suite',
+    coverage_summary_file: relativeRepo(apiCoverageSummaryPath),
+    ...runMeasuredCommand('pnpm', [
+      '--filter',
+      '@ship/api',
+      'exec',
+      'vitest',
+      'run',
+      '--coverage',
+      '--coverage.reporter=text',
+      '--coverage.reporter=json-summary',
+      `--coverage.reportsDirectory=${apiCoverageDir}`,
+    ], {
+      env: { DATABASE_URL: apiTestDatabaseUrl, NODE_ENV: 'test' },
+      maxBuffer: 50 * 1024 * 1024,
+      ...timeoutOption(coverageCommandTimeoutMs),
+    }),
+  };
+  commands.push(apiCoverageCommand);
+  if (apiCoverageCommand.timed_out) timeoutAbort = buildTimeoutAbort(apiCoverageCommand);
+}
+
+if (!timeoutAbort) {
+  const webCoverageCommand = {
+    run: 1,
+    kind: 'web-coverage',
+    coverage_scope: 'full web Vitest suite',
+    coverage_summary_file: relativeRepo(webCoverageSummaryPath),
+    ...runMeasuredCommand('pnpm', [
+      '--filter',
+      '@ship/web',
+      'exec',
+      'vitest',
+      'run',
+      '--coverage',
+      '--coverage.reporter=text',
+      '--coverage.reporter=json-summary',
+      `--coverage.reportsDirectory=${webCoverageDir}`,
+    ], {
+      env: { NODE_ENV: 'test' },
+      maxBuffer: 50 * 1024 * 1024,
+      ...timeoutOption(coverageCommandTimeoutMs),
+    }),
+  };
+  commands.push(webCoverageCommand);
+  if (webCoverageCommand.timed_out) timeoutAbort = buildTimeoutAbort(webCoverageCommand);
+}
 
 await writeJson(path.join(runDir, 'test-command-logs.json'), commands);
 
@@ -164,6 +200,9 @@ for (const kind of includeE2E ? ['api-test', 'web-test', 'e2e-test'] : ['api-tes
   if (!latest?.total_tests) missing.push(`${kind} test counts were not parsed from structured runner output.`);
 }
 if (!includeE2E && requireE2E) missing.push('Playwright E2E was skipped; Category 5 full-suite metrics are incomplete.');
+if (timeoutAbort) {
+  missing.push(`Stopped remaining test audit commands after ${timeoutAbort.kind}#${timeoutAbort.run} timed out after ${timeoutAbort.timeout_ms}ms.`);
+}
 if (!apiCoverage.line_percent || !apiCoverage.branch_percent) missing.push('API coverage percentages were not parsed from full-suite coverage output.');
 if (!webCoverage.line_percent || !webCoverage.branch_percent) missing.push('Web coverage percentages were not parsed from full-suite coverage output.');
 if (criticalFlowCoverage.errors.length > 0) missing.push(...criticalFlowCoverage.errors);
@@ -205,7 +244,14 @@ const metrics = {
   flaky_tests: flaky,
   test_status_matrix: statusMatrix,
   critical_flow_coverage: criticalFlowCoverage.flows,
-  command_failures: failed.map((item) => ({ kind: item.kind, run: item.run, status: item.status })),
+  command_failures: failed.map((item) => ({
+    kind: item.kind,
+    run: item.run,
+    status: item.status,
+    timed_out: item.timed_out,
+    timeout_ms: item.timeout_ms,
+  })),
+  timeout_abort: timeoutAbort,
   coverage_scope: coverageScope,
   test_command_matrix: testCommandMatrix,
 };
@@ -239,6 +285,7 @@ const runContext = await buildRunContext({
     playwright_retries: includeE2E ? 0 : null,
     e2e_included: includeE2E,
     command_timeouts_ms: testCommandMatrix.command_timeouts_ms,
+    timeout_abort: timeoutAbort,
   },
 });
 const requirementReport = {
@@ -258,7 +305,7 @@ API tests use \`AUDIT_TEST_DATABASE_URL\` when provided, or \`postgres://ship:sh
 
 ${includeE2E ? `Playwright uses \`audit/playwright.audit.config.ts\`, which preserves the application E2E fixture setup but disables retries and pins the worker count to \`${e2eWorkerCount}\` by default. Retries are disabled because retry-passed tests would hide flakiness in audit metrics.` : `Playwright E2E was not run in this profile. E2E completeness is ${requireE2E ? 'required, so this artifact is incomplete.' : 'not required for this bounded CI profile.'}`}
 
-Command timeouts are ${defaultCommandTimeoutMs > 0 ? `enabled; the effective per-command limits are recorded in \`run-context.json\`.` : 'not configured for this run.'}
+Command timeouts are ${commandTimeoutsEnabled ? `enabled; the effective per-command limits are recorded in \`run-context.json\`. When any timed command expires, the audit stops remaining test and coverage commands and records the abort in \`metrics.json\`.` : 'not configured for this run.'}
 
 Critical-flow coverage is evaluated from \`audit/test-flow-map.json\`. A flow is reported as zero coverage only when none of its mapped test files exist with executable test definitions. Per-run pass/fail status for the mapped tests is preserved separately in \`metrics.json\`.
 
@@ -763,6 +810,17 @@ function runMeasuredCommand(command, args = [], options = {}) {
   return {
     ...result,
     duration_seconds,
+  };
+}
+
+function buildTimeoutAbort(command) {
+  return {
+    reason: 'command_timeout',
+    kind: command.kind,
+    run: command.run,
+    command: command.command,
+    timeout_ms: command.timeout_ms,
+    duration_seconds: command.duration_seconds,
   };
 }
 
