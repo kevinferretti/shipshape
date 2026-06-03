@@ -408,6 +408,7 @@ verify:ttfe:
   stage: verify
   image: node:20-bookworm
   timeout: 15m
+  retry: 0
   services:
     - name: postgres:16
       alias: postgres
@@ -425,6 +426,7 @@ verify:ttfe:
     POSTGRES_PASSWORD: ship_test_password
     DATABASE_URL: postgresql://ship:ship_test_password@postgres:5432/ship_test
     NODE_ENV: test
+    SHIP_TTFE_MAX_ELAPSED_MS: "60000"
     SHIP_TTFE_EVIDENCE_PATH: artifacts/ttfe-drill.json
   before_script:
     - apt-get update
@@ -437,6 +439,7 @@ verify:ttfe:
     - pnpm --filter @ship/api db:migrate
   script:
     - mkdir -p artifacts
+    - echo "TTFE threshold ${SHIP_TTFE_MAX_ELAPSED_MS}ms; flake policy is zero automatic retries, any failure fails this job."
     - set -o pipefail; pnpm drill ttfe 2>&1 | tee artifacts/ttfe-drill.log
   artifacts:
     when: always
