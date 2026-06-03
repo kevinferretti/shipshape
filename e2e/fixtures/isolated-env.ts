@@ -15,7 +15,7 @@
  */
 
 import { test as base } from '@playwright/test';
-import { PostgreSqlContainer, StartedPostgreSqlContainer } from '@testcontainers/postgresql';
+import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { spawn, ChildProcess } from 'child_process';
 import { Pool } from 'pg';
 import { readdirSync, readFileSync, existsSync } from 'fs';
@@ -82,15 +82,19 @@ if (availableMem < 4) {
 
 // Types for our worker-scoped fixtures
 type WorkerFixtures = {
-  dbContainer: StartedPostgreSqlContainer;
+  dbContainer: DatabaseHandle;
   apiServer: { url: string; process: ChildProcess };
   webServer: { url: string; process: ChildProcess };
+};
+
+type DatabaseHandle = {
+  getConnectionUri(): string;
 };
 
 // Extend the base test with our isolated environment
 // Worker fixtures are accessible in tests but live at worker scope
 export const test = base.extend<
-  { apiServer: { url: string; process: ChildProcess } },
+  {},
   WorkerFixtures
 >({
   // Override context to disable action items modal for ALL pages (including multi-page tests)
@@ -109,6 +113,17 @@ export const test = base.extend<
     async ({}, use, workerInfo) => {
       const workerTag = `[Worker ${workerInfo.workerIndex}]`;
       const debug = process.env.DEBUG === '1';
+      const externalDatabaseUrl = process.env.E2E_EXTERNAL_DATABASE_URL;
+      if (externalDatabaseUrl) {
+        const database = await startExternalPostgresDatabase(externalDatabaseUrl, workerInfo.workerIndex, workerTag, debug);
+        try {
+          await use(database.handle);
+        } finally {
+          await database.cleanup();
+        }
+        return;
+      }
+
       if (debug) console.log(`${workerTag} Starting PostgreSQL container...`);
 
       // Retry container startup to handle intermittent Docker port binding failures
@@ -139,7 +154,7 @@ export const test = base.extend<
         await runMigrations(dbUrl);
         if (debug) console.log(`${workerTag} Migrations complete`);
 
-        await use(container);
+        await use({ getConnectionUri: () => container.getConnectionUri() });
       } finally {
         if (debug) console.log(`${workerTag} Stopping PostgreSQL container...`);
         await container.stop();
@@ -270,6 +285,51 @@ export const test = base.extend<
     await use(webServer.url);
   },
 });
+
+async function startExternalPostgresDatabase(
+  baseDatabaseUrl: string,
+  workerIndex: number,
+  workerTag: string,
+  debug: boolean
+): Promise<{ handle: DatabaseHandle; cleanup: () => Promise<void> }> {
+  const adminUrl = new URL(baseDatabaseUrl);
+  adminUrl.pathname = '/postgres';
+  const baseName = new URL(baseDatabaseUrl).pathname.replace(/^\//, '') || 'ship_e2e';
+  const uniqueName = normalizeDatabaseName(`${baseName}_${process.env.CI_JOB_ID || process.pid}_${workerIndex}`);
+  const workerUrl = new URL(baseDatabaseUrl);
+  workerUrl.pathname = `/${uniqueName}`;
+  const adminPool = new Pool({ connectionString: adminUrl.toString() });
+
+  try {
+    if (debug) console.log(`${workerTag} Creating external PostgreSQL database ${uniqueName}...`);
+    await adminPool.query(`DROP DATABASE IF EXISTS ${quoteIdentifier(uniqueName)} WITH (FORCE)`);
+    await adminPool.query(`CREATE DATABASE ${quoteIdentifier(uniqueName)}`);
+    await runMigrations(workerUrl.toString());
+  } catch (error) {
+    await adminPool.end();
+    throw error;
+  }
+
+  return {
+    handle: { getConnectionUri: () => workerUrl.toString() },
+    cleanup: async () => {
+      try {
+        if (debug) console.log(`${workerTag} Dropping external PostgreSQL database ${uniqueName}...`);
+        await adminPool.query(`DROP DATABASE IF EXISTS ${quoteIdentifier(uniqueName)} WITH (FORCE)`);
+      } finally {
+        await adminPool.end();
+      }
+    },
+  };
+}
+
+function normalizeDatabaseName(value: string): string {
+  return value.toLowerCase().replace(/[^a-z0-9_]/g, '_').slice(0, 63);
+}
+
+function quoteIdentifier(value: string): string {
+  return `"${value.replaceAll('"', '""')}"`;
+}
 
 /**
  * Run database schema, migrations, and seed minimal test data

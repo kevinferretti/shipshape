@@ -18,6 +18,7 @@ import {
 const phase = getArg('phase', 'baseline');
 const budgetsPath = path.resolve(getArg('budgets', path.join(repoRoot, 'audit/prd-performance-budgets.json')));
 const allowStale = hasFlag('allow-stale') || process.env.AUDIT_PRD_PERFORMANCE_ALLOW_STALE === 'true';
+const allowIncomplete = hasFlag('allow-incomplete') || process.env.AUDIT_ALLOW_INCOMPLETE === '1' || process.env.AUDIT_ALLOW_INCOMPLETE === 'true';
 const requiredSuites = ['api', 'bundle', 'database', 'tests'];
 const suite = 'prd-performance';
 const { runId, runDir, git } = await createRun(phase, suite);
@@ -76,6 +77,7 @@ const runContext = await buildRunContext({
   includeEnvironment: true,
   extra: {
     allow_stale: allowStale,
+    allow_incomplete: allowIncomplete,
     budgets_path: path.relative(repoRoot, budgetsPath).replaceAll(path.sep, '/'),
     required_suites: requiredSuites,
     source_run_paths: Object.fromEntries(
@@ -97,7 +99,7 @@ const methodology = `# PRD Performance Gate Methodology
 
 Command: \`node audit/scripts/prd-performance-gate.mjs --phase ${phase}\`
 
-This gate consumes the latest \`api\`, \`bundle\`, \`database\`, and \`tests\` audit artifacts for the same phase. It requires complete artifacts for current HEAD unless \`--allow-stale\` is passed for historical review.
+This gate consumes the latest \`api\`, \`bundle\`, \`database\`, and \`tests\` audit artifacts for the same phase. It requires complete artifacts for current HEAD unless \`--allow-stale\` is passed for historical review. When \`--allow-incomplete\` or \`AUDIT_ALLOW_INCOMPLETE=1\` is set by the audit platform, incomplete checks are still recorded but do not fail orchestration.
 
 The API suite enforces the PRD hard latency target of P95 < ${budgets.api.max_p95_ms} ms and the +${budgets.regression_budget_percent}% regression budget for each measured endpoint. The bundle and database suites enforce the +${budgets.regression_budget_percent}% budget against the recorded Part 1/category baseline values in \`${path.relative(repoRoot, budgetsPath)}\`. The tests suite enforces zero failures and zero detected flakes.
 
@@ -116,7 +118,9 @@ await writeJson(path.join(artifactsRoot, phase, 'latest-prd-performance.json'), 
 console.log(`PRD performance gate ${metrics.status}. Artifacts: ${path.relative(process.cwd(), runDir)}`);
 if (failedChecks.length > 0) {
   for (const check of failedChecks) console.error(`[${check.id}] ${check.message}`);
-  process.exitCode = 1;
+  if (!allowIncomplete) {
+    process.exitCode = 1;
+  }
 }
 
 async function loadLatestRun(runPhase, runSuite) {

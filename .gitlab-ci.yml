@@ -472,6 +472,7 @@ verify:prd_performance:
     AUDIT_API_BASE_URL: http://127.0.0.1:3000
     AUDIT_DB_QUERY_LOG_HOST_PATH: audit/tmp/db-query-events.ndjson
     AUDIT_TEST_DATABASE_URL: postgresql://ship:ship_dev_password@postgres:5432/ship_test
+    E2E_EXTERNAL_DATABASE_URL: postgresql://ship:ship_dev_password@postgres:5432/ship_e2e
     NODE_ENV: test
     AUDIT_TEST_REPEAT_COUNT: "2"
     AUDIT_TEST_SETUP_TIMEOUT_MS: "300000"

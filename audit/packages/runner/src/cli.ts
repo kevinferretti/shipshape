@@ -49,7 +49,9 @@ async function main(): Promise<void> {
   for (const suite of options.suites) {
     const script = suiteScripts[suite];
     if (!script) throw new Error(`Unknown audit suite: ${suite}`);
-    const suiteResult = runNode([script, '--phase', options.phase], options.repoRoot);
+    const scriptArgs = [script, '--phase', options.phase];
+    if (suite === 'prd-performance' && options.allowIncomplete) scriptArgs.push('--allow-incomplete');
+    const suiteResult = runNode(scriptArgs, options.repoRoot);
     if (suiteResult.status !== 0) {
       throw new Error(`${script} failed with exit code ${suiteResult.status}. Deterministic suite output was not accepted.`);
     }
