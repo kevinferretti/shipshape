@@ -85,6 +85,7 @@ try {
   const tokenPath = join(tempDir, 'tokens.json');
 
   await timed('run ship login device flow', async () => {
+    let slowDownProofPromise;
     const login = spawn(
       shipBin,
       [
@@ -106,13 +107,23 @@ try {
       },
     );
 
-    let approved = false;
+    let printedUserCode = false;
     login.stdout.setEncoding('utf8');
     login.stdout.on('data', (chunk) => {
       const match = chunk.match(/Code:\s*([A-Z0-9-]+)/);
-      if (!approved && match?.[1]) {
-        approved = true;
-        approveDeviceCode(baseUrl, provisioned.sessionId, match[1]).catch((error) => {
+      if (!slowDownProofPromise && match?.[1]) {
+        slowDownProofPromise = forceDeviceLoginSlowDownThenApprove({
+          baseUrl,
+          sessionId: provisioned.sessionId,
+          userCode: match[1],
+        }).catch((error) => {
+          login.kill('SIGTERM');
+          throw error;
+        });
+      }
+      if (!printedUserCode && match?.[1]) {
+        printedUserCode = true;
+        slowDownProofPromise.catch((error) => {
           login.kill('SIGTERM');
           console.error(error.message);
         });
@@ -127,9 +138,18 @@ try {
     if (result.code !== 0) {
       throw new Error(`ship login failed: ${result.stderr || result.stdout}`);
     }
-    if (!approved) {
+    if (!printedUserCode) {
       throw new Error('ship login did not print a device user code');
     }
+    if (!slowDownProofPromise) {
+      throw new Error('ship login did not start slow_down proof orchestration');
+    }
+    const slowDownProof = await slowDownProofPromise;
+    recordCheck('device_login_slow_down', 'passed', {
+      initial_interval_seconds: 5,
+      slow_down_interval_seconds: slowDownProof.intervalSeconds,
+      proof: 'real oauth token endpoint returned slow_down before CLI token storage',
+    });
   });
   recordCheck('device_login', 'passed');
 
@@ -484,6 +504,64 @@ async function approveDeviceCode(baseUrl, sessionId, userCode) {
   }
 }
 
+async function forceDeviceLoginSlowDownThenApprove({ baseUrl, sessionId, userCode }) {
+  // Let the CLI honor the advertised 5 second interval, then make that first
+  // poll too early relative to the persisted server state so the real token
+  // endpoint returns slow_down.
+  await delay(4200);
+  await primeDeviceCodeForSlowDown(userCode);
+  const slowDownProof = await waitForDeviceSlowDown(userCode, 5000);
+  await approveDeviceCode(baseUrl, sessionId, userCode);
+  await allowNextDevicePoll(userCode);
+  return slowDownProof;
+}
+
+async function primeDeviceCodeForSlowDown(userCode) {
+  const result = await pool.query(
+    `UPDATE oauth_device_codes
+     SET poll_interval_seconds = 1,
+         last_poll_at = NOW()
+     WHERE user_code_hash = $1
+       AND consumed_at IS NULL
+       AND expires_at > NOW()
+     RETURNING id`,
+    [hashOAuthToken(normalizeUserCode(userCode))],
+  );
+  if (!result.rows[0]) {
+    throw new Error('Unable to prime device code for slow_down proof');
+  }
+}
+
+async function waitForDeviceSlowDown(userCode, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  const userCodeHash = hashOAuthToken(normalizeUserCode(userCode));
+
+  while (Date.now() < deadline) {
+    const result = await pool.query(
+      `SELECT poll_interval_seconds
+       FROM oauth_device_codes
+       WHERE user_code_hash = $1`,
+      [userCodeHash],
+    );
+    const intervalSeconds = Number(result.rows[0]?.poll_interval_seconds);
+    if (intervalSeconds > 1) {
+      return { intervalSeconds };
+    }
+    await delay(100);
+  }
+
+  throw new Error('Timed out waiting for OAuth device slow_down proof');
+}
+
+async function allowNextDevicePoll(userCode) {
+  await pool.query(
+    `UPDATE oauth_device_codes
+     SET last_poll_at = NOW() - (poll_interval_seconds * INTERVAL '1 second')
+     WHERE user_code_hash = $1`,
+    [hashOAuthToken(normalizeUserCode(userCode))],
+  );
+}
+
 function extractHiddenInput(html, name) {
   const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
   const match = html.match(new RegExp(`name="${escaped}" value="([^"]*)"`));
@@ -610,6 +688,14 @@ function waitForChild(child, options = {}) {
 
 function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function hashOAuthToken(token) {
+  return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function normalizeUserCode(userCode) {
+  return userCode.toUpperCase().replace(/[^A-Z0-9]/g, '');
 }
 
 function normalizedTmpdir() {
