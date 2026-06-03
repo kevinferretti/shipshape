@@ -201,7 +201,9 @@ test.describe('Project Weeks Tab', () => {
     await expect(page.locator('text=Weekly Plan')).toBeVisible({ timeout: 10000 });
 
     // Click the project link to navigate back
-    const projectLink = page.locator('a:has-text("Navigation Test Project")');
+    const projectLink = page
+      .getByRole('complementary', { name: 'Document properties' })
+      .getByRole('link', { name: 'Navigation Test Project' });
     await expect(projectLink).toBeVisible();
     await projectLink.click();
 
