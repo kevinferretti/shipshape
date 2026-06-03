@@ -460,30 +460,8 @@ verify:prd_performance:
     - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      changes:
-        - .gitlab-ci.yml
-        - audit/**/*
-        - api/src/routes/v1/**/*
-        - api/src/platform/**/*
-        - api/src/services/**/*
-        - web/src/pages/DeveloperPortalPage.tsx
-        - web/src/pages/DeveloperPortalPage.test.tsx
-        - package.json
-        - pnpm-lock.yaml
-        - pnpm-workspace.yaml
       when: on_success
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      changes:
-        - .gitlab-ci.yml
-        - audit/**/*
-        - api/src/routes/v1/**/*
-        - api/src/platform/**/*
-        - api/src/services/**/*
-        - web/src/pages/DeveloperPortalPage.tsx
-        - web/src/pages/DeveloperPortalPage.test.tsx
-        - package.json
-        - pnpm-lock.yaml
-        - pnpm-workspace.yaml
       when: on_success
     - when: never
   variables:
@@ -496,10 +474,9 @@ verify:prd_performance:
     AUDIT_TEST_DATABASE_URL: postgresql://ship:ship_dev_password@postgres:5432/ship_test
     NODE_ENV: test
     AUDIT_TEST_REPEAT_COUNT: "2"
-    AUDIT_TEST_INCLUDE_E2E: "false"
-    AUDIT_TEST_REQUIRE_E2E: "false"
     AUDIT_TEST_SETUP_TIMEOUT_MS: "300000"
     AUDIT_TEST_VITEST_TIMEOUT_MS: "600000"
+    AUDIT_TEST_E2E_TIMEOUT_MS: "900000"
     AUDIT_TEST_COVERAGE_TIMEOUT_MS: "600000"
   before_script:
     - apt-get update
@@ -507,6 +484,7 @@ verify:prd_performance:
     - corepack enable
     - timeout "${COREPACK_PREPARE_TIMEOUT:-120s}" corepack prepare pnpm@10.27.0 --activate
     - pnpm install --frozen-lockfile
+    - pnpm exec playwright install --with-deps chromium
     - pnpm build:api
     - until pg_isready -h postgres -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 1; done
     - pnpm --filter @ship/api db:migrate
