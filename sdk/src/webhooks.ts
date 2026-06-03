@@ -13,27 +13,29 @@ export type WebhookHeaders =
     get(name: string): string | null | undefined;
   };
 
+export type WebhookPayload = string | Uint8Array;
+
 export function verifyWebhook(
   headers: WebhookHeaders,
-  rawBody: string | Buffer,
+  rawBody: WebhookPayload,
   signingSecret: string,
   toleranceSeconds?: number,
 ): boolean;
 export function verifyWebhook(
   headers: WebhookHeaders,
-  rawBody: string | Buffer,
+  rawBody: WebhookPayload,
   signingSecret: string,
   options?: VerifyWebhookOptions,
 ): boolean;
 export function verifyWebhook(
-  rawBody: string | Buffer,
+  rawBody: WebhookPayload,
   signatureHeader: string,
   signingSecret: string,
   options?: VerifyWebhookOptions,
 ): boolean;
 export function verifyWebhook(
-  bodyOrHeaders: string | Buffer | WebhookHeaders,
-  signatureOrBody: string | Buffer,
+  bodyOrHeaders: WebhookPayload | WebhookHeaders,
+  signatureOrBody: WebhookPayload,
   signingSecret: string,
   optionsOrTolerance: VerifyWebhookOptions | number = {},
 ): boolean {
@@ -69,8 +71,8 @@ function normalizeOptions(optionsOrTolerance: VerifyWebhookOptions | number): Ve
   return optionsOrTolerance;
 }
 
-function isWebhookHeaders(value: string | Buffer | WebhookHeaders): value is WebhookHeaders {
-  return typeof value === 'object' && value !== null && !Buffer.isBuffer(value);
+function isWebhookHeaders(value: WebhookPayload | WebhookHeaders): value is WebhookHeaders {
+  return typeof value === 'object' && value !== null && !ArrayBuffer.isView(value);
 }
 
 function getSignatureHeader(headers: WebhookHeaders): string {

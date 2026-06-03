@@ -2,11 +2,12 @@
 import crypto from 'node:crypto';
 import http from 'node:http';
 import net from 'node:net';
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { performance } from 'node:perf_hooks';
 import { spawn } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 
 const command = process.argv[2];
@@ -19,6 +20,7 @@ if (command !== 'ttfe') {
 const timings = [];
 const runId = `${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')}`;
 const databaseUrl = process.env.DATABASE_URL;
+const pnpmBin = process.env.SHIP_PNPM_BIN ?? 'pnpm';
 
 if (!databaseUrl) {
   console.error('DATABASE_URL is required for `pnpm drill ttfe`.');
@@ -29,6 +31,7 @@ const pool = new pg.Pool({ connectionString: databaseUrl });
 let apiProcess;
 let listener;
 let tailProcess;
+let tempDir;
 let workspaceId;
 let userId;
 let userEmail;
@@ -40,7 +43,11 @@ try {
     await runCommand('sdk/node_modules/.bin/tsc', ['-p', 'sdk/tsconfig.json']);
     await runCommand('integrations/cli/node_modules/.bin/tsc', ['-p', 'integrations/cli/tsconfig.json']);
   });
-  ({ ShipClient, verifyWebhook } = await import('@ship/sdk'));
+  tempDir = await mkdtemp(join(normalizedTmpdir(), 'ship-ttfe-'));
+  ({ ShipClient, verifyWebhook } = await timed('install sdk tarball in clean temp project', async () => {
+    const installedSdkUrl = await installSdkInTempProject(tempDir);
+    return import(installedSdkUrl);
+  }));
 
   const provisioned = await timed('provision clean drill workspace', () => provisionDrillWorkspace());
   workspaceId = provisioned.workspaceId;
@@ -69,7 +76,6 @@ try {
   const listenerState = await timed('start local webhook listener', () => startWebhookListener());
   listener = listenerState.server;
 
-  const tempDir = await mkdtemp(join(tmpdir(), 'ship-ttfe-'));
   const tokenPath = join(tempDir, 'tokens.json');
 
   await timed('run ship login device flow', async () => {
@@ -119,6 +125,11 @@ try {
 
   const tokenSet = JSON.parse(await readFile(tokenPath, 'utf8'));
   const client = new ShipClient({ baseUrl, token: tokenSet.accessToken });
+
+  const me = await timed('call SDK me() from clean temp install', () => client.me());
+  if (me.user.email !== userEmail) {
+    throw new Error(`SDK me() returned ${me.user.email}, expected ${userEmail}`);
+  }
 
   const subscription = await timed('register document.created webhook subscription', () => (
     client.webhooks.create({
@@ -213,6 +224,7 @@ try {
   userId = undefined;
   userEmail = undefined;
   await rm(tempDir, { recursive: true, force: true });
+  tempDir = undefined;
 
   console.log('TTFE drill passed');
   console.log(`document_id=${created.id}`);
@@ -225,6 +237,7 @@ try {
   if (apiProcess) apiProcess.kill('SIGTERM');
   if (tailProcess) tailProcess.kill('SIGTERM');
   if (listener) await closeServer(listener);
+  if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
   if (workspaceId || userId || userEmail) {
     await cleanupDrillRows({ workspaceId, userId, userEmail }).catch(() => undefined);
   }
@@ -242,6 +255,34 @@ async function timed(name, fn) {
   const result = await fn();
   timings.push({ name, ms: Math.round(performance.now() - started) });
   return result;
+}
+
+async function installSdkInTempProject(projectDir) {
+  const packDir = join(projectDir, 'pack');
+  await mkdir(packDir, { recursive: true });
+  await writeFile(join(projectDir, 'package.json'), JSON.stringify({
+    name: 'ship-ttfe-sdk-consumer',
+    version: '0.0.0',
+    private: true,
+    type: 'module',
+  }, null, 2));
+  await writeFile(join(projectDir, 'pnpm-workspace.yaml'), 'packages: []\n');
+  await runCommand(pnpmBin, ['pack', '--pack-destination', packDir], {
+    cwd: join(process.cwd(), 'sdk'),
+    redact: true,
+  });
+
+  const tarball = (await readdir(packDir)).find((entry) => entry.endsWith('.tgz'));
+  if (!tarball) {
+    throw new Error('SDK pack did not produce a .tgz file');
+  }
+
+  await runCommand(pnpmBin, ['add', join(packDir, tarball), '--ignore-scripts'], {
+    cwd: projectDir,
+    redact: true,
+  });
+
+  return pathToFileURL(join(projectDir, 'node_modules', '@ship', 'sdk', 'dist', 'index.js')).href;
 }
 
 async function provisionDrillWorkspace() {
@@ -430,8 +471,8 @@ async function waitForHttp(url, timeoutMs) {
 
 async function runCommand(commandName, args, options = {}) {
   const child = spawn(commandName, args, {
-    cwd: process.cwd(),
-    env: options.env ?? process.env,
+    cwd: options.cwd ?? process.cwd(),
+    env: { ...(options.env ?? process.env), TMPDIR: normalizedTmpdir() },
     stdio: ['ignore', 'pipe', 'pipe'],
   });
   const result = await waitForChild(child, { redact: options.redact ?? false });
@@ -461,6 +502,10 @@ function waitForChild(child, options = {}) {
 
 function delay(milliseconds) {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function normalizedTmpdir() {
+  return tmpdir().replace(/^"|"$/g, '');
 }
 
 function closeServer(server) {

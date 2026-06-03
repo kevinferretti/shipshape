@@ -1,25 +1,30 @@
 {
   "name": "@ship/sdk",
   "version": "0.0.0",
-  "private": true,
   "description": "TypeScript SDK for the Ship public API",
   "type": "module",
+  "sideEffects": false,
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
+  "files": [
+    "dist"
+  ],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
+      "import": "./dist/index.js",
       "default": "./dist/index.js"
     }
   },
-  "scripts": {
-    "build": "pnpm --filter @ship/shared build && tsc",
-    "clean": "rm -rf dist",
-    "type-check": "pnpm --filter @ship/shared build && tsc --noEmit",
-    "test": "vitest run"
+  "publishConfig": {
+    "access": "public"
   },
-  "dependencies": {
-    "@ship/shared": "workspace:*"
+  "scripts": {
+    "build": "tsc",
+    "clean": "rm -rf dist",
+    "external-smoke": "node ../scripts/sdk-external-smoke.mjs",
+    "type-check": "tsc --noEmit",
+    "test": "vitest run"
   },
   "devDependencies": {
     "@types/node": "^22.19.3",
