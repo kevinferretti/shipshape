@@ -25,6 +25,10 @@ const suite = 'tests';
 const repeatCount = normalizePositiveInteger(getArg('repeat', process.env.AUDIT_TEST_REPEAT_COUNT || '3'), 3);
 const includeE2E = !hasFlag('skip-e2e') && process.env.AUDIT_TEST_INCLUDE_E2E !== 'false';
 const requireE2E = process.env.AUDIT_TEST_REQUIRE_E2E !== 'false';
+const e2eRepeatCount = includeE2E
+  ? normalizePositiveInteger(process.env.AUDIT_TEST_E2E_REPEAT_COUNT || String(repeatCount), repeatCount)
+  : 0;
+const maxRepeatCount = Math.max(repeatCount, e2eRepeatCount);
 const e2eWorkerCount = normalizePositiveInteger(process.env.AUDIT_PLAYWRIGHT_WORKERS || '2', 2);
 const defaultCommandTimeoutMs = normalizeNonNegativeInteger(process.env.AUDIT_TEST_COMMAND_TIMEOUT_MS || '0', 0);
 const setupCommandTimeoutMs = normalizeNonNegativeInteger(
@@ -59,6 +63,7 @@ const webCoverageSummaryPath = path.join(webCoverageDir, 'coverage-summary.json'
 
 const testCommandMatrix = buildTestCommandMatrix({
   repeatCount,
+  e2eRepeatCount,
   includeE2E,
   requireE2E,
   e2eWorkerCount,
@@ -69,6 +74,11 @@ const testCommandMatrix = buildTestCommandMatrix({
     coverage_ms: coverageCommandTimeoutMs || null,
   },
 });
+const expectedTestRunCounts = {
+  'api-test': repeatCount,
+  'web-test': repeatCount,
+  'e2e-test': e2eRepeatCount,
+};
 const commands = [];
 let timeoutAbort = null;
 
@@ -86,32 +96,34 @@ if (!timeoutAbort) {
   commands.push({ run: 0, kind: 'api-test-db-setup', ...await prepareApiTestDatabase(apiTestDatabaseUrl) });
 }
 
-for (let run = 1; run <= repeatCount && !timeoutAbort; run += 1) {
-  const apiTestCommand = runStructuredVitest({
-    run,
-    kind: 'api-test',
-    packageFilter: '@ship/api',
-    env: { DATABASE_URL: apiTestDatabaseUrl, NODE_ENV: 'test' },
-  });
-  commands.push(apiTestCommand);
-  if (apiTestCommand.timed_out) {
-    timeoutAbort = buildTimeoutAbort(apiTestCommand);
-    break;
+for (let run = 1; run <= maxRepeatCount && !timeoutAbort; run += 1) {
+  if (run <= repeatCount) {
+    const apiTestCommand = runStructuredVitest({
+      run,
+      kind: 'api-test',
+      packageFilter: '@ship/api',
+      env: { DATABASE_URL: apiTestDatabaseUrl, NODE_ENV: 'test' },
+    });
+    commands.push(apiTestCommand);
+    if (apiTestCommand.timed_out) {
+      timeoutAbort = buildTimeoutAbort(apiTestCommand);
+      break;
+    }
+
+    const webTestCommand = runStructuredVitest({
+      run,
+      kind: 'web-test',
+      packageFilter: '@ship/web',
+      env: { NODE_ENV: 'test' },
+    });
+    commands.push(webTestCommand);
+    if (webTestCommand.timed_out) {
+      timeoutAbort = buildTimeoutAbort(webTestCommand);
+      break;
+    }
   }
 
-  const webTestCommand = runStructuredVitest({
-    run,
-    kind: 'web-test',
-    packageFilter: '@ship/web',
-    env: { NODE_ENV: 'test' },
-  });
-  commands.push(webTestCommand);
-  if (webTestCommand.timed_out) {
-    timeoutAbort = buildTimeoutAbort(webTestCommand);
-    break;
-  }
-
-  if (includeE2E) {
+  if (includeE2E && run <= e2eRepeatCount) {
     const e2eTestCommand = runStructuredPlaywright({ run });
     commands.push(e2eTestCommand);
     if (e2eTestCommand.timed_out) {
@@ -182,7 +194,7 @@ for (const command of commands.filter((item) => ['api-test', 'web-test', 'e2e-te
 
 const latestRuns = latestByKind(parsedRuns);
 const aggregate = aggregateRuns(latestRuns);
-const flaky = detectFlakes(parsedRuns, repeatCount, { ignoreUnattemptedRuns: Boolean(timeoutAbort) });
+const flaky = detectFlakes(parsedRuns, expectedTestRunCounts, { ignoreUnattemptedRuns: Boolean(timeoutAbort) });
 const statusMatrix = buildTestStatusMatrix(parsedRuns);
 const apiCoverage = await parseCoverage(commands.find((command) => command.kind === 'api-coverage'));
 const webCoverage = await parseCoverage(commands.find((command) => command.kind === 'web-coverage'));
@@ -262,8 +274,13 @@ const runContext = await buildRunContext({
   includeFeatureFlags: true,
   extra: {
     test_database_target: process.env.AUDIT_TEST_DATABASE_URL ? 'env:AUDIT_TEST_DATABASE_URL' : 'local_default',
-    repeated_runs_per_suite: repeatCount,
+    repeated_runs_per_suite: {
+      api_test: repeatCount,
+      web_test: repeatCount,
+      e2e_test: e2eRepeatCount,
+    },
     e2e_required_for_completeness: requireE2E,
+    flake_detection_runs_per_suite: expectedTestRunCounts,
     coverage_scope: coverageScope,
     test_command_matrix_hash: hashString(stableJson(testCommandMatrix)),
     test_config_hash: await hashManyFiles([
@@ -299,7 +316,7 @@ const methodology = `# Test Audit Methodology
 
 Command: \`node audit/scripts/run-tests-audit.mjs --phase ${phase}\`
 
-The suite runs API Vitest and web Vitest ${repeatCount} time(s)${includeE2E ? `, and Playwright E2E ${repeatCount} time(s),` : ''} for baseline failure${repeatCount > 1 ? ' and flake' : ''} detection. Test commands emit structured JSON artifacts so pass/fail counts, runtimes, and flaky tests are derived per test instead of from aggregate console text.
+The suite runs API Vitest and web Vitest ${repeatCount} time(s)${includeE2E ? `, and Playwright E2E ${e2eRepeatCount} time(s),` : ''} for baseline failure${repeatCount > 1 || e2eRepeatCount > 1 ? ' and flake' : ''} detection. Test commands emit structured JSON artifacts so pass/fail counts, runtimes, and flaky tests are derived per test instead of from aggregate console text.
 
 API tests use \`AUDIT_TEST_DATABASE_URL\` when provided, or \`postgres://ship:ship_dev_password@localhost:5433/ship_test\` by default, so test cleanup does not truncate the seeded benchmark database.
 
@@ -586,9 +603,12 @@ function parseVitestSkippedCount(json) {
   return (pending || 0) + (todo || 0);
 }
 
-function detectFlakes(runs, expectedRunCount, { ignoreUnattemptedRuns = false } = {}) {
+function detectFlakes(runs, expectedRunCounts, { ignoreUnattemptedRuns = false } = {}) {
   const findings = [];
   for (const [kind, kindRuns] of groupByKind(runs)) {
+    const expectedRunCount = typeof expectedRunCounts === 'number'
+      ? expectedRunCounts
+      : Number(expectedRunCounts?.[kind] ?? 0);
     const expectedRuns = ignoreUnattemptedRuns
       ? Array.from(new Set(kindRuns.map((run) => run.run))).sort((a, b) => a - b)
       : Array.from({ length: expectedRunCount }, (_, index) => index + 1);
@@ -826,7 +846,7 @@ function buildTimeoutAbort(command) {
   };
 }
 
-function buildTestCommandMatrix({ repeatCount, includeE2E, requireE2E, e2eWorkerCount, commandTimeouts }) {
+function buildTestCommandMatrix({ repeatCount, e2eRepeatCount, includeE2E, requireE2E, e2eWorkerCount, commandTimeouts }) {
   return {
     command_timeouts_ms: commandTimeouts,
     completeness: {
@@ -848,11 +868,11 @@ function buildTestCommandMatrix({ repeatCount, includeE2E, requireE2E, e2eWorker
       framework: 'vitest',
       repeated_runs: repeatCount,
       command: 'pnpm --filter @ship/web exec vitest run --reporter=json --outputFile=<runDir>/web-test-run-N.json',
-      env: [],
+      env: ['NODE_ENV'],
     },
     e2e_test: {
       framework: 'playwright',
-      repeated_runs: includeE2E ? repeatCount : 0,
+      repeated_runs: includeE2E ? e2eRepeatCount : 0,
       command: 'pnpm exec playwright test --config audit/playwright.audit.config.ts',
       env: ['AUDIT_PLAYWRIGHT_JSON_OUTPUT', 'AUDIT_PLAYWRIGHT_HTML_OUTPUT', 'AUDIT_PLAYWRIGHT_WORKERS'],
       workers: includeE2E ? e2eWorkerCount : null,
