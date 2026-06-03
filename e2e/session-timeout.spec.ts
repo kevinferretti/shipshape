@@ -959,10 +959,10 @@ test.describe('Edge Cases', () => {
 
     // Simulate computer waking up after a long sleep (past session timeout)
     // Jump forward past the entire session timeout
+    const expiredLoginNavigation = page.waitForURL(/\/login.*expired=true/, { timeout: 10000 });
     await page.clock.runFor(SESSION_TIMEOUT_MS + 1000);
 
-    // Should be redirected to login immediately
-    await expect(page).toHaveURL(/\/login/, { timeout: 10000 });
+    await expiredLoginNavigation;
   });
 
   test('warning does not appear if user is already on login page', async ({ page }) => {
