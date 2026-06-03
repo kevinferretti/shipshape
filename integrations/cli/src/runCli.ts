@@ -3,7 +3,9 @@ import {
   ShipHttpError,
   ShipNetworkError,
   ShipClient,
+  verifyWebhook,
 } from '@ship/sdk';
+import http from 'node:http';
 import { FileTokenStore } from './tokenStore.js';
 
 type LoginArgs = {
@@ -34,12 +36,18 @@ type WebhooksArgs = {
 };
 
 type WebhooksTailArgs = WebhooksArgs & {
+  mode: 'listen' | 'delivery-log';
   limit: number;
   pollIntervalMs: number;
   timeoutMs: number;
   once: boolean;
   ignoreExisting: boolean;
   afterAttemptedAt?: number;
+  listenHost: string;
+  listenPort: number;
+  listenPath: string;
+  eventType: 'document.created';
+  signingSecret?: string;
 };
 
 export async function runCli(argv: string[]): Promise<void> {
@@ -124,6 +132,11 @@ async function webhooks(argv: string[]): Promise<void> {
     if (subcommand === 'tail') {
       const args = parseWebhooksTailArgs(rest);
       const client = await createAuthenticatedClient(args.baseUrl);
+      if (args.mode === 'listen') {
+        await tailSignedWebhookPayloads(client, args);
+        return;
+      }
+
       const printedStatuses = new Map<string, string>();
       const startedAt = Date.now();
       let printedAny = false;
@@ -168,6 +181,78 @@ async function webhooks(argv: string[]): Promise<void> {
   printUsage();
   if (subcommand && subcommand !== 'help' && subcommand !== '--help' && subcommand !== '-h') {
     throw new Error(`Unknown webhooks command: ${subcommand}`);
+  }
+}
+
+async function tailSignedWebhookPayloads(client: ShipClient, args: WebhooksTailArgs): Promise<void> {
+  const received = createDeferred<void>();
+  let receivedAny = false;
+  let signingSecret = args.signingSecret;
+  let subscriptionId: string | undefined;
+
+  const server = http.createServer((req, res) => {
+    if (req.method !== 'POST' || req.url !== args.listenPath) {
+      res.statusCode = 404;
+      res.end('not found');
+      return;
+    }
+
+    const chunks: Buffer[] = [];
+    req.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
+    req.on('end', () => {
+      const rawBody = Buffer.concat(chunks);
+      const verified = Boolean(signingSecret && verifyWebhook(req.headers, rawBody, signingSecret));
+      const idempotencyKey = headerValue(req.headers['ship-idempotency-key']);
+      const eventType = headerValue(req.headers['ship-event']);
+      const webhookSubscriptionId = headerValue(req.headers['ship-webhook-id']);
+      const payload = parseJsonBody(rawBody);
+
+      printJson({
+        type: 'webhook.received',
+        verification: {
+          ok: verified,
+          sdk_helper: 'verifyWebhook',
+          checked: ['signature', 'timestamp'],
+        },
+        event_type: eventType || eventTypeFromPayload(payload),
+        webhook_subscription_id: webhookSubscriptionId || subscriptionId,
+        idempotency_key: idempotencyKey || idempotencyKeyFromPayload(payload),
+        payload,
+      });
+
+      receivedAny = true;
+      if (args.once) received.resolve();
+      res.statusCode = verified ? 202 : 400;
+      res.end(verified ? 'accepted' : 'signature verification failed');
+    });
+    req.on('error', (error) => {
+      received.reject(error);
+    });
+  });
+
+  try {
+    const localUrl = await listen(server, args);
+    if (!signingSecret) {
+      const subscription = await client.webhooks.create({
+        target_url: localUrl,
+        event_types: [args.eventType],
+      });
+      signingSecret = subscription.signing_secret;
+      subscriptionId = subscription.id;
+    }
+
+    const timeout = sleep(args.timeoutMs).then(() => {
+      if (args.once || !receivedAny) {
+        throw new Error(`No signed webhook payload received within ${args.timeoutMs}ms.`);
+      }
+    });
+    await Promise.race([received.promise, timeout]);
+  } finally {
+    await closeServer(server);
+  }
+
+  if (args.once && !receivedAny) {
+    throw new Error(`No signed webhook payload received within ${args.timeoutMs}ms.`);
   }
 }
 
@@ -294,11 +379,18 @@ function parseDocsCreateArgs(argv: string[]): DocsCreateArgs {
 function parseWebhooksTailArgs(argv: string[]): WebhooksTailArgs {
   const args: WebhooksTailArgs = {
     baseUrl: process.env.SHIP_BASE_URL ?? 'http://localhost:3000',
+    mode: 'listen',
     limit: 20,
     pollIntervalMs: 1000,
     timeoutMs: 30000,
     once: false,
     ignoreExisting: false,
+    listenHost: process.env.SHIP_WEBHOOK_TAIL_HOST ?? '127.0.0.1',
+    listenPort: process.env.SHIP_WEBHOOK_TAIL_PORT
+      ? parsePositiveInteger(process.env.SHIP_WEBHOOK_TAIL_PORT, 'SHIP_WEBHOOK_TAIL_PORT')
+      : 0,
+    listenPath: process.env.SHIP_WEBHOOK_TAIL_PATH ?? '/ship-webhook-tail',
+    eventType: 'document.created',
   };
 
   for (let index = 0; index < argv.length; index += 1) {
@@ -312,6 +404,11 @@ function parseWebhooksTailArgs(argv: string[]): WebhooksTailArgs {
     if (arg === '--limit') {
       args.limit = parsePositiveInteger(requireValue(argv, index, arg), arg);
       index += 1;
+      continue;
+    }
+
+    if (arg === '--delivery-log') {
+      args.mode = 'delivery-log';
       continue;
     }
 
@@ -339,6 +436,30 @@ function parseWebhooksTailArgs(argv: string[]): WebhooksTailArgs {
 
     if (arg === '--after-attempted-at') {
       args.afterAttemptedAt = parseDateTime(requireValue(argv, index, arg), arg);
+      index += 1;
+      continue;
+    }
+
+    if (arg === '--listen-host') {
+      args.listenHost = requireValue(argv, index, arg);
+      index += 1;
+      continue;
+    }
+
+    if (arg === '--listen-port') {
+      args.listenPort = parseNonNegativeInteger(requireValue(argv, index, arg), arg);
+      index += 1;
+      continue;
+    }
+
+    if (arg === '--listen-path') {
+      args.listenPath = normalizeListenPath(requireValue(argv, index, arg));
+      index += 1;
+      continue;
+    }
+
+    if (arg === '--signing-secret') {
+      args.signingSecret = requireValue(argv, index, arg);
       index += 1;
       continue;
     }
@@ -391,6 +512,22 @@ function parsePositiveInteger(value: string, flag: string): number {
   return parsed;
 }
 
+function parseNonNegativeInteger(value: string, flag: string): number {
+  const parsed = Number(value);
+  if (!Number.isInteger(parsed) || parsed < 0) {
+    throw new Error(`${flag} requires a non-negative integer`);
+  }
+
+  return parsed;
+}
+
+function normalizeListenPath(value: string): string {
+  if (!value.startsWith('/')) {
+    throw new Error('--listen-path must start with /');
+  }
+  return value;
+}
+
 function parseDateTime(value: string, flag: string): number {
   const parsed = Date.parse(value);
   if (!Number.isFinite(parsed)) {
@@ -406,6 +543,68 @@ function printJson(value: unknown): void {
 
 function sleep(milliseconds: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, milliseconds));
+}
+
+function listen(server: http.Server, args: WebhooksTailArgs): Promise<string> {
+  return new Promise((resolve, reject) => {
+    server.once('error', reject);
+    server.listen(args.listenPort, args.listenHost, () => {
+      server.off('error', reject);
+      const address = server.address();
+      if (!address || typeof address === 'string') {
+        reject(new Error('Webhook tail listener did not bind to a TCP port.'));
+        return;
+      }
+      resolve(`http://${args.listenHost}:${address.port}${args.listenPath}`);
+    });
+  });
+}
+
+function closeServer(server: http.Server): Promise<void> {
+  if (!server.listening) return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    server.close((error) => {
+      if (error) reject(error);
+      else resolve();
+    });
+  });
+}
+
+function createDeferred<T>(): { promise: Promise<T>; resolve(value: T): void; reject(error: unknown): void } {
+  let resolve!: (value: T) => void;
+  let reject!: (error: unknown) => void;
+  const promise = new Promise<T>((resolvePromise, rejectPromise) => {
+    resolve = resolvePromise;
+    reject = rejectPromise;
+  });
+  return { promise, resolve, reject };
+}
+
+function parseJsonBody(rawBody: Buffer): unknown {
+  try {
+    return JSON.parse(rawBody.toString('utf8'));
+  } catch {
+    return rawBody.toString('utf8');
+  }
+}
+
+function headerValue(value: string | string[] | undefined): string | undefined {
+  if (Array.isArray(value)) return value[0];
+  return value;
+}
+
+function eventTypeFromPayload(payload: unknown): string | undefined {
+  if (!isRecord(payload)) return undefined;
+  return typeof payload.type === 'string' ? payload.type : undefined;
+}
+
+function idempotencyKeyFromPayload(payload: unknown): string | undefined {
+  if (!isRecord(payload)) return undefined;
+  return typeof payload.id === 'string' ? payload.id : undefined;
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function isTerminalWebhookDeliveryStatus(status: string): boolean {
@@ -452,5 +651,6 @@ function printUsage(): void {
   console.log('  ship docs ls [--base-url <url>] [--limit <n>] [--cursor <cursor>]');
   console.log('  ship docs get <id> [--base-url <url>]');
   console.log('  ship docs create --title <title> [--base-url <url>]');
-  console.log('  ship webhooks tail [--base-url <url>] [--limit <n>] [--once] [--ignore-existing] [--after-attempted-at <iso>] [--timeout-ms <ms>] [--poll-interval-ms <ms>]');
+  console.log('  ship webhooks tail [--base-url <url>] [--once] [--listen-host <host>] [--listen-port <port>] [--listen-path <path>] [--signing-secret <secret>] [--timeout-ms <ms>]');
+  console.log('  ship webhooks tail --delivery-log [--base-url <url>] [--limit <n>] [--once] [--ignore-existing] [--after-attempted-at <iso>] [--timeout-ms <ms>] [--poll-interval-ms <ms>]');
 }

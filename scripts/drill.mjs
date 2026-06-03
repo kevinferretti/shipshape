@@ -1,6 +1,5 @@
 #!/usr/bin/env node
 import crypto from 'node:crypto';
-import http from 'node:http';
 import net from 'node:net';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -29,14 +28,12 @@ if (!databaseUrl) {
 
 const pool = new pg.Pool({ connectionString: databaseUrl });
 let apiProcess;
-let listener;
 let tailProcess;
 let tempDir;
 let workspaceId;
 let userId;
 let userEmail;
 let ShipClient;
-let verifyWebhook;
 
 try {
   await timed('build cli and sdk packages', async () => {
@@ -44,7 +41,7 @@ try {
     await runCommand('integrations/cli/node_modules/.bin/tsc', ['-p', 'integrations/cli/tsconfig.json']);
   });
   tempDir = await mkdtemp(join(normalizedTmpdir(), 'ship-ttfe-'));
-  ({ ShipClient, verifyWebhook } = await timed('install sdk tarball in clean temp project', async () => {
+  ({ ShipClient } = await timed('install sdk tarball in clean temp project', async () => {
     const installedSdkUrl = await installSdkInTempProject(tempDir);
     return import(installedSdkUrl);
   }));
@@ -72,9 +69,6 @@ try {
     await waitForHttp(`${baseUrl}/health`, 15000);
     return child;
   });
-
-  const listenerState = await timed('start local webhook listener', () => startWebhookListener());
-  listener = listenerState.server;
 
   const tokenPath = join(tempDir, 'tokens.json');
 
@@ -131,14 +125,16 @@ try {
     throw new Error(`SDK me() returned ${me.user.email}, expected ${userEmail}`);
   }
 
+  const tailPort = await getFreePort();
+  const tailPath = '/ship-webhook-tail';
+  const tailUrl = `http://127.0.0.1:${tailPort}${tailPath}`;
   const subscription = await timed('register document.created webhook subscription', () => (
     client.webhooks.create({
-      target_url: listenerState.url,
+      target_url: tailUrl,
       event_types: ['document.created'],
     })
   ));
 
-  const tailAfterAttemptedAt = new Date().toISOString();
   tailProcess = spawn(
     'node',
     [
@@ -148,12 +144,16 @@ try {
       '--base-url',
       baseUrl,
       '--once',
-      '--after-attempted-at',
-      tailAfterAttemptedAt,
+      '--listen-host',
+      '127.0.0.1',
+      '--listen-port',
+      String(tailPort),
+      '--listen-path',
+      tailPath,
+      '--signing-secret',
+      subscription.signing_secret,
       '--timeout-ms',
       '10000',
-      '--poll-interval-ms',
-      '250',
     ],
     {
       cwd: process.cwd(),
@@ -164,6 +164,7 @@ try {
       stdio: ['ignore', 'pipe', 'pipe'],
     },
   );
+  await timed('wait for ship webhooks tail listener', () => waitForTcp('127.0.0.1', tailPort, 5000));
 
   const created = await timed('run ship docs create --title hello', async () => {
     const result = await runCommand(
@@ -187,27 +188,20 @@ try {
     return JSON.parse(result.stdout);
   });
 
-  const received = await timed('receive local webhook event', () => (
-    listenerState.waitFor((delivery) => {
-      const body = JSON.parse(delivery.rawBody);
-      return body.data?.document?.id === created.id
-        && delivery.headers['ship-webhook-id'] === subscription.id;
-    }, 5000)
-  ));
-
-  await timed('verify signed event with SDK helper', async () => {
-    if (!verifyWebhook(received.headers, received.rawBody, subscription.signing_secret)) {
-      throw new Error('SDK webhook verification failed');
-    }
-  });
-
   const tailResult = await timed('run ship webhooks tail', () => waitForChild(tailProcess, { redact: true }));
   tailProcess = undefined;
   if (tailResult.code !== 0) {
     throw new Error(`ship webhooks tail failed: ${tailResult.stderr || tailResult.stdout}`);
   }
-  if (!tailResult.stdout.includes(subscription.id) || !tailResult.stdout.includes('success')) {
-    throw new Error('ship webhooks tail did not print the successful delivery');
+  const tailed = JSON.parse(tailResult.stdout);
+  if (
+    tailed.verification?.ok !== true
+    || tailed.verification?.sdk_helper !== 'verifyWebhook'
+    || tailed.webhook_subscription_id !== subscription.id
+    || tailed.idempotency_key !== tailed.payload?.id
+    || tailed.payload?.data?.document?.id !== created.id
+  ) {
+    throw new Error('ship webhooks tail did not print a verified signed payload with idempotency metadata');
   }
 
   const replayed = await timed('portal replay public API smoke', async () => {
@@ -236,7 +230,6 @@ try {
 } catch (error) {
   if (apiProcess) apiProcess.kill('SIGTERM');
   if (tailProcess) tailProcess.kill('SIGTERM');
-  if (listener) await closeServer(listener);
   if (tempDir) await rm(tempDir, { recursive: true, force: true }).catch(() => undefined);
   if (workspaceId || userId || userEmail) {
     await cleanupDrillRows({ workspaceId, userId, userEmail }).catch(() => undefined);
@@ -247,7 +240,6 @@ try {
 }
 
 if (apiProcess) apiProcess.kill('SIGTERM');
-if (listener) await closeServer(listener);
 await pool.end();
 
 async function timed(name, fn) {
@@ -375,59 +367,6 @@ function extractHiddenInput(html, name) {
   return match?.[1] ?? '';
 }
 
-function startWebhookListener() {
-  const deliveries = [];
-  const waiters = [];
-  const server = http.createServer((req, res) => {
-    const chunks = [];
-    req.on('data', (chunk) => chunks.push(Buffer.from(chunk)));
-    req.on('end', () => {
-      const delivery = {
-        headers: req.headers,
-        rawBody: Buffer.concat(chunks).toString('utf8'),
-        receivedAt: Date.now(),
-      };
-      deliveries.push(delivery);
-      for (const waiter of [...waiters]) waiter(delivery);
-      res.statusCode = 202;
-      res.end('accepted');
-    });
-  });
-
-  return new Promise((resolve) => {
-    server.listen(0, '127.0.0.1', () => {
-      const address = server.address();
-      if (!address || typeof address === 'string') {
-        throw new Error('Webhook listener did not bind to a TCP port');
-      }
-      resolve({
-        server,
-        url: `http://127.0.0.1:${address.port}/ship-webhook`,
-        waitFor(predicate, timeoutMs) {
-          const existing = deliveries.find(predicate);
-          if (existing) return Promise.resolve(existing);
-
-          return new Promise((resolveDelivery, reject) => {
-            const timeout = setTimeout(() => {
-              const index = waiters.indexOf(onDelivery);
-              if (index >= 0) waiters.splice(index, 1);
-              reject(new Error('Timed out waiting for webhook delivery'));
-            }, timeoutMs);
-            const onDelivery = (delivery) => {
-              if (!predicate(delivery)) return;
-              clearTimeout(timeout);
-              const index = waiters.indexOf(onDelivery);
-              if (index >= 0) waiters.splice(index, 1);
-              resolveDelivery(delivery);
-            };
-            waiters.push(onDelivery);
-          });
-        },
-      });
-    });
-  });
-}
-
 async function cleanupDrillRows({ workspaceId: id, userId: currentUserId, userEmail: currentUserEmail }) {
   if (id) {
     await pool.query('DELETE FROM workspaces WHERE id = $1', [id]);
@@ -467,6 +406,28 @@ async function waitForHttp(url, timeoutMs) {
     await delay(250);
   }
   throw new Error(`Timed out waiting for ${url}`);
+}
+
+function waitForTcp(host, port, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  return new Promise((resolve, reject) => {
+    const attempt = () => {
+      const socket = net.createConnection({ host, port });
+      socket.once('connect', () => {
+        socket.destroy();
+        resolve();
+      });
+      socket.once('error', (error) => {
+        socket.destroy();
+        if (Date.now() >= deadline) {
+          reject(error);
+          return;
+        }
+        setTimeout(attempt, 25);
+      });
+    };
+    attempt();
+  });
 }
 
 async function runCommand(commandName, args, options = {}) {
