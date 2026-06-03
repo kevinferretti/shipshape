@@ -86,6 +86,20 @@ CI enforcement: `.gitlab-ci.yml` adds `verify:prd_performance`, which runs on me
 
 Local CI-worker exception: this issue worker could not generate current performance artifacts in the sandbox because `pnpm` requires a Corepack registry download and network access is unavailable, while the API/database audits require a live app/database stack and Docker is not installed. The current local verification recorded this as a blocked execution path rather than substituting deterministic demo output.
 
+## Playwright Regression Suite Evidence
+
+Recorded at: `2026-06-03T23:03:00Z`
+
+Current HEAD: `b5da155`
+
+| Command | Result |
+| --- | --- |
+| `pnpm test:e2e` | Blocked before Playwright startup. Corepack attempted to download `pnpm@10.27.0` from `registry.npmjs.org` and failed with `getaddrinfo EAI_AGAIN`; network access is unavailable in this worker. |
+| `./node_modules/.bin/playwright test` | Blocked in `e2e/global-setup.ts` while running `pnpm build:api`; the same Corepack download failed with `getaddrinfo EAI_AGAIN`. |
+| `docker version` | Blocked because `docker` is not installed in this worker. The default local e2e path uses Testcontainers unless `E2E_EXTERNAL_DATABASE_URL` points at an external PostgreSQL service. |
+
+CI enforcement: `.gitlab-ci.yml` adds `verify:playwright_regression`, which runs the full existing `pnpm test:e2e` suite on merge-request and default-branch pipelines, installs Chromium, uses the existing `E2E_EXTERNAL_DATABASE_URL` fixture path against a GitLab PostgreSQL service instead of Docker/Testcontainers, and preserves `playwright-report/` plus `test-results/` for 30 days. This worker did not produce a passing full-suite result because package-manager bootstrap and Docker are unavailable in the sandbox; the next GitLab `verify:playwright_regression` artifact is the durable pass/fail evidence for the full suite.
+
 ## Required Live Evidence
 
 The following evidence cannot be produced by this CI worker because it has no
@@ -101,7 +115,7 @@ deployment operator:
 | Grader OAuth app                      | `pnpm plugforge:grader-app` with `GRADER_OAUTH_WORKSPACE_ID` and `GRADER_OAUTH_OUTPUT_PATH` set by the operator.            | Redacted stdout summary, client ID, read-only scopes, redirect URI, workspace ID, and proof the secret file mode is `0600`.      |
 | OAuth Authorization Code + PKCE smoke | Browser authorization, consent, token exchange, and bearer calls.                                                           | `/api/v1/me` succeeds, `GET /api/v1/documents` succeeds, and `POST /api/v1/documents` returns 403 for missing `documents:write`. |
 | SDK smoke                             | `new ShipClient({ baseUrl: SHIP_URL, token }).me()` against the live token.                                                 | SDK `me()` returns the same reviewer/user identity as `/api/v1/me`.                                                              |
-| App behavior regression               | `pnpm --filter @ship/api test` and relevant web/e2e smoke selected by the operator.                                         | Passing command output or artifact path.                                                                                         |
+| App behavior regression               | `verify:playwright_regression` in GitLab CI or `pnpm test:e2e` in an equivalent environment with package-manager access and PostgreSQL isolation. | Passing command output or artifact path for the full Playwright regression suite.                                                 |
 | Latency evidence                      | `pnpm audit:api` and any deployment latency smoke.                                                                          | JSON artifact with request timing metrics and timestamp.                                                                         |
 | Bundle size evidence                  | `pnpm audit:bundle`                                                                                                         | JSON artifact with bundle sizes and timestamp.                                                                                   |
 | Query count evidence                  | `pnpm audit:db`                                                                                                             | JSON artifact with query-count findings and timestamp.                                                                           |

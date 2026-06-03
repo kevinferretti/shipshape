@@ -533,6 +533,49 @@ verify:prd_performance:
       - audit/artifacts/baseline/
       - test-results/
 
+verify:playwright_regression:
+  stage: verify
+  image: node:20-bookworm
+  timeout: 120m
+  retry: 0
+  services:
+    - name: postgres:16
+      alias: postgres
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: on_success
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_success
+    - when: never
+  variables:
+    POSTGRES_DB: ship_e2e
+    POSTGRES_USER: ship
+    POSTGRES_PASSWORD: ship_e2e_password
+    E2E_EXTERNAL_DATABASE_URL: postgresql://ship:ship_e2e_password@postgres:5432/ship_e2e
+    LOAD_SECRETS_FROM_SSM: "false"
+    NODE_ENV: test
+    PGSSLMODE: disable
+    SESSION_SECRET: playwright-regression-ci-session-secret-change-me
+    WEBHOOK_SIGNING_SECRET_ENCRYPTION_KEY: "0000000000000000000000000000000000000000000000000000000000000001"
+    PLAYWRIGHT_WORKERS: "4"
+    E2E_WEB_SERVER_TIMEOUT_MS: "120000"
+  before_script:
+    - apt-get update
+    - apt-get install -y postgresql-client
+    - corepack enable
+    - timeout "${COREPACK_PREPARE_TIMEOUT:-120s}" corepack prepare pnpm@10.27.0 --activate
+    - pnpm install --frozen-lockfile
+    - pnpm exec playwright install --with-deps chromium
+    - until pg_isready -h postgres -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 1; done
+  script:
+    - pnpm test:e2e
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - playwright-report/
+      - test-results/
+
 verify:lite:
   stage: verify
   image: node:20-bookworm
