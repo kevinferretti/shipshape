@@ -23,6 +23,7 @@
     "build": "tsc",
     "clean": "rm -rf dist",
     "external-smoke": "node ../scripts/sdk-external-smoke.mjs",
+    "footprint": "node ../scripts/sdk-footprint.mjs",
     "type-check": "tsc --noEmit",
     "test": "vitest run"
   },
