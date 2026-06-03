@@ -182,7 +182,7 @@ for (const command of commands.filter((item) => ['api-test', 'web-test', 'e2e-te
 
 const latestRuns = latestByKind(parsedRuns);
 const aggregate = aggregateRuns(latestRuns);
-const flaky = detectFlakes(parsedRuns, repeatCount);
+const flaky = detectFlakes(parsedRuns, repeatCount, { ignoreUnattemptedRuns: Boolean(timeoutAbort) });
 const statusMatrix = buildTestStatusMatrix(parsedRuns);
 const apiCoverage = await parseCoverage(commands.find((command) => command.kind === 'api-coverage'));
 const webCoverage = await parseCoverage(commands.find((command) => command.kind === 'web-coverage'));
@@ -586,10 +586,12 @@ function parseVitestSkippedCount(json) {
   return (pending || 0) + (todo || 0);
 }
 
-function detectFlakes(runs, expectedRunCount) {
+function detectFlakes(runs, expectedRunCount, { ignoreUnattemptedRuns = false } = {}) {
   const findings = [];
   for (const [kind, kindRuns] of groupByKind(runs)) {
-    const expectedRuns = Array.from({ length: expectedRunCount }, (_, index) => index + 1);
+    const expectedRuns = ignoreUnattemptedRuns
+      ? Array.from(new Set(kindRuns.map((run) => run.run))).sort((a, b) => a - b)
+      : Array.from({ length: expectedRunCount }, (_, index) => index + 1);
     const tests = new Map();
     for (const run of kindRuns) {
       for (const test of run.tests || []) {
