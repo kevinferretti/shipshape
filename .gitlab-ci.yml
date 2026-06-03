@@ -497,7 +497,7 @@ verify:prd_performance:
   script:
     - mkdir -p artifacts audit/tmp
     - rm -f "$AUDIT_DB_QUERY_LOG_HOST_PATH"
-    - AUDIT_DB_QUERY_CAPTURE_PARAMS=1 AUDIT_DB_QUERY_LOG_PATH="$CI_PROJECT_DIR/$AUDIT_DB_QUERY_LOG_HOST_PATH" PORT=3000 pnpm --filter @ship/api start > artifacts/prd-performance-api.log 2>&1 &
+    - AUDIT_DB_QUERY_CAPTURE_PARAMS=1 AUDIT_DB_QUERY_LOG_PATH="$CI_PROJECT_DIR/$AUDIT_DB_QUERY_LOG_HOST_PATH" E2E_TEST=1 PORT=3000 pnpm --filter @ship/api start > artifacts/prd-performance-api.log 2>&1 &
     - echo "$!" > artifacts/prd-performance-api.pid
     - |
       for attempt in $(seq 1 60); do
