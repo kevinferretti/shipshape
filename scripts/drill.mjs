@@ -46,7 +46,7 @@ try {
   tempDir = await mkdtemp(join(normalizedTmpdir(), 'ship-ttfe-'));
   ({ ShipClient, shipBin } = await timed('install SDK and CLI tarballs in clean temp project', async () => {
     const installed = await installExternalToolsInTempProject(tempDir);
-    const sdk = await import(installed.sdkUrl);
+    const sdk = await import(installed.sdkModuleUrl);
     return { ShipClient: sdk.ShipClient, shipBin: installed.shipBin };
   }));
 
@@ -307,8 +307,11 @@ async function installExternalToolsInTempProject(projectDir) {
     redact: true,
   });
 
+  const sdkConsumerModulePath = join(projectDir, 'ship-sdk-consumer.mjs');
+  await writeFile(sdkConsumerModulePath, "export { ShipClient } from '@ship/sdk';\n");
+
   return {
-    sdkUrl: pathToFileURL(join(projectDir, 'node_modules', '@ship', 'sdk', 'dist', 'index.js')).href,
+    sdkModuleUrl: pathToFileURL(sdkConsumerModulePath).href,
     shipBin: join(projectDir, 'node_modules', '.bin', 'ship'),
   };
 }
