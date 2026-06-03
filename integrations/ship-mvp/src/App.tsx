@@ -697,8 +697,8 @@ export function App() {
           </section>
         </section>
 
-        <section id="mvp-gates" className="grid gap-5 lg:grid-cols-[25rem_1fr]">
-          <aside className="rounded-lg border border-[#dbe3ec] bg-white p-4 shadow-[0_18px_60px_rgba(23,32,51,0.06)]">
+        <section id="mvp-gates" className="grid gap-5 lg:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)]">
+          <aside className="min-w-0 rounded-lg border border-[#dbe3ec] bg-white p-4 shadow-[0_18px_60px_rgba(23,32,51,0.06)]">
             <div className="flex items-center justify-between gap-3">
               <div>
                 <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#4353ff]">MVP only</p>
@@ -738,7 +738,7 @@ export function App() {
             </div>
           </aside>
 
-          <div className="grid gap-5">
+          <div className="grid min-w-0 gap-5">
             <section className="rounded-lg border border-[#dbe3ec] bg-white p-5 shadow-[0_18px_60px_rgba(23,32,51,0.06)] sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
@@ -777,8 +777,8 @@ export function App() {
               )}
             </section>
 
-            <section id="live-checks" className="grid gap-5 xl:grid-cols-[1fr_1fr]">
-              <div className="rounded-lg border border-[#dbe3ec] bg-white p-5 shadow-[0_18px_60px_rgba(23,32,51,0.06)] sm:p-6">
+            <section id="live-checks" className="grid min-w-0 gap-5 xl:grid-cols-[minmax(22rem,0.76fr)_minmax(0,1.24fr)]">
+              <div className="min-w-0 rounded-lg border border-[#dbe3ec] bg-white p-5 shadow-[0_18px_60px_rgba(23,32,51,0.06)] sm:p-6">
                 <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#ff5c7a]">Live server</p>
                 <h2 className="mt-2 text-xl font-extrabold">Configuration</h2>
                 <div className="mt-4 grid gap-4">
@@ -787,7 +787,7 @@ export function App() {
                   <Field label="Bearer token" value={accessToken} onChange={(value) => { setAccessToken(value); persistField(ACCESS_TOKEN_KEY, value); }} placeholder="Paste access token for authenticated checks" />
                   <Field label="Document title" value={documentTitle} onChange={setDocumentTitle} />
                 </div>
-                <div className="mt-5 grid grid-cols-2 gap-2">
+                <div className="mt-5 grid grid-cols-1 gap-2 sm:grid-cols-2">
                   {liveCheckOrder.map((kind) => (
                     <LiveCheckButton
                       key={kind}
@@ -799,7 +799,7 @@ export function App() {
                 </div>
               </div>
 
-              <div className="rounded-lg border border-[#dbe3ec] bg-white p-5 shadow-[0_18px_60px_rgba(23,32,51,0.06)] sm:p-6">
+              <div className="min-w-0 overflow-hidden rounded-lg border border-[#dbe3ec] bg-white p-5 shadow-[0_18px_60px_rgba(23,32,51,0.06)] sm:p-6">
                 <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#0e9f6e]">OAuth helper</p>
                 <h2 className="mt-2 text-xl font-extrabold">Generate PKCE authorize URL</h2>
                 <div className="mt-4 grid gap-4">
@@ -989,8 +989,8 @@ function LiveCheckButton({
           ? 'border-white/20 bg-white/5 text-white/80'
           : 'border-[#dbe3ec] bg-white text-[#687386]';
   const buttonClass = isDark
-    ? 'min-h-[3.25rem] rounded-md bg-[#172033] px-4 py-2 text-left text-sm font-extrabold text-white transition duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] disabled:cursor-wait disabled:opacity-80'
-    : 'min-h-[3.25rem] rounded-md border border-[#dbe3ec] bg-[#fafbfc] px-3 py-2 text-left text-sm font-extrabold text-[#172033] transition duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-white active:scale-[0.98] disabled:cursor-wait disabled:opacity-80';
+    ? 'min-h-[3.25rem] min-w-0 rounded-md bg-[#172033] px-4 py-2 text-left text-sm font-extrabold text-white transition duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98] disabled:cursor-wait disabled:opacity-80'
+    : 'min-h-[3.25rem] min-w-0 rounded-md border border-[#dbe3ec] bg-[#fafbfc] px-3 py-2 text-left text-sm font-extrabold text-[#172033] transition duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] hover:bg-white active:scale-[0.98] disabled:cursor-wait disabled:opacity-80';
 
   return (
     <button
@@ -1000,7 +1000,7 @@ function LiveCheckButton({
       aria-busy={Boolean(result?.running)}
       className={buttonClass}
     >
-      <span className="block leading-5">{isDark ? `Run ${liveCheckLabels[kind]}` : liveCheckLabels[kind]}</span>
+      <span className="block leading-5 text-balance">{isDark ? `Run ${liveCheckLabels[kind]}` : liveCheckLabels[kind]}</span>
       <span aria-live="polite" className={`mt-1 inline-flex rounded-full border px-2 py-0.5 text-[0.68rem] font-extrabold uppercase tracking-[0.08em] ${toneClass}`}>
         {status}
       </span>
@@ -1020,13 +1020,13 @@ function Field({
   placeholder?: string;
 }) {
   return (
-    <label className="grid gap-1.5">
+    <label className="grid min-w-0 gap-1.5">
       <span className="text-xs font-extrabold uppercase tracking-[0.12em] text-[#687386]">{label}</span>
       <input
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="min-h-11 w-full rounded-md border border-[#dbe3ec] bg-[#fafbfc] px-3 text-sm font-semibold text-[#172033] outline-none transition focus:border-[#4353ff]"
+        className="min-h-11 min-w-0 w-full rounded-md border border-[#dbe3ec] bg-[#fafbfc] px-3 text-sm font-semibold text-[#172033] outline-none transition focus:border-[#4353ff]"
       />
     </label>
   );
@@ -1044,15 +1044,15 @@ function CopyRow({
   onCopy: (label: string, value: string) => void;
 }) {
   return (
-    <div className="flex flex-col gap-2 border-b border-[#e2e8f0] py-3 last:border-b-0 sm:flex-row sm:items-center">
-      <span className="w-32 shrink-0 font-mono text-xs font-bold text-[#687386]">{label}</span>
-      <code className="min-w-0 flex-1 break-words rounded-md bg-[#f1f4f8] px-3 py-2 font-mono text-xs font-semibold text-[#172033]">
+    <div className="grid min-w-0 gap-2 border-b border-[#e2e8f0] py-3 last:border-b-0 sm:grid-cols-[8rem_minmax(0,1fr)_auto] sm:items-center">
+      <span className="min-w-0 font-mono text-xs font-bold text-[#687386]">{label}</span>
+      <code className="min-w-0 break-all rounded-md bg-[#f1f4f8] px-3 py-2 font-mono text-xs font-semibold leading-5 text-[#172033]">
         {value}
       </code>
       <button
         type="button"
         onClick={() => onCopy(label, value)}
-        className="rounded-md border border-[#dbe3ec] bg-white px-3 py-2 text-xs font-extrabold text-[#172033]"
+        className="justify-self-start rounded-md border border-[#dbe3ec] bg-white px-3 py-2 text-xs font-extrabold text-[#172033] sm:justify-self-auto"
       >
         {copied === label ? 'Copied' : 'Copy'}
       </button>
