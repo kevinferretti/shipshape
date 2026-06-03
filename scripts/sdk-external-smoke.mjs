@@ -72,14 +72,17 @@ if (!SUPPORTED_WEBHOOK_EVENT_TYPES.includes('document.created')) {
   await run('node', ['runtime-smoke.mjs'], { cwd: projectDir });
 
   await writeFile(join(projectDir, 'type-smoke.ts'), `
-import { ShipClient, SUPPORTED_WEBHOOK_EVENT_TYPES, type ShipMe, type WebhookEventType } from '@ship/sdk';
+import { ShipClient, SUPPORTED_WEBHOOK_EVENT_TYPES, verifyWebhook, type ShipMe, type WebhookEventType, type WebhookPayload } from '@ship/sdk';
 
 const eventType: WebhookEventType = SUPPORTED_WEBHOOK_EVENT_TYPES[0];
 const client = new ShipClient({ baseUrl: 'http://ship.local', token: 'test-token' });
 const mePromise: Promise<ShipMe> = client.me();
+const webhookPayload: WebhookPayload = new Uint8Array();
+const webhookVerified: boolean = verifyWebhook({ 'ship-signature': 't=1,v1=0000000000000000000000000000000000000000000000000000000000000000' }, webhookPayload, 'secret');
 
 void eventType;
 void mePromise;
+void webhookVerified;
 `);
 
   await run(join(repoRoot, 'node_modules/.bin/tsc'), [
