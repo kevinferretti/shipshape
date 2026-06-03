@@ -49,6 +49,16 @@ async function getWorkerPort(workerIndex: number): Promise<number> {
   return getPort({ port: portNumbers(startPort, endPort) });
 }
 
+function getShardAwareWorkerIndex(workerIndex: number): number {
+  const shardIndex = process.env.AUDIT_PLAYWRIGHT_SHARD_INDEX
+    ? readPositiveIntegerEnv('AUDIT_PLAYWRIGHT_SHARD_INDEX', 1)
+    : 1;
+  const workersPerShard = process.env.AUDIT_PLAYWRIGHT_SHARD_INDEX
+    ? readPositiveIntegerEnv('AUDIT_PLAYWRIGHT_WORKERS', 1)
+    : 0;
+  return workerIndex + ((shardIndex - 1) * workersPerShard);
+}
+
 // Get project root (fixtures is at e2e/fixtures/, so go up 2 levels)
 const PROJECT_ROOT = path.resolve(__dirname, '../..');
 const LOOPBACK_HOST = '127.0.0.1';
@@ -170,8 +180,8 @@ export const test = base.extend<
     async ({ dbContainer }, use, workerInfo) => {
       const workerTag = `[Worker ${workerInfo.workerIndex}]`;
       const debug = process.env.DEBUG === '1';
-      // Use worker-specific port range to avoid collisions between parallel workers
-      const port = await getWorkerPort(workerInfo.workerIndex);
+      // Use shard-aware worker port ranges to avoid collisions between parallel workers.
+      const port = await getWorkerPort(getShardAwareWorkerIndex(workerInfo.workerIndex));
       const dbUrl = dbContainer.getConnectionUri();
 
       if (debug) console.log(`${workerTag} Starting API server on port ${port}...`);
@@ -225,8 +235,8 @@ export const test = base.extend<
     async ({ apiServer }, use, workerInfo) => {
       const workerTag = `[Worker ${workerInfo.workerIndex}]`;
       const debug = process.env.DEBUG === '1';
-      // Use worker-specific port range (separate from API port)
-      const port = await getWorkerPort(workerInfo.workerIndex);
+      // Use the same shard-aware range; getPort skips the API port already in use.
+      const port = await getWorkerPort(getShardAwareWorkerIndex(workerInfo.workerIndex));
       const startupTimeoutMs = readPositiveIntegerEnv('E2E_WEB_SERVER_TIMEOUT_MS', 30000);
 
       // Extract API port from URL

@@ -57,6 +57,15 @@ function createTestImageFile(): string {
   return tmpPath
 }
 
+async function selectImageSlashCommand(page: Page, tmpPath: string) {
+  const imageOption = page.getByRole('button', { name: /Image.*Upload an image/i })
+  await expect(imageOption).toBeVisible({ timeout: 5000 })
+  const fileChooserPromise = page.waitForEvent('filechooser', { timeout: 45000 })
+  await imageOption.click()
+  const fileChooser = await fileChooserPromise
+  await fileChooser.setFiles(tmpPath)
+}
+
 test.describe('Data Integrity - Document Persistence', () => {
   test.beforeEach(async ({ page }) => {
     await login(page)
@@ -215,11 +224,7 @@ test.describe('Data Integrity - Images', () => {
     await page.waitForTimeout(500)
 
     const tmpPath = createTestImageFile()
-    const fileChooserPromise = page.waitForEvent('filechooser')
-    await page.keyboard.press('Enter')
-
-    const fileChooser = await fileChooserPromise
-    await fileChooser.setFiles(tmpPath)
+    await selectImageSlashCommand(page, tmpPath)
 
     // Wait for upload
     await expect(editor.locator('img')).toBeVisible({ timeout: 5000 })
@@ -267,10 +272,7 @@ test.describe('Data Integrity - Images', () => {
     await page.waitForTimeout(500)
 
     const tmpPath1 = createTestImageFile()
-    let fileChooserPromise = page.waitForEvent('filechooser')
-    await page.keyboard.press('Enter')
-    let fileChooser = await fileChooserPromise
-    await fileChooser.setFiles(tmpPath1)
+    await selectImageSlashCommand(page, tmpPath1)
 
     await page.waitForTimeout(2000)
 
@@ -283,10 +285,7 @@ test.describe('Data Integrity - Images', () => {
     await page.waitForTimeout(500)
 
     const tmpPath2 = createTestImageFile()
-    fileChooserPromise = page.waitForEvent('filechooser')
-    await page.keyboard.press('Enter')
-    fileChooser = await fileChooserPromise
-    await fileChooser.setFiles(tmpPath2)
+    await selectImageSlashCommand(page, tmpPath2)
 
     await page.waitForTimeout(3000)
 

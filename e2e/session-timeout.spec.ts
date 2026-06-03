@@ -487,6 +487,7 @@ test.describe('401 Error Handling', () => {
   test('returnTo only works for same-origin URLs (security)', async ({ page }) => {
     // Try to navigate to login with external returnTo URL
     await page.goto('/login?expired=true&returnTo=https://evil.com/phishing');
+    const appOrigin = new URL(page.url()).origin;
 
     // Fill in login form
     await page.getByRole('textbox', { name: /email/i }).fill('dev@ship.local');
@@ -496,10 +497,10 @@ test.describe('401 Error Handling', () => {
     // Wait for redirect to complete
     await expect(page).not.toHaveURL(/\/login/);
 
-    // Verify we're NOT on evil.com - we should be on localhost
-    const currentUrl = page.url();
-    expect(currentUrl).not.toContain('evil.com');
-    expect(currentUrl).toContain('localhost');
+    // Verify we're NOT on evil.com - we should remain on the app origin.
+    const currentUrl = new URL(page.url());
+    expect(currentUrl.origin).toBe(appOrigin);
+    expect(currentUrl.hostname).not.toBe('evil.com');
   });
 
   test('API calls without valid session return 401', async ({ request }) => {
@@ -634,6 +635,13 @@ test.describe('Extend Session API', () => {
 
     // Track API calls
     const extendCalls: string[] = [];
+    await page.route('**/api/csrf-token', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ token: 'test-csrf-token' }),
+      });
+    });
     await page.route('**/api/auth/extend-session', async (route) => {
       extendCalls.push(route.request().url());
       await route.fulfill({
@@ -657,14 +665,16 @@ test.describe('Extend Session API', () => {
 
     // Click Stay Logged In button
     const button = page.getByRole('button', { name: /stay logged in/i });
-    await button.click();
+    const extendRequestPromise = page.waitForRequest('**/api/auth/extend-session');
+    await button.evaluate((element: HTMLButtonElement) => element.click());
+    const extendRequest = await extendRequestPromise;
 
     // Wait for modal to dismiss
     await expect(modal).not.toBeVisible();
 
     // Verify API call was made
     expect(extendCalls.length).toBe(1);
-    expect(extendCalls[0]).toContain('/api/auth/extend-session');
+    expect(extendRequest.url()).toContain('/api/auth/extend-session');
   });
 
 });
