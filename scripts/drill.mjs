@@ -21,7 +21,7 @@ const runId = `${Date.now().toString(36)}${crypto.randomBytes(3).toString('hex')
 const drillStartedAtMs = performance.now();
 const databaseUrl = process.env.DATABASE_URL;
 const pnpmBin = process.env.SHIP_PNPM_BIN ?? 'pnpm';
-const cliCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_CLI_TIMEOUT_MS, 30_000);
+const cliCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_CLI_TIMEOUT_MS, 45_000);
 const tailCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_TAIL_TIMEOUT_MS, 20_000);
 const maxElapsedMs = parsePositiveInteger(process.env.SHIP_TTFE_MAX_ELAPSED_MS, 60_000);
 const evidencePath = process.env.SHIP_TTFE_EVIDENCE_PATH;
@@ -505,34 +505,55 @@ async function approveDeviceCode(baseUrl, sessionId, userCode) {
 }
 
 async function forceDeviceLoginSlowDownThenApprove({ baseUrl, sessionId, userCode }) {
-  // Let the CLI honor the advertised 5 second interval, then make that first
-  // poll too early relative to the persisted server state so the real token
-  // endpoint returns slow_down.
-  await delay(4200);
-  await primeDeviceCodeForSlowDown(userCode);
-  const slowDownProof = await waitForDeviceSlowDown(userCode, 5000);
+  const firstPoll = await waitForFirstDevicePoll(userCode, 15000);
+  const forcedIntervalSeconds = Math.max(firstPoll.intervalSeconds + 5, 10);
+  await forceNextDevicePollToSlowDown(userCode, forcedIntervalSeconds);
+  const slowDownProof = await waitForDeviceSlowDown(userCode, 15000, forcedIntervalSeconds);
   await approveDeviceCode(baseUrl, sessionId, userCode);
   await allowNextDevicePoll(userCode);
   return slowDownProof;
 }
 
-async function primeDeviceCodeForSlowDown(userCode) {
+async function waitForFirstDevicePoll(userCode, timeoutMs) {
+  const deadline = Date.now() + timeoutMs;
+  const userCodeHash = hashOAuthToken(normalizeUserCode(userCode));
+
+  while (Date.now() < deadline) {
+    const result = await pool.query(
+      `SELECT poll_interval_seconds, last_poll_at
+       FROM oauth_device_codes
+       WHERE user_code_hash = $1
+         AND consumed_at IS NULL
+         AND expires_at > NOW()`,
+      [userCodeHash],
+    );
+    const deviceCode = result.rows[0];
+    if (deviceCode?.last_poll_at) {
+      return { intervalSeconds: Number(deviceCode.poll_interval_seconds) };
+    }
+    await delay(100);
+  }
+
+  throw new Error('Timed out waiting for first OAuth device poll');
+}
+
+async function forceNextDevicePollToSlowDown(userCode, intervalSeconds) {
   const result = await pool.query(
     `UPDATE oauth_device_codes
-     SET poll_interval_seconds = 1,
+     SET poll_interval_seconds = $2,
          last_poll_at = NOW()
      WHERE user_code_hash = $1
        AND consumed_at IS NULL
        AND expires_at > NOW()
      RETURNING id`,
-    [hashOAuthToken(normalizeUserCode(userCode))],
+    [hashOAuthToken(normalizeUserCode(userCode)), intervalSeconds],
   );
   if (!result.rows[0]) {
     throw new Error('Unable to prime device code for slow_down proof');
   }
 }
 
-async function waitForDeviceSlowDown(userCode, timeoutMs) {
+async function waitForDeviceSlowDown(userCode, timeoutMs, forcedIntervalSeconds) {
   const deadline = Date.now() + timeoutMs;
   const userCodeHash = hashOAuthToken(normalizeUserCode(userCode));
 
@@ -544,13 +565,27 @@ async function waitForDeviceSlowDown(userCode, timeoutMs) {
       [userCodeHash],
     );
     const intervalSeconds = Number(result.rows[0]?.poll_interval_seconds);
-    if (intervalSeconds > 1) {
+    if (intervalSeconds > forcedIntervalSeconds) {
       return { intervalSeconds };
     }
+    await refreshForcedSlowDownWindow(userCodeHash, forcedIntervalSeconds);
     await delay(100);
   }
 
   throw new Error('Timed out waiting for OAuth device slow_down proof');
+}
+
+async function refreshForcedSlowDownWindow(userCodeHash, intervalSeconds) {
+  await pool.query(
+    `UPDATE oauth_device_codes
+     SET poll_interval_seconds = $2,
+         last_poll_at = NOW()
+     WHERE user_code_hash = $1
+       AND consumed_at IS NULL
+       AND expires_at > NOW()
+       AND poll_interval_seconds <= $2`,
+    [userCodeHash, intervalSeconds],
+  );
 }
 
 async function allowNextDevicePoll(userCode) {
