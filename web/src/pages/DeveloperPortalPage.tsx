@@ -146,12 +146,12 @@ export function DeveloperPortalPage() {
       try {
         const token = await getPublicWebhookToken(app.id);
         const webhooksRes = await listAllPublicWebhookSubscriptions(token);
-        const deliveriesRes = deliveryApps.some((deliveryApp) => deliveryApp.id === app.id)
-          ? await listPublicWebhookDeliveriesPage(
-            token,
-            filters,
-            appendDeliveries ? deliveryPage.nextCursorsByApp[app.id] ?? undefined : undefined
-          )
+        const hasStoredDeliveryCursor = Object.prototype.hasOwnProperty.call(deliveryPage.nextCursorsByApp, app.id);
+        const deliveryCursor = appendDeliveries ? deliveryPage.nextCursorsByApp[app.id] : undefined;
+        const shouldFetchDeliveries = deliveryApps.some((deliveryApp) => deliveryApp.id === app.id)
+          && (!appendDeliveries || !hasStoredDeliveryCursor || deliveryCursor !== null);
+        const deliveriesRes = shouldFetchDeliveries
+          ? await listPublicWebhookDeliveriesPage(token, filters, deliveryCursor ?? undefined)
           : { success: true as const, data: [], nextCursor: null };
         return { appId: app.id, webhooksRes, deliveriesRes, error: null };
       } catch (error) {

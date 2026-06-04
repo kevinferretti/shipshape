@@ -516,10 +516,40 @@ describe('DeveloperPortalPage', () => {
         };
       }
 
+      if (token === 'token-app-2' && !options.cursor) {
+        return {
+          success: true,
+          data: {
+            data: [delivery('delivery-middle', 'https://hooks.example.com/delivery-middle', '2026-01-02T00:00:00.000Z')],
+            next_cursor: 'deliveries-cursor-app-2-page-2',
+          },
+        };
+      }
+
+      if (token === 'token-app-2' && options.cursor === 'deliveries-cursor-app-2-page-2') {
+        return {
+          success: true,
+          data: {
+            data: [delivery('delivery-later', 'https://hooks.example.com/delivery-later', '2026-01-04T00:00:00.000Z')],
+            next_cursor: 'deliveries-cursor-app-2-page-3',
+          },
+        };
+      }
+
+      if (token === 'token-app-2' && options.cursor === 'deliveries-cursor-app-2-page-3') {
+        return {
+          success: true,
+          data: {
+            data: [delivery('delivery-latest', 'https://hooks.example.com/delivery-latest', '2026-01-05T00:00:00.000Z')],
+            next_cursor: null,
+          },
+        };
+      }
+
       return {
         success: true,
         data: {
-          data: [delivery('delivery-middle', 'https://hooks.example.com/delivery-middle', '2026-01-02T00:00:00.000Z')],
+          data: [],
           next_cursor: null,
         },
       };
@@ -547,15 +577,30 @@ describe('DeveloperPortalPage', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    const later = await screen.findByText('https://hooks.example.com/delivery-later');
     const newest = await screen.findByText('https://hooks.example.com/delivery-newest');
     const loadedMiddle = screen.getByText('https://hooks.example.com/delivery-middle');
     const loadedOldest = screen.getByText('https://hooks.example.com/delivery-oldest');
+    expect(later.compareDocumentPosition(newest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(newest.compareDocumentPosition(loadedMiddle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(loadedMiddle.compareDocumentPosition(loadedOldest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(mocks.publicWebhooksListDeliveries).toHaveBeenCalledWith('token-app-1', {
       limit: 50,
       cursor: 'deliveries-cursor-app-1',
     });
+
+    const callsBeforeExhaustedLoadMore = mocks.publicWebhooksListDeliveries.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    const latest = await screen.findByText('https://hooks.example.com/delivery-latest');
+    expect(latest.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(mocks.publicWebhooksListDeliveries).toHaveBeenCalledWith('token-app-2', {
+      limit: 50,
+      cursor: 'deliveries-cursor-app-2-page-3',
+    });
+    expect(mocks.publicWebhooksListDeliveries.mock.calls.slice(callsBeforeExhaustedLoadMore)).not.toContainEqual([
+      'token-app-1',
+      { limit: 50 },
+    ]);
   });
 
   it('applies delivery filters to public webhook delivery pages', async () => {
