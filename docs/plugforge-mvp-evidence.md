@@ -24,6 +24,7 @@ Recorded at: `2026-06-02T05:16:11Z`
 | Read-only grader app preparation          | `api/src/scripts/prepare-grader-oauth-app.ts` creates or rotates `Plugforge Grader Read-Only`, rejects write/manage scopes, and fails closed when a workspace name matches multiple workspaces. | Recorded |
 | Safe credential handoff                   | Grader credential output requires `GRADER_OAUTH_OUTPUT_PATH`; stdout contains only non-secret metadata, and the secret file is forced to mode `0600`.                                           | Recorded |
 | Existing audit harness artifact locations | Baseline and category artifacts are under `audit/artifacts/`; FleetGraph deployment artifacts are under `api/artifacts/`.                                                                       | Recorded |
+| Plugforge AI/platform cost analysis       | [`audit/AI_COST_ANALYSIS.md`](../audit/AI_COST_ANALYSIS.md) records development spend, CI/test/storage/egress assumptions, production projections, and limitations.                             | Recorded |
 
 ## Plugforge Pre-Search Evidence
 

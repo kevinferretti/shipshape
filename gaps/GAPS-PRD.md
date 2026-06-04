@@ -418,15 +418,15 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **Needed:** No further PRD 37 action. Preserve this entry as historical tracking until the gap ledger is regenerated or archived.
 
-### 38. AI cost analysis is incomplete for this PRD
+### 38. Plugforge AI cost analysis is complete
 
 **PRD expectation:** Track development spend, CI minutes for TTFE, OAuth test costs, OpenAPI validation overhead, delivery-log storage/egress, production cost projections, and assumptions for fanout, agent active rate, and retention.
 
-**Current evidence:** `audit/AI_COST_ANALYSIS.md` says direct project-specific AI spend is `$0.00` and contains a brief reflection. It does not include the PRD projection table or assumptions.
+**Current evidence:** `audit/AI_COST_ANALYSIS.md` now records direct AI spend, TTFE CI minute estimates, OAuth browser-test compute estimates, OpenAPI validation overhead, delivery-log storage and egress estimates, explicit fanout/active-agent/retention assumptions, and the PRD tiered production cost table.
 
-**Gap:** AI/platform cost analysis is not PRD-complete.
+**Gap:** Closed by the Plugforge-specific AI/platform cost analysis.
 
-**Needed:** Add Plugforge-specific cost analysis with the requested assumptions and projections.
+**Needed:** Replace planning estimates with actual CI/cloud invoice values when production billing data exists.
 
 ### 39. Per-epic final writeups are missing
 
