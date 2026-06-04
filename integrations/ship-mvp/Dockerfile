@@ -8,10 +8,12 @@ RUN npm config set strict-ssl false \
 
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.json ./
 COPY integrations/ship-mvp/package.json ./integrations/ship-mvp/
+COPY sdk/package.json ./sdk/
 
 RUN pnpm install --frozen-lockfile --ignore-scripts --filter @ship/ship-mvp...
 
 COPY integrations/ship-mvp ./integrations/ship-mvp
+COPY sdk ./sdk
 
 ARG VITE_SHIP_BASE_URL=https://ship.demos.kevinferretti.com
 ARG VITE_SHIP_API_BASE_URL=/ship
