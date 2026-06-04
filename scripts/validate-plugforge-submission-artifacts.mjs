@@ -14,7 +14,13 @@ const requiredFiles = [
 const requiredText = new Map([
   [
     "docs/plugforge-submission/README.md",
-    ["3-5 minute demo video", "Terminal screenshot"],
+    [
+      "close the final submission artifact gap",
+      "Until these links exist, PRD 40/42 remains open.",
+      "Do not mark issue #63 or PRD 40/42 resolved based only on this packet.",
+      "Demo video URL: [DEMO_VIDEO_URL]",
+      "Webhook terminal evidence URL: [WEBHOOK_EVIDENCE_URL]",
+    ],
   ],
   [
     "docs/plugforge-submission/demo-video-runbook.md",
@@ -93,5 +99,5 @@ if (failures.length > 0) {
 }
 
 console.log(
-  "Plugforge submission artifact packet is present and internally linkable.",
+  "Plugforge submission evidence intake packet is present and internally linkable; final PRD 40/42 evidence links remain operator-owned.",
 );

@@ -36,7 +36,7 @@ Recorded at: `2026-06-04T16:02:56Z`
 | AI conversation artifact saved | [`PRESEARCH.md`](../PRESEARCH.md) includes a saved AI conversation artifact summary with prompt, context, key questions, decisions, and tradeoffs. | Recorded |
 | Final evidence linkage         | This ledger links the pre-search artifact alongside the PRD, gap analysis, and discovery write-up.                                                 | Recorded |
 
-## Plugforge Final Submission Artifacts
+## Plugforge Submission Evidence Intake
 
 Recorded at: `2026-06-04T16:58:00Z`
 
@@ -47,10 +47,12 @@ Recorded at: `2026-06-04T16:58:00Z`
 | Webhook arrival evidence | [`docs/plugforge-submission/webhook-arrival-evidence.md`](./plugforge-submission/webhook-arrival-evidence.md) defines the terminal screenshot or retained artifact requirements for verified signed webhook arrival without committing secrets.                                    | Awaiting current TTFE/live capture   |
 | Submission manifest      | [`docs/plugforge-submission/README.md`](./plugforge-submission/README.md) lists the final links that the submission operator must fill with the public video, post, terminal evidence, and current TTFE artifacts.                                                                 | Recorded                             |
 
-The repo now contains the safe, reviewable submission packet. The actual video,
-published social URL, and terminal screenshot must still be captured from a
-current passing TTFE or live deployment run; fabricated recordings or historical
-artifacts from another commit are not acceptable evidence.
+The repo now contains the safe, reviewable evidence intake packet. It does not
+satisfy PRD 40/42 final submission acceptance on its own. The actual 3-5 minute
+video, published social URL, and terminal screenshot must still be captured from
+a current passing TTFE or live deployment run; fabricated recordings or
+historical artifacts from another commit are not acceptable evidence. Do not
+mark issue #63 or PRD 40/42 resolved based only on this packet.
 
 ## CI Review Loop Verification
 
