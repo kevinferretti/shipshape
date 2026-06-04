@@ -12,26 +12,55 @@ const projectDir = join(tempRoot, 'consumer');
 
 try {
   await run(pnpmBin, ['--filter', '@ship/sdk', 'build'], { cwd: repoRoot });
+  await run(pnpmBin, ['--filter', '@ship/cli', 'build'], { cwd: repoRoot });
   await mkdir(packDir, { recursive: true });
   await mkdir(projectDir, { recursive: true });
-  await run(pnpmBin, ['pack', '--pack-destination', packDir], { cwd: join(repoRoot, 'sdk') });
+  await run(pnpmBin, ['pack', '--pack-destination', packDir], {
+    cwd: join(repoRoot, 'sdk'),
+  });
+  await run(pnpmBin, ['pack', '--pack-destination', packDir], {
+    cwd: join(repoRoot, 'integrations', 'cli'),
+  });
 
-  const tarball = (await readdir(packDir)).find((entry) => entry.endsWith('.tgz'));
-  if (!tarball) {
+  const tarballs = await readdir(packDir);
+  const sdkTarball = tarballs.find(
+    (entry) => entry.startsWith('ship-sdk-') && entry.endsWith('.tgz'),
+  );
+  const cliTarball = tarballs.find(
+    (entry) => entry.startsWith('ship-cli-') && entry.endsWith('.tgz'),
+  );
+  if (!sdkTarball) {
     throw new Error('SDK pack did not produce a .tgz file');
   }
+  if (!cliTarball) {
+    throw new Error('CLI pack did not produce a .tgz file');
+  }
 
-  await writeFile(join(projectDir, 'package.json'), JSON.stringify({
-    name: 'ship-sdk-external-consumer',
-    version: '0.0.0',
-    private: true,
-    type: 'module',
-  }, null, 2));
+  await writeFile(
+    join(projectDir, 'package.json'),
+    JSON.stringify(
+      {
+        name: 'ship-sdk-external-consumer',
+        version: '0.0.0',
+        private: true,
+        type: 'module',
+      },
+      null,
+      2,
+    ),
+  );
   await writeFile(join(projectDir, 'pnpm-workspace.yaml'), 'packages: []\n');
 
-  await run(pnpmBin, ['add', join(packDir, tarball), '--ignore-scripts'], { cwd: projectDir });
+  await run(
+    pnpmBin,
+    ['add', join(packDir, sdkTarball), join(packDir, cliTarball), '--ignore-scripts'],
+    { cwd: projectDir },
+  );
+  await run(pnpmBin, ['exec', 'ship', '--help'], { cwd: projectDir });
 
-  await writeFile(join(projectDir, 'runtime-smoke.mjs'), `
+  await writeFile(
+    join(projectDir, 'runtime-smoke.mjs'),
+    `
 import { ShipClient, SUPPORTED_WEBHOOK_EVENT_TYPES } from '@ship/sdk';
 
 const expectedMe = {
@@ -67,11 +96,14 @@ if (me.user.email !== expectedMe.user.email) {
 if (!SUPPORTED_WEBHOOK_EVENT_TYPES.includes('document.created')) {
   throw new Error('SDK webhook event exports are missing');
 }
-`);
+`,
+  );
 
   await run('node', ['runtime-smoke.mjs'], { cwd: projectDir });
 
-  await writeFile(join(projectDir, 'type-smoke.ts'), `
+  await writeFile(
+    join(projectDir, 'type-smoke.ts'),
+    `
 import { ShipClient, SUPPORTED_WEBHOOK_EVENT_TYPES, verifyWebhook, type ShipMe, type WebhookEventType, type WebhookPayload } from '@ship/sdk';
 
 const eventType: WebhookEventType = SUPPORTED_WEBHOOK_EVENT_TYPES[0];
@@ -83,23 +115,32 @@ const webhookVerified: boolean = verifyWebhook({ 'ship-signature': 't=1,v1=00000
 void eventType;
 void mePromise;
 void webhookVerified;
-`);
+`,
+  );
 
-  await run(join(repoRoot, 'node_modules/.bin/tsc'), [
-    '--noEmit',
-    '--strict',
-    '--target',
-    'ES2022',
-    '--module',
-    'NodeNext',
-    '--moduleResolution',
-    'NodeNext',
-    '--lib',
-    'ES2022,DOM',
-    'type-smoke.ts',
-  ], { cwd: projectDir });
+  await run(
+    join(repoRoot, 'node_modules/.bin/tsc'),
+    [
+      '--noEmit',
+      '--strict',
+      '--target',
+      'ES2022',
+      '--module',
+      'NodeNext',
+      '--moduleResolution',
+      'NodeNext',
+      '--lib',
+      'ES2022,DOM',
+      'type-smoke.ts',
+    ],
+    {
+      cwd: projectDir,
+    },
+  );
 
-  console.log(`External SDK install smoke passed: ${join(packDir, tarball)}`);
+  console.log(
+    `External SDK and CLI install smoke passed: ${join(packDir, sdkTarball)} ${join(packDir, cliTarball)}`,
+  );
 } finally {
   await rm(tempRoot, { recursive: true, force: true });
 }
@@ -131,11 +172,15 @@ async function run(command, args, options = {}) {
   });
 
   if (result.code !== 0) {
-    throw new Error([
-      `${command} ${args.join(' ')} failed with exit code ${result.code}`,
-      result.stdout.trim(),
-      result.stderr.trim(),
-    ].filter(Boolean).join('\n'));
+    throw new Error(
+      [
+        `${command} ${args.join(' ')} failed with exit code ${result.code}`,
+        result.stdout.trim(),
+        result.stderr.trim(),
+      ]
+        .filter(Boolean)
+        .join('\n'),
+    );
   }
 
   return result;
