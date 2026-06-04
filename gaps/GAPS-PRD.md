@@ -442,11 +442,11 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **PRD expectation:** 3-5 minute demo video and social post tagging `@GauntletAI`, with terminal screenshot showing verified webhook arrival.
 
-**Current evidence:** No demo video/social artifact was found in the repo.
+**Current evidence:** `docs/plugforge-submission/` now contains the safe submission packet: a 3-5 minute demo runbook, social post copy tagging `@GauntletAI`, and webhook-arrival evidence requirements. It does not include a recorded video, published social URL, or terminal screenshot from a current TTFE/live run.
 
-**Gap:** Submission package is incomplete.
+**Gap:** Qualified open until the submission operator captures and links the public video, published social post, and verified webhook terminal artifact from the submitted commit.
 
-**Needed:** Produce and link the required demo/social artifacts after TTFE is fully passing.
+**Needed:** Run current TTFE/live evidence, record the 3-5 minute demo, publish the social post, and attach the final public links in the submission manifest or GitLab work item.
 
 ### 41. Three Plugforge discoveries are not documented
 

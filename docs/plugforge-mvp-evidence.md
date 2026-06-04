@@ -36,6 +36,22 @@ Recorded at: `2026-06-04T16:02:56Z`
 | AI conversation artifact saved | [`PRESEARCH.md`](../PRESEARCH.md) includes a saved AI conversation artifact summary with prompt, context, key questions, decisions, and tradeoffs. | Recorded |
 | Final evidence linkage         | This ledger links the pre-search artifact alongside the PRD, gap analysis, and discovery write-up.                                                 | Recorded |
 
+## Plugforge Final Submission Artifacts
+
+Recorded at: `2026-06-04T16:58:00Z`
+
+| Requirement              | Evidence                                                                                                                                                                                                                                                                           | Result                               |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------ |
+| Demo video plan          | [`docs/plugforge-submission/demo-video-runbook.md`](./plugforge-submission/demo-video-runbook.md) defines the required 3-5 minute flow: clean terminal install, `ship login`, document creation, verified `ship webhooks tail`, developer-portal replay, and final artifact links. | Ready for operator recording         |
+| Social post artifact     | [`docs/plugforge-submission/social-post.md`](./plugforge-submission/social-post.md) provides the final post copy and includes the required `@GauntletAI` tag.                                                                                                                      | Ready to post after evidence capture |
+| Webhook arrival evidence | [`docs/plugforge-submission/webhook-arrival-evidence.md`](./plugforge-submission/webhook-arrival-evidence.md) defines the terminal screenshot or retained artifact requirements for verified signed webhook arrival without committing secrets.                                    | Awaiting current TTFE/live capture   |
+| Submission manifest      | [`docs/plugforge-submission/README.md`](./plugforge-submission/README.md) lists the final links that the submission operator must fill with the public video, post, terminal evidence, and current TTFE artifacts.                                                                 | Recorded                             |
+
+The repo now contains the safe, reviewable submission packet. The actual video,
+published social URL, and terminal screenshot must still be captured from a
+current passing TTFE or live deployment run; fabricated recordings or historical
+artifacts from another commit are not acceptable evidence.
+
 ## CI Review Loop Verification
 
 These commands were run in the review sandbox on `2026-06-02`.
