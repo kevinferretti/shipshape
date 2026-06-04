@@ -100,6 +100,26 @@ Current HEAD: `687a7a577842f2ec8db3be23813f5b5660a452de`
 
 CI enforcement: `.gitlab-ci.yml` adds the opt-in `verify:playwright_regression` job, which runs the full existing `pnpm test:e2e` suite when `VERIFY_PLAYWRIGHT_REGRESSION_ENABLED=true`, installs Chromium, uses the existing `E2E_EXTERNAL_DATABASE_URL` fixture path against a GitLab PostgreSQL service instead of Docker/Testcontainers, and preserves `playwright-report/` plus `test-results/` for 30 days. This worker did not produce a passing full-suite result because package-manager bootstrap and Docker are unavailable in the sandbox; the next enabled GitLab `verify:playwright_regression` artifact is the durable pass/fail evidence for the full suite.
 
+## PRD-Listed Integration And Flow Evidence
+
+Issue #52 selects five PRD-listed flows that can be defended from runnable code,
+docs, or proof artifacts without claiming absent Slack or GitHub integrations.
+Each selected flow uses Ship OAuth, public API, SDK, signed webhook, or plugin
+runtime paths.
+
+| Selected flow | PRD source | Runnable proof | Artifact or review path | Current status |
+| --- | --- | --- | --- | --- |
+| CLI reference integration | PRD reference integrations: CLI must ship with device flow, docs commands, and webhook tail. | `DATABASE_URL=postgresql://localhost:5432/ship_test SHIP_TTFE_EVIDENCE_PATH=artifacts/ttfe-drill.json pnpm drill ttfe` | `integrations/cli/src/runCli.ts`, `integrations/cli/src/__tests__/webhooks.test.ts`, `artifacts/ttfe-drill.json` when the drill is run. | Complete locally/CI when the TTFE drill passes; verifies device login, public document creation, signed webhook receipt, SDK helper verification, and replay. |
+| Browser OAuth/public API demo | PRD should-ship browser SDK demo using Authorization Code + PKCE. | `SHIP_PROXY_TARGET=http://localhost:3000 pnpm --dir integrations/ship-mvp mvp:dev` | `integrations/ship-mvp/README.md`, `integrations/ship-mvp/src/App.tsx`, `integrations/ship-mvp/src/App.test.tsx` | Complete as a standalone demo app; uses browser PKCE, OAuth redirect, token exchange, and public document API calls. It does not claim a browser-bundled SDK import. |
+| Refresh-token rotation and reuse rejection | PRD OAuth helper expectations include refresh-token rotation and invalid-grant handling. | `DATABASE_URL=postgresql://localhost:5432/ship_test SHIP_TTFE_EVIDENCE_PATH=artifacts/oauth-refresh-rotation.json pnpm drill oauth-refresh-rotation` | `scripts/drill.mjs` standalone drill; `api/src/routes/oauth.test.ts` covers backend rotation/reuse cases. | Complete proof command added; mints a token through the real device grant, refreshes through `/oauth/token`, rejects reuse with `invalid_grant`, and verifies family revocation. |
+| Webhook replay idempotency subscriber proof | PRD webhook replay/idempotency expectation: replay preserves `Idempotency-Key` so subscribers can dedupe. | `DATABASE_URL=postgresql://localhost:5432/ship_test SHIP_TTFE_EVIDENCE_PATH=artifacts/webhook-replay-idempotency.json pnpm drill webhook-replay-idempotency` | `scripts/drill.mjs` standalone drill; `api/src/routes/v1/public-webhooks.test.ts` covers replay key preservation. | Complete proof command added; creates a public webhook subscription, triggers `document.created`, replays the delivery through public API, and proves the receiver observes the same `Ship-Idempotency-Key` as a duplicate. |
+| Experimental in-process plugin runtime | PRD stretch flow: one `document.beforeCreate` hook with hard CPU/memory caps. | `SKIP_API_TEST_DB_SETUP=1 sh -c 'cd api && ../node_modules/.bin/vitest run --config vitest.config.ts src/services/documents.test.ts'` | `api/src/platform/plugins/InProcessPluginRuntime.ts`, `api/src/services/documents.ts`, `api/src/services/documents.test.ts` | Complete as an experimental in-process runtime proof; document creation executes registered `document.beforeCreate` plugins in a capped worker-thread isolate before the database insert. |
+
+Not selected for issue #52: Slack and GitHub remain absent integrations. The
+five-flow claim above is therefore intentionally based on PRD-listed OAuth,
+CLI, browser demo, webhook, and plugin-runtime flows with proof artifacts, not
+on optional external-service integrations that have not been implemented.
+
 ## Required Live Evidence
 
 The following evidence cannot be produced by this CI worker because it has no

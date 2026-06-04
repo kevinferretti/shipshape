@@ -14,6 +14,7 @@ vi.mock('../middleware/visibility.js', () => ({
 import { pool } from '../db/client.js';
 import { isWorkspaceAdmin } from '../middleware/visibility.js';
 import { DocumentService } from './documents.js';
+import { documentPluginRuntime } from '../platform/plugins/InProcessPluginRuntime.js';
 import type { IEventBus } from '../platform/events/IEventBus.js';
 import type { PlatformEvent } from '../platform/events/EventRegistry.js';
 
@@ -27,6 +28,7 @@ describe('DocumentService', () => {
     vi.mocked(pool.query).mockReset();
     vi.mocked(pool.connect).mockReset();
     vi.mocked(isWorkspaceAdmin).mockReset();
+    documentPluginRuntime.clearDocumentBeforeCreatePlugins();
     DocumentService.resetEventBusForTesting();
   });
 
@@ -253,6 +255,58 @@ describe('DocumentService', () => {
         },
       },
     }));
+  });
+
+  it('runs document.beforeCreate plugins before inserting documents', async () => {
+    const newDoc = {
+      id: documentId,
+      workspace_id: workspaceId,
+      document_type: 'wiki',
+      title: 'Tagged wiki',
+      visibility: 'workspace',
+      properties: { plugin_checked: true },
+      created_by: userId,
+      created_at: '2026-01-02T00:00:00.000Z',
+      updated_at: '2026-01-02T00:00:00.000Z',
+    };
+    const client = mockClient([
+      { rows: [] },
+      { rows: [newDoc] },
+    ]);
+    vi.mocked(pool.connect).mockResolvedValue(client as never);
+    documentPluginRuntime.registerDocumentBeforeCreatePlugin({
+      id: 'tag-before-create',
+      source: `
+        return {
+          title: context.document.title.replace('Draft', 'Tagged'),
+          properties: {
+            ...context.document.properties,
+            plugin_checked: true,
+          },
+        };
+      `,
+    });
+
+    await expect(DocumentService.createWikiDocument({
+      userId,
+      workspaceId,
+      title: 'Draft wiki',
+      properties: { source: 'test' },
+    })).resolves.toEqual(newDoc);
+
+    expect(client.query).toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO documents'),
+      [
+        workspaceId,
+        'wiki',
+        'Tagged wiki',
+        null,
+        JSON.stringify({ source: 'test', plugin_checked: true }),
+        userId,
+        'workspace',
+        null,
+      ]
+    );
   });
 
   it('returns the committed document when post-commit event publishing fails', async () => {

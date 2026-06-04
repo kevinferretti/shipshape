@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import crypto from 'node:crypto';
+import http from 'node:http';
 import net from 'node:net';
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -10,9 +11,10 @@ import { pathToFileURL } from 'node:url';
 import pg from 'pg';
 
 const command = process.argv[2];
+const supportedCommands = new Set(['ttfe', 'oauth-refresh-rotation', 'webhook-replay-idempotency']);
 
-if (command !== 'ttfe') {
-  console.error('Usage: pnpm drill ttfe');
+if (!supportedCommands.has(command)) {
+  console.error('Usage: pnpm drill <ttfe|oauth-refresh-rotation|webhook-replay-idempotency>');
   process.exit(1);
 }
 
@@ -44,6 +46,16 @@ let userEmail;
 let ShipClient;
 let shipBin;
 
+if (command === 'oauth-refresh-rotation') {
+  await runStandaloneDrill('oauth-refresh-rotation', runOAuthRefreshRotationDrill);
+  process.exit(0);
+}
+
+if (command === 'webhook-replay-idempotency') {
+  await runStandaloneDrill('webhook-replay-idempotency', runWebhookReplayIdempotencyDrill);
+  process.exit(0);
+}
+
 try {
   await timed('build cli and sdk packages', async () => {
     await runCommand('sdk/node_modules/.bin/tsc', ['-p', 'sdk/tsconfig.json']);
@@ -66,13 +78,14 @@ try {
   const apiPort = await getFreePort();
   const baseUrl = `http://127.0.0.1:${apiPort}`;
   apiProcess = await timed('start local Ship API test server', async () => {
-    const child = spawn('./node_modules/.bin/tsx', ['src/index.ts'], {
+    const child = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
       cwd: join(process.cwd(), 'api'),
       env: {
         ...process.env,
         NODE_ENV: 'test',
         PORT: String(apiPort),
         CORS_ORIGIN: 'http://127.0.0.1:5173',
+        TMPDIR: normalizedTmpdir(),
       },
       stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -316,6 +329,187 @@ try {
 if (apiProcess) apiProcess.kill('SIGTERM');
 await pool.end();
 
+async function runStandaloneDrill(drillName, fn) {
+  try {
+    await fn();
+    if (apiProcess) apiProcess.kill('SIGTERM');
+    await pool.end();
+  } catch (error) {
+    if (apiProcess) apiProcess.kill('SIGTERM');
+    if (workspaceId || userId || userEmail) {
+      await cleanupDrillRows({ workspaceId, userId, userEmail }).catch(() => undefined);
+    }
+    await pool.end().catch(() => undefined);
+    await writeStandaloneEvidence(drillName, 'failed', {
+      failure: safeFailureMessage(error),
+    }).catch(() => undefined);
+    console.error(error instanceof Error ? error.message : `${drillName} drill failed`);
+    process.exit(1);
+  }
+}
+
+async function runOAuthRefreshRotationDrill() {
+  const provisioned = await timed('provision OAuth refresh drill workspace', () => (
+    provisionDrillWorkspace({
+      appName: 'OAuth Refresh Rotation Drill App',
+      clientIdPrefix: 'ship_oac_refresh',
+      emailPrefix: 'refresh',
+      workspaceNamePrefix: 'OAuth Refresh Drill',
+      scopes: ['documents:read'],
+    })
+  ));
+  workspaceId = provisioned.workspaceId;
+  userId = provisioned.userId;
+  userEmail = provisioned.email;
+
+  const baseUrl = await timed('start local Ship API test server', startLocalApiServer);
+  const tokenSet = await timed('complete OAuth device grant through public token endpoint', () => (
+    mintDeviceGrantToken({
+      baseUrl,
+      clientId: provisioned.clientId,
+      sessionId: provisioned.sessionId,
+      scope: ['documents:read'],
+    })
+  ));
+
+  const firstRefresh = await timed('exchange refresh token through public OAuth endpoint', () => (
+    exchangeRefreshToken(baseUrl, provisioned.clientId, tokenSet.refresh_token)
+  ));
+  if (!firstRefresh.refresh_token || firstRefresh.refresh_token === tokenSet.refresh_token) {
+    throw new Error('OAuth refresh exchange did not rotate the refresh token');
+  }
+
+  const reuse = await timed('reuse original refresh token and verify invalid_grant', () => (
+    exchangeRefreshToken(baseUrl, provisioned.clientId, tokenSet.refresh_token, { allowError: true })
+  ));
+  if (reuse.error !== 'invalid_grant') {
+    throw new Error(`Expected refresh token reuse to return invalid_grant, received ${JSON.stringify(reuse)}`);
+  }
+
+  const childAfterReuse = await timed('verify refresh-token family revocation', () => (
+    exchangeRefreshToken(baseUrl, provisioned.clientId, firstRefresh.refresh_token, { allowError: true })
+  ));
+  if (childAfterReuse.error !== 'invalid_grant') {
+    throw new Error('Expected rotated child refresh token to be revoked after family reuse detection');
+  }
+
+  await timed('remove OAuth refresh drill workspace', () => cleanupDrillRows({
+    workspaceId: provisioned.workspaceId,
+    userId: provisioned.userId,
+    userEmail: provisioned.email,
+  }));
+  workspaceId = undefined;
+  userId = undefined;
+  userEmail = undefined;
+
+  await writeStandaloneEvidence('oauth-refresh-rotation', 'passed', {
+    checks: [
+      'device_grant_token_minted',
+      'refresh_token_rotated',
+      'original_refresh_token_reuse_rejected_invalid_grant',
+      'refresh_token_family_revoked_after_reuse',
+    ],
+  });
+  console.log('OAuth refresh rotation drill passed');
+}
+
+async function runWebhookReplayIdempotencyDrill() {
+  const provisioned = await timed('provision webhook replay drill workspace', () => (
+    provisionDrillWorkspace({
+      appName: 'Webhook Replay Idempotency Drill App',
+      clientIdPrefix: 'ship_oac_replay',
+      emailPrefix: 'replay',
+      workspaceNamePrefix: 'Webhook Replay Drill',
+      scopes: ['documents:read', 'documents:write', 'webhooks:manage'],
+    })
+  ));
+  workspaceId = provisioned.workspaceId;
+  userId = provisioned.userId;
+  userEmail = provisioned.email;
+
+  const baseUrl = await timed('start local Ship API test server', startLocalApiServer);
+  const tokenSet = await timed('complete OAuth device grant through public token endpoint', () => (
+    mintDeviceGrantToken({
+      baseUrl,
+      clientId: provisioned.clientId,
+      sessionId: provisioned.sessionId,
+      scope: ['documents:read', 'documents:write', 'webhooks:manage'],
+    })
+  ));
+
+  const receiver = await startIdempotencyReceiver();
+  let replayResult;
+  try {
+    const subscription = await timed('create webhook subscription through public API', () => (
+      publicApiRequest(baseUrl, tokenSet.access_token, '/api/v1/webhooks', {
+        method: 'POST',
+        body: {
+          target_url: receiver.url,
+          event_types: ['document.created'],
+        },
+      })
+    ));
+
+    await timed('create document through public API', () => (
+      publicApiRequest(baseUrl, tokenSet.access_token, '/api/v1/documents', {
+        method: 'POST',
+        body: {
+          title: `Webhook replay drill ${runId}`,
+          content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Replay proof' }] }] },
+        },
+      })
+    ));
+
+    const firstDelivery = await receiver.waitForDeliveries(1, 10_000);
+    const delivery = await timed('wait for webhook delivery to become replayable', () => (
+      waitForReplayableDelivery({
+        baseUrl,
+        token: tokenSet.access_token,
+        subscriptionId: subscription.id,
+        timeoutMs: 10_000,
+      })
+    ));
+
+    replayResult = await timed('replay webhook delivery through public API', () => (
+      publicApiRequest(baseUrl, tokenSet.access_token, `/api/v1/webhooks/deliveries/${encodeURIComponent(delivery.id)}/replay`, {
+        method: 'POST',
+      })
+    ));
+    const deliveries = await receiver.waitForDeliveries(2, 10_000);
+    const firstKey = firstDelivery[0]?.idempotencyKey;
+    const replayKey = deliveries[1]?.idempotencyKey;
+    if (!firstKey || firstKey !== replayKey) {
+      throw new Error('Webhook replay did not preserve the original Ship-Idempotency-Key');
+    }
+    if (deliveries[0]?.duplicate !== false || deliveries[1]?.duplicate !== true) {
+      throw new Error('Receiver did not observe replay as a duplicate idempotency key');
+    }
+  } finally {
+    await receiver.close();
+  }
+
+  await timed('remove webhook replay drill workspace', () => cleanupDrillRows({
+    workspaceId: provisioned.workspaceId,
+    userId: provisioned.userId,
+    userEmail: provisioned.email,
+  }));
+  workspaceId = undefined;
+  userId = undefined;
+  userEmail = undefined;
+
+  await writeStandaloneEvidence('webhook-replay-idempotency', 'passed', {
+    replay_status: replayResult?.status,
+    checks: [
+      'webhook_subscription_created_public_api',
+      'document_created_public_api',
+      'replay_delivery_public_api',
+      'ship_idempotency_key_preserved',
+      'subscriber_duplicate_detected',
+    ],
+  });
+  console.log('Webhook replay idempotency drill passed');
+}
+
 async function timed(name, fn) {
   const started = performance.now();
   const result = await fn();
@@ -353,6 +547,184 @@ async function writeEvidence(status, details = {}) {
     timings_ms: Object.fromEntries(timings.map((item) => [item.name, item.ms])),
     ...details,
   }, null, 2)}\n`);
+}
+
+async function writeStandaloneEvidence(drillName, status, details = {}) {
+  if (!evidencePath) return;
+
+  await mkdir(dirname(evidencePath), { recursive: true });
+  await writeFile(evidencePath, `${JSON.stringify({
+    drill: drillName,
+    status,
+    run_id: runId,
+    started_at: evidenceStartedAt,
+    completed_at: new Date().toISOString(),
+    total_elapsed_ms: getTotalElapsedMs(),
+    timings_ms: Object.fromEntries(timings.map((item) => [item.name, item.ms])),
+    ...details,
+  }, null, 2)}\n`);
+}
+
+async function startLocalApiServer() {
+  const apiPort = await getFreePort();
+  const baseUrl = `http://127.0.0.1:${apiPort}`;
+  apiProcess = spawn(process.execPath, ['--import', 'tsx', 'src/index.ts'], {
+    cwd: join(process.cwd(), 'api'),
+    env: {
+      ...process.env,
+      NODE_ENV: 'test',
+      PORT: String(apiPort),
+      CORS_ORIGIN: 'http://127.0.0.1:5173',
+      TMPDIR: normalizedTmpdir(),
+    },
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
+  apiProcess.stderr.setEncoding('utf8');
+  apiProcess.stderr.on('data', (chunk) => process.stderr.write(chunk));
+  await waitForHttp(`${baseUrl}/health`, 15000);
+  return baseUrl;
+}
+
+async function mintDeviceGrantToken({ baseUrl, clientId, sessionId, scope }) {
+  const deviceCode = await oauthFormRequest(baseUrl, '/oauth/device/code', {
+    client_id: clientId,
+    ...(scope?.length ? { scope: scope.join(' ') } : {}),
+  });
+  await approveDeviceCode(baseUrl, sessionId, deviceCode.user_code);
+  const tokenResponse = await oauthFormRequest(baseUrl, '/oauth/token', {
+    grant_type: 'urn:ietf:params:oauth:grant-type:device_code',
+    device_code: deviceCode.device_code,
+    client_id: clientId,
+  });
+  if (!tokenResponse.access_token || !tokenResponse.refresh_token) {
+    throw new Error('OAuth device grant did not return an access token and refresh token');
+  }
+  return tokenResponse;
+}
+
+async function exchangeRefreshToken(baseUrl, clientId, refreshToken, options = {}) {
+  return oauthFormRequest(baseUrl, '/oauth/token', {
+    grant_type: 'refresh_token',
+    refresh_token: refreshToken,
+    client_id: clientId,
+  }, options);
+}
+
+async function oauthFormRequest(baseUrl, path, fields, options = {}) {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/x-www-form-urlencoded',
+    },
+    body: new URLSearchParams(fields).toString(),
+  });
+  const body = await parseJsonResponse(response);
+  if (!response.ok && !options.allowError) {
+    throw new Error(`OAuth request ${path} failed with HTTP ${response.status}: ${JSON.stringify(body)}`);
+  }
+  return body;
+}
+
+async function publicApiRequest(baseUrl, token, path, options = {}) {
+  const response = await fetch(`${baseUrl}${path}`, {
+    method: options.method ?? 'GET',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      ...(options.body ? { 'Content-Type': 'application/json' } : {}),
+    },
+    body: options.body ? JSON.stringify(options.body) : undefined,
+  });
+  const body = await parseJsonResponse(response);
+  if (!response.ok) {
+    throw new Error(`Public API request ${path} failed with HTTP ${response.status}: ${JSON.stringify(body)}`);
+  }
+  return body.data ?? body;
+}
+
+async function waitForReplayableDelivery({ baseUrl, token, subscriptionId, timeoutMs }) {
+  const deadline = Date.now() + timeoutMs;
+  let lastStatus = 'missing';
+
+  while (Date.now() < deadline) {
+    const deliveryRows = await publicApiRequest(
+      baseUrl,
+      token,
+      '/api/v1/webhooks/deliveries?event_type=document.created&limit=10'
+    );
+    const delivery = deliveryRows.find((row) => row.webhook_subscription_id === subscriptionId);
+    if (delivery) {
+      lastStatus = delivery.status;
+      if (delivery.status !== 'pending') {
+        return delivery;
+      }
+    }
+    await delay(100);
+  }
+
+  throw new Error(`Timed out waiting for webhook delivery to become replayable; last status was ${lastStatus}`);
+}
+
+async function parseJsonResponse(response) {
+  const text = await response.text();
+  if (!text) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`Expected JSON response from ${response.url}, received: ${text.slice(0, 500)}`);
+  }
+}
+
+async function startIdempotencyReceiver() {
+  const port = await getFreePort();
+  const seen = new Set();
+  const deliveries = [];
+  let notify;
+  const server = http.createServer((request, response) => {
+    const chunks = [];
+    request.on('data', (chunk) => chunks.push(chunk));
+    request.on('end', () => {
+      const idempotencyKey = String(request.headers['ship-idempotency-key'] ?? '');
+      const duplicate = seen.has(idempotencyKey);
+      if (idempotencyKey) seen.add(idempotencyKey);
+      deliveries.push({
+        idempotencyKey,
+        duplicate,
+        signature: String(request.headers['ship-signature'] ?? ''),
+        bodyBytes: Buffer.concat(chunks).length,
+      });
+      response.writeHead(200, { 'Content-Type': 'application/json' });
+      response.end(JSON.stringify({ ok: true, duplicate }));
+      notify?.();
+    });
+  });
+  await new Promise((resolve) => server.listen(port, '127.0.0.1', resolve));
+
+  return {
+    url: `http://127.0.0.1:${port}/ship-webhook-replay`,
+    waitForDeliveries(count, timeoutMs) {
+      const deadline = Date.now() + timeoutMs;
+      return new Promise((resolve, reject) => {
+        const check = () => {
+          if (deliveries.length >= count) {
+            notify = undefined;
+            resolve([...deliveries]);
+            return;
+          }
+          if (Date.now() >= deadline) {
+            notify = undefined;
+            reject(new Error(`Timed out waiting for ${count} webhook deliveries; received ${deliveries.length}`));
+            return;
+          }
+          notify = check;
+          setTimeout(check, 50);
+        };
+        check();
+      });
+    },
+    close() {
+      return closeServer(server);
+    },
+  };
 }
 
 function getTotalElapsedMs() {
@@ -421,14 +793,15 @@ async function installExternalToolsInTempProject(projectDir) {
   };
 }
 
-async function provisionDrillWorkspace() {
-  const clientId = `ship_oac_ttfe_${runId}`;
+async function provisionDrillWorkspace(options = {}) {
+  const clientId = `${options.clientIdPrefix ?? 'ship_oac_ttfe'}_${runId}`;
   const sessionId = crypto.randomBytes(32).toString('hex');
-  const email = `ttfe-${runId}@ship.local`;
+  const email = `${options.emailPrefix ?? 'ttfe'}-${runId}@ship.local`;
+  const scopes = options.scopes ?? ['documents:read', 'documents:write', 'webhooks:manage'];
 
   const workspace = await pool.query(
     `INSERT INTO workspaces (name) VALUES ($1) RETURNING id`,
-    [`TTFE Drill ${runId}`],
+    [`${options.workspaceNamePrefix ?? 'TTFE Drill'} ${runId}`],
   );
   const currentWorkspaceId = workspace.rows[0].id;
   workspaceId = currentWorkspaceId;
@@ -454,13 +827,14 @@ async function provisionDrillWorkspace() {
        workspace_id, owner_user_id, name, client_id, client_secret_hash,
        client_type, redirect_uris, requested_scopes
      )
-     VALUES ($1, $2, 'TTFE Drill CLI App', $3, NULL, 'public', $4, $5)`,
+     VALUES ($1, $2, $3, $4, NULL, 'public', $5, $6)`,
     [
       currentWorkspaceId,
       currentUserId,
+      options.appName ?? 'TTFE Drill CLI App',
       clientId,
       ['http://127.0.0.1/callback'],
-      ['documents:read', 'documents:write', 'webhooks:manage'],
+      scopes,
     ],
   );
 
@@ -653,7 +1027,11 @@ async function cleanupDrillRows({ workspaceId: id, userId: currentUserId, userEm
       `DELETE FROM users
        WHERE id = $1
          AND email = $2
-         AND email LIKE 'ttfe-%@ship.local'`,
+         AND (
+           email LIKE 'ttfe-%@ship.local'
+           OR email LIKE 'refresh-%@ship.local'
+           OR email LIKE 'replay-%@ship.local'
+         )`,
       [currentUserId, currentUserEmail],
     );
   }
