@@ -12,6 +12,7 @@ Primary references:
 
 - PRD: [reqs/PRD.md](../reqs/PRD.md)
 - Evidence ledger: [docs/plugforge-mvp-evidence.md](./plugforge-mvp-evidence.md)
+- Discovery write-up: [docs/discovery-writeup.md](./discovery-writeup.md)
 - Review runbook: [docs/plugforge-mvp-review.md](./plugforge-mvp-review.md)
 - CI automation notes: [docs/codex-ci-automation.md](./codex-ci-automation.md)
 - Agent integration proof: [docs/ship-agent-integration.md](./ship-agent-integration.md)

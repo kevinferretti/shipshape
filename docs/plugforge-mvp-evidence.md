@@ -36,6 +36,15 @@ Recorded at: `2026-06-04T16:02:56Z`
 | AI conversation artifact saved | [`PRESEARCH.md`](../PRESEARCH.md) includes a saved AI conversation artifact summary with prompt, context, key questions, decisions, and tradeoffs. | Recorded |
 | Final evidence linkage         | This ledger links the pre-search artifact alongside the PRD, gap analysis, and discovery write-up.                                                 | Recorded |
 
+## Plugforge Discovery Evidence
+
+Recorded at: `2026-06-04T17:25:37Z`
+
+| Requirement                  | Evidence                                                                                                                                                                               | Result   |
+| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- |
+| Three Plugforge discoveries  | [`docs/discovery-writeup.md`](./discovery-writeup.md) documents OAuth Device Grant polling, HMAC webhook replay protection, and async-iterator cursor pagination with file references. | Recorded |
+| PRD discovery checklist item | The discovery notes are Plugforge-specific and replace the earlier app-architecture topics that did not satisfy the platform discovery requirement.                                    | Recorded |
+
 ## Plugforge Submission Evidence Intake
 
 Recorded at: `2026-06-04T16:58:00Z`
