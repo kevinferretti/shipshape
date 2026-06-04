@@ -262,6 +262,7 @@ const CreatePublicIssueBodySchema = z.object({
 }).strict();
 
 const UpdatePublicIssueBodySchema = z.object({
+  expected_updated_at: z.string().datetime().optional(),
   title: z.string().min(1).max(500).optional(),
   state: PublicIssueStateSchema.optional(),
   priority: PublicIssuePrioritySchema.optional(),
@@ -1258,6 +1259,7 @@ router.patch(
         issueId: String(req.params.id),
         actorUserId: publicAuth.user.id,
         automatedBy: publicAuth.app.clientId,
+        expectedUpdatedAt: body.expected_updated_at,
         title: body.title,
         state: body.state,
         priority: body.priority,

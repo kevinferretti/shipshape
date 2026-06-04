@@ -199,6 +199,7 @@ export type CreateIssueInput = {
 };
 
 export type UpdateIssueInput = {
+  expected_updated_at?: string;
   title?: string;
   state?: ShipIssueState;
   priority?: ShipIssuePriority;

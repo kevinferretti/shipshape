@@ -133,7 +133,10 @@ export async function linkPullRequestToShipIssue(input: {
   });
 
   if (updatedContent !== issue.content) {
-    await input.client.issues.update(issueId, { content: updatedContent });
+    await input.client.issues.update(issueId, {
+      expected_updated_at: issue.updated_at,
+      content: updatedContent,
+    });
   }
 
   if (input.githubToken) {

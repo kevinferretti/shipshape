@@ -63,6 +63,7 @@ describe('GitHub Plugforge example', () => {
     const get = vi.fn(async () => ({
       id: '123e4567-e89b-12d3-a456-426614174000',
       content: existingContent,
+      updated_at: '2026-06-04T12:00:00.000Z',
     }));
     const update = vi.fn(async () => ({}));
     const client = { issues: { get, update } };
@@ -77,6 +78,7 @@ describe('GitHub Plugforge example', () => {
 
     expect(get).toHaveBeenCalledWith('123e4567-e89b-12d3-a456-426614174000');
     expect(update).toHaveBeenCalledWith('123e4567-e89b-12d3-a456-426614174000', {
+      expected_updated_at: '2026-06-04T12:00:00.000Z',
       content: {
         type: 'doc',
         content: [

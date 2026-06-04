@@ -66,7 +66,7 @@ Run the bridge:
 
 ```bash
 SHIP_BASE_URL=http://localhost:3000 \
-SHIP_TOKEN="$SHIP_TOKEN_WITH_issues_write" \
+SHIP_TOKEN="$SHIP_TOKEN_WITH_issues_read_and_issues_write" \
 GITHUB_WEBHOOK_SECRET="$GITHUB_WEBHOOK_SECRET" \
 GITHUB_APP_ID="$GITHUB_APP_ID" \
 GITHUB_APP_PRIVATE_KEY="$GITHUB_APP_PRIVATE_KEY" \
@@ -78,13 +78,18 @@ pnpm --filter @ship/plugforge-examples github:listen
 optional. When present, the example mints a GitHub App installation token and
 comments on the PR after the Ship issue link is written.
 
+The Ship OAuth token must include both `issues:read` and `issues:write`: the
+bridge reads the issue content and `updated_at` value, then writes the PR link
+only if that value is still current.
+
 Proof path:
 
 1. GitHub sends a real `pull_request` webhook signed with
    `X-Hub-Signature-256`.
 2. The listener verifies the GitHub webhook HMAC before parsing the payload.
 3. The listener extracts `SHIP-ISSUE:<id>` and calls
-   `ShipClient.issues.get()` plus `ShipClient.issues.update()`.
+   `ShipClient.issues.get()` plus `ShipClient.issues.update()` with the
+   issue's `updated_at` as an optimistic concurrency precondition.
 4. When GitHub App credentials are configured, it calls the GitHub installation
    token endpoint and comments on the pull request through the GitHub REST API.
 

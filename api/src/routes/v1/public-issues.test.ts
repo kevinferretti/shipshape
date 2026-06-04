@@ -178,6 +178,23 @@ describe('public v1 issues API', () => {
       content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Updated body' }] }] },
     });
 
+    const staleUpdateResponse = await request(app)
+      .patch(`/api/v1/issues/${createResponse.body.id}`)
+      .set('Authorization', `Bearer ${writeToken}`)
+      .send({
+        expected_updated_at: '2000-01-01T00:00:00.000Z',
+        content: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Stale body' }] }] },
+      });
+
+    expect(staleUpdateResponse.status).toBe(409);
+    expect(staleUpdateResponse.body).toMatchObject({
+      code: 'validation_failed',
+      details: {
+        service_code: 'STALE_ISSUE_UPDATE',
+        expected_updated_at: '2000-01-01T00:00:00.000Z',
+      },
+    });
+
     const statusResponse = await request(app)
       .patch(`/api/v1/issues/${createResponse.body.id}/status`)
       .set('Authorization', `Bearer ${writeToken}`)

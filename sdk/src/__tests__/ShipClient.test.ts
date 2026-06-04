@@ -150,6 +150,7 @@ describe('ShipClient', () => {
     await expect(client.issues.create({ title: 'Created issue' })).resolves.toMatchObject({ id: 'created-issue-id' });
     await expect(client.issues.update('issue/id', {
       priority: 'urgent',
+      expected_updated_at: '2026-06-04T12:00:00.000Z',
       content: { type: 'doc', content: [{ type: 'paragraph' }] },
     })).resolves.toMatchObject({ priority: 'urgent' });
     await expect(client.issues.updateStatus('issue/id', { state: 'done' })).resolves.toMatchObject({ state: 'done' });
@@ -173,6 +174,7 @@ describe('ShipClient', () => {
       ['/api/v1/issues', 'POST', JSON.stringify({ title: 'Created issue' })],
       ['/api/v1/issues/issue%2Fid', 'PATCH', JSON.stringify({
         priority: 'urgent',
+        expected_updated_at: '2026-06-04T12:00:00.000Z',
         content: { type: 'doc', content: [{ type: 'paragraph' }] },
       })],
       ['/api/v1/issues/issue%2Fid/status', 'PATCH', JSON.stringify({ state: 'done' })],
