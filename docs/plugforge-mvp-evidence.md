@@ -163,6 +163,8 @@ FleetGraph uses a first-party OAuth app named `FleetGraph Agent` with a workspac
 
 The agent uses a first-party user-attributed token mint, not client credentials. FleetGraph action execution is always triggered by an authenticated Ship user approving a pending proposal, so the API token minted for the SDK call is bound to that approving user and expires after five minutes. FleetGraph proactive reads can run without a direct actor; those tokens are attributed to a workspace member while public audit rows still identify the stable FleetGraph OAuth app client id. This remains a defended internal issuance exception: request handling, scopes, rate limits, SDK calls, and public audit use the same public API path as external clients, but token creation is server-side first-party minting rather than `/oauth/token`.
 
+Security/failure-mode proof for the exception: minted FleetGraph tokens do not receive refresh tokens, bearer auth rejects revoked access tokens and tokens for a revoked FleetGraph OAuth app, and bearer auth rejects tokens when the attributed user loses workspace membership. Workspace deletion removes the first-party OAuth app and token rows through workspace foreign keys. Owner deletion removes the first-party OAuth app row; existing minted tokens then fail bearer auth because they can no longer join to an active OAuth app. Public audit rows preserve nullable historical references and the stable client id.
+
 ### Public API Coverage
 
 Current agent/MCP inventory for this proof:

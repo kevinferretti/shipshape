@@ -372,15 +372,19 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **Needed:** Add CI jobs or test suites that exercise agent behavior with `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true` and false.
 
-### 34. Agent OAuth flow is not a standard external OAuth flow
+### 34. Agent OAuth flow is a documented first-party minting exception
 
 **PRD expectation:** The agent OAuth flow should be documented and defended: Authorization Code, Device Grant, or Client Credentials.
 
 **Current evidence:** `createFleetGraphPublicApiToken()` directly inserts a short-lived OAuth access token after ensuring a first-party app row. This is pragmatic, but it bypasses `/oauth/token` and is closer to privileged server minting than a normal OAuth grant.
 
-**Gap:** The agent becomes visible in public audit, but the token issuance path is still privileged and not clearly one of the defended OAuth flows.
+**Resolution:** The chosen model is a defended first-party token-minting exception, not Authorization Code, Device Grant, or Client Credentials. `docs/ship-agent-integration.md` and `docs/plugforge-mvp-evidence.md` document the exception: FleetGraph runs as Ship's built-in agent, mints five-minute user-attributed access tokens server-side, and then uses the same SDK, `/api/v1`, bearer middleware, scope checks, rate limits, and public audit trail as external clients.
 
-**Needed:** Document and defend this as first-party token minting, or implement the chosen OAuth grant for the agent.
+**Proof:** `api/src/routes/v1/fleetgraph-public-api-actions.test.ts` covers token issuance, short token lifetime, public API read/action audit attribution, and invalidation when the FleetGraph OAuth app is revoked.
+
+**Gap:** Resolved for the documented first-party minting model. Reopen only if Ship chooses to replace this exception with a standard external OAuth grant.
+
+**Needed:** Keep docs and tests aligned if the FleetGraph token issuance model changes.
 
 ## Deployment And Submission Artifact Gaps
 

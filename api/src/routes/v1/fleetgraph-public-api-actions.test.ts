@@ -1,9 +1,10 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import http from 'node:http';
 import bcrypt from 'bcryptjs';
-import { ShipClient } from '@ship/sdk';
+import { ShipApiError, ShipClient } from '@ship/sdk';
 import { createApp } from '../../app.js';
 import { pool } from '../../db/client.js';
+import { hashOAuthToken } from '../../services/oauth-flow.js';
 import {
   approveFleetGraphActionProposal,
   createFleetGraphPublicApiToken,
@@ -237,6 +238,67 @@ describe('FleetGraph public API action path', () => {
       [fleetGraphAgentClientId(workspaceId)]
     );
     expect(app.rows[0].requested_scopes).toEqual([...FLEETGRAPH_AGENT_PUBLIC_API_SCOPES]);
+  });
+
+  it('mints only a short-lived first-party token for the FleetGraph app', async () => {
+    const token = await createFleetGraphPublicApiToken({
+      workspaceId,
+      userId,
+      scopes: ['issues:read'],
+    });
+
+    const tokenRow = await pool.query(
+      `SELECT t.client_id, t.user_id, t.workspace_id, t.scopes,
+              t.expires_at > NOW() AS expires_in_future,
+              t.expires_at <= NOW() + INTERVAL '5 minutes 5 seconds' AS expires_within_budget,
+              a.name AS app_name,
+              a.client_type
+       FROM oauth_access_tokens t
+       JOIN oauth_apps a ON a.client_id = t.client_id
+       WHERE t.token_hash = $1`,
+      [hashOAuthToken(token)]
+    );
+
+    expect(tokenRow.rows[0]).toMatchObject({
+      client_id: fleetGraphAgentClientId(workspaceId),
+      user_id: userId,
+      workspace_id: workspaceId,
+      scopes: ['issues:read'],
+      expires_in_future: true,
+      expires_within_budget: true,
+      app_name: 'FleetGraph Agent',
+      client_type: 'confidential',
+    });
+  });
+
+  it('rejects minted FleetGraph tokens after the first-party app is revoked', async () => {
+    const clientId = fleetGraphAgentClientId(workspaceId);
+    const token = await createFleetGraphPublicApiToken({
+      workspaceId,
+      userId,
+      scopes: ['issues:read'],
+    });
+    await pool.query<never>(
+      `UPDATE oauth_apps
+       SET revoked_at = NOW()
+       WHERE client_id = $1`,
+      [clientId]
+    );
+
+    const ship = new ShipClient({ baseUrl, token });
+    try {
+      await expect(ship.me()).rejects.toMatchObject({
+        code: 'revoked_app',
+        status: 401,
+      } satisfies Partial<ShipApiError>);
+    } finally {
+      await pool.query<never>(
+        `UPDATE oauth_apps
+         SET revoked_at = NULL
+         WHERE client_id = $1`,
+        [clientId]
+      );
+    }
   });
 
   async function waitForPublicAuditRow(route: string): Promise<Record<string, unknown>> {
