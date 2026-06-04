@@ -519,6 +519,64 @@ describe('public v1 webhooks API', () => {
     expect(invalid.body.code).toBe('validation_failed');
   });
 
+  it('orders paged webhook deliveries by latest delivery activity', async () => {
+    const subscription = await createSubscription(listenerUrl);
+    expect(subscription.status).toBe(201);
+
+    const firstDocument = await createDocument('Webhook delivery attempted_at cursor document one');
+    const secondDocument = await createDocument('Webhook delivery attempted_at cursor document two');
+    expect(firstDocument.status).toBe(201);
+    expect(secondDocument.status).toBe(201);
+
+    const subscriptionDeliveries = await waitFor(async () => {
+      const list = await request(app)
+        .get('/api/v1/webhooks/deliveries')
+        .query({ limit: 100 })
+        .set('Authorization', `Bearer ${manageToken}`);
+      expect(list.status).toBe(200);
+      const rows = list.body.data.filter(
+        (row: { webhook_subscription_id: string }) => row.webhook_subscription_id === subscription.body.id
+      );
+      return rows.length >= 2 ? rows : undefined;
+    });
+
+    const oldCreatedDelivery = subscriptionDeliveries[0];
+    const newerCreatedDelivery = subscriptionDeliveries[1];
+    await pool.query(
+      `UPDATE webhook_deliveries
+       SET created_at = CASE id
+           WHEN $1 THEN '2026-01-01T00:00:00.000Z'::timestamptz
+           WHEN $2 THEN '2026-06-01T00:00:00.000Z'::timestamptz
+           ELSE created_at
+         END,
+         attempted_at = CASE id
+           WHEN $1 THEN '2099-01-02T00:00:00.000Z'::timestamptz
+           WHEN $2 THEN '2099-01-01T00:00:00.000Z'::timestamptz
+           ELSE attempted_at
+         END
+       WHERE id IN ($1, $2)`,
+      [oldCreatedDelivery.id, newerCreatedDelivery.id]
+    );
+
+    const firstPage = await request(app)
+      .get('/api/v1/webhooks/deliveries')
+      .query({ limit: 1 })
+      .set('Authorization', `Bearer ${manageToken}`);
+
+    expect(firstPage.status).toBe(200);
+    expect(firstPage.body.data).toHaveLength(1);
+    expect(firstPage.body.data[0].id).toBe(oldCreatedDelivery.id);
+
+    const afterLatest = await request(app)
+      .get('/api/v1/webhooks/deliveries')
+      .query({ limit: 100, created_after: '2099-01-01T12:00:00.000Z' })
+      .set('Authorization', `Bearer ${manageToken}`);
+
+    expect(afterLatest.status).toBe(200);
+    expect(afterLatest.body.data.map((row: { id: string }) => row.id)).toContain(oldCreatedDelivery.id);
+    expect(afterLatest.body.data.map((row: { id: string }) => row.id)).not.toContain(newerCreatedDelivery.id);
+  });
+
   it('retries 5xx responses according to the scheduler and then records success', async () => {
     const received: Array<{ headers: http.IncomingHttpHeaders; rawBody: string }> = [];
     let responseStatus = 500;

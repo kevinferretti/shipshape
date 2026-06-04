@@ -419,7 +419,7 @@ export const SDK_PUBLIC_ROUTE_METHODS = [
     path: '/webhooks/deliveries',
     sdkMethod: 'ShipClient.webhooks.listDeliveries',
     request: {
-      query: ['cursor', 'limit'],
+      query: ['created_after', 'created_before', 'cursor', 'event_type', 'limit', 'status'],
     },
     response: {
       status: 200,
@@ -444,8 +444,10 @@ export const SDK_PUBLIC_ROUTE_METHODS = [
         'error_message',
         'event_type',
         'id',
+        'idempotency_key',
         'latency_ms',
         'next_attempt_at',
+        'platform_event_id',
         'request_url',
         'response_excerpt',
         'response_status',

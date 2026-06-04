@@ -379,7 +379,7 @@ describe('DeveloperPortalPage', () => {
     expect(screen.queryByText(/client secret/i)).not.toBeInTheDocument();
   });
 
-  it('loads every public webhook page and merges deliveries newest-first across apps', async () => {
+  it('loads webhook subscription pages and the first delivery page per app', async () => {
     mocks.oauthAppsList.mockResolvedValue({
       success: true,
       data: {
@@ -479,6 +479,8 @@ describe('DeveloperPortalPage', () => {
         id,
         webhook_subscription_id: 'subscription-1',
         webhook_event_id: `event-${id}`,
+        platform_event_id: '00000000-0000-4000-8000-000000000001',
+        idempotency_key: `idem-${id}`,
         event_type: 'document.created',
         signing_secret_version: 1,
         attempt_number: 1,
@@ -514,10 +516,40 @@ describe('DeveloperPortalPage', () => {
         };
       }
 
+      if (token === 'token-app-2' && !options.cursor) {
+        return {
+          success: true,
+          data: {
+            data: [delivery('delivery-middle', 'https://hooks.example.com/delivery-middle', '2026-01-02T00:00:00.000Z')],
+            next_cursor: 'deliveries-cursor-app-2-page-2',
+          },
+        };
+      }
+
+      if (token === 'token-app-2' && options.cursor === 'deliveries-cursor-app-2-page-2') {
+        return {
+          success: true,
+          data: {
+            data: [delivery('delivery-later', 'https://hooks.example.com/delivery-later', '2026-01-04T00:00:00.000Z')],
+            next_cursor: 'deliveries-cursor-app-2-page-3',
+          },
+        };
+      }
+
+      if (token === 'token-app-2' && options.cursor === 'deliveries-cursor-app-2-page-3') {
+        return {
+          success: true,
+          data: {
+            data: [delivery('delivery-latest', 'https://hooks.example.com/delivery-latest', '2026-01-05T00:00:00.000Z')],
+            next_cursor: null,
+          },
+        };
+      }
+
       return {
         success: true,
         data: {
-          data: [delivery('delivery-middle', 'https://hooks.example.com/delivery-middle', '2026-01-02T00:00:00.000Z')],
+          data: [],
           next_cursor: null,
         },
       };
@@ -535,15 +567,62 @@ describe('DeveloperPortalPage', () => {
     });
 
     fireEvent.click(screen.getByRole('button', { name: 'Delivery Log' }));
-    const newest = await screen.findByText('https://hooks.example.com/delivery-newest');
-    const middle = screen.getByText('https://hooks.example.com/delivery-middle');
+    const middle = await screen.findByText('https://hooks.example.com/delivery-middle');
     const oldest = screen.getByText('https://hooks.example.com/delivery-oldest');
-    expect(newest.compareDocumentPosition(middle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(middle.compareDocumentPosition(oldest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByText('https://hooks.example.com/delivery-newest')).not.toBeInTheDocument();
+    expect(screen.getAllByText(/idempotency idem-delivery-/)).toHaveLength(2);
+    expect(mocks.publicWebhooksListDeliveries).toHaveBeenCalledWith('token-app-1', {
+      limit: 50,
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    const later = await screen.findByText('https://hooks.example.com/delivery-later');
+    const newest = await screen.findByText('https://hooks.example.com/delivery-newest');
+    const loadedMiddle = screen.getByText('https://hooks.example.com/delivery-middle');
+    const loadedOldest = screen.getByText('https://hooks.example.com/delivery-oldest');
+    expect(later.compareDocumentPosition(newest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(newest.compareDocumentPosition(loadedMiddle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(loadedMiddle.compareDocumentPosition(loadedOldest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(mocks.publicWebhooksListDeliveries).toHaveBeenCalledWith('token-app-1', {
       limit: 50,
       cursor: 'deliveries-cursor-app-1',
     });
+
+    const callsBeforeExhaustedLoadMore = mocks.publicWebhooksListDeliveries.mock.calls.length;
+    fireEvent.click(screen.getByRole('button', { name: 'Load more' }));
+    const latest = await screen.findByText('https://hooks.example.com/delivery-latest');
+    expect(latest.compareDocumentPosition(later) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(mocks.publicWebhooksListDeliveries).toHaveBeenCalledWith('token-app-2', {
+      limit: 50,
+      cursor: 'deliveries-cursor-app-2-page-3',
+    });
+    expect(mocks.publicWebhooksListDeliveries.mock.calls.slice(callsBeforeExhaustedLoadMore)).not.toContainEqual([
+      'token-app-1',
+      { limit: 50 },
+    ]);
+  });
+
+  it('applies delivery filters to public webhook delivery pages', async () => {
+    render(<DeveloperPortalPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Delivery Log' }));
+    await screen.findAllByText('https://hooks.example.com/ship');
+
+    fireEvent.change(screen.getByLabelText('App'), { target: { value: 'app-1' } });
+    fireEvent.change(screen.getByLabelText('Event'), { target: { value: 'issue.assigned' } });
+    fireEvent.click(screen.getByLabelText('dlq'));
+    fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-01-01T00:00' } });
+    fireEvent.change(screen.getByLabelText('To'), { target: { value: '2026-01-31T23:59' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
+
+    await waitFor(() => expect(mocks.publicWebhooksListDeliveries).toHaveBeenLastCalledWith('pf_at_portal_webhooks', {
+      limit: 50,
+      statuses: ['dlq'],
+      event_types: ['issue.assigned'],
+      created_after: '2026-01-01T00:00:00.000Z',
+      created_before: '2026-01-31T23:59:00.000Z',
+    }));
   });
 
   it('creates webhook subscriptions and displays the raw signing secret once', async () => {
@@ -674,7 +753,7 @@ describe('DeveloperPortalPage', () => {
     expect(mocks.publicWebhooksListDeliveries).toHaveBeenCalledWith('pf_at_portal_webhooks', {
       limit: 50,
     });
-    expect(await screen.findByText('success')).toBeInTheDocument();
+    await waitFor(() => expect(screen.getAllByText('success').length).toBeGreaterThan(0));
     expect(screen.getByText('202')).toBeInTheDocument();
     const replayButtons = screen.getAllByRole('button', { name: 'Replay' });
     expect(replayButtons[1]).toBeDisabled();
