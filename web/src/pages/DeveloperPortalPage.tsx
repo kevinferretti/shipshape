@@ -22,11 +22,18 @@ type RevealedSecret =
 const PUBLIC_SCOPES = ['documents:read', 'documents:write', 'webhooks:manage'];
 const WEBHOOK_EVENTS = [...SUPPORTED_WEBHOOK_EVENT_TYPES];
 const REPLAYABLE_DELIVERY_STATUSES: DeveloperWebhookDelivery['status'][] = ['failed', 'dlq'];
+const PUBLIC_WEBHOOK_PAGE_LIMIT = 100;
+const PUBLIC_WEBHOOK_DELIVERY_PAGE_LIMIT = 50;
 const inputClassName = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-accent';
 type OAuthClientType = DeveloperOAuthApp['client_type'];
 type DogfoodTokenCacheEntry = {
   token: string;
   expiresAtMs: number;
+};
+type PublicWebhookListResult<T> = {
+  success: boolean;
+  data?: T[];
+  error?: { message: string };
 };
 
 export function DeveloperPortalPage() {
@@ -86,8 +93,8 @@ export function DeveloperPortalPage() {
       try {
         const token = await getPublicWebhookToken(app.id);
         const [webhooksRes, deliveriesRes] = await Promise.all([
-          api.public.webhooks.list(token, { limit: 100 }),
-          api.public.webhooks.listDeliveries(token, { limit: 50 }),
+          listAllPublicWebhookSubscriptions(token),
+          listAllPublicWebhookDeliveries(token),
         ]);
         return { appId: app.id, webhooksRes, deliveriesRes, error: null };
       } catch (error) {
@@ -102,14 +109,14 @@ export function DeveloperPortalPage() {
 
     setSubscriptions(results.flatMap(({ appId, webhooksRes }) => (
       webhooksRes?.success && webhooksRes.data
-        ? webhooksRes.data.data.map((subscription) => ({ ...subscription, oauth_app_id: appId }))
+        ? webhooksRes.data.map((subscription) => ({ ...subscription, oauth_app_id: appId }))
         : []
     )));
     setDeliveries(results.flatMap(({ appId, deliveriesRes }) => (
       deliveriesRes?.success && deliveriesRes.data
-        ? deliveriesRes.data.data.map((delivery) => ({ ...delivery, oauth_app_id: appId }))
+        ? deliveriesRes.data.map((delivery) => ({ ...delivery, oauth_app_id: appId }))
         : []
-    )));
+    )).sort(compareDeliveriesNewestFirst));
 
     const firstError = results
       .map(({ webhooksRes, deliveriesRes, error }) => error || webhooksRes?.error?.message || deliveriesRes?.error?.message)
@@ -424,6 +431,48 @@ export function DeveloperPortalPage() {
       </main>
     </div>
   );
+}
+
+async function listAllPublicWebhookSubscriptions(token: string): Promise<PublicWebhookListResult<DeveloperWebhookSubscription>> {
+  const subscriptions: DeveloperWebhookSubscription[] = [];
+  let cursor: string | undefined;
+
+  do {
+    const response = await api.public.webhooks.list(token, {
+      limit: PUBLIC_WEBHOOK_PAGE_LIMIT,
+      ...(cursor ? { cursor } : {}),
+    });
+    if (!response.success || !response.data) {
+      return { success: false, error: response.error };
+    }
+    subscriptions.push(...response.data.data);
+    cursor = response.data.next_cursor ?? undefined;
+  } while (cursor);
+
+  return { success: true as const, data: subscriptions };
+}
+
+async function listAllPublicWebhookDeliveries(token: string): Promise<PublicWebhookListResult<DeveloperWebhookDelivery>> {
+  const deliveries: DeveloperWebhookDelivery[] = [];
+  let cursor: string | undefined;
+
+  do {
+    const response = await api.public.webhooks.listDeliveries(token, {
+      limit: PUBLIC_WEBHOOK_DELIVERY_PAGE_LIMIT,
+      ...(cursor ? { cursor } : {}),
+    });
+    if (!response.success || !response.data) {
+      return { success: false, error: response.error };
+    }
+    deliveries.push(...response.data.data);
+    cursor = response.data.next_cursor ?? undefined;
+  } while (cursor);
+
+  return { success: true as const, data: deliveries };
+}
+
+function compareDeliveriesNewestFirst(a: PortalWebhookDelivery, b: PortalWebhookDelivery): number {
+  return new Date(b.attempted_at).getTime() - new Date(a.attempted_at).getTime();
 }
 
 function AppsTab({

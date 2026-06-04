@@ -325,6 +325,173 @@ describe('DeveloperPortalPage', () => {
     expect(screen.queryByText(/client secret/i)).not.toBeInTheDocument();
   });
 
+  it('loads every public webhook page and merges deliveries newest-first across apps', async () => {
+    mocks.oauthAppsList.mockResolvedValue({
+      success: true,
+      data: {
+        apps: [
+          {
+            id: 'app-1',
+            name: 'Webhook App',
+            client_id: 'ship_oac_existing',
+            client_type: 'confidential',
+            redirect_uris: ['https://client.example.com/callback'],
+            requested_scopes: ['documents:read', 'webhooks:manage'],
+            revoked_at: null,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+          {
+            id: 'app-2',
+            name: 'Second Webhook App',
+            client_id: 'ship_oac_second',
+            client_type: 'confidential',
+            redirect_uris: ['https://second.example.com/callback'],
+            requested_scopes: ['webhooks:manage'],
+            revoked_at: null,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+        ],
+      },
+    });
+    mocks.oauthAppsCreateDogfoodToken.mockImplementation(async (appId: string) => ({
+      success: true,
+      data: {
+        access_token: `token-${appId}`,
+        token_type: 'Bearer',
+        expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        scopes: ['webhooks:manage'],
+      },
+    }));
+    mocks.publicWebhooksList.mockImplementation(async (token: string, options: { cursor?: string }) => {
+      if (token === 'token-app-1' && !options.cursor) {
+        return {
+          success: true,
+          data: {
+            data: [{
+              id: 'subscription-1',
+              target_url: 'https://hooks.example.com/app-one-page-one',
+              event_types: ['document.created'],
+              active: true,
+              signing_secret_fingerprint: 'fp_1',
+              signing_secret_version: 1,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }],
+            next_cursor: 'subscriptions-cursor-app-1',
+          },
+        };
+      }
+
+      if (token === 'token-app-1' && options.cursor === 'subscriptions-cursor-app-1') {
+        return {
+          success: true,
+          data: {
+            data: [{
+              id: 'subscription-2',
+              target_url: 'https://hooks.example.com/app-one-page-two',
+              event_types: ['issue.assigned'],
+              active: true,
+              signing_secret_fingerprint: 'fp_2',
+              signing_secret_version: 1,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }],
+            next_cursor: null,
+          },
+        };
+      }
+
+      return {
+        success: true,
+        data: {
+          data: [{
+            id: 'subscription-3',
+            target_url: 'https://hooks.example.com/app-two',
+            event_types: ['document.updated'],
+            active: true,
+            signing_secret_fingerprint: 'fp_3',
+            signing_secret_version: 1,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          }],
+          next_cursor: null,
+        },
+      };
+    });
+    mocks.publicWebhooksListDeliveries.mockImplementation(async (token: string, options: { cursor?: string }) => {
+      const delivery = (id: string, requestUrl: string, attemptedAt: string) => ({
+        id,
+        webhook_subscription_id: 'subscription-1',
+        webhook_event_id: `event-${id}`,
+        event_type: 'document.created',
+        signing_secret_version: 1,
+        attempt_number: 1,
+        status: 'success',
+        request_url: requestUrl,
+        response_status: 202,
+        response_excerpt: 'accepted',
+        error_message: null,
+        latency_ms: 10,
+        attempted_at: attemptedAt,
+        next_attempt_at: null,
+        completed_at: attemptedAt,
+        attempts: [],
+      });
+
+      if (token === 'token-app-1' && !options.cursor) {
+        return {
+          success: true,
+          data: {
+            data: [delivery('delivery-oldest', 'https://hooks.example.com/delivery-oldest', '2026-01-01T00:00:00.000Z')],
+            next_cursor: 'deliveries-cursor-app-1',
+          },
+        };
+      }
+
+      if (token === 'token-app-1' && options.cursor === 'deliveries-cursor-app-1') {
+        return {
+          success: true,
+          data: {
+            data: [delivery('delivery-newest', 'https://hooks.example.com/delivery-newest', '2026-01-03T00:00:00.000Z')],
+            next_cursor: null,
+          },
+        };
+      }
+
+      return {
+        success: true,
+        data: {
+          data: [delivery('delivery-middle', 'https://hooks.example.com/delivery-middle', '2026-01-02T00:00:00.000Z')],
+          next_cursor: null,
+        },
+      };
+    });
+
+    render(<DeveloperPortalPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Webhooks' }));
+    expect(await screen.findByText('https://hooks.example.com/app-one-page-one')).toBeInTheDocument();
+    expect(screen.getByText('https://hooks.example.com/app-one-page-two')).toBeInTheDocument();
+    expect(screen.getByText('https://hooks.example.com/app-two')).toBeInTheDocument();
+    expect(mocks.publicWebhooksList).toHaveBeenCalledWith('token-app-1', {
+      limit: 100,
+      cursor: 'subscriptions-cursor-app-1',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delivery Log' }));
+    const newest = await screen.findByText('https://hooks.example.com/delivery-newest');
+    const middle = screen.getByText('https://hooks.example.com/delivery-middle');
+    const oldest = screen.getByText('https://hooks.example.com/delivery-oldest');
+    expect(newest.compareDocumentPosition(middle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(middle.compareDocumentPosition(oldest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(mocks.publicWebhooksListDeliveries).toHaveBeenCalledWith('token-app-1', {
+      limit: 50,
+      cursor: 'deliveries-cursor-app-1',
+    });
+  });
+
   it('creates webhook subscriptions and displays the raw signing secret once', async () => {
     mocks.publicWebhooksCreate.mockResolvedValue({
       success: true,
