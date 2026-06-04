@@ -104,6 +104,13 @@ Assumptions:
 
 CI enforcement: `.gitlab-ci.yml` runs `verify:sdk_footprint` for SDK/package/CI changes and keeps `artifacts/sdk-footprint.json` for 30 days. The default budget is `250 * 1024` bytes and can be overridden with `SHIP_SDK_FOOTPRINT_LIMIT_BYTES`.
 
+External install smoke: `pnpm sdk:external-smoke` builds and packs both
+`@ship/sdk` and `@ship/cli`, installs the generated tarballs into a fresh
+temporary consumer project, starts the installed `ship` binary with `--help`,
+imports the SDK at runtime, and type-checks an external consumer file. Registry
+publication remains operator-owned; this smoke is the pre-publication contract
+that the packages work outside the workspace.
+
 ## PRD Performance Evidence Gate
 
 The repository now enforces the PRD performance proof with `pnpm audit:prd-performance`, backed by [`audit/prd-performance-budgets.json`](../audit/prd-performance-budgets.json). The gate consumes the latest same-phase artifacts from:

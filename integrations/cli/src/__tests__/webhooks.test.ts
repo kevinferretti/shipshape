@@ -25,13 +25,21 @@ const httpMock = vi.hoisted(() => {
         listening: false,
         once: vi.fn(),
         off: vi.fn(),
-        listen: vi.fn(function listen(this: { listening: boolean }, _port: number, _host: string, callback: () => void) {
+        listen: vi.fn(function listen(
+          this: { listening: boolean },
+          _port: number,
+          _host: string,
+          callback: () => void,
+        ) {
           this.listening = true;
           callback();
           return this;
         }),
         address: vi.fn(() => ({ port: 4567 })),
-        close: vi.fn(function close(this: { listening: boolean }, callback: (error?: Error) => void) {
+        close: vi.fn(function close(
+          this: { listening: boolean },
+          callback: (error?: Error) => void,
+        ) {
           this.listening = false;
           callback();
         }),
@@ -62,18 +70,24 @@ describe('ship webhooks', () => {
     process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
     const fetchMock = vi.fn(async (url: URL | string, init?: RequestInit) => {
       const requestUrl = new URL(String(url));
-      if (requestUrl.pathname === '/api/v1/webhooks/subscription-verified' && init?.method === 'DELETE') {
+      if (
+        requestUrl.pathname === '/api/v1/webhooks/subscription-verified' &&
+        init?.method === 'DELETE'
+      ) {
         return emptyResponse();
       }
 
       const body = JSON.parse(String(init?.body));
       expect(body.target_url).toMatch(/^http:\/\/127\.0\.0\.1:\d+\/ship-webhook-tail$/);
       expect(body.event_types).toEqual(['document.created']);
-      return jsonResponse(webhookSubscription({
-        id: 'subscription-verified',
-        target_url: body.target_url,
-        signing_secret: 'whsec_verified',
-      }), { status: 201 });
+      return jsonResponse(
+        webhookSubscription({
+          id: 'subscription-verified',
+          target_url: body.target_url,
+          signing_secret: 'whsec_verified',
+        }),
+        { status: 201 },
+      );
     });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
@@ -133,16 +147,22 @@ describe('ship webhooks', () => {
     process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
     globalThis.fetch = vi.fn(async (url: URL | string, init?: RequestInit) => {
       const requestUrl = new URL(String(url));
-      if (requestUrl.pathname === '/api/v1/webhooks/subscription-failed' && init?.method === 'DELETE') {
+      if (
+        requestUrl.pathname === '/api/v1/webhooks/subscription-failed' &&
+        init?.method === 'DELETE'
+      ) {
         return emptyResponse();
       }
 
       const body = JSON.parse(String(init?.body));
-      return jsonResponse(webhookSubscription({
-        id: 'subscription-failed',
-        target_url: body.target_url,
-        signing_secret: 'whsec_expected',
-      }), { status: 201 });
+      return jsonResponse(
+        webhookSubscription({
+          id: 'subscription-failed',
+          target_url: body.target_url,
+          signing_secret: 'whsec_expected',
+        }),
+        { status: 201 },
+      );
     }) as unknown as typeof fetch;
     const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
@@ -156,7 +176,9 @@ describe('ship webhooks', () => {
         '--timeout-ms',
         '1000',
       ]);
-      const targetUrl = await waitForCreatedTargetUrl(globalThis.fetch as unknown as ReturnType<typeof vi.fn>);
+      const targetUrl = await waitForCreatedTargetUrl(
+        globalThis.fetch as unknown as ReturnType<typeof vi.fn>,
+      );
       const response = await postWebhook(
         targetUrl,
         JSON.stringify({ id: 'evt_bad', type: 'document.created' }),
@@ -167,7 +189,9 @@ describe('ship webhooks', () => {
       expect(response.status).toBe(400);
       await tail;
       const fetchMock = globalThis.fetch as unknown as ReturnType<typeof vi.fn>;
-      expect(fetchMock.mock.calls.at(-1)?.[1]).toMatchObject({ method: 'DELETE' });
+      expect(fetchMock.mock.calls.at(-1)?.[1]).toMatchObject({
+        method: 'DELETE',
+      });
       expect(JSON.parse(consoleLog.mock.calls[0]?.[0] as string)).toMatchObject({
         verification: { ok: false },
         idempotency_key: 'evt_bad',
@@ -177,63 +201,142 @@ describe('ship webhooks', () => {
     }
   });
 
+  it('can register a public target URL while listening on a local port', async () => {
+    const tokenPath = await writeToken();
+    process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
+    const fetchMock = vi.fn(async (url: URL | string, init?: RequestInit) => {
+      const requestUrl = new URL(String(url));
+      if (
+        requestUrl.pathname === '/api/v1/webhooks/subscription-target-url' &&
+        init?.method === 'DELETE'
+      ) {
+        return emptyResponse();
+      }
+
+      const body = JSON.parse(String(init?.body));
+      expect(body.target_url).toBe('https://callback.example.com/ship-webhook-tail');
+      return jsonResponse(
+        webhookSubscription({
+          id: 'subscription-target-url',
+          target_url: body.target_url,
+          signing_secret: 'whsec_target_url',
+        }),
+        { status: 201 },
+      );
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    try {
+      const tail = runCli([
+        'webhooks',
+        'tail',
+        '--base-url',
+        'https://ship.example.com',
+        '--target-url',
+        'https://callback.example.com/ship-webhook-tail',
+        '--once',
+        '--timeout-ms',
+        '1000',
+      ]);
+      const targetUrl = await waitForCreatedTargetUrl(fetchMock);
+      expect(targetUrl).toBe('https://callback.example.com/ship-webhook-tail');
+
+      const response = await postWebhook(
+        'http://127.0.0.1:4567/ship-webhook-tail',
+        JSON.stringify({ id: 'evt_public_target', type: 'document.created' }),
+        'whsec_target_url',
+        {
+          'Ship-Idempotency-Key': 'evt_public_target',
+        },
+      );
+
+      expect(response.status).toBe(202);
+      await tail;
+      expect(JSON.parse(consoleLog.mock.calls[0]?.[0] as string)).toMatchObject({
+        verification: { ok: true },
+        idempotency_key: 'evt_public_target',
+      });
+    } finally {
+      await rm(join(tokenPath, '..'), { recursive: true, force: true });
+    }
+  });
+
+  it('rejects non-http webhook target URLs', async () => {
+    await expect(
+      runCli(['webhooks', 'tail', '--target-url', 'file:///tmp/ship-webhook']),
+    ).rejects.toThrow('--target-url must be an http or https URL');
+  });
+
   it('deletes temporary webhook subscriptions when the listener times out', async () => {
     const tokenPath = await writeToken();
     process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
     const fetchMock = vi.fn(async (url: URL | string, init?: RequestInit) => {
       const requestUrl = new URL(String(url));
-      if (requestUrl.pathname === '/api/v1/webhooks/subscription-timeout' && init?.method === 'DELETE') {
+      if (
+        requestUrl.pathname === '/api/v1/webhooks/subscription-timeout' &&
+        init?.method === 'DELETE'
+      ) {
         return emptyResponse();
       }
 
-      return jsonResponse(webhookSubscription({
-        id: 'subscription-timeout',
-        target_url: JSON.parse(String(init?.body)).target_url,
-        signing_secret: 'whsec_timeout',
-      }), { status: 201 });
+      return jsonResponse(
+        webhookSubscription({
+          id: 'subscription-timeout',
+          target_url: JSON.parse(String(init?.body)).target_url,
+          signing_secret: 'whsec_timeout',
+        }),
+        { status: 201 },
+      );
     });
     globalThis.fetch = fetchMock as unknown as typeof fetch;
 
     try {
-      await expect(runCli([
-        'webhooks',
-        'tail',
-        '--base-url',
-        'https://ship.example.com',
-        '--once',
-        '--timeout-ms',
-        '5',
-      ])).rejects.toThrow('No signed webhook payload received within 5ms.');
+      await expect(
+        runCli([
+          'webhooks',
+          'tail',
+          '--base-url',
+          'https://ship.example.com',
+          '--once',
+          '--timeout-ms',
+          '5',
+        ]),
+      ).rejects.toThrow('No signed webhook payload received within 5ms.');
 
       expect(fetchMock.mock.calls.at(-1)?.[0].toString()).toBe(
         'https://ship.example.com/api/v1/webhooks/subscription-timeout',
       );
-      expect(fetchMock.mock.calls.at(-1)?.[1]).toMatchObject({ method: 'DELETE' });
+      expect(fetchMock.mock.calls.at(-1)?.[1]).toMatchObject({
+        method: 'DELETE',
+      });
     } finally {
       await rm(join(tokenPath, '..'), { recursive: true, force: true });
     }
   });
 
   it('rejects delivery-log-only flags unless delivery-log mode is selected', async () => {
-    await expect(runCli([
-      'webhooks',
-      'tail',
-      '--base-url',
-      'https://ship.example.com',
-      '--once',
-      '--after-attempted-at',
-      '2026-01-01T00:00:00.000Z',
-    ])).rejects.toThrow('--after-attempted-at only works with ship webhooks tail --delivery-log.');
+    await expect(
+      runCli([
+        'webhooks',
+        'tail',
+        '--base-url',
+        'https://ship.example.com',
+        '--once',
+        '--after-attempted-at',
+        '2026-01-01T00:00:00.000Z',
+      ]),
+    ).rejects.toThrow('--after-attempted-at only works with ship webhooks tail --delivery-log.');
   });
 
   it('tails public webhook delivery logs through the SDK-backed client', async () => {
     const tokenPath = await writeToken();
     process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
-    const fetchMock = vi.fn(async () => jsonResponse({
-      data: [
-        deliveryDto({ id: 'delivery-1', status: 'success' }),
-      ],
-    }));
+    const fetchMock = vi.fn(async () =>
+      jsonResponse({
+        data: [deliveryDto({ id: 'delivery-1', status: 'success' })],
+      }),
+    );
     globalThis.fetch = fetchMock as unknown as typeof fetch;
     const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
@@ -273,18 +376,20 @@ describe('ship webhooks', () => {
     globalThis.fetch = vi.fn(async () => jsonResponse({ data: [] })) as unknown as typeof fetch;
 
     try {
-      await expect(runCli([
-        'webhooks',
-        'tail',
-        '--delivery-log',
-        '--base-url',
-        'https://ship.example.com',
-        '--once',
-        '--timeout-ms',
-        '5',
-        '--poll-interval-ms',
-        '1',
-      ])).rejects.toThrow('No webhook delivery received within 5ms.');
+      await expect(
+        runCli([
+          'webhooks',
+          'tail',
+          '--delivery-log',
+          '--base-url',
+          'https://ship.example.com',
+          '--once',
+          '--timeout-ms',
+          '5',
+          '--poll-interval-ms',
+          '1',
+        ]),
+      ).rejects.toThrow('No webhook delivery received within 5ms.');
     } finally {
       await rm(join(tokenPath, '..'), { recursive: true, force: true });
     }
@@ -331,7 +436,9 @@ describe('ship webhooks', () => {
       .fn()
       .mockResolvedValueOnce(jsonResponse({ data: [pending] }))
       .mockResolvedValueOnce(jsonResponse({ data: [success] }))
-      .mockImplementation(() => Promise.resolve(jsonResponse({ data: [success] }))) as unknown as typeof fetch;
+      .mockImplementation(() =>
+        Promise.resolve(jsonResponse({ data: [success] })),
+      ) as unknown as typeof fetch;
     const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
     try {
@@ -410,7 +517,9 @@ describe('ship webhooks', () => {
       status: 'success',
       attempted_at: '2026-01-01T00:00:01.000Z',
     });
-    globalThis.fetch = vi.fn(async () => jsonResponse({ data: [fresh, existing] })) as unknown as typeof fetch;
+    globalThis.fetch = vi.fn(async () =>
+      jsonResponse({ data: [fresh, existing] }),
+    ) as unknown as typeof fetch;
     const consoleLog = vi.spyOn(console, 'log').mockImplementation(() => undefined);
 
     try {
@@ -453,7 +562,9 @@ async function writeToken(): Promise<string> {
 async function waitForCreatedTargetUrl(fetchMock: ReturnType<typeof vi.fn>): Promise<string> {
   const startedAt = Date.now();
   while (Date.now() - startedAt < 500) {
-    const createCall = fetchMock.mock.calls.find((call) => String(call[0]).endsWith('/api/v1/webhooks'));
+    const createCall = fetchMock.mock.calls.find((call) =>
+      String(call[0]).endsWith('/api/v1/webhooks'),
+    );
     if (createCall) {
       return JSON.parse(String(createCall[1]?.body)).target_url;
     }
@@ -483,7 +594,9 @@ function postWebhook(
   request.headers = {
     'content-type': 'application/json',
     'ship-signature': `t=${timestamp},v1=${signature}`,
-    ...Object.fromEntries(Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value])),
+    ...Object.fromEntries(
+      Object.entries(headers).map(([key, value]) => [key.toLowerCase(), value]),
+    ),
   };
 
   return new Promise((resolve, reject) => {
@@ -501,7 +614,11 @@ function postWebhook(
   });
 }
 
-function webhookSubscription(overrides: { id: string; target_url: string; signing_secret: string }) {
+function webhookSubscription(overrides: {
+  id: string;
+  target_url: string;
+  signing_secret: string;
+}) {
   return {
     id: overrides.id,
     target_url: overrides.target_url,
@@ -523,7 +640,11 @@ function restoreEnv(name: string, value: string | undefined): void {
   }
 }
 
-function deliveryDto(overrides: { id: string; status: 'pending' | 'success' | 'failed' | 'dlq'; attempted_at?: string }) {
+function deliveryDto(overrides: {
+  id: string;
+  status: 'pending' | 'success' | 'failed' | 'dlq';
+  attempted_at?: string;
+}) {
   return {
     id: overrides.id,
     webhook_subscription_id: 'subscription-1',
@@ -540,20 +661,23 @@ function deliveryDto(overrides: { id: string; status: 'pending' | 'success' | 'f
     attempted_at: overrides.attempted_at ?? '2026-01-01T00:00:00.000Z',
     next_attempt_at: null,
     completed_at: overrides.status === 'pending' ? null : '2026-01-01T00:00:00.100Z',
-    attempts: overrides.status === 'pending' ? [] : [
-      {
-        id: `${overrides.id}-attempt-1`,
-        attempt_number: 1,
-        status: overrides.status,
-        request_url: 'https://listener.example.com/ship',
-        response_status: 202,
-        response_excerpt: 'accepted',
-        error_message: null,
-        latency_ms: 12,
-        attempted_at: overrides.attempted_at ?? '2026-01-01T00:00:00.000Z',
-        completed_at: '2026-01-01T00:00:00.100Z',
-      },
-    ],
+    attempts:
+      overrides.status === 'pending'
+        ? []
+        : [
+            {
+              id: `${overrides.id}-attempt-1`,
+              attempt_number: 1,
+              status: overrides.status,
+              request_url: 'https://listener.example.com/ship',
+              response_status: 202,
+              response_excerpt: 'accepted',
+              error_message: null,
+              latency_ms: 12,
+              attempted_at: overrides.attempted_at ?? '2026-01-01T00:00:00.000Z',
+              completed_at: '2026-01-01T00:00:00.100Z',
+            },
+          ],
   };
 }
 

@@ -47,6 +47,7 @@ type WebhooksTailArgs = WebhooksArgs & {
   listenHost: string;
   listenPort: number;
   listenPath: string;
+  targetUrl?: string;
   eventType: 'document.created';
   signingSecret?: string;
 };
@@ -185,7 +186,10 @@ async function webhooks(argv: string[]): Promise<void> {
   }
 }
 
-async function tailSignedWebhookPayloads(client: ShipClient, args: WebhooksTailArgs): Promise<void> {
+async function tailSignedWebhookPayloads(
+  client: ShipClient,
+  args: WebhooksTailArgs,
+): Promise<void> {
   const received = createDeferred<void>();
   let receivedAny = false;
   let signingSecret = args.signingSecret;
@@ -215,7 +219,8 @@ async function tailSignedWebhookPayloads(client: ShipClient, args: WebhooksTailA
     void cleanup()
       .then((cleanupError) => {
         if (cleanupError) {
-          const message = cleanupError instanceof Error ? cleanupError.message : 'unknown cleanup error';
+          const message =
+            cleanupError instanceof Error ? cleanupError.message : 'unknown cleanup error';
           console.error(`Warning: failed to clean up webhook tail resources: ${message}`);
         }
       })
@@ -272,7 +277,7 @@ async function tailSignedWebhookPayloads(client: ShipClient, args: WebhooksTailA
     const localUrl = await listen(server, args);
     if (!signingSecret) {
       const subscription = await client.webhooks.create({
-        target_url: localUrl,
+        target_url: args.targetUrl ?? localUrl,
         event_types: [args.eventType],
       });
       signingSecret = subscription.signing_secret;
@@ -303,7 +308,8 @@ async function tailSignedWebhookPayloads(client: ShipClient, args: WebhooksTailA
     const cleanupError = await cleanup();
     if (cleanupError) {
       if (!runError) throw cleanupError;
-      const message = cleanupError instanceof Error ? cleanupError.message : 'unknown cleanup error';
+      const message =
+        cleanupError instanceof Error ? cleanupError.message : 'unknown cleanup error';
       console.error(`Warning: failed to clean up webhook tail resources: ${message}`);
     }
   }
@@ -520,6 +526,12 @@ function parseWebhooksTailArgs(argv: string[]): WebhooksTailArgs {
       continue;
     }
 
+    if (arg === '--target-url') {
+      args.targetUrl = normalizeTargetUrl(requireValue(argv, index, arg));
+      index += 1;
+      continue;
+    }
+
     if (arg === '--signing-secret') {
       args.signingSecret = requireValue(argv, index, arg);
       index += 1;
@@ -538,7 +550,10 @@ function parseWebhooksTailArgs(argv: string[]): WebhooksTailArgs {
   return args;
 }
 
-function parseDocsCommandArgs(argv: string[], commandName: string): { baseUrl: string; positional: string[] } {
+function parseDocsCommandArgs(
+  argv: string[],
+  commandName: string,
+): { baseUrl: string; positional: string[] } {
   const positional: string[] = [];
   let baseUrl = process.env.SHIP_BASE_URL ?? 'http://localhost:3000';
 
@@ -594,6 +609,14 @@ function normalizeListenPath(value: string): string {
     throw new Error('--listen-path must start with /');
   }
   return value;
+}
+
+function normalizeTargetUrl(value: string): string {
+  const parsed = new URL(value);
+  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
+    throw new Error('--target-url must be an http or https URL');
+  }
+  return parsed.toString();
 }
 
 function parseDateTime(value: string, flag: string): number {
@@ -654,7 +677,11 @@ function closeServer(server: http.Server): Promise<void> {
   });
 }
 
-function createDeferred<T>(): { promise: Promise<T>; resolve(value: T): void; reject(error: unknown): void } {
+function createDeferred<T>(): {
+  promise: Promise<T>;
+  resolve(value: T): void;
+  reject(error: unknown): void;
+} {
   let resolve!: (value: T) => void;
   let reject!: (error: unknown) => void;
   const promise = new Promise<T>((resolvePromise, rejectPromise) => {
@@ -699,7 +726,9 @@ function formatCliError(error: unknown): Error {
   if (error instanceof ShipApiError) {
     const requestSuffix = ` (request_id: ${error.requestId})`;
     if (isAuthApiErrorCode(error.code)) {
-      return new Error(`Authentication failed: ${error.message}. Run \`ship login\` to refresh access.${requestSuffix}`);
+      return new Error(
+        `Authentication failed: ${error.message}. Run \`ship login\` to refresh access.${requestSuffix}`,
+      );
     }
 
     if (error.code === 'forbidden') {
@@ -721,12 +750,14 @@ function formatCliError(error: unknown): Error {
 }
 
 function isAuthApiErrorCode(code: ShipApiError['code']): boolean {
-  return code === 'unauthorized'
-    || code === 'missing_bearer'
-    || code === 'malformed_bearer'
-    || code === 'invalid_token'
-    || code === 'token_expired'
-    || code === 'invalid_grant';
+  return (
+    code === 'unauthorized' ||
+    code === 'missing_bearer' ||
+    code === 'malformed_bearer' ||
+    code === 'invalid_token' ||
+    code === 'token_expired' ||
+    code === 'invalid_grant'
+  );
 }
 
 function printUsage(): void {
@@ -735,6 +766,10 @@ function printUsage(): void {
   console.log('  ship docs ls [--base-url <url>] [--limit <n>] [--cursor <cursor>]');
   console.log('  ship docs get <id> [--base-url <url>]');
   console.log('  ship docs create --title <title> [--base-url <url>]');
-  console.log('  ship webhooks tail [--base-url <url>] [--once] [--listen-host <host>] [--listen-port <port>] [--listen-path <path>] [--signing-secret <secret>] [--timeout-ms <ms>]');
-  console.log('  ship webhooks tail --delivery-log [--base-url <url>] [--limit <n>] [--once] [--ignore-existing] [--after-attempted-at <iso>] [--timeout-ms <ms>] [--poll-interval-ms <ms>]');
+  console.log(
+    '  ship webhooks tail [--base-url <url>] [--once] [--listen-host <host>] [--listen-port <port>] [--listen-path <path>] [--target-url <url>] [--signing-secret <secret>] [--timeout-ms <ms>]',
+  );
+  console.log(
+    '  ship webhooks tail --delivery-log [--base-url <url>] [--limit <n>] [--once] [--ignore-existing] [--after-attempted-at <iso>] [--timeout-ms <ms>] [--poll-interval-ms <ms>]',
+  );
 }
