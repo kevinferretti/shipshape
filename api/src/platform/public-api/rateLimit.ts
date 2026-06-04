@@ -132,7 +132,10 @@ async function findOAuthTokenIdentity(tokenHash: string): Promise<OAuthTokenIden
        t.scopes,
        a.id AS app_id
      FROM oauth_access_tokens t
-     JOIN oauth_apps a ON a.client_id = t.client_id
+     JOIN oauth_apps a ON (
+       (t.oauth_app_id IS NOT NULL AND a.id = t.oauth_app_id AND a.client_id = t.client_id)
+       OR (t.oauth_app_id IS NULL AND a.client_id = t.client_id)
+     )
      JOIN workspace_memberships wm
        ON wm.workspace_id = t.workspace_id AND wm.user_id = t.user_id
      WHERE t.token_hash = $1

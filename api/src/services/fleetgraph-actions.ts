@@ -522,7 +522,7 @@ export async function createFleetGraphPublicApiToken(params: {
   scopes: string[];
 }): Promise<string> {
   const clientId = fleetGraphAgentClientId(params.workspaceId);
-  await ensureFleetGraphAgentOAuthApp({
+  const appId = await ensureFleetGraphAgentOAuthApp({
     workspaceId: params.workspaceId,
     ownerUserId: params.userId,
     clientId,
@@ -530,9 +530,9 @@ export async function createFleetGraphPublicApiToken(params: {
 
   const token = generateAccessToken();
   await pool.query<never>(
-    `INSERT INTO oauth_access_tokens (token_hash, client_id, user_id, workspace_id, scopes, expires_at)
-     VALUES ($1, $2, $3, $4, $5, NOW() + INTERVAL '5 minutes')`,
-    [hashOAuthToken(token), clientId, params.userId, params.workspaceId, params.scopes]
+    `INSERT INTO oauth_access_tokens (token_hash, oauth_app_id, client_id, user_id, workspace_id, scopes, expires_at)
+     VALUES ($1, $2, $3, $4, $5, $6, NOW() + INTERVAL '5 minutes')`,
+    [hashOAuthToken(token), appId, clientId, params.userId, params.workspaceId, params.scopes]
   );
 
   return token;
@@ -542,8 +542,8 @@ async function ensureFleetGraphAgentOAuthApp(params: {
   workspaceId: string;
   ownerUserId: string;
   clientId: string;
-}): Promise<void> {
-  await pool.query<never>(
+}): Promise<string> {
+  const result = await pool.query<{ id: string }>(
     `INSERT INTO oauth_apps (
        workspace_id, owner_user_id, name, client_id, client_secret_hash,
        client_type, redirect_uris, requested_scopes
@@ -553,7 +553,8 @@ async function ensureFleetGraphAgentOAuthApp(params: {
        client_type = 'confidential',
        client_secret_hash = EXCLUDED.client_secret_hash,
        requested_scopes = EXCLUDED.requested_scopes,
-       updated_at = now()`,
+       updated_at = now()
+     RETURNING id`,
     [
       params.workspaceId,
       params.ownerUserId,
@@ -563,6 +564,13 @@ async function ensureFleetGraphAgentOAuthApp(params: {
       FLEETGRAPH_AGENT_PUBLIC_API_SCOPES,
     ]
   );
+
+  const appId = result.rows[0]?.id;
+  if (!appId) {
+    throw new FleetGraphActionError(500, 'PUBLIC_API_TOKEN_ISSUE_FAILED', 'FleetGraph OAuth app could not be resolved');
+  }
+
+  return appId;
 }
 
 function usePublicApiActionPath(): boolean {

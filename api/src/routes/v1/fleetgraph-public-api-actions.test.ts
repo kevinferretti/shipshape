@@ -248,18 +248,20 @@ describe('FleetGraph public API action path', () => {
     });
 
     const tokenRow = await pool.query(
-      `SELECT t.client_id, t.user_id, t.workspace_id, t.scopes,
+      `SELECT t.oauth_app_id, t.client_id, t.user_id, t.workspace_id, t.scopes,
               t.expires_at > NOW() AS expires_in_future,
               t.expires_at <= NOW() + INTERVAL '5 minutes 5 seconds' AS expires_within_budget,
+              a.id AS app_id,
               a.name AS app_name,
               a.client_type
        FROM oauth_access_tokens t
-       JOIN oauth_apps a ON a.client_id = t.client_id
+       JOIN oauth_apps a ON a.id = t.oauth_app_id
        WHERE t.token_hash = $1`,
       [hashOAuthToken(token)]
     );
 
     expect(tokenRow.rows[0]).toMatchObject({
+      oauth_app_id: tokenRow.rows[0].app_id,
       client_id: fleetGraphAgentClientId(workspaceId),
       user_id: userId,
       workspace_id: workspaceId,
@@ -299,6 +301,75 @@ describe('FleetGraph public API action path', () => {
         [clientId]
       );
     }
+  });
+
+  it('keeps old FleetGraph tokens invalid after app owner deletion and deterministic app recreation', async () => {
+    const clientId = fleetGraphAgentClientId(workspaceId);
+    const owner = await pool.query(
+      `INSERT INTO users (email, password_hash, name)
+       VALUES ($1, $2, 'FleetGraph App Owner')
+       RETURNING id`,
+      [
+        `fleetgraph-owner-${testRunId}@ship.local`,
+        await bcrypt.hash('password', 10),
+      ]
+    );
+    const ownerId = owner.rows[0].id;
+    await pool.query<never>(
+      `INSERT INTO workspace_memberships (workspace_id, user_id, role)
+       VALUES ($1, $2, 'admin')`,
+      [workspaceId, ownerId]
+    );
+    await pool.query<never>(
+      `DELETE FROM oauth_apps
+       WHERE client_id = $1`,
+      [clientId]
+    );
+    await pool.query<never>(
+      `INSERT INTO oauth_apps (
+         workspace_id, owner_user_id, name, client_id, client_secret_hash,
+         client_type, redirect_uris, requested_scopes
+       )
+       VALUES ($1, $2, 'FleetGraph Agent', $3, $4, 'confidential', $5, $6)`,
+      [
+        workspaceId,
+        ownerId,
+        clientId,
+        await bcrypt.hash('fleetgraph-secret', 10),
+        ['https://ship.local/fleetgraph-agent/oauth-placeholder'],
+        FLEETGRAPH_AGENT_PUBLIC_API_SCOPES,
+      ]
+    );
+
+    const oldToken = await createFleetGraphPublicApiToken({
+      workspaceId,
+      userId,
+      scopes: ['issues:read'],
+    });
+    await pool.query<never>(
+      `DELETE FROM users
+       WHERE id = $1`,
+      [ownerId]
+    );
+    const deletedToken = await pool.query(
+      `SELECT id
+       FROM oauth_access_tokens
+       WHERE token_hash = $1`,
+      [hashOAuthToken(oldToken)]
+    );
+    expect(deletedToken.rowCount).toBe(0);
+
+    await createFleetGraphPublicApiToken({
+      workspaceId,
+      userId,
+      scopes: ['issues:read'],
+    });
+
+    const ship = new ShipClient({ baseUrl, token: oldToken });
+    await expect(ship.me()).rejects.toMatchObject({
+      code: 'invalid_token',
+      status: 401,
+    } satisfies Partial<ShipApiError>);
   });
 
   async function waitForPublicAuditRow(route: string): Promise<Record<string, unknown>> {

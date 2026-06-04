@@ -517,7 +517,7 @@ router.post('/token', async (req, res, next) => {
         throw invalidGrant('OAuth client is invalid');
       }
 
-      await exchangeDeviceCode(res, parsed);
+      await exchangeDeviceCode(res, parsed, app);
       return;
     }
 
@@ -584,6 +584,7 @@ router.post('/token', async (req, res, next) => {
       }
 
       const tokenPair = await issueTokenPair(client, {
+        oauthAppId: app.id,
         clientId: parsed.client_id,
         issuedClientType: app.client_type,
         userId: code.user_id,
@@ -677,6 +678,7 @@ async function exchangeRefreshToken(
     }
 
     const tokenPair = await issueTokenPair(client, {
+      oauthAppId: app.id,
       clientId: parsed.client_id,
       issuedClientType: refreshToken.issued_client_type,
       userId: refreshToken.user_id,
@@ -716,6 +718,7 @@ async function exchangeRefreshToken(
 async function exchangeDeviceCode(
   res: Response,
   parsed: z.infer<typeof deviceTokenBodySchema>,
+  app: OAuthApp,
 ): Promise<void> {
   const client = await pool.connect();
   try {
@@ -798,6 +801,7 @@ async function exchangeDeviceCode(
     }
 
     const tokenPair = await issueTokenPair(client, {
+      oauthAppId: app.id,
       clientId: parsed.client_id,
       issuedClientType: 'public',
       userId: deviceCode.approved_user_id,
@@ -1297,6 +1301,7 @@ async function membershipExists(
 }
 
 type IssueTokenPairInput = {
+  oauthAppId: string;
   clientId: string;
   issuedClientType: OAuthClientType;
   userId: string;
@@ -1318,12 +1323,13 @@ async function issueTokenPair(
   const refreshToken = generateRefreshToken();
   const accessResult = await client.query<{ id: string }>(
     `INSERT INTO oauth_access_tokens (
-       token_hash, client_id, user_id, workspace_id, scopes, expires_at
+       token_hash, oauth_app_id, client_id, user_id, workspace_id, scopes, expires_at
      )
-     VALUES ($1, $2, $3, $4, $5, $6)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
      RETURNING id`,
     [
       hashOAuthToken(accessToken),
+      input.oauthAppId,
       input.clientId,
       input.userId,
       input.workspaceId,

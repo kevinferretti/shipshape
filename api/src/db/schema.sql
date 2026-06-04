@@ -339,6 +339,7 @@ CREATE TABLE IF NOT EXISTS oauth_authorization_codes (
 CREATE TABLE IF NOT EXISTS oauth_access_tokens (
   id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
   token_hash TEXT NOT NULL UNIQUE,
+  oauth_app_id UUID REFERENCES oauth_apps(id) ON DELETE CASCADE,
   client_id TEXT NOT NULL,
   user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   workspace_id UUID NOT NULL REFERENCES workspaces(id) ON DELETE CASCADE,
@@ -728,6 +729,7 @@ CREATE INDEX IF NOT EXISTS idx_oauth_authorization_requests_consent_user ON oaut
 CREATE INDEX IF NOT EXISTS idx_oauth_authorization_codes_code_hash ON oauth_authorization_codes(code_hash);
 CREATE INDEX IF NOT EXISTS idx_oauth_authorization_codes_expires_at ON oauth_authorization_codes(expires_at);
 CREATE INDEX IF NOT EXISTS idx_oauth_access_tokens_token_hash ON oauth_access_tokens(token_hash);
+CREATE INDEX IF NOT EXISTS idx_oauth_access_tokens_oauth_app_id ON oauth_access_tokens(oauth_app_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_access_tokens_user_workspace ON oauth_access_tokens(user_id, workspace_id);
 CREATE INDEX IF NOT EXISTS idx_oauth_access_tokens_expires_at ON oauth_access_tokens(expires_at);
 CREATE INDEX IF NOT EXISTS idx_public_api_audit_logs_client_created ON public_api_audit_logs(client_id, created_at DESC);

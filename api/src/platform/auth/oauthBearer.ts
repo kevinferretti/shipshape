@@ -49,7 +49,10 @@ export async function oauthBearerMiddleware(
          w.name AS workspace_name,
          wm.role AS workspace_role
        FROM oauth_access_tokens t
-       JOIN oauth_apps a ON a.client_id = t.client_id
+       JOIN oauth_apps a ON (
+         (t.oauth_app_id IS NOT NULL AND a.id = t.oauth_app_id AND a.client_id = t.client_id)
+         OR (t.oauth_app_id IS NULL AND a.client_id = t.client_id)
+       )
        JOIN users u ON u.id = t.user_id
        JOIN workspaces w ON w.id = t.workspace_id
        LEFT JOIN workspace_memberships wm
