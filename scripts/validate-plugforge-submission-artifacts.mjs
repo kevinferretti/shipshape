@@ -15,9 +15,11 @@ const requiredText = new Map([
   [
     "docs/plugforge-submission/README.md",
     [
-      "close the final submission artifact gap",
+      "runbook and checklist preparation only",
+      "artifact gap",
       "Until these links exist, PRD 40/42 remains open.",
       "Do not mark issue #63 or PRD 40/42 resolved based only on this packet.",
+      "not as closing issue #63.",
       "Demo video URL: [DEMO_VIDEO_URL]",
       "Webhook terminal evidence URL: [WEBHOOK_EVIDENCE_URL]",
     ],

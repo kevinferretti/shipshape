@@ -1,15 +1,17 @@
 # Plugforge Submission Evidence Intake
 
-This packet holds the repo-owned intake material for PRD 40/42. It does not
-close the final submission artifact gap by itself: the accepted evidence is a
-real 3-5 minute demo video, a published social post, and a terminal
-screenshot/artifact from the submitted commit showing `ship webhooks tail`
-receiving a verified signed event.
+This packet holds the repo-owned intake material for PRD 40/42. Its scope is
+runbook and checklist preparation only. It does not close the final submission
+artifact gap by itself: the accepted evidence is a real 3-5 minute demo video,
+a published social post, and a terminal screenshot/artifact from the submitted
+commit showing `ship webhooks tail` receiving a verified signed event.
 
 The files here define how to capture those artifacts without committing secrets
 or substituting stale evidence.
 
-Do not mark issue #63 or PRD 40/42 resolved based only on this packet.
+Do not mark issue #63 or PRD 40/42 resolved based only on this packet. A merge
+request that only adds this packet should be described as preparing the
+operator submission runbook for issue #63, not as closing issue #63.
 
 | Artifact                           | Path                                                           | Status                               | Review note                                                                                                                                             |
 | ---------------------------------- | -------------------------------------------------------------- | ------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -42,4 +44,16 @@ Published social post URL: [SOCIAL_POST_URL]
 Webhook terminal evidence URL: [WEBHOOK_EVIDENCE_URL]
 Current TTFE artifact URL: [TTFE_ARTIFACT_URL]
 Submitted commit: [COMMIT_SHA]
+```
+
+## GitLab Scope Correction
+
+If this packet is merged before the external evidence links exist, use this
+scope wording for the merge request or work item update:
+
+```text
+Prepares the Plugforge PRD 40/42 operator submission runbook for issue #63.
+Issue #63 remains open until the final 3-5 minute demo video, published social
+post tagging @GauntletAI, and verified webhook-arrival terminal evidence are
+captured and linked.
 ```
