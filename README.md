@@ -212,6 +212,7 @@ an isolated migrated test database:
 ```bash
 pnpm drill oauth-refresh-rotation
 pnpm drill webhook-replay-idempotency
+SKIP_API_TEST_DB_SETUP=1 sh -c 'cd api && ../node_modules/.bin/vitest run --config vitest.config.ts src/services/documents.test.ts'
 ```
 
 The refresh drill mints a token through the real Device Authorization Grant,
@@ -219,7 +220,9 @@ rotates it through `/oauth/token`, verifies original-token reuse returns
 `invalid_grant`, and confirms the refresh-token family is revoked. The webhook
 replay drill creates a public webhook subscription, triggers `document.created`,
 replays the delivery through `/api/v1/webhooks/deliveries/:id/replay`, and
-proves the subscriber sees the replay as the same `Ship-Idempotency-Key`.
+proves the subscriber sees the replay as the same `Ship-Idempotency-Key`. The
+document service test covers the experimental in-process `document.beforeCreate`
+plugin runtime and verifies a capped plugin hook mutates the inserted document.
 
 ---
 

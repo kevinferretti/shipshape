@@ -461,13 +461,14 @@ async function runWebhookReplayIdempotencyDrill() {
     ));
 
     const firstDelivery = await receiver.waitForDeliveries(1, 10_000);
-    const deliveryRows = await timed('list webhook deliveries through public API', () => (
-      publicApiRequest(baseUrl, tokenSet.access_token, '/api/v1/webhooks/deliveries?event_type=document.created&limit=10')
+    const delivery = await timed('wait for webhook delivery to become replayable', () => (
+      waitForReplayableDelivery({
+        baseUrl,
+        token: tokenSet.access_token,
+        subscriptionId: subscription.id,
+        timeoutMs: 10_000,
+      })
     ));
-    const delivery = deliveryRows.find((row) => row.webhook_subscription_id === subscription.id);
-    if (!delivery) {
-      throw new Error('No webhook delivery row found for replay idempotency drill');
-    }
 
     replayResult = await timed('replay webhook delivery through public API', () => (
       publicApiRequest(baseUrl, tokenSet.access_token, `/api/v1/webhooks/deliveries/${encodeURIComponent(delivery.id)}/replay`, {
@@ -638,6 +639,29 @@ async function publicApiRequest(baseUrl, token, path, options = {}) {
     throw new Error(`Public API request ${path} failed with HTTP ${response.status}: ${JSON.stringify(body)}`);
   }
   return body.data ?? body;
+}
+
+async function waitForReplayableDelivery({ baseUrl, token, subscriptionId, timeoutMs }) {
+  const deadline = Date.now() + timeoutMs;
+  let lastStatus = 'missing';
+
+  while (Date.now() < deadline) {
+    const deliveryRows = await publicApiRequest(
+      baseUrl,
+      token,
+      '/api/v1/webhooks/deliveries?event_type=document.created&limit=10'
+    );
+    const delivery = deliveryRows.find((row) => row.webhook_subscription_id === subscriptionId);
+    if (delivery) {
+      lastStatus = delivery.status;
+      if (delivery.status !== 'pending') {
+        return delivery;
+      }
+    }
+    await delay(100);
+  }
+
+  throw new Error(`Timed out waiting for webhook delivery to become replayable; last status was ${lastStatus}`);
 }
 
 async function parseJsonResponse(response) {

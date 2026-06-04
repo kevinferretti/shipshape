@@ -5,6 +5,7 @@ import { isWorkspaceAdmin } from '../middleware/visibility.js';
 import { inProcessEventBus } from '../platform/events/InProcessEventBus.js';
 import type { IEventBus } from '../platform/events/IEventBus.js';
 import type { DocumentCreatedEvent, PlatformEvent } from '../platform/events/EventRegistry.js';
+import { documentPluginRuntime } from '../platform/plugins/InProcessPluginRuntime.js';
 
 export type DocumentVisibility = 'private' | 'workspace';
 
@@ -131,13 +132,14 @@ export class DocumentService {
   }
 
   static async createDocument(input: CreateDocumentInput): Promise<any> {
+    const createInput = await documentPluginRuntime.runDocumentBeforeCreate(input);
     const client = await pool.connect();
     let committed = false;
     let document: any;
 
     try {
       await client.query<never>('BEGIN');
-      document = await this.createDocumentWithClient(client, input);
+      document = await this.createDocumentWithClient(client, createInput);
       await client.query<never>('COMMIT');
       committed = true;
     } catch (err) {

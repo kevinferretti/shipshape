@@ -324,11 +324,11 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 - GitHub integration: absent.
 - Refresh-token rotation drill: `pnpm drill oauth-refresh-rotation` mints a token through Device Authorization Grant, rotates it through `/oauth/token`, rejects original-token reuse with `invalid_grant`, and verifies family revocation.
 - Idempotency-Key end-to-end: `pnpm drill webhook-replay-idempotency` creates a public webhook subscription, triggers a delivery, replays it through public API, and proves the subscriber observes the same `Ship-Idempotency-Key` as a duplicate.
-- In-process plugin runtime: absent.
+- In-process plugin runtime: experimental proof present. `api/src/platform/plugins/InProcessPluginRuntime.ts` runs registered `document.beforeCreate` hooks in a capped worker-thread isolate before document inserts; `api/src/services/documents.test.ts` verifies the hook mutates the inserted document.
 
-**Gap:** The repository now has five named PRD-listed flows with runnable proof paths, documented in `docs/plugforge-mvp-evidence.md`. Optional Slack, GitHub, and in-process plugin integrations remain absent and should not be claimed.
+**Gap:** The repository now has five named PRD-listed flows with runnable proof paths, documented in `docs/plugforge-mvp-evidence.md`. Slack and GitHub integrations remain absent and should not be claimed.
 
-**Needed:** Keep the five-flow evidence table current as drills evolve. Implement Slack or GitHub only if a later issue selects external-service integrations beyond the five-flow proof.
+**Needed:** Keep the five-flow evidence table current as drills evolve. Harden the experimental plugin runtime or implement Slack/GitHub only if a later issue selects those flows beyond the five-flow proof.
 
 ### 30. Browser SDK demo is partial
 
