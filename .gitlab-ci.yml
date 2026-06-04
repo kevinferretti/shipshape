@@ -16,6 +16,9 @@ variables:
   VERIFY_PRD_PERFORMANCE_ENABLED:
     value: "false"
     description: "Set to true to run the full PRD performance audit job."
+  PLUGFORGE_LIVE_EVIDENCE_ENABLED:
+    value: "false"
+    description: "Set to true to require full Plugforge live deployment evidence with grader OAuth smoke inputs."
   VERIFY_PLAYWRIGHT_REGRESSION_ENABLED:
     value: "false"
     description: "Set to true to run the full Playwright E2E regression job."
@@ -1039,12 +1042,14 @@ deploy:ovh:
 smoke:ovh:
   stage: smoke
   image:
-    name: curlimages/curl:8.11.1
-    entrypoint: [""]
+    name: node:20-alpine
   extends: .ovh_cd_rules
   needs:
     - deploy:ovh
+  before_script:
+    - apk add --no-cache curl
   script:
+    - mkdir -p artifacts
     - test -n "$OVH_APP_URL"
     - test -n "$OVH_AUDIT_URL"
     - health_json="$(curl --fail --silent --show-error --retry 12 --retry-delay 10 "$OVH_APP_URL/health")"; printf '%s\n' "$health_json"; printf '%s' "$health_json" | grep -F "\"commit\":\"$CI_COMMIT_SHA\""
@@ -1067,6 +1072,69 @@ smoke:ovh:
       test -n "$main_js"
       curl --fail --silent --show-error --retry 6 --retry-delay 10 "$OVH_APP_URL$main_js" | grep -F "DeveloperPortalPage"
     - curl --fail --silent --show-error --retry 12 --retry-delay 10 "$OVH_AUDIT_URL/audit-api/health"
+    - SHIP_URL="$OVH_APP_URL" SHIP_EXPECTED_COMMIT="$CI_COMMIT_SHA" node scripts/plugforge-live-evidence.mjs --public-only
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - artifacts/plugforge-live-evidence.json
+      - artifacts/plugforge-live-latency.json
+      - artifacts/plugforge-live-bundle.json
+      - artifacts/plugforge-public-openapi.json
+
+smoke:plugforge_live_evidence:
+  stage: smoke
+  image: node:20-bookworm
+  extends: .ovh_cd_rules
+  needs:
+    - job: deploy:ovh
+    - job: verify:prd_performance
+      artifacts: true
+      optional: true
+    - job: verify:ttfe
+      artifacts: true
+      optional: true
+  rules:
+    - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
+      when: never
+    - if: '$PLUGFORGE_LIVE_EVIDENCE_ENABLED == "true" && $OVH_CD_ENABLED == "true" && $CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_success
+    - if: '$PLUGFORGE_LIVE_EVIDENCE_ENABLED == "true" && $OVH_CD_ENABLED == "true" && $CI_PIPELINE_SOURCE == "web" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_success
+    - when: never
+  before_script:
+    - bash scripts/ci-prepare-pnpm.sh
+    - pnpm install --frozen-lockfile --ignore-scripts
+    - pnpm build:sdk
+  script:
+    - mkdir -p artifacts
+    - test -n "$OVH_APP_URL"
+    - test -n "$SHIP_GRADER_OAUTH_ACCESS_TOKEN"
+    - test -n "$SHIP_GRADER_OAUTH_CLIENT_ID"
+    - test -n "$SHIP_GRADER_OAUTH_REDIRECT_URI"
+    - test -n "$SHIP_GRADER_OAUTH_WORKSPACE_ID"
+    - test "$SHIP_GRADER_OAUTH_FLOW_EVIDENCE" = "authorization-code-pkce"
+    - >
+      SHIP_URL="$OVH_APP_URL"
+      SHIP_EXPECTED_COMMIT="$CI_COMMIT_SHA"
+      SHIP_QUERY_COUNT_EVIDENCE_PATH="audit/artifacts/baseline/latest-database.json"
+      SHIP_AUDIT_TEST_EVIDENCE_PATH="audit/artifacts/baseline/latest-tests.json"
+      SHIP_TTFE_PUBLIC_EVIDENCE_PATH="artifacts/ttfe-drill.json"
+      node scripts/plugforge-live-evidence.mjs
+      --require-auth
+      --require-grader-metadata
+      --require-regression-artifacts
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - artifacts/plugforge-live-evidence.json
+      - artifacts/plugforge-live-latency.json
+      - artifacts/plugforge-live-bundle.json
+      - artifacts/plugforge-public-openapi.json
+      - artifacts/ttfe-drill.json
+      - artifacts/ttfe-drill.log
+      - audit/artifacts/baseline/
 
 audit:manual:
   stage: audit
