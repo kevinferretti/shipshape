@@ -129,7 +129,7 @@ The review job is `allow_failure: true`, so it should not block the MR by itself
 
 The job uses the trusted `scripts/codex-pipeline-autofix-worker.sh` from the MR target branch. The bootstrap MR that first introduces this worker can skip autofix until the script exists on `main`; later MRs do not execute an untrusted source-branch copy of the worker.
 
-When a blocking job fails, the worker fetches failed-job metadata, traces, and artifacts through the GitLab API, stores them under `.codex-pipeline-autofix-evidence/`, and prompts Codex to diagnose and make a scoped fix. The default model profile is:
+When a blocking job fails, the worker fetches failed-job metadata, traces, and artifacts through the GitLab API, stores them under `.codex-pipeline-autofix-evidence/`, and prompts Codex to diagnose and make a scoped fix. The worker refuses to run on MRs that change `.gitlab-ci.yml` or `scripts/codex-*.sh`, and it refuses to commit generated changes to those protected automation controls. The default model profile is:
 
 ```text
 CODEX_PIPELINE_AUTOFIX_MODEL=gpt-5.5

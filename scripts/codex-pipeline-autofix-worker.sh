@@ -116,6 +116,76 @@ cleanup() {
 }
 trap cleanup EXIT
 
+protected_automation_path() {
+  local path="$1"
+  case "$path" in
+    .gitlab-ci.yml | scripts/codex-*.sh)
+      return 0
+      ;;
+    *)
+      return 1
+      ;;
+  esac
+}
+
+protected_automation_paths_from_stdin() {
+  local path
+  while IFS= read -r path; do
+    if protected_automation_path "$path"; then
+      printf '%s\n' "$path"
+    fi
+  done | sort -u
+}
+
+refuse_protected_source_changes() {
+  local protected_paths
+
+  protected_paths="$(
+    git diff --name-only --diff-filter=ACMRT "${base_ref}...HEAD" -- |
+      protected_automation_paths_from_stdin
+  )"
+
+  if [ -z "$protected_paths" ]; then
+    return 0
+  fi
+
+  {
+    printf 'Codex pipeline autofix skipped because this merge request changes protected automation controls.\n\n'
+    printf 'Protected path(s):\n'
+    sed 's/^/- /' <<< "$protected_paths"
+    printf '\nA human needs to review pipeline or Codex control changes before automated pipeline fixups can run.'
+  } > "$note_file"
+  mr_note_file "$note_file"
+  printf 'Refusing to run Codex pipeline autofix for protected automation path(s):\n%s\n' "$protected_paths"
+  exit 0
+}
+
+refuse_protected_worktree_changes() {
+  local protected_paths
+
+  protected_paths="$(
+    {
+      git diff --name-only --diff-filter=ACMRT --
+      git diff --cached --name-only --diff-filter=ACMRT --
+      git ls-files --others --exclude-standard
+    } | protected_automation_paths_from_stdin
+  )"
+
+  if [ -z "$protected_paths" ]; then
+    return 0
+  fi
+
+  {
+    printf 'Codex pipeline autofix stopped because generated changes touched protected automation controls.\n\n'
+    printf 'Protected path(s):\n'
+    sed 's/^/- /' <<< "$protected_paths"
+    printf '\nNo autofix commit was pushed. A human needs to inspect these changes.'
+  } > "$note_file"
+  mr_note_file "$note_file"
+  printf 'Refusing to commit protected automation path(s):\n%s\n' "$protected_paths"
+  exit 1
+}
+
 toml_string() {
   jq -Rn --arg value "$1" '$value | @json'
 }
@@ -693,6 +763,7 @@ git checkout -B "$source_branch" "origin/${source_branch}"
 git config user.name "${GITLAB_USER_NAME:-Codex Pipeline Autofix Worker}"
 git config user.email "${GITLAB_USER_EMAIL:-codex-pipeline-autofix@example.invalid}"
 scrub_git_credentials
+refuse_protected_source_changes
 
 loop_count="$(count_trusted_pipeline_autofix_loops)"
 if [ "$loop_count" -ge "$max_loops" ]; then
@@ -844,6 +915,7 @@ if ! git merge-base --is-ancestor "$starting_source_sha" HEAD; then
 fi
 
 git diff --check
+refuse_protected_worktree_changes
 git add -A
 next_loop="$((loop_count + 1))"
 loop_payload="$(
