@@ -210,6 +210,15 @@ the drill installs SDK and CLI tarballs into a clean temp project, authenticates
 with device flow, creates a webhook subscription, creates a document, and
 verifies the signed webhook received by `ship webhooks tail`.
 
+The Plugforge submission evidence intake packet is in
+[docs/plugforge-submission](docs/plugforge-submission). It contains the 3-5
+minute demo video runbook, social post copy tagging `@GauntletAI`, and the
+webhook-arrival evidence checklist. This packet is runbook preparation only and
+does not close issue #63 or the final submission artifact requirement: final
+public video, post, and terminal artifact links are operator-owned because they
+must be captured from the current TTFE or live deployment run without
+committing secrets.
+
 Focused Plugforge proof drills are also available when `DATABASE_URL` points at
 an isolated migrated test database:
 
