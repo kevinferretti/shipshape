@@ -6,6 +6,8 @@ import { hashOAuthToken } from '../../services/oauth-flow.js';
 import type { PublicAuthContext } from '../scopes/requireScope.js';
 import { mergePublicApiRequestContext } from '../public-api/requestContext.js';
 
+const FLEETGRAPH_AGENT_CLIENT_ID_PREFIX = 'ship_oac_fleetgraph_agent_';
+
 export type PublicAuthenticatedRequest = Request & {
   publicAuth?: PublicAuthContext;
 };
@@ -51,14 +53,18 @@ export async function oauthBearerMiddleware(
        FROM oauth_access_tokens t
        JOIN oauth_apps a ON (
          (t.oauth_app_id IS NOT NULL AND a.id = t.oauth_app_id AND a.client_id = t.client_id)
-         OR (t.oauth_app_id IS NULL AND a.client_id = t.client_id)
+         OR (
+           t.oauth_app_id IS NULL
+           AND LEFT(t.client_id, LENGTH($2)) <> $2
+           AND a.client_id = t.client_id
+         )
        )
        JOIN users u ON u.id = t.user_id
        JOIN workspaces w ON w.id = t.workspace_id
        LEFT JOIN workspace_memberships wm
          ON wm.workspace_id = t.workspace_id AND wm.user_id = t.user_id
        WHERE t.token_hash = $1`,
-      [tokenHash]
+      [tokenHash, FLEETGRAPH_AGENT_CLIENT_ID_PREFIX]
     );
 
     const row = result.rows[0];

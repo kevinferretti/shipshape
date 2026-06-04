@@ -347,17 +347,27 @@ describe('FleetGraph public API action path', () => {
       scopes: ['issues:read'],
     });
     await pool.query<never>(
+      `UPDATE oauth_access_tokens
+       SET oauth_app_id = NULL
+       WHERE token_hash = $1`,
+      [hashOAuthToken(oldToken)]
+    );
+    await pool.query<never>(
       `DELETE FROM users
        WHERE id = $1`,
       [ownerId]
     );
-    const deletedToken = await pool.query(
-      `SELECT id
+    const legacyToken = await pool.query(
+      `SELECT id, oauth_app_id, revoked_at
        FROM oauth_access_tokens
        WHERE token_hash = $1`,
       [hashOAuthToken(oldToken)]
     );
-    expect(deletedToken.rowCount).toBe(0);
+    expect(legacyToken.rowCount).toBe(1);
+    expect(legacyToken.rows[0]).toMatchObject({
+      oauth_app_id: null,
+      revoked_at: null,
+    });
 
     await createFleetGraphPublicApiToken({
       workspaceId,
