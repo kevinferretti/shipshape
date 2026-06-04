@@ -46,54 +46,65 @@ Conversation summary:
 
 ### 1.1 Scale And Load Expectations
 
-The realistic demo load is low but bursty: a grader, a local CLI, a browser demo,
-and the FleetGraph agent may all call the public API at the same time. The
-expected deployed demo rate is tens of public API requests per minute, not
-hundreds per second. The design should still assume each `document.created`
-event can fan out to N deliveries for N matching active subscriptions.
+The realistic demo load is low but bursty: a grader, a local CLI, a browser
+demo, and the FleetGraph agent may all call the public API at the same time.
+The deployed demo budget is 20 public API requests/minute sustained, with a
+short burst ceiling of 80 requests/minute for OAuth redirects, CLI login, and
+document creation. Each `document.created` event can fan out to N deliveries for
+N matching active subscriptions, so the demo target is 10 events/minute and 10
+matching subscriptions/event: 100 delivery attempts/minute before retries.
 
 Seed data should be small and explicit: one read-only grader OAuth app, one
-developer-owned app for the TTFE flow, and a handful of webhook subscriptions.
-The in-process deliverer is acceptable while fanout stays in the low tens of
-subscriptions per workspace. Above that point, the queue-backed deliverer becomes
-the right default because retrying subscribers can otherwise consume API-process
-time and memory.
+developer-owned app for the TTFE flow, one first-party FleetGraph app, and 8-10
+webhook subscriptions split across success, retry, and dead-letter scenarios.
+The in-process deliverer is acceptable through 25 matching subscriptions/event
+while preserving the PRD target of `< 2 s P95` enqueue-to-first-attempt latency.
+At 50 matching subscriptions/event, or sooner if retries share API-process
+memory with request handling and push P95 beyond 2 s, the implementation should
+switch to the queue-backed deliverer path.
 
-Device flow concurrency during demo is expected to be one or two CLI sessions.
-The polling implementation still needs real `slow_down` behavior because device
-flow clients are easy to over-poll in scripts. A correct implementation treats
-the interval as server-controlled and increases client delay when `slow_down` is
-returned.
+Device flow concurrency during demo is expected to be two CLI sessions, with a
+hard test ceiling of five concurrent sessions. The polling implementation still
+needs real `slow_down` behavior because device flow clients are easy to over-poll
+in scripts. A correct implementation treats the interval as server-controlled
+and increases client delay by at least five seconds when `slow_down` is returned.
 
 Delivery-log growth is attempts multiplied by subscriptions multiplied by
-events. At demo scale this is small, but the retention policy should be explicit:
-keep enough history for replay/debugging during review, then prune old successful
-delivery attempts separately from dead-lettered failures. The portal should not
-load unbounded delivery history.
+events. The normal demo case above produces 100 rows/minute. The retry ceiling
+is 10 events/minute x 10 subscriptions x 6 attempts, or 600 rows/minute during a
+fully failing subscriber window. Retain successful delivery attempts for 14 days,
+dead-lettered and failed attempts for 90 days, and cap portal queries to paged
+views of 100 rows. The MVP storage guardrail is 25,000 delivery-log rows per
+workspace before pruning or archival must run.
 
 ### 1.2 Budget And Cost Ceilings
 
 The platform layer has a zero-LLM production budget. Public API calls, OAuth,
 webhooks, SDK, CLI, OpenAPI generation, and portal views must not call an LLM.
-The only LLM cost remains user-initiated FleetGraph agent turns. The rewire is
-verified by comparing agent behavior before and after the public API path:
-roughly the same agent turn count and model usage, with different auth/audit
-pathing.
+The weekly LLM budget for the Epic 7 FleetGraph rewire is USD 25, reserved only
+for user-initiated agent turns during implementation review. The rewire is
+verified with a before/after measurement from the same scripted agent scenario:
+the accepted delta is no more than 10% change in agent turn count, prompt tokens,
+completion tokens, and total model cost while the auth/audit path changes to the
+public API path.
 
 CI cost is concentrated in TTFE, OAuth browser coverage, Playwright regression,
-OpenAPI validation, SDK footprint, and performance audits. The daily ceiling is
-managed by keeping narrow jobs required on every merge request and broader live
-or full-regression evidence behind explicit CI inputs where environment
-dependencies exist.
+OpenAPI validation, SDK footprint, and performance audits. The required daily
+ceiling is 30 CI minutes/day for normal merge-request checks. The broader daily
+ceiling is 90 CI minutes/day when live deployment, TTFE drill, OAuth Playwright,
+and full regression evidence are all refreshed. The enforcement mechanism is to
+keep narrow checks required on every merge request and run environment-dependent
+or full-regression evidence through explicit CI inputs.
 
 The SDK footprint budget is production install gzip size under 250 KB. It should
 be enforced by building, packing, installing into a fresh consumer project, and
 measuring production dependencies rather than measuring workspace symlinks.
 
-Webhook runaway cost is capped by retry limits, dead-lettering after the
-configured failed attempts, per-token/app rate limits, per-subscription active
-flags, bounded response excerpts, and retention pruning. A subscriber returning
-5xx forever should produce a finite number of attempts and then require explicit
+Webhook runaway cost is capped at six attempts per event/subscription, 25,000
+delivery-log rows per workspace before pruning/archival, bounded response
+excerpts, per-token/app rate limits, per-subscription active flags, and
+dead-lettering after configured failed attempts. A subscriber returning 5xx
+forever should produce a finite number of attempts and then require explicit
 operator replay.
 
 ### 1.3 Timeline And Scope Reality
@@ -112,6 +123,19 @@ The portal kill criterion is a working app/subscription/delivery self-service
 surface. If time is constrained, a read-only delivery-log viewer with replay is
 the minimum viable portal after app registration and secret rotation. Rich
 filters, virtualized lists, and audit dashboards can follow.
+
+The honest implementation budget is six focused hours/day. The day-by-day plan
+against that budget is:
+
+| Day | Hours | Scope                                                                                                                    |
+| --- | ----: | ------------------------------------------------------------------------------------------------------------------------ |
+| 1   |     6 | Finalize route metadata, OAuth data model, app registration, secret hashing, and PKCE authorization-code flow.           |
+| 2   |     6 | Add token exchange, refresh rotation/reuse detection, Device Authorization Grant, and protocol-contract tests.           |
+| 3   |     6 | Build `/api/v1` documents, OpenAPI generation/static diff, public error shape, pagination, and grader app preparation.   |
+| 4   |     6 | Implement webhook subscriptions, HMAC signing, retry/dead-letter behavior, delivery logs, and deterministic retry tests. |
+| 5   |     6 | Ship SDK and CLI TTFE path, packed install drill, footprint check, and webhook verification helper.                      |
+| 6   |     6 | Build portal MVP for apps, secrets, subscriptions, delivery logs, replay, and redacted payload display.                  |
+| 7   |     6 | Rewire FleetGraph through the public API path, collect audit proof, run deployment evidence, and update final ledgers.   |
 
 ### 1.4 Security And Data Sensitivity
 

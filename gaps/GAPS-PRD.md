@@ -408,15 +408,15 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **Needed:** Write the Plugforge-specific `docs/architecture.md` with the required sections and diagrams.
 
-### 37. Plugforge Pre-Search is not complete
+### 37. Plugforge Pre-Search is complete
 
 **PRD expectation:** Complete all Pre-Search phases and attach/save the AI conversation artifact.
 
-**Current evidence:** `PRESEARCH.md` is FleetGraph-oriented, not Plugforge platform/OAuth/webhook/SDK pre-search. `docs/discovery-writeup.md` covers existing Ship architecture discoveries, not the Plugforge checklist.
+**Current evidence:** `PRESEARCH.md` is now Plugforge-oriented and answers the PRD pre-search checklist for constraints, OAuth choices, public API shape, webhook reliability, SDK design, portal/self-service, agent-as-citizen, security/failure modes, testing, CI, deployment, and observability. It includes the saved AI conversation artifact summary required for final submission. `docs/plugforge-mvp-evidence.md` links this artifact from the final evidence ledger.
 
-**Gap:** The required Plugforge pre-search checklist is not answered.
+**Gap:** Closed by the Plugforge pre-search artifact and evidence linkage.
 
-**Needed:** Create a Plugforge pre-search doc covering constraints, OAuth choices, public API shape, webhook reliability, SDK design, portal/self-service, agent-as-citizen, security/failure modes, testing, CI, deployment, and observability.
+**Needed:** No further PRD 37 action. Preserve this entry as historical tracking until the gap ledger is regenerated or archived.
 
 ### 38. AI cost analysis is incomplete for this PRD
 
