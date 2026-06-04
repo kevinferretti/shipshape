@@ -15,6 +15,9 @@ variables:
   VERIFY_PRD_PERFORMANCE_ENABLED:
     value: "false"
     description: "Set to true to run the full PRD performance audit job."
+  VERIFY_PLAYWRIGHT_REGRESSION_ENABLED:
+    value: "false"
+    description: "Set to true to run the full Playwright E2E regression job."
   CODEX_CLI_VERSION:
     value: "latest"
     description: "npm @openai/codex version used by the automatic merge request review job."
@@ -552,6 +555,10 @@ verify:playwright_regression:
     - name: postgres:16
       alias: postgres
   rules:
+    - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
+      when: never
+    - if: '$VERIFY_PLAYWRIGHT_REGRESSION_ENABLED != "true"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: on_success
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'

@@ -262,7 +262,7 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **PRD expectation:** Existing Playwright regression suite passes on main.
 
-**Current evidence:** `.gitlab-ci.yml` includes `verify:playwright_regression` for the full `pnpm test:e2e` suite with retained Playwright artifacts, and `verify:prd_performance` runs a bounded critical-flow Playwright scope. The evidence ledger records that this issue worker could not complete the full suite because Corepack package-manager bootstrap needs network access and Docker is not installed, so there is not yet a passing full-suite artifact for current HEAD.
+**Current evidence:** `.gitlab-ci.yml` includes the opt-in `verify:playwright_regression` job for the full `pnpm test:e2e` suite with retained Playwright artifacts, and `verify:prd_performance` can run a bounded critical-flow Playwright scope when enabled. The evidence ledger records that this issue worker could not complete the full suite because Corepack package-manager bootstrap needs network access and Docker is not installed, so there is not yet a passing full-suite artifact for current HEAD.
 
 **Gap:** Full regression health is not established by a passing current-HEAD artifact.
 
