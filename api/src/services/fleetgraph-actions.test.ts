@@ -65,6 +65,7 @@ describe('FleetGraph action proposals', () => {
   const issueId = '00000000-0000-4000-8000-000000000005';
   const approverId = '00000000-0000-4000-8000-000000000006';
   const assigneeId = '00000000-0000-4000-8000-000000000007';
+  const oauthAppId = '00000000-0000-4000-8000-000000000008';
   const previousEnv = {
     FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED: process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED,
     FLEETGRAPH_PUBLIC_API_BASE_URL: process.env.FLEETGRAPH_PUBLIC_API_BASE_URL,
@@ -167,7 +168,7 @@ describe('FleetGraph action proposals', () => {
       vi.mocked(pool.connect)
         .mockResolvedValueOnce(reserveClient as never)
         .mockResolvedValueOnce(executeClient as never);
-      vi.mocked(pool.query).mockResolvedValue({ rows: [] } as never);
+      mockFleetGraphPublicApiTokenQueries();
       sdkMocks.assignIssue.mockResolvedValue({
         id: issueId,
         title: 'Assigned issue',
@@ -260,7 +261,7 @@ describe('FleetGraph action proposals', () => {
     vi.mocked(pool.connect)
       .mockResolvedValueOnce(reserveClient as never)
       .mockResolvedValueOnce(executeClient as never);
-    vi.mocked(pool.query).mockResolvedValue({ rows: [] } as never);
+    mockFleetGraphPublicApiTokenQueries();
     sdkMocks.assignIssue.mockResolvedValue({
       id: issueId,
       title: 'Assigned issue',
@@ -307,10 +308,7 @@ describe('FleetGraph action proposals', () => {
       .mockResolvedValueOnce(reserveClient as never)
       .mockResolvedValueOnce(failingExecuteClient as never)
       .mockResolvedValueOnce(retryExecuteClient as never);
-    vi.mocked(pool.query)
-      .mockResolvedValueOnce({ rows: [] } as never)
-      .mockResolvedValueOnce({ rows: [] } as never)
-      .mockResolvedValueOnce({ rows: [{ exists: 1 }] } as never);
+    mockFleetGraphPublicApiTokenQueries({ rows: [{ exists: 1 }] });
     sdkMocks.assignIssue.mockResolvedValue({
       id: issueId,
       title: 'Assigned issue',
@@ -350,10 +348,7 @@ describe('FleetGraph action proposals', () => {
     vi.mocked(pool.connect)
       .mockResolvedValueOnce(reserveClient as never)
       .mockResolvedValueOnce(executeClient as never);
-    vi.mocked(pool.query)
-      .mockResolvedValueOnce({ rows: [] } as never)
-      .mockResolvedValueOnce({ rows: [] } as never)
-      .mockResolvedValueOnce({ rows: [{ exists: 1 }] } as never);
+    mockFleetGraphPublicApiTokenQueries({ rows: [{ exists: 1 }] });
     sdkMocks.assignIssue.mockRejectedValue(new sdkMocks.ShipApiError({
       code: 'validation_failed',
       message: 'Issue already has an assignee',
@@ -409,6 +404,16 @@ describe('FleetGraph action proposals', () => {
       updated_at: new Date('2026-05-28T12:00:00Z'),
       ...overrides,
     };
+  }
+
+  function mockFleetGraphPublicApiTokenQueries(...afterTokenResults: Array<{ rows: unknown[] }>) {
+    vi.mocked(pool.query)
+      .mockResolvedValueOnce({ rows: [{ id: oauthAppId }] } as never)
+      .mockResolvedValueOnce({ rows: [] } as never);
+
+    for (const result of afterTokenResults) {
+      vi.mocked(pool.query).mockResolvedValueOnce(result as never);
+    }
   }
 });
 

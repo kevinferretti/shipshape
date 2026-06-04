@@ -723,6 +723,8 @@ pnpm dev
 
 Ship integrates with agentic coding tools for AI-assisted development workflows. See [Ship Agent Integration Guide](./ship-agent-integration.md) for shared MCP/API setup and [Ship + Claude CLI Integration Guide](./ship-claude-cli-integration.md) for Claude-specific slash-command workflows.
 
+FleetGraph, Ship's built-in first-party agent, uses the public API as a platform citizen after token issuance: SDK calls, `/api/v1` routes, OAuth bearer middleware, scope checks, rate limits, and public audit all match external-client handling. Its token issuance is a documented first-party minting exception rather than Authorization Code, Device Grant, or Client Credentials. Minted access tokens are user-attributed, expire after five minutes, do not receive refresh tokens, and are invalidated by token revocation, FleetGraph OAuth app revocation, workspace membership loss, workspace deletion, or FleetGraph OAuth app owner deletion.
+
 ### Key Integration Points
 
 | API Endpoint | Purpose | Agent Workflow |

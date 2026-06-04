@@ -400,9 +400,9 @@ router.post('/:id/dogfood-token', async (req: Request, res: Response): Promise<v
     const scopes = ['webhooks:manage'];
 
     await pool.query<never>(
-      `INSERT INTO oauth_access_tokens (token_hash, client_id, user_id, workspace_id, scopes, expires_at)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [hashOAuthToken(accessToken), app.client_id, req.userId, req.workspaceId, scopes, expiresAt]
+      `INSERT INTO oauth_access_tokens (token_hash, oauth_app_id, client_id, user_id, workspace_id, scopes, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      [hashOAuthToken(accessToken), app.id, app.client_id, req.userId, req.workspaceId, scopes, expiresAt]
     );
 
     await logAuditEvent({
