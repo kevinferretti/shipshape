@@ -68,16 +68,17 @@ traffic.
 
 | Tier | API requests/day | Webhook deliveries/day | Agent LLM calls/day | Retained delivery log | Retained audit log | Est. egress/month | Est. platform + agent cost/month |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 users | 20,000 | 5,000 | 50 | 0.75 GB | 0.18 GB | 0.50 GB | `$2-$8` |
-| 1,000 users | 200,000 | 50,000 | 500 | 7.50 GB | 1.80 GB | 4.95 GB | `$15-$50` |
-| 10,000 users | 2,000,000 | 500,000 | 5,000 | 75.00 GB | 18.00 GB | 49.50 GB | `$80-$250` |
-| 100,000 users | 20,000,000 | 5,000,000 | 50,000 | 750.00 GB | 180.00 GB | 495.00 GB | `$500-$1,500` |
+| 100 users | 20,000 | 5,000 | 5 | 0.75 GB | 1.80 GB | 0.50 GB | `$2-$8` |
+| 1,000 users | 200,000 | 50,000 | 50 | 7.50 GB | 18.00 GB | 4.95 GB | `$15-$50` |
+| 10,000 users | 2,000,000 | 500,000 | 500 | 75.00 GB | 180.00 GB | 49.50 GB | `$80-$250` |
+| 100,000 users | 20,000,000 | 5,000,000 | 5,000 | 750.00 GB | 1,800.00 GB | 495.00 GB | `$500-$1,500` |
 
 ### Projection Notes
 
 - The estimated monthly cost range intentionally follows the PRD projection
   bands. It includes application compute, queueing, database/storage growth,
   webhook egress, and agent-attributable LLM usage.
+- Agent LLM calls are calculated as `users * 1% active agent rate * 5 turns`.
 - Delivery-log storage is calculated as `deliveries/day * 30 days * 5 KB`.
 - Audit-log storage is calculated as `API requests/day * 90 days * 1 KB`.
 - Egress is calculated as `deliveries/day * 30 days * 3 KB * 1.10` to include
