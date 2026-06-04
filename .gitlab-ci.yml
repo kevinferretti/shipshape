@@ -4,6 +4,7 @@ stages:
   - deploy
   - smoke
   - audit
+  - triage
 
 variables:
   CODEX_REVIEW_ENABLED:
@@ -48,6 +49,21 @@ variables:
   CODEX_REVIEW_FIXUP_MODEL:
     value: ""
     description: "Optional Codex model override for the review feedback fixup job. Leave empty to use the Codex CLI default."
+  CODEX_PIPELINE_AUTOFIX_ENABLED:
+    value: "true"
+    description: "Set to true to let Codex push same-project MR fixups when blocking pipeline jobs fail."
+  CODEX_PIPELINE_AUTOFIX_MAX_LOOPS:
+    value: "2"
+    description: "Maximum number of Codex pipeline autofix commits per merge request branch before handing back to humans."
+  CODEX_PIPELINE_AUTOFIX_MODEL:
+    value: "gpt-5.5"
+    description: "Codex model used by the failed-pipeline autofix job."
+  CODEX_PIPELINE_AUTOFIX_REASONING_EFFORT:
+    value: "xhigh"
+    description: "Reasoning effort passed to the failed-pipeline autofix job when supported by the selected model."
+  CODEX_PIPELINE_AUTOFIX_MAX_COMMENT_CHARS:
+    value: "60000"
+    description: "Maximum size of the GitLab merge request note posted by the failed-pipeline autofix job."
   CODEX_WORKFLOW_SIGNING_KEY:
     value: ""
     description: "Optional stable secret for signing Codex issue/review workflow markers. Falls back to CODEX_GITLAB_TOKEN when empty."
@@ -324,6 +340,41 @@ codex_review_feedback:merge_request:
     - |
       trusted_worker="$(mktemp)"
       git show "origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:scripts/codex-mr-feedback-worker.sh" > "$trusted_worker"
+      chmod 700 "$trusted_worker"
+      bash "$trusted_worker"
+
+codex_pipeline_autofix:merge_request:
+  stage: triage
+  image: node:20-bookworm
+  timeout: 4h
+  tags:
+    - shipshape-codex-auth
+  resource_group: codex-pipeline-autofix
+  rules:
+    - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_SOURCE_PROJECT_ID != $CI_PROJECT_ID'
+      when: never
+    - if: '$CODEX_AUTH_POOL_RUNNER_ENABLED == "true" && $CODEX_PIPELINE_AUTOFIX_ENABLED == "true" && $CI_PIPELINE_SOURCE == "merge_request_event" && $CI_MERGE_REQUEST_TARGET_BRANCH_NAME == "main"'
+      when: on_failure
+    - when: never
+  variables:
+    GIT_DEPTH: "0"
+  before_script:
+    - apt-get update
+    - apt-get install -y curl git jq unzip util-linux
+    - export PLAYWRIGHT_BROWSERS_PATH="${CI_PROJECT_DIR}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}"
+    - npx -y -p "@playwright/mcp@${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}" playwright install --with-deps chromium
+    - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
+  script:
+    - |
+      git fetch --no-tags origin "+refs/heads/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:refs/remotes/origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}"
+    - |
+      trusted_worker="$(mktemp)"
+      if ! git show "origin/${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}:scripts/codex-pipeline-autofix-worker.sh" > "$trusted_worker"; then
+        echo "Trusted pipeline autofix worker is not present on ${CI_MERGE_REQUEST_TARGET_BRANCH_NAME}; skipping bootstrap pipeline autofix."
+        exit 0
+      fi
       chmod 700 "$trusted_worker"
       bash "$trusted_worker"
 
