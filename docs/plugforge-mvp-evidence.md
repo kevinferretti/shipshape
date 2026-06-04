@@ -115,10 +115,18 @@ runtime paths.
 | Webhook replay idempotency subscriber proof | PRD webhook replay/idempotency expectation: replay preserves `Idempotency-Key` so subscribers can dedupe. | `DATABASE_URL=postgresql://localhost:5432/ship_test SHIP_TTFE_EVIDENCE_PATH=artifacts/webhook-replay-idempotency.json pnpm drill webhook-replay-idempotency` | `scripts/drill.mjs` standalone drill; `api/src/routes/v1/public-webhooks.test.ts` covers replay key preservation. | Complete proof command added; creates a public webhook subscription, triggers `document.created`, replays the delivery through public API, and proves the receiver observes the same `Ship-Idempotency-Key` as a duplicate. |
 | Experimental in-process plugin runtime | PRD stretch flow: one `document.beforeCreate` hook with hard CPU/memory caps. | `SKIP_API_TEST_DB_SETUP=1 sh -c 'cd api && ../node_modules/.bin/vitest run --config vitest.config.ts src/services/documents.test.ts'` | `api/src/platform/plugins/InProcessPluginRuntime.ts`, `api/src/services/documents.ts`, `api/src/services/documents.test.ts` | Complete as an experimental in-process runtime proof; document creation executes registered `document.beforeCreate` plugins in a capped worker-thread isolate before the database insert. |
 
-Not selected for issue #52: Slack and GitHub remain absent integrations. The
-five-flow claim above is therefore intentionally based on PRD-listed OAuth,
-CLI, browser demo, webhook, and plugin-runtime flows with proof artifacts, not
-on optional external-service integrations that have not been implemented.
+Issue #54 adds runnable Slack and GitHub integration examples under
+[`integrations/plugforge-examples`](../integrations/plugforge-examples). They
+are not required for the five-flow claim from issue #52, but they close the
+separate PRD gap for concrete external-service examples:
+
+| Integration | Runnable proof | Real behavior exercised | Current status |
+| --- | --- | --- | --- |
+| Slack bridge | `pnpm --filter @ship/plugforge-examples test`; live smoke uses `pnpm --filter @ship/plugforge-examples slack:install-url`, `slack:exchange-code`, and `slack:listen` with Slack/Ship secrets in environment variables. | Slack OAuth install URL, Slack `oauth.v2.access`, Ship `/api/v1/webhooks` creation through `ShipClient.webhooks.create()`, SDK `verifyWebhook()` signature verification, and Slack `chat.postMessage`. | Complete as a runnable example; live message delivery requires a Slack app, bot token, channel id, Ship OAuth token with `webhooks:manage`, and a public callback URL. |
+| GitHub PR link bridge | `pnpm --filter @ship/plugforge-examples test`; live smoke uses `pnpm --filter @ship/plugforge-examples github:listen` behind a public callback URL configured on a GitHub App pull request webhook. | GitHub `X-Hub-Signature-256` verification, `pull_request` webhook parsing, `SHIP-ISSUE:<id>` marker extraction, public `ShipClient.issues.get()`/`update()`, optional GitHub App installation token exchange, and optional PR comment through GitHub REST API. | Complete as a runnable example; live PR comment requires GitHub App id/private key/installation id, webhook secret, Ship OAuth token with `issues:write`, and a PR containing a Ship issue marker. |
+
+OAuth secrets, Slack bot tokens, GitHub webhook secrets/private keys, Ship bearer
+tokens, and live callback URLs are intentionally kept out of committed artifacts.
 
 ## Required Live Evidence
 

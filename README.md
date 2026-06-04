@@ -224,6 +224,14 @@ proves the subscriber sees the replay as the same `Ship-Idempotency-Key`. The
 document service test covers the experimental in-process `document.beforeCreate`
 plugin runtime and verifies a capped plugin hook mutates the inserted document.
 
+Slack and GitHub integration proof examples live in
+[integrations/plugforge-examples](integrations/plugforge-examples). The Slack
+flow creates a real public Ship webhook subscription, verifies signed Ship
+webhooks with the SDK helper, and posts to Slack via OAuth/Web API credentials.
+The GitHub flow verifies GitHub App pull request webhooks, links PRs to Ship
+issues through `ShipClient.issues`, and can comment back on the PR with a
+GitHub App installation token.
+
 ---
 
 ## Technical Details
