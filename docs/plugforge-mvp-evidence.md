@@ -25,6 +25,16 @@ Recorded at: `2026-06-02T05:16:11Z`
 | Safe credential handoff                   | Grader credential output requires `GRADER_OAUTH_OUTPUT_PATH`; stdout contains only non-secret metadata, and the secret file is forced to mode `0600`.                                           | Recorded |
 | Existing audit harness artifact locations | Baseline and category artifacts are under `audit/artifacts/`; FleetGraph deployment artifacts are under `api/artifacts/`.                                                                       | Recorded |
 
+## Plugforge Pre-Search Evidence
+
+Recorded at: `2026-06-04T16:02:56Z`
+
+| Requirement | Evidence | Result |
+| --- | --- | --- |
+| Pre-search checklist completed | [`PRESEARCH.md`](../PRESEARCH.md) now answers all Plugforge PRD pre-search phases: constraints, architecture discovery, and post-stack refinement. | Recorded |
+| AI conversation artifact saved | [`PRESEARCH.md`](../PRESEARCH.md) includes a saved AI conversation artifact summary with prompt, context, key questions, decisions, and tradeoffs. | Recorded |
+| Final evidence linkage | This ledger links the pre-search artifact alongside the PRD, gap analysis, and discovery write-up. | Recorded |
+
 ## CI Review Loop Verification
 
 These commands were run in the review sandbox on `2026-06-02`.
