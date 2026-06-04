@@ -3,6 +3,7 @@ import request from 'supertest';
 import crypto from 'crypto';
 import { createApp } from '../app.js';
 import { pool } from '../db/client.js';
+import { scopeRegistry } from '../platform/scopes/ScopeRegistry.js';
 import { hashOAuthClientSecret } from '../services/oauth-apps.js';
 import { hashOAuthToken } from '../services/oauth-flow.js';
 
@@ -152,6 +153,25 @@ describe('Developer OAuth apps API', () => {
     expect(response.body.data.apps.length).toBeGreaterThan(0);
     expect(response.body.data.apps[0]).not.toHaveProperty('client_secret');
     expect(response.body.data.apps[0]).not.toHaveProperty('client_secret_hash');
+  });
+
+  it('lists registry-backed public OAuth scopes for the developer portal', async () => {
+    const response = await request(app)
+      .get('/api/developer/oauth-apps/scopes')
+      .set('Cookie', adminSessionCookie);
+
+    expect(response.status).toBe(200);
+    expect(response.body.success).toBe(true);
+    expect(response.body.data.scopes).toEqual(scopeRegistry.list());
+    expect(response.body.data.scopes.map((scope: { name: string }) => scope.name)).toEqual([
+      'documents:read',
+      'documents:write',
+      'issues:read',
+      'issues:write',
+      'sprints:read',
+      'sprints:write',
+      'webhooks:manage',
+    ]);
   });
 
   it('issues a short-lived dogfood token for app-scoped public webhook operations', async () => {

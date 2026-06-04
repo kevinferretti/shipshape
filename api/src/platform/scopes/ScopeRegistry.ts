@@ -1,66 +1,15 @@
-export type ScopeDefinition = {
-  name: PublicScope;
-  resource: 'documents' | 'issues' | 'sprints' | 'webhooks';
-  action: 'read' | 'write' | 'manage';
-  description: string;
-};
+import {
+  PUBLIC_SCOPE_DEFINITIONS,
+  type PublicScope,
+  type PublicScopeDefinition,
+} from '@ship/shared';
 
-export const PUBLIC_SCOPES = [
-  'documents:read',
-  'documents:write',
-  'issues:read',
-  'issues:write',
-  'sprints:read',
-  'sprints:write',
-  'webhooks:manage',
-] as const;
+export type ScopeDefinition = PublicScopeDefinition;
+export type { PublicScope };
 
-export type PublicScope = typeof PUBLIC_SCOPES[number];
+export const PUBLIC_SCOPES = PUBLIC_SCOPE_DEFINITIONS.map((definition) => definition.name) as PublicScope[];
 
-const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = [
-  {
-    name: 'documents:read',
-    resource: 'documents',
-    action: 'read',
-    description: 'Read workspace-visible public document resources.',
-  },
-  {
-    name: 'documents:write',
-    resource: 'documents',
-    action: 'write',
-    description: 'Create and update public document resources.',
-  },
-  {
-    name: 'issues:read',
-    resource: 'issues',
-    action: 'read',
-    description: 'Read public issue resources.',
-  },
-  {
-    name: 'issues:write',
-    resource: 'issues',
-    action: 'write',
-    description: 'Create and update public issue resources.',
-  },
-  {
-    name: 'sprints:read',
-    resource: 'sprints',
-    action: 'read',
-    description: 'Read public sprint resources.',
-  },
-  {
-    name: 'sprints:write',
-    resource: 'sprints',
-    action: 'write',
-    description: 'Create and update public sprint resources.',
-  },
-  {
-    name: 'webhooks:manage',
-    resource: 'webhooks',
-    action: 'manage',
-    description: 'Manage public webhook subscriptions.',
-  },
-];
+const SCOPE_DEFINITIONS: readonly ScopeDefinition[] = PUBLIC_SCOPE_DEFINITIONS;
 
 export class ScopeRegistry {
   private readonly definitions = new Map<PublicScope, ScopeDefinition>();

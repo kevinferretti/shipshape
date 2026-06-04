@@ -2,15 +2,17 @@ import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'reac
 import {
   api,
   DeveloperOAuthApp,
+  DeveloperOAuthScope,
   DeveloperPublicApiAuditLog,
   DeveloperPublicApiAuditLogFilters,
   DeveloperWebhookDelivery,
+  DeveloperWebhookEventType,
   DeveloperWebhookSubscription,
 } from '@/lib/api';
 import { useWorkspace } from '@/contexts/WorkspaceContext';
 import { useToast } from '@/components/ui/Toast';
 import { cn } from '@/lib/cn';
-import { SUPPORTED_WEBHOOK_EVENT_TYPES } from '@ship/shared';
+import { PUBLIC_SCOPE_DEFINITIONS, SUPPORTED_WEBHOOK_EVENT_TYPES } from '@ship/shared';
 
 type PortalTab = 'apps' | 'webhooks' | 'deliveries' | 'audit';
 type PortalWebhookSubscription = DeveloperWebhookSubscription & { oauth_app_id: string };
@@ -19,8 +21,11 @@ type RevealedSecret =
   | { kind: 'client'; label: string; value: string; warning: string }
   | { kind: 'webhook'; label: string; value: string; warning: string };
 
-const PUBLIC_SCOPES = ['documents:read', 'documents:write', 'webhooks:manage'];
-const WEBHOOK_EVENTS = [...SUPPORTED_WEBHOOK_EVENT_TYPES];
+const DEFAULT_PUBLIC_SCOPES: DeveloperOAuthScope[] = PUBLIC_SCOPE_DEFINITIONS.map((definition) => ({ ...definition }));
+const DEFAULT_WEBHOOK_EVENT_TYPES: DeveloperWebhookEventType[] = SUPPORTED_WEBHOOK_EVENT_TYPES.map((type) => ({
+  type,
+  schema_version: 1,
+}));
 const REPLAYABLE_DELIVERY_STATUSES: DeveloperWebhookDelivery['status'][] = ['failed', 'dlq'];
 const PUBLIC_WEBHOOK_PAGE_LIMIT = 100;
 const PUBLIC_WEBHOOK_DELIVERY_PAGE_LIMIT = 50;
@@ -41,6 +46,8 @@ export function DeveloperPortalPage() {
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<PortalTab>('apps');
   const [apps, setApps] = useState<DeveloperOAuthApp[]>([]);
+  const [availableScopes, setAvailableScopes] = useState<DeveloperOAuthScope[]>(DEFAULT_PUBLIC_SCOPES);
+  const [availableWebhookEventTypes, setAvailableWebhookEventTypes] = useState<DeveloperWebhookEventType[]>(DEFAULT_WEBHOOK_EVENT_TYPES);
   const [subscriptions, setSubscriptions] = useState<PortalWebhookSubscription[]>([]);
   const [deliveries, setDeliveries] = useState<PortalWebhookDelivery[]>([]);
   const [auditLogs, setAuditLogs] = useState<DeveloperPublicApiAuditLog[]>([]);
@@ -67,7 +74,15 @@ export function DeveloperPortalPage() {
 
     // Boundary: OAuth app registration/secret rotation and workspace audit stay session-admin.
     // App-owned webhook operations below dogfood the external /api/v1 surface with app-scoped tokens.
-    const appsRes = await api.developer.oauthApps.list();
+    const [scopesRes, webhookEventTypesRes, appsRes] = await Promise.all([
+      api.developer.oauthApps.listScopes(),
+      api.developer.webhooks.listEventTypes(),
+      api.developer.oauthApps.list(),
+    ]);
+    if (scopesRes.success && scopesRes.data) setAvailableScopes(scopesRes.data.scopes);
+    if (webhookEventTypesRes.success && webhookEventTypesRes.data) {
+      setAvailableWebhookEventTypes(webhookEventTypesRes.data.event_types);
+    }
     if (appsRes.success && appsRes.data) setApps(appsRes.data.apps);
 
     let webhookError: string | null = null;
@@ -78,7 +93,7 @@ export function DeveloperPortalPage() {
     }
     const auditError = await loadAuditLogs({ limit: 50 }, false);
 
-    setError(appsRes.error?.message || webhookError || auditError || null);
+    setError(scopesRes.error?.message || webhookEventTypesRes.error?.message || appsRes.error?.message || webhookError || auditError || null);
     setLoading(false);
   }
 
@@ -402,11 +417,17 @@ export function DeveloperPortalPage() {
         ) : (
           <>
             {activeTab === 'apps' && (
-              <AppsTab apps={apps} onCreate={handleCreateApp} onRotateSecret={handleRotateAppSecret} />
+              <AppsTab
+                apps={apps}
+                scopes={availableScopes}
+                onCreate={handleCreateApp}
+                onRotateSecret={handleRotateAppSecret}
+              />
             )}
             {activeTab === 'webhooks' && (
               <WebhooksTab
                 apps={webhookCapableApps}
+                eventTypes={availableWebhookEventTypes}
                 subscriptions={subscriptions}
                 onCreate={handleCreateWebhook}
                 onRotateSecret={handleRotateWebhookSecret}
@@ -477,16 +498,18 @@ function compareDeliveriesNewestFirst(a: PortalWebhookDelivery, b: PortalWebhook
 
 function AppsTab({
   apps,
+  scopes,
   onCreate,
   onRotateSecret,
 }: {
   apps: DeveloperOAuthApp[];
+  scopes: DeveloperOAuthScope[];
   onCreate: (data: { name: string; clientType: OAuthClientType; redirectUris: string[]; scopes: string[] }) => Promise<void>;
   onRotateSecret: (app: DeveloperOAuthApp) => Promise<void>;
 }) {
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(20rem,24rem)_1fr]">
-      <CreateAppForm onCreate={onCreate} />
+      <CreateAppForm scopes={scopes} onCreate={onCreate} />
       <section>
         <SectionHeader title="Apps" count={apps.length} />
         <div className="overflow-hidden rounded-lg border border-border">
@@ -530,6 +553,7 @@ function AppsTab({
 
 function WebhooksTab({
   apps,
+  eventTypes,
   subscriptions,
   onCreate,
   onRotateSecret,
@@ -537,6 +561,7 @@ function WebhooksTab({
   onDelete,
 }: {
   apps: DeveloperOAuthApp[];
+  eventTypes: DeveloperWebhookEventType[];
   subscriptions: PortalWebhookSubscription[];
   onCreate: (data: { oauthAppId: string; targetUrl: string; events: string[] }) => Promise<void>;
   onRotateSecret: (subscription: PortalWebhookSubscription) => Promise<void>;
@@ -545,7 +570,7 @@ function WebhooksTab({
 }) {
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(20rem,24rem)_1fr]">
-      <CreateWebhookForm apps={apps} onCreate={onCreate} />
+      <CreateWebhookForm apps={apps} eventTypes={eventTypes} onCreate={onCreate} />
       <section>
         <SectionHeader title="Webhook Subscriptions" count={subscriptions.length} />
         <div className="overflow-hidden rounded-lg border border-border">
@@ -562,6 +587,7 @@ function WebhooksTab({
               {subscriptions.map((subscription) => (
                 <WebhookSubscriptionRow
                   key={subscription.id}
+                  eventTypes={eventTypes}
                   subscription={subscription}
                   onRotateSecret={onRotateSecret}
                   onUpdate={onUpdate}
@@ -578,11 +604,13 @@ function WebhooksTab({
 }
 
 function WebhookSubscriptionRow({
+  eventTypes,
   subscription,
   onRotateSecret,
   onUpdate,
   onDelete,
 }: {
+  eventTypes: DeveloperWebhookEventType[];
   subscription: PortalWebhookSubscription;
   onRotateSecret: (subscription: PortalWebhookSubscription) => Promise<void>;
   onUpdate: (subscription: PortalWebhookSubscription, data: { targetUrl?: string; events?: string[]; active?: boolean }) => Promise<void>;
@@ -626,7 +654,7 @@ function WebhookSubscriptionRow({
       </td>
       <td className="px-4 py-3">
         {editing ? (
-          <CheckboxGroup label="Event Types" values={WEBHOOK_EVENTS} selected={events} onChange={setEvents} />
+          <CheckboxGroup label="Event Types" values={eventTypes.map((eventType) => eventType.type)} selected={events} onChange={setEvents} />
         ) : (
           <PillList values={subscription.event_types} />
         )}
@@ -902,8 +930,10 @@ function AuditFilters({
 }
 
 function CreateAppForm({
+  scopes: availableScopes,
   onCreate,
 }: {
+  scopes: DeveloperOAuthScope[];
   onCreate: (data: { name: string; clientType: OAuthClientType; redirectUris: string[]; scopes: string[] }) => Promise<void>;
 }) {
   const [name, setName] = useState('');
@@ -946,7 +976,7 @@ function CreateAppForm({
           className={`${inputClassName} min-h-24`}
         />
       </Field>
-      <CheckboxGroup label="Scopes" values={PUBLIC_SCOPES} selected={scopes} onChange={setScopes} />
+      <CheckboxGroup label="Scopes" values={availableScopes.map((scope) => scope.name)} selected={scopes} onChange={setScopes} />
       <button type="submit" disabled={submitting} className="mt-4 rounded-md bg-accent px-3 py-2 text-sm text-white disabled:opacity-60">
         Create App
       </button>
@@ -956,9 +986,11 @@ function CreateAppForm({
 
 function CreateWebhookForm({
   apps,
+  eventTypes,
   onCreate,
 }: {
   apps: DeveloperOAuthApp[];
+  eventTypes: DeveloperWebhookEventType[];
   onCreate: (data: { oauthAppId: string; targetUrl: string; events: string[] }) => Promise<void>;
 }) {
   const [oauthAppId, setOauthAppId] = useState('');
@@ -990,7 +1022,7 @@ function CreateWebhookForm({
       <Field label="Target URL">
         <input required value={targetUrl} onChange={(event) => setTargetUrl(event.target.value)} className={inputClassName} />
       </Field>
-      <CheckboxGroup label="Event Types" values={WEBHOOK_EVENTS} selected={events} onChange={setEvents} />
+      <CheckboxGroup label="Event Types" values={eventTypes.map((eventType) => eventType.type)} selected={events} onChange={setEvents} />
       <button type="submit" disabled={submitting || !oauthAppId || events.length === 0} className="mt-4 rounded-md bg-accent px-3 py-2 text-sm text-white disabled:opacity-60">
         Create Webhook
       </button>

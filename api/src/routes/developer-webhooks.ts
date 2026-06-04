@@ -9,7 +9,7 @@ import {
   assertUserContext,
 } from '../middleware/auth.js';
 import { ERROR_CODES, HTTP_STATUS } from '@ship/shared';
-import { REQUIRED_EVENT_TYPES } from '../platform/events/EventRegistry.js';
+import { eventRegistry, REQUIRED_EVENT_TYPES } from '../platform/events/EventRegistry.js';
 import { WebhookService } from '../services/webhooks.js';
 import { logAuditEvent } from '../services/audit.js';
 
@@ -51,6 +51,25 @@ router.use(rejectLegacyApiTokenAuth);
 router.use(authMiddleware);
 router.use(rejectApiTokenAuth);
 router.use(workspaceAdminMiddleware);
+
+router.get('/event-types', async (req: Request, res: Response): Promise<void> => {
+  try {
+    assertAuthContext(req);
+
+    res.json({
+      success: true,
+      data: {
+        event_types: eventRegistry.list().map((event) => ({
+          type: event.type,
+          schema_version: event.schemaVersion,
+        })),
+      },
+    });
+  } catch (error) {
+    console.error('List developer webhook event types error:', error);
+    sendInternalError(res, 'Failed to list webhook event types');
+  }
+});
 
 router.get('/', async (req: Request, res: Response): Promise<void> => {
   try {

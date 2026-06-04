@@ -331,6 +331,13 @@ export interface DeveloperDogfoodToken {
   scopes: string[];
 }
 
+export interface DeveloperOAuthScope {
+  name: string;
+  resource: string;
+  action: string;
+  description: string;
+}
+
 export interface DeveloperWebhookSubscription {
   id: string;
   target_url: string;
@@ -345,6 +352,11 @@ export interface DeveloperWebhookSubscription {
 export interface DeveloperWebhookSubscriptionWithSecret extends DeveloperWebhookSubscription {
   signing_secret: string;
   warning: string;
+}
+
+export interface DeveloperWebhookEventType {
+  type: string;
+  schema_version: number;
 }
 
 export interface DeveloperWebhookSubscriptionUpdate {
@@ -714,6 +726,9 @@ export const api = {
       list: () =>
         request<{ apps: DeveloperOAuthApp[] }>('/api/developer/oauth-apps'),
 
+      listScopes: () =>
+        request<{ scopes: DeveloperOAuthScope[] }>('/api/developer/oauth-apps/scopes'),
+
       create: (data: { name: string; client_type?: 'confidential' | 'public'; redirect_uris: string[]; requested_scopes: string[] }) =>
         request<{ app: DeveloperOAuthAppWithSecret }>('/api/developer/oauth-apps', {
           method: 'POST',
@@ -746,6 +761,9 @@ export const api = {
     webhooks: {
       list: () =>
         request<{ subscriptions: DeveloperWebhookSubscription[] }>('/api/developer/webhooks'),
+
+      listEventTypes: () =>
+        request<{ event_types: DeveloperWebhookEventType[] }>('/api/developer/webhooks/event-types'),
 
       create: (data: { oauth_app_id: string; target_url: string; event_types: string[] }) =>
         request<{ subscription: DeveloperWebhookSubscriptionWithSecret }>('/api/developer/webhooks', {

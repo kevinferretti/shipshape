@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { SUPPORTED_WEBHOOK_EVENT_TYPES } from '@ship/shared';
+import { PUBLIC_SCOPE_DEFINITIONS, SUPPORTED_WEBHOOK_EVENT_TYPES } from '@ship/shared';
 
 const mocks = vi.hoisted(() => ({
   showToast: vi.fn(),
+  oauthAppsListScopes: vi.fn(),
   oauthAppsList: vi.fn(),
   oauthAppsCreate: vi.fn(),
   oauthAppsRotateSecret: vi.fn(),
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   publicWebhooksDelete: vi.fn(),
   publicWebhooksListDeliveries: vi.fn(),
   publicWebhooksReplayDelivery: vi.fn(),
+  developerWebhooksListEventTypes: vi.fn(),
 }));
 
 vi.mock('@/contexts/WorkspaceContext', () => ({
@@ -34,10 +36,14 @@ vi.mock('@/lib/api', () => ({
     developer: {
       oauthApps: {
         list: mocks.oauthAppsList,
+        listScopes: mocks.oauthAppsListScopes,
         create: mocks.oauthAppsCreate,
         rotateSecret: mocks.oauthAppsRotateSecret,
         createDogfoodToken: mocks.oauthAppsCreateDogfoodToken,
         listAuditLogs: mocks.oauthAppsListAuditLogs,
+      },
+      webhooks: {
+        listEventTypes: mocks.developerWebhooksListEventTypes,
       },
     },
     public: {
@@ -68,6 +74,21 @@ describe('DeveloperPortalPage', () => {
       value: undefined,
     });
     vi.spyOn(window, 'confirm').mockReturnValue(true);
+    mocks.oauthAppsListScopes.mockResolvedValue({
+      success: true,
+      data: {
+        scopes: PUBLIC_SCOPE_DEFINITIONS.map((definition) => ({ ...definition })),
+      },
+    });
+    mocks.developerWebhooksListEventTypes.mockResolvedValue({
+      success: true,
+      data: {
+        event_types: SUPPORTED_WEBHOOK_EVENT_TYPES.map((type) => ({
+          type,
+          schema_version: 1,
+        })),
+      },
+    });
     mocks.oauthAppsList.mockResolvedValue({
       success: true,
       data: {
@@ -229,6 +250,39 @@ describe('DeveloperPortalPage', () => {
       requested_scopes: ['documents:read', 'webhooks:manage'],
     });
     expect(screen.getByText('New App')).toBeInTheDocument();
+  });
+
+  it('loads registry-backed scopes and renders every public scope option', async () => {
+    render(<DeveloperPortalPage />);
+
+    await screen.findByText('Webhook App');
+
+    expect(mocks.oauthAppsListScopes).toHaveBeenCalled();
+    for (const scope of PUBLIC_SCOPE_DEFINITIONS) {
+      expect(screen.getByLabelText(scope.name)).toBeInTheDocument();
+    }
+  });
+
+  it('submits issue and sprint scopes selected from registry metadata', async () => {
+    mockCreateAppWithSecret();
+
+    render(<DeveloperPortalPage />);
+
+    await screen.findByText('Webhook App');
+    fireEvent.change(screen.getByLabelText('Name'), { target: { value: 'Full Scope App' } });
+    fireEvent.change(screen.getByLabelText('Redirect URIs'), {
+      target: { value: 'https://full.example.com/callback' },
+    });
+    fireEvent.click(screen.getByLabelText('issues:read'));
+    fireEvent.click(screen.getByLabelText('sprints:write'));
+    fireEvent.click(screen.getByRole('button', { name: 'Create App' }));
+
+    await waitFor(() => expect(mocks.oauthAppsCreate).toHaveBeenCalledWith({
+      name: 'Full Scope App',
+      client_type: 'confidential',
+      redirect_uris: ['https://full.example.com/callback'],
+      requested_scopes: ['documents:read', 'webhooks:manage', 'issues:read', 'sprints:write'],
+    }));
   });
 
   it('copies the revealed client secret with the Clipboard API', async () => {
