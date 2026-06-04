@@ -15,6 +15,24 @@ export type GitHubPullRequestPayload = {
   };
 };
 
+type TipTapMark = {
+  type: string;
+  attrs?: Record<string, unknown>;
+};
+
+type TipTapNode = {
+  type: string;
+  content?: TipTapNode[];
+  text?: string;
+  marks?: TipTapMark[];
+  attrs?: Record<string, unknown>;
+};
+
+type TipTapDoc = {
+  type: 'doc';
+  content: TipTapNode[];
+};
+
 export function verifyGitHubWebhookSignature(input: {
   secret: string;
   rawBody: Buffer | string;
@@ -107,16 +125,16 @@ export async function linkPullRequestToShipIssue(input: {
   }
 
   const issue = await input.client.issues.get(issueId);
-  await input.client.issues.update(issueId, {
-    content: {
-      existing_content: issue.content,
-      github_pull_request: {
-        repository: input.payload.repository.full_name,
-        number: input.payload.pull_request.number,
-        url: input.payload.pull_request.html_url,
-      },
-    },
+  const updatedContent = appendPullRequestLinkToIssueContent({
+    content: issue.content,
+    repository: input.payload.repository.full_name,
+    number: input.payload.pull_request.number,
+    url: input.payload.pull_request.html_url,
   });
+
+  if (updatedContent !== issue.content) {
+    await input.client.issues.update(issueId, { content: updatedContent });
+  }
 
   if (input.githubToken) {
     await createGitHubIssueComment({
@@ -129,6 +147,48 @@ export async function linkPullRequestToShipIssue(input: {
   }
 
   return { issueId, pullRequestUrl: input.payload.pull_request.html_url };
+}
+
+export function appendPullRequestLinkToIssueContent(input: {
+  content: unknown;
+  repository: string;
+  number: number;
+  url: string;
+}): unknown {
+  if (!isTipTapDoc(input.content)) {
+    throw new Error('Ship issue content is not a TipTap document; refusing to overwrite it with integration metadata');
+  }
+
+  if (hasLinkHref(input.content.content, input.url)) {
+    return input.content;
+  }
+
+  return {
+    ...input.content,
+    content: [
+      ...input.content.content,
+      {
+        type: 'paragraph',
+        content: [
+          { type: 'text', text: 'GitHub PR: ' },
+          {
+            type: 'text',
+            text: `${input.repository}#${input.number}`,
+            marks: [
+              {
+                type: 'link',
+                attrs: {
+                  href: input.url,
+                  target: '_blank',
+                  rel: 'noopener noreferrer nofollow',
+                },
+              },
+            ],
+          },
+        ],
+      },
+    ],
+  };
 }
 
 export async function runGitHubPullRequestBridge(env: NodeJS.ProcessEnv = process.env): Promise<void> {
@@ -197,4 +257,22 @@ function base64UrlJson(value: unknown): string {
 
 function base64Url(value: Buffer): string {
   return value.toString('base64').replace(/=/g, '').replace(/\+/g, '-').replace(/\//g, '_');
+}
+
+function isTipTapDoc(value: unknown): value is TipTapDoc {
+  if (!value || typeof value !== 'object') return false;
+  const doc = value as { type?: unknown; content?: unknown };
+  return doc.type === 'doc' && Array.isArray(doc.content);
+}
+
+function hasLinkHref(nodes: TipTapNode[], href: string): boolean {
+  for (const node of nodes) {
+    if (node.marks?.some((mark) => mark.type === 'link' && mark.attrs?.href === href)) {
+      return true;
+    }
+    if (node.content && hasLinkHref(node.content, href)) {
+      return true;
+    }
+  }
+  return false;
 }
