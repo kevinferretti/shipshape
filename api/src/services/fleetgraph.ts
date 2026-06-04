@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { ChatOpenAI } from '@langchain/openai';
+import { ShipClient } from '@ship/sdk';
 import { traceable } from 'langsmith/traceable';
 import { z } from 'zod';
 import { pool } from '../db/client.js';
@@ -12,6 +13,8 @@ import {
 } from './fleetgraph-roles.js';
 import {
   createFleetGraphActionProposal,
+  createFleetGraphPublicApiToken,
+  FLEETGRAPH_AGENT_PUBLIC_API_SCOPES,
   type FleetGraphActionType,
 } from './fleetgraph-actions.js';
 import { resolveFleetGraphTraceUrl } from './fleetgraph-observability.js';
@@ -35,13 +38,13 @@ interface FleetGraphRunInput {
   userMessage?: string | null;
 }
 
-interface WorkspaceSnapshot {
+export interface WorkspaceSnapshot {
   id: string;
   name: string;
   sprint_start_date: string;
 }
 
-interface DocumentContext {
+export interface DocumentContext {
   id: string;
   document_type: string;
   title: string;
@@ -60,7 +63,7 @@ interface DocumentContext {
 
 type ProactiveCandidateType = 'stale_issue' | 'unowned_high_priority_issue';
 
-interface IssueRiskCandidate {
+export interface IssueRiskCandidate {
   candidate_key: string;
   candidate_type: ProactiveCandidateType;
   id: string;
@@ -277,21 +280,12 @@ async function initializeRun(state: FleetGraphStateType) {
 }
 
 async function fetchContext(state: FleetGraphStateType) {
-  const workspaceResult = await pool.query(
-    `SELECT id, name, sprint_start_date::text
-     FROM workspaces
-     WHERE id = $1 AND archived_at IS NULL`,
-    [state.workspaceId]
-  );
-
-  if (workspaceResult.rows.length === 0) {
-    throw new Error('Workspace not found for FleetGraph run.');
-  }
-
-  const workspace = workspaceResult.rows[0] as WorkspaceSnapshot;
-  const context = state.contextDocumentId
-    ? await getDocumentContext(state.workspaceId, state.contextDocumentId)
-    : null;
+  const { workspace, context } = usePublicApiReadPath()
+    ? await getFleetGraphAgentContextSnapshotViaPublicApi(state)
+    : await getFleetGraphAgentContextSnapshot({
+      workspaceId: state.workspaceId,
+      documentId: state.contextDocumentId,
+    });
 
   return {
     workspace,
@@ -356,6 +350,48 @@ function routeAfterOnDemandClassification(
 }
 
 async function fetchProactiveCandidates(state: FleetGraphStateType) {
+  if (usePublicApiReadPath()) {
+    const candidates = await getFleetGraphProactiveCandidatesViaPublicApi(state);
+    return {
+      candidates,
+      branch: candidates.length > 0 ? 'proactive_candidates_found' : 'proactive_no_candidates',
+    };
+  }
+
+  const candidates = await getFleetGraphProactiveCandidates(state.workspaceId);
+  return {
+    candidates,
+    branch: candidates.length > 0 ? 'proactive_candidates_found' : 'proactive_no_candidates',
+  };
+}
+
+export async function getFleetGraphAgentContextSnapshot(params: {
+  workspaceId: string;
+  documentId?: string | null;
+}): Promise<{
+  workspace: WorkspaceSnapshot;
+  context: DocumentContext | null;
+}> {
+  const workspaceResult = await pool.query(
+    `SELECT id, name, sprint_start_date::text
+     FROM workspaces
+     WHERE id = $1 AND archived_at IS NULL`,
+    [params.workspaceId]
+  );
+
+  if (workspaceResult.rows.length === 0) {
+    throw new Error('Workspace not found for FleetGraph run.');
+  }
+
+  return {
+    workspace: workspaceResult.rows[0] as WorkspaceSnapshot,
+    context: params.documentId
+      ? await getDocumentContext(params.workspaceId, params.documentId)
+      : null,
+  };
+}
+
+export async function getFleetGraphProactiveCandidates(workspaceId: string): Promise<IssueRiskCandidate[]> {
   const staleHours = Number.parseInt(process.env.FLEETGRAPH_STALE_ISSUE_HOURS || '48', 10);
   const staleIssues = await pool.query(
     `WITH issue_projects AS (
@@ -415,7 +451,7 @@ async function fetchProactiveCandidates(state: FleetGraphStateType) {
        )
      ORDER BY i.updated_at ASC
      LIMIT 10`,
-    [state.workspaceId, staleHours]
+    [workspaceId, staleHours]
   );
 
   const unownedHighPriorityIssues = await pool.query(
@@ -471,7 +507,7 @@ async function fetchProactiveCandidates(state: FleetGraphStateType) {
        )
      ORDER BY i.updated_at ASC
      LIMIT 10`,
-    [state.workspaceId]
+    [workspaceId]
   );
 
   const staleCandidates: IssueRiskCandidate[] = staleIssues.rows.map((row) => ({
@@ -522,10 +558,85 @@ async function fetchProactiveCandidates(state: FleetGraphStateType) {
     ...unownedCandidates,
   ];
 
-  return {
-    candidates,
-    branch: candidates.length > 0 ? 'proactive_candidates_found' : 'proactive_no_candidates',
-  };
+  return candidates;
+}
+
+async function getFleetGraphAgentContextSnapshotViaPublicApi(
+  state: FleetGraphStateType
+): Promise<{
+  workspace: WorkspaceSnapshot;
+  context: DocumentContext | null;
+}> {
+  const ship = await createFleetGraphPublicApiClient({
+    workspaceId: state.workspaceId,
+    actorUserId: state.actorUserId,
+    scopes: fleetGraphReadScopes(),
+  });
+
+  return ship.agent.getFleetGraphContext({ document_id: state.contextDocumentId });
+}
+
+async function getFleetGraphProactiveCandidatesViaPublicApi(
+  state: FleetGraphStateType
+): Promise<IssueRiskCandidate[]> {
+  const ship = await createFleetGraphPublicApiClient({
+    workspaceId: state.workspaceId,
+    actorUserId: state.actorUserId,
+    scopes: fleetGraphReadScopes(),
+  });
+
+  const response = await ship.agent.listFleetGraphProactiveCandidates();
+  return response.data;
+}
+
+async function createFleetGraphPublicApiClient(params: {
+  workspaceId: string;
+  actorUserId?: string | null;
+  scopes: string[];
+}): Promise<ShipClient> {
+  const userId = params.actorUserId ?? await resolveFleetGraphPublicApiUserId(params.workspaceId);
+  if (!userId) {
+    throw new Error('FleetGraph public API path requires a workspace user for OAuth attribution.');
+  }
+
+  const token = await createFleetGraphPublicApiToken({
+    workspaceId: params.workspaceId,
+    userId,
+    scopes: params.scopes,
+  });
+
+  return new ShipClient({
+    baseUrl: getFleetGraphPublicApiBaseUrl(),
+    token,
+  });
+}
+
+async function resolveFleetGraphPublicApiUserId(workspaceId: string): Promise<string | null> {
+  const result = await pool.query(
+    `SELECT user_id
+     FROM workspace_memberships
+     WHERE workspace_id = $1
+     ORDER BY CASE role WHEN 'admin' THEN 0 ELSE 1 END, created_at ASC
+     LIMIT 1`,
+    [workspaceId]
+  );
+
+  return result.rows[0]?.user_id ? String(result.rows[0].user_id) : null;
+}
+
+function fleetGraphReadScopes(): string[] {
+  return FLEETGRAPH_AGENT_PUBLIC_API_SCOPES.filter((scope) => scope.endsWith(':read'));
+}
+
+function usePublicApiReadPath(): boolean {
+  return process.env.FLEETGRAPH_PUBLIC_API_READS_ENABLED === 'true';
+}
+
+function getFleetGraphPublicApiBaseUrl(): string {
+  return process.env.FLEETGRAPH_PUBLIC_API_BASE_URL
+    || process.env.SHIP_PUBLIC_API_BASE_URL
+    || process.env.SHIP_URL
+    || `http://localhost:${process.env.PORT || 3000}`;
 }
 
 function routeAfterCandidates(state: FleetGraphStateType): 'reasonProactive' | 'completeRun' {

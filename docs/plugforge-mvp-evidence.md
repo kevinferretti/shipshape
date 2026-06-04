@@ -161,15 +161,15 @@ stored in this file, committed artifacts, MR text, or issue comments.
 
 FleetGraph uses a first-party OAuth app named `FleetGraph Agent` with a workspace-stable client id shaped as `ship_oac_fleetgraph_agent_<workspace_id_without_dashes>`.
 
-The agent uses a user-grant model, not client credentials. FleetGraph action execution is always triggered by an authenticated Ship user approving a pending proposal, so the API token minted for the SDK call is bound to that approving user and expires after five minutes. The first-party app is granted only `issues:write`, which is the scope required for the current state-changing agent operation.
+The agent uses a first-party user-attributed token mint, not client credentials. FleetGraph action execution is always triggered by an authenticated Ship user approving a pending proposal, so the API token minted for the SDK call is bound to that approving user and expires after five minutes. FleetGraph proactive reads can run without a direct actor; those tokens are attributed to a workspace member while public audit rows still identify the stable FleetGraph OAuth app client id. This remains a defended internal issuance exception: request handling, scopes, rate limits, SDK calls, and public audit use the same public API path as external clients, but token creation is server-side first-party minting rather than `/oauth/token`.
 
 ### Public API Coverage
 
 Current agent/MCP inventory for this proof:
 
-- FleetGraph contextual chat and proactive analysis read workspace, document, issue, project, sprint, and role context to build a prompt. Those reads remain internal to keep LLM behavior unchanged.
+- FleetGraph contextual chat and proactive analysis can read workspace, document, issue, project, sprint, and role context through `GET /api/v1/agent/fleetgraph/context` and `GET /api/v1/agent/fleetgraph/proactive-candidates` via `ShipClient.agent` when `FLEETGRAPH_PUBLIC_API_READS_ENABLED=true`.
 - FleetGraph proposes `assign_issue` actions but does not mutate Ship data until a human approves.
 - Approved `assign_issue` actions are covered by `POST /api/v1/issues/:id/assign` and `ShipClient.issues.assign`.
-- Public audit rows for the SDK action include the FleetGraph app `client_id`, the approving `user_id`, route `POST /api/v1/issues/:id/assign`, and required scope `issues:write`.
+- Public audit rows for the SDK read/action paths include the FleetGraph app `client_id`, attributed `user_id`, route (`GET /api/v1/agent/fleetgraph/context`, `GET /api/v1/agent/fleetgraph/proactive-candidates`, or `POST /api/v1/issues/:id/assign`), and required scope (`documents:read`, `issues:read`, or `issues:write`).
 
-Final-scope gaps: public read endpoints for the full FleetGraph context graph and sprint write operations are not implemented here because the current executable FleetGraph action surface only requires issue assignment. Undocumented internal fallbacks remain unacceptable for agent mutations when `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true`.
+Final-scope gaps: sprint write operations are not implemented here because the current executable FleetGraph action surface only requires issue assignment. Undocumented internal fallbacks remain unacceptable for agent mutations when `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true`; read fallbacks remain available only behind `FLEETGRAPH_PUBLIC_API_READS_ENABLED=false` for rollout safety.

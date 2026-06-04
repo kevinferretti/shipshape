@@ -1,10 +1,13 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import http from 'node:http';
 import bcrypt from 'bcryptjs';
+import { ShipClient } from '@ship/sdk';
 import { createApp } from '../../app.js';
 import { pool } from '../../db/client.js';
 import {
   approveFleetGraphActionProposal,
+  createFleetGraphPublicApiToken,
+  FLEETGRAPH_AGENT_PUBLIC_API_SCOPES,
   fleetGraphAgentClientId,
 } from '../../services/fleetgraph-actions.js';
 
@@ -14,6 +17,7 @@ describe('FleetGraph public API action path', () => {
   const previousBaseUrl = process.env.FLEETGRAPH_PUBLIC_API_BASE_URL;
 
   let server: http.Server;
+  let baseUrl: string;
   let workspaceId: string;
   let userId: string;
   let assigneeId: string;
@@ -31,8 +35,9 @@ describe('FleetGraph public API action path', () => {
       throw new Error('Test server did not bind to a TCP port');
     }
 
+    baseUrl = `http://127.0.0.1:${address.port}`;
     process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED = 'true';
-    process.env.FLEETGRAPH_PUBLIC_API_BASE_URL = `http://127.0.0.1:${address.port}`;
+    process.env.FLEETGRAPH_PUBLIC_API_BASE_URL = baseUrl;
 
     const workspace = await pool.query(
       `INSERT INTO workspaces (name) VALUES ($1) RETURNING id`,
@@ -105,6 +110,43 @@ describe('FleetGraph public API action path', () => {
     });
   });
 
+  it('reads FleetGraph context through OAuth, SDK, /api/v1, and public audit', async () => {
+    const token = await createFleetGraphPublicApiToken({
+      workspaceId,
+      userId,
+      scopes: FLEETGRAPH_AGENT_PUBLIC_API_SCOPES.filter((scope) => scope.endsWith(':read')),
+    });
+    const ship = new ShipClient({ baseUrl, token });
+
+    await expect(ship.agent.getFleetGraphContext({ document_id: issueId })).resolves.toMatchObject({
+      workspace: { id: workspaceId },
+      context: {
+        id: issueId,
+        document_type: 'issue',
+        title: 'FleetGraph assign through public API',
+      },
+    });
+    await expect(ship.agent.listFleetGraphProactiveCandidates()).resolves.toMatchObject({
+      data: expect.any(Array),
+    });
+
+    const contextAudit = await waitForPublicAuditRow('GET /api/v1/agent/fleetgraph/context');
+    expect(contextAudit).toMatchObject({
+      client_id: fleetGraphAgentClientId(workspaceId),
+      user_id: userId,
+      required_scope: 'documents:read',
+      status_code: 200,
+    });
+
+    const candidateAudit = await waitForPublicAuditRow('GET /api/v1/agent/fleetgraph/proactive-candidates');
+    expect(candidateAudit).toMatchObject({
+      client_id: fleetGraphAgentClientId(workspaceId),
+      user_id: userId,
+      required_scope: 'issues:read',
+      status_code: 200,
+    });
+  });
+
   it('executes approved actions through OAuth, SDK, /api/v1, and public audit', async () => {
     const result = await approveFleetGraphActionProposal({
       workspaceId,
@@ -123,7 +165,7 @@ describe('FleetGraph public API action path', () => {
     );
     expect(issue.rows[0].assignee_id).toBe(assigneeId);
 
-    const audit = await waitForPublicAuditRow();
+    const audit = await waitForPublicAuditRow('POST /api/v1/issues/:id/assign');
     expect(audit).toMatchObject({
       client_id: fleetGraphAgentClientId(workspaceId),
       user_id: userId,
@@ -138,19 +180,19 @@ describe('FleetGraph public API action path', () => {
        WHERE client_id = $1`,
       [fleetGraphAgentClientId(workspaceId)]
     );
-    expect(app.rows[0].requested_scopes).toEqual(['issues:write']);
+    expect(app.rows[0].requested_scopes).toEqual([...FLEETGRAPH_AGENT_PUBLIC_API_SCOPES]);
   });
 
-  async function waitForPublicAuditRow(): Promise<Record<string, unknown>> {
+  async function waitForPublicAuditRow(route: string): Promise<Record<string, unknown>> {
     for (let attempt = 0; attempt < 20; attempt++) {
       const audit = await pool.query(
         `SELECT client_id, user_id, route, required_scope, status_code
          FROM public_api_audit_logs
          WHERE workspace_id = $1
-           AND route = 'POST /api/v1/issues/:id/assign'
+           AND route = $2
          ORDER BY created_at DESC
          LIMIT 1`,
-        [workspaceId]
+        [workspaceId, route]
       );
       if (audit.rows[0]) {
         return audit.rows[0];

@@ -1,4 +1,5 @@
 export { ShipClient } from './ShipClient.js';
+export { AgentClient } from './agent/AgentClient.js';
 export { DocumentsClient } from './documents/DocumentsClient.js';
 export { IssuesClient } from './issues/IssuesClient.js';
 export { SprintsClient } from './sprints/SprintsClient.js';
@@ -58,6 +59,11 @@ export type {
   ListWebhookSubscriptionsResponse,
   ShipClientOptions,
   ShipBelongsToEntry,
+  ShipAgentContextResponse,
+  ShipAgentDocumentContext,
+  ShipAgentProactiveCandidate,
+  ShipAgentProactiveCandidatesResponse,
+  ShipAgentWorkspaceSnapshot,
   ShipDocument,
   ShipIssue,
   ShipIssuePriority,

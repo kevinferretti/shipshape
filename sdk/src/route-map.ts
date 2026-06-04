@@ -41,6 +41,30 @@ export const SDK_PUBLIC_ROUTE_METHODS = [
   },
   {
     method: 'GET',
+    path: '/agent/fleetgraph/context',
+    sdkMethod: 'ShipClient.agent.getFleetGraphContext',
+    request: {
+      query: ['document_id'],
+    },
+    response: {
+      status: 200,
+      fields: ['context', 'workspace'],
+      paginated: false,
+    },
+  },
+  {
+    method: 'GET',
+    path: '/agent/fleetgraph/proactive-candidates',
+    sdkMethod: 'ShipClient.agent.listFleetGraphProactiveCandidates',
+    request: {},
+    response: {
+      status: 200,
+      fields: ['data'],
+      paginated: false,
+    },
+  },
+  {
+    method: 'GET',
     path: '/documents/:id',
     sdkMethod: 'ShipClient.documents.get',
     request: {

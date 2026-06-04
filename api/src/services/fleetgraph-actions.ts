@@ -54,6 +54,13 @@ export class FleetGraphActionError extends Error {
   }
 }
 
+export const FLEETGRAPH_AGENT_PUBLIC_API_SCOPES = [
+  'documents:read',
+  'issues:read',
+  'issues:write',
+  'sprints:read',
+] as const;
+
 export async function createFleetGraphActionProposal(
   input: FleetGraphActionProposalInput
 ): Promise<FleetGraphActionProposal> {
@@ -509,7 +516,7 @@ async function releaseProposalReservation(
   ).catch(() => {});
 }
 
-async function createFleetGraphPublicApiToken(params: {
+export async function createFleetGraphPublicApiToken(params: {
   workspaceId: string;
   userId: string;
   scopes: string[];
@@ -553,7 +560,7 @@ async function ensureFleetGraphAgentOAuthApp(params: {
       params.clientId,
       hashOAuthClientSecret(`fleetgraph-agent-token-mint-disabled:${params.workspaceId}`),
       ['https://ship.local/fleetgraph-agent/oauth-placeholder'],
-      ['issues:write'],
+      FLEETGRAPH_AGENT_PUBLIC_API_SCOPES,
     ]
   );
 }

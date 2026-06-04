@@ -352,15 +352,15 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 ## Agent-As-Citizen Gaps
 
-### 32. Agent rewire is partial and action-only
+### 32. Agent rewire is mostly public-API-backed, with rollout fallbacks
 
 **PRD expectation:** The Part 2 agent authenticates as a first-party OAuth app and consumes the public API through the SDK with the same scopes, rate limits, and audit trail.
 
-**Current evidence:** `api/src/services/fleetgraph-actions.ts` can execute approved `assign_issue` actions through `ShipClient.issues.assign()` when `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true`. `docs/plugforge-mvp-evidence.md` explicitly notes that FleetGraph context reads remain internal and public read endpoints for full context graph and sprint operations are not implemented.
+**Current evidence:** `api/src/services/fleetgraph-actions.ts` can execute approved `assign_issue` actions through `ShipClient.issues.assign()` when `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true`. FleetGraph context and proactive candidate reads can use `GET /api/v1/agent/fleetgraph/context` and `GET /api/v1/agent/fleetgraph/proactive-candidates` through `ShipClient.agent` when `FLEETGRAPH_PUBLIC_API_READS_ENABLED=true`. The focused public API test proves read/action SDK calls and audit rows identify the FleetGraph OAuth client id.
 
-**Gap:** Only one approved mutation path is public-API-backed. Agent context reads, proactive analysis, broader issue/project/sprint context, and any future actions remain internal or uncovered.
+**Gap:** The currently implemented read and `assign_issue` write paths have public API coverage, but legacy fallbacks still exist for rollout and future FleetGraph actions would need explicit public API coverage before being enabled.
 
-**Needed:** Inventory all agent operations, add required public API coverage, route them through SDK/OAuth, and remove undocumented privileged fallbacks.
+**Needed:** Keep `FLEETGRAPH_PUBLIC_API_READS_ENABLED=true` and `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true` in agent-as-citizen verification, and require new FleetGraph actions to add public API/SDK coverage before release.
 
 ### 33. Feature-flag proof is incomplete
 
