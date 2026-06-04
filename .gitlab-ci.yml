@@ -7,8 +7,8 @@ stages:
 
 variables:
   CODEX_REVIEW_ENABLED:
-    value: "false"
-    description: "Set to true to enable automatic Codex reviews for merge requests targeting main."
+    value: "true"
+    description: "Set to false to disable automatic Codex reviews for merge requests targeting main."
   VERIFY_TTFE_ENABLED:
     value: "false"
     description: "Set to true to run the TTFE drill verification job."
