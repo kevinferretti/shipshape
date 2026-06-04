@@ -3,6 +3,7 @@ import {
   api,
   DeveloperOAuthApp,
   DeveloperOAuthScope,
+  PublicApiRateLimitDiagnostics,
   DeveloperPublicApiAuditLog,
   DeveloperPublicApiAuditLogFilters,
   DeveloperWebhookDelivery,
@@ -38,7 +39,22 @@ type DogfoodTokenCacheEntry = {
 type PublicWebhookListResult<T> = {
   success: boolean;
   data?: T[];
+  nextCursor?: string | null;
+  rateLimit?: PublicApiRateLimitDiagnostics;
   error?: { message: string };
+};
+type DeliveryFilters = {
+  appId: string;
+  eventType: string;
+  statuses: DeveloperWebhookDelivery['status'][];
+  createdAfter: string;
+  createdBefore: string;
+};
+type DeliveryPageState = {
+  filters: DeliveryFilters;
+  nextCursorsByApp: Record<string, string | null>;
+  rateLimitsByApp: Record<string, PublicApiRateLimitDiagnostics>;
+  loading: boolean;
 };
 
 export function DeveloperPortalPage() {
@@ -50,6 +66,12 @@ export function DeveloperPortalPage() {
   const [availableWebhookEventTypes, setAvailableWebhookEventTypes] = useState<DeveloperWebhookEventType[]>(DEFAULT_WEBHOOK_EVENT_TYPES);
   const [subscriptions, setSubscriptions] = useState<PortalWebhookSubscription[]>([]);
   const [deliveries, setDeliveries] = useState<PortalWebhookDelivery[]>([]);
+  const [deliveryPage, setDeliveryPage] = useState<DeliveryPageState>({
+    filters: { appId: '', eventType: '', statuses: [], createdAfter: '', createdBefore: '' },
+    nextCursorsByApp: {},
+    rateLimitsByApp: {},
+    loading: false,
+  });
   const [auditLogs, setAuditLogs] = useState<DeveloperPublicApiAuditLog[]>([]);
   const [auditFilters, setAuditFilters] = useState<DeveloperPublicApiAuditLogFilters>({ limit: 50 });
   const [auditNextCursor, setAuditNextCursor] = useState<string | null>(null);
@@ -88,7 +110,9 @@ export function DeveloperPortalPage() {
     let webhookError: string | null = null;
     if (appsRes.success && appsRes.data) {
       webhookError = await loadPublicWebhookData(
-        appsRes.data.apps.filter((app) => app.requested_scopes.includes('webhooks:manage'))
+        appsRes.data.apps.filter((app) => app.requested_scopes.includes('webhooks:manage')),
+        deliveryPage.filters,
+        false
       );
     }
     const auditError = await loadAuditLogs({ limit: 50 }, false);
@@ -97,20 +121,38 @@ export function DeveloperPortalPage() {
     setLoading(false);
   }
 
-  async function loadPublicWebhookData(appsForWebhooks: DeveloperOAuthApp[]): Promise<string | null> {
+  async function loadPublicWebhookData(
+    appsForWebhooks: DeveloperOAuthApp[],
+    filters: DeliveryFilters,
+    appendDeliveries: boolean
+  ): Promise<string | null> {
     if (appsForWebhooks.length === 0) {
       setSubscriptions([]);
       setDeliveries([]);
+      setDeliveryPage((current) => ({
+        ...current,
+        filters,
+        nextCursorsByApp: {},
+        rateLimitsByApp: {},
+      }));
       return null;
     }
+
+    const deliveryApps = filters.appId
+      ? appsForWebhooks.filter((app) => app.id === filters.appId)
+      : appsForWebhooks;
 
     const results = await Promise.all(appsForWebhooks.map(async (app) => {
       try {
         const token = await getPublicWebhookToken(app.id);
-        const [webhooksRes, deliveriesRes] = await Promise.all([
-          listAllPublicWebhookSubscriptions(token),
-          listAllPublicWebhookDeliveries(token),
-        ]);
+        const webhooksRes = await listAllPublicWebhookSubscriptions(token);
+        const deliveriesRes = deliveryApps.some((deliveryApp) => deliveryApp.id === app.id)
+          ? await listPublicWebhookDeliveriesPage(
+            token,
+            filters,
+            appendDeliveries ? deliveryPage.nextCursorsByApp[app.id] ?? undefined : undefined
+          )
+          : { success: true as const, data: [], nextCursor: null };
         return { appId: app.id, webhooksRes, deliveriesRes, error: null };
       } catch (error) {
         return {
@@ -127,16 +169,50 @@ export function DeveloperPortalPage() {
         ? webhooksRes.data.map((subscription) => ({ ...subscription, oauth_app_id: appId }))
         : []
     )));
-    setDeliveries(results.flatMap(({ appId, deliveriesRes }) => (
+    const nextDeliveries = results.flatMap(({ appId, deliveriesRes }) => (
       deliveriesRes?.success && deliveriesRes.data
         ? deliveriesRes.data.map((delivery) => ({ ...delivery, oauth_app_id: appId }))
         : []
-    )).sort(compareDeliveriesNewestFirst));
+    ));
+    setDeliveries((current) => (
+      appendDeliveries
+        ? mergeDeliveries(current, nextDeliveries).sort(compareDeliveriesNewestFirst)
+        : nextDeliveries.sort(compareDeliveriesNewestFirst)
+    ));
+    setDeliveryPage((current) => ({
+      ...current,
+      filters,
+      nextCursorsByApp: Object.fromEntries(results.map(({ appId, deliveriesRes }) => [
+        appId,
+        deliveriesRes?.success ? deliveriesRes.nextCursor ?? null : current.nextCursorsByApp[appId] ?? null,
+      ])),
+      rateLimitsByApp: {
+        ...current.rateLimitsByApp,
+        ...Object.fromEntries(results
+          .filter(({ deliveriesRes }) => deliveriesRes?.success && deliveriesRes.rateLimit)
+          .map(({ appId, deliveriesRes }) => [appId, deliveriesRes!.rateLimit!])),
+      },
+    }));
 
     const firstError = results
       .map(({ webhooksRes, deliveriesRes, error }) => error || webhooksRes?.error?.message || deliveriesRes?.error?.message)
       .find((message): message is string => Boolean(message));
     return firstError ?? null;
+  }
+
+  async function reloadDeliveryLog(filters: DeliveryFilters, append: boolean) {
+    setDeliveryPage((current) => ({ ...current, loading: true }));
+    const message = await loadPublicWebhookData(webhookCapableApps, filters, append);
+    setError(message);
+    setDeliveryPage((current) => ({ ...current, loading: false }));
+  }
+
+  async function handleApplyDeliveryFilters(filters: DeliveryFilters) {
+    await reloadDeliveryLog(filters, false);
+  }
+
+  async function handleLoadMoreDeliveries() {
+    await reloadDeliveryLog(deliveryPage.filters, true);
   }
 
   async function getPublicWebhookToken(appId: string): Promise<string> {
@@ -436,7 +512,18 @@ export function DeveloperPortalPage() {
               />
             )}
             {activeTab === 'deliveries' && (
-              <DeliveriesTab deliveries={deliveries} onReplay={handleReplay} />
+              <DeliveriesTab
+                apps={webhookCapableApps}
+                eventTypes={availableWebhookEventTypes}
+                deliveries={deliveries}
+                filters={deliveryPage.filters}
+                hasMore={Object.values(deliveryPage.nextCursorsByApp).some(Boolean)}
+                loading={deliveryPage.loading}
+                rateLimitsByApp={deliveryPage.rateLimitsByApp}
+                onFilter={handleApplyDeliveryFilters}
+                onLoadMore={handleLoadMoreDeliveries}
+                onReplay={handleReplay}
+              />
             )}
             {activeTab === 'audit' && (
               <AuditTab
@@ -473,27 +560,41 @@ async function listAllPublicWebhookSubscriptions(token: string): Promise<PublicW
   return { success: true as const, data: subscriptions };
 }
 
-async function listAllPublicWebhookDeliveries(token: string): Promise<PublicWebhookListResult<DeveloperWebhookDelivery>> {
-  const deliveries: DeveloperWebhookDelivery[] = [];
-  let cursor: string | undefined;
+async function listPublicWebhookDeliveriesPage(
+  token: string,
+  filters: DeliveryFilters,
+  cursor?: string
+): Promise<PublicWebhookListResult<DeveloperWebhookDelivery>> {
+  const response = await api.public.webhooks.listDeliveries(token, {
+    limit: PUBLIC_WEBHOOK_DELIVERY_PAGE_LIMIT,
+    ...(cursor ? { cursor } : {}),
+    ...(filters.statuses.length > 0 ? { statuses: filters.statuses } : {}),
+    ...(filters.eventType ? { event_types: [filters.eventType] } : {}),
+    ...(filters.createdAfter ? { created_after: new Date(filters.createdAfter).toISOString() } : {}),
+    ...(filters.createdBefore ? { created_before: new Date(filters.createdBefore).toISOString() } : {}),
+  });
+  if (!response.success || !response.data) {
+    return { success: false, error: response.error, rateLimit: response.meta?.rate_limit };
+  }
 
-  do {
-    const response = await api.public.webhooks.listDeliveries(token, {
-      limit: PUBLIC_WEBHOOK_DELIVERY_PAGE_LIMIT,
-      ...(cursor ? { cursor } : {}),
-    });
-    if (!response.success || !response.data) {
-      return { success: false, error: response.error };
-    }
-    deliveries.push(...response.data.data);
-    cursor = response.data.next_cursor ?? undefined;
-  } while (cursor);
-
-  return { success: true as const, data: deliveries };
+  return {
+    success: true as const,
+    data: response.data.data,
+    nextCursor: response.data.next_cursor,
+    rateLimit: response.meta?.rate_limit,
+  };
 }
 
 function compareDeliveriesNewestFirst(a: PortalWebhookDelivery, b: PortalWebhookDelivery): number {
   return new Date(b.attempted_at).getTime() - new Date(a.attempted_at).getTime();
+}
+
+function mergeDeliveries(current: PortalWebhookDelivery[], next: PortalWebhookDelivery[]): PortalWebhookDelivery[] {
+  const byId = new Map(current.map((delivery) => [delivery.id, delivery]));
+  for (const delivery of next) {
+    byId.set(delivery.id, delivery);
+  }
+  return [...byId.values()];
 }
 
 function AppsTab({
@@ -725,53 +826,202 @@ function WebhookSubscriptionRow({
 }
 
 function DeliveriesTab({
+  apps,
+  eventTypes,
   deliveries,
+  filters,
+  hasMore,
+  loading,
+  rateLimitsByApp,
+  onFilter,
+  onLoadMore,
   onReplay,
 }: {
+  apps: DeveloperOAuthApp[];
+  eventTypes: DeveloperWebhookEventType[];
   deliveries: PortalWebhookDelivery[];
+  filters: DeliveryFilters;
+  hasMore: boolean;
+  loading: boolean;
+  rateLimitsByApp: Record<string, PublicApiRateLimitDiagnostics>;
+  onFilter: (filters: DeliveryFilters) => Promise<void>;
+  onLoadMore: () => Promise<void>;
   onReplay: (delivery: PortalWebhookDelivery) => Promise<void>;
 }) {
   return (
-    <section>
-      <SectionHeader title="Delivery Log" count={deliveries.length} />
-      <div className="overflow-hidden rounded-lg border border-border">
-        <table className="w-full text-left text-sm">
-          <thead className="border-b border-border bg-border/20 text-xs uppercase text-muted">
-            <tr>
-              <th className="px-4 py-3 font-medium">Status</th>
-              <th className="px-4 py-3 font-medium">Event</th>
-              <th className="px-4 py-3 font-medium">Target</th>
-              <th className="px-4 py-3 font-medium">Response</th>
-              <th className="px-4 py-3 font-medium">Attempted</th>
-              <th className="px-4 py-3 font-medium">Actions</th>
-            </tr>
-          </thead>
-          <tbody>
-            {deliveries.map((delivery) => (
-              <tr key={delivery.id} className="border-b border-border last:border-0">
-                <td className="px-4 py-3"><StatusBadge status={delivery.status} /></td>
-                <td className="px-4 py-3">{delivery.event_type}</td>
-                <td className="max-w-xs truncate px-4 py-3 font-mono text-xs">{delivery.request_url}</td>
-                <td className="px-4 py-3 text-xs text-muted">
-                  {delivery.response_status || delivery.error_message || 'Pending'}
-                  <AttemptHistory delivery={delivery} />
-                </td>
-                <td className="px-4 py-3 text-xs text-muted">{formatDate(delivery.attempted_at)}</td>
-                <td className="px-4 py-3">
-                  <button
-                    type="button"
-                    disabled={!isReplayableDelivery(delivery)}
-                    onClick={() => onReplay(delivery)}
-                    className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30 disabled:cursor-not-allowed disabled:opacity-50"
-                  >
-                    Replay
-                  </button>
-                </td>
+    <div className="space-y-4">
+      <DeliveryFiltersForm apps={apps} eventTypes={eventTypes} filters={filters} onFilter={onFilter} />
+      <RateLimitDiagnostics apps={apps} rateLimitsByApp={rateLimitsByApp} />
+      <section>
+        <SectionHeader title="Delivery Log" count={deliveries.length} />
+        <div className="overflow-hidden rounded-lg border border-border">
+          <table className="w-full text-left text-sm">
+            <thead className="border-b border-border bg-border/20 text-xs uppercase text-muted">
+              <tr>
+                <th className="px-4 py-3 font-medium">Status</th>
+                <th className="px-4 py-3 font-medium">Event</th>
+                <th className="px-4 py-3 font-medium">Target</th>
+                <th className="px-4 py-3 font-medium">Response</th>
+                <th className="px-4 py-3 font-medium">Retry State</th>
+                <th className="px-4 py-3 font-medium">Ids</th>
+                <th className="px-4 py-3 font-medium">Attempted</th>
+                <th className="px-4 py-3 font-medium">Actions</th>
               </tr>
-            ))}
-            {deliveries.length === 0 && <EmptyRow colSpan={6} message="No deliveries recorded" />}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {deliveries.map((delivery) => (
+                <tr key={delivery.id} className="border-b border-border last:border-0">
+                  <td className="px-4 py-3"><StatusBadge status={delivery.status} /></td>
+                  <td className="px-4 py-3">{delivery.event_type}</td>
+                  <td className="max-w-xs truncate px-4 py-3 font-mono text-xs">{delivery.request_url}</td>
+                  <td className="px-4 py-3 text-xs text-muted">
+                    <div>{delivery.response_status || delivery.error_message || 'Pending'}</div>
+                    <div>{delivery.latency_ms === null ? 'Latency pending' : formatLatency(delivery.latency_ms)}</div>
+                    <AttemptHistory delivery={delivery} />
+                  </td>
+                  <td className="px-4 py-3 text-xs text-muted">
+                    <div>Attempt {delivery.attempt_number}</div>
+                    <div>{delivery.next_attempt_at ? `Next ${formatDate(delivery.next_attempt_at)}` : delivery.status === 'dlq' ? 'DLQ' : 'No retry scheduled'}</div>
+                  </td>
+                  <td className="max-w-xs px-4 py-3 font-mono text-[11px] text-muted">
+                    <div className="truncate">request {delivery.id}</div>
+                    <div className="truncate">event {delivery.platform_event_id}</div>
+                    <div className="truncate">idempotency {delivery.idempotency_key}</div>
+                  </td>
+                  <td className="px-4 py-3 text-xs text-muted">{formatDate(delivery.attempted_at)}</td>
+                  <td className="px-4 py-3">
+                    <button
+                      type="button"
+                      disabled={!isReplayableDelivery(delivery)}
+                      onClick={() => onReplay(delivery)}
+                      className="rounded-md border border-border px-2.5 py-1 text-xs hover:bg-border/30 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      Replay
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {deliveries.length === 0 && <EmptyRow colSpan={8} message="No deliveries recorded" />}
+            </tbody>
+          </table>
+        </div>
+        {hasMore && (
+          <button
+            type="button"
+            disabled={loading}
+            onClick={onLoadMore}
+            className="mt-3 rounded-md border border-border px-3 py-2 text-sm hover:bg-border/30 disabled:opacity-60"
+          >
+            {loading ? 'Loading...' : 'Load more'}
+          </button>
+        )}
+      </section>
+    </div>
+  );
+}
+
+function DeliveryFiltersForm({
+  apps,
+  eventTypes,
+  filters,
+  onFilter,
+}: {
+  apps: DeveloperOAuthApp[];
+  eventTypes: DeveloperWebhookEventType[];
+  filters: DeliveryFilters;
+  onFilter: (filters: DeliveryFilters) => Promise<void>;
+}) {
+  const [appId, setAppId] = useState(filters.appId);
+  const [eventType, setEventType] = useState(filters.eventType);
+  const [statuses, setStatuses] = useState<DeveloperWebhookDelivery['status'][]>(filters.statuses);
+  const [createdAfter, setCreatedAfter] = useState(filters.createdAfter);
+  const [createdBefore, setCreatedBefore] = useState(filters.createdBefore);
+  const [submitting, setSubmitting] = useState(false);
+
+  async function handleSubmit(event: FormEvent) {
+    event.preventDefault();
+    setSubmitting(true);
+    await onFilter({ appId, eventType, statuses, createdAfter, createdBefore });
+    setSubmitting(false);
+  }
+
+  async function handleReset() {
+    setAppId('');
+    setEventType('');
+    setStatuses([]);
+    setCreatedAfter('');
+    setCreatedBefore('');
+    setSubmitting(true);
+    await onFilter({ appId: '', eventType: '', statuses: [], createdAfter: '', createdBefore: '' });
+    setSubmitting(false);
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="rounded-lg border border-border p-4">
+      <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-4">
+        <Field label="App">
+          <select value={appId} onChange={(event) => setAppId(event.target.value)} className={inputClassName}>
+            <option value="">All apps</option>
+            {apps.map((app) => <option key={app.id} value={app.id}>{app.name}</option>)}
+          </select>
+        </Field>
+        <Field label="Event">
+          <select value={eventType} onChange={(event) => setEventType(event.target.value)} className={inputClassName}>
+            <option value="">All events</option>
+            {eventTypes.map((eventType) => <option key={eventType.type} value={eventType.type}>{eventType.type}</option>)}
+          </select>
+        </Field>
+        <Field label="From">
+          <input type="datetime-local" value={createdAfter} onChange={(event) => setCreatedAfter(event.target.value)} className={inputClassName} />
+        </Field>
+        <Field label="To">
+          <input type="datetime-local" value={createdBefore} onChange={(event) => setCreatedBefore(event.target.value)} className={inputClassName} />
+        </Field>
+      </div>
+      <CheckboxGroup
+        label="Status"
+        values={['pending', 'success', 'failed', 'dlq']}
+        selected={statuses}
+        onChange={(values) => setStatuses(values as DeveloperWebhookDelivery['status'][])}
+      />
+      <div className="mt-3 flex gap-2">
+        <button type="submit" disabled={submitting} className="rounded-md bg-accent px-3 py-2 text-sm text-white disabled:opacity-60">
+          Apply
+        </button>
+        <button type="button" disabled={submitting} onClick={handleReset} className="rounded-md border border-border px-3 py-2 text-sm hover:bg-border/30 disabled:opacity-60">
+          Reset
+        </button>
+      </div>
+    </form>
+  );
+}
+
+function RateLimitDiagnostics({
+  apps,
+  rateLimitsByApp,
+}: {
+  apps: DeveloperOAuthApp[];
+  rateLimitsByApp: Record<string, PublicApiRateLimitDiagnostics>;
+}) {
+  const diagnostics = Object.entries(rateLimitsByApp);
+  if (diagnostics.length === 0) return null;
+
+  return (
+    <section>
+      <SectionHeader title="Rate Limits" count={diagnostics.length} />
+      <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-3">
+        {diagnostics.map(([appId, limits]) => {
+          const app = apps.find((candidate) => candidate.id === appId);
+          return (
+            <div key={appId} className="rounded-lg border border-border p-3 text-sm">
+              <div className="font-medium text-foreground">{app?.name ?? appId}</div>
+              <div className="mt-1 text-xs text-muted">
+                {limits.remaining ?? '?'} / {limits.limit ?? '?'} remaining · reset {limits.reset_seconds ?? '?'}s
+              </div>
+              {limits.policy && <div className="mt-1 font-mono text-[11px] text-muted">{limits.policy}</div>}
+            </div>
+          );
+        })}
       </div>
     </section>
   );

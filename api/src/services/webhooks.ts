@@ -101,8 +101,9 @@ type WebhookDeliveryRow = {
   completed_at: Date | null;
   created_at: Date;
   event_type: string;
-  payload: PlatformEvent;
   platform_event_id: string;
+  idempotency_key: string;
+  payload: PlatformEvent;
   attempts?: WebhookDeliveryAttemptDto[];
 };
 
@@ -146,6 +147,8 @@ export type WebhookDeliveryDto = {
   id: string;
   webhook_subscription_id: string;
   webhook_event_id: string;
+  platform_event_id: string;
+  idempotency_key: string;
   event_type: string;
   signing_secret_version: number;
   attempt_number: number;
@@ -404,7 +407,7 @@ export class WebhookService {
   ): Promise<WebhookDeliveryDto[]> {
     const result = await pool.query<WebhookDeliveryRow>(
       `WITH limited_deliveries AS (
-         SELECT d.*, e.event_type
+         SELECT d.*, e.event_type, e.platform_event_id, e.idempotency_key
          FROM webhook_deliveries d
          JOIN webhook_events e ON e.id = d.webhook_event_id
          JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id
@@ -447,15 +450,22 @@ export class WebhookService {
     workspaceId: string;
     limit: number;
     statuses?: WebhookDeliveryStatus[];
+    eventTypes?: string[];
+    createdAfter?: Date;
+    createdBefore?: Date;
     cursor?: StableDocumentCursor;
     scope?: WebhookAppScope;
   }): Promise<WebhookDeliveryPage> {
     const statuses = input.statuses ?? [];
+    const eventTypes = input.eventTypes ?? [];
     const params: unknown[] = [
       input.workspaceId,
       input.limit + 1,
       statuses,
       input.scope?.oauthAppId ?? null,
+      eventTypes,
+      input.createdAfter ?? null,
+      input.createdBefore ?? null,
     ];
     let cursorPredicate = '';
     if (input.cursor) {
@@ -465,7 +475,7 @@ export class WebhookService {
 
     const result = await pool.query<WebhookDeliveryCursorRow>(
       `WITH limited_deliveries AS (
-         SELECT d.*, e.event_type,
+         SELECT d.*, e.event_type, e.platform_event_id, e.idempotency_key,
                 to_char(d.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
          FROM webhook_deliveries d
          JOIN webhook_events e ON e.id = d.webhook_event_id
@@ -473,6 +483,9 @@ export class WebhookService {
          WHERE d.workspace_id = $1
            AND (cardinality($3::text[]) = 0 OR d.status = ANY($3::text[]))
            AND ($4::uuid IS NULL OR s.oauth_app_id = $4)
+           AND (cardinality($5::text[]) = 0 OR e.event_type = ANY($5::text[]))
+           AND ($6::timestamptz IS NULL OR d.created_at >= $6::timestamptz)
+           AND ($7::timestamptz IS NULL OR d.created_at <= $7::timestamptz)
            ${cursorPredicate}
          ORDER BY d.created_at DESC, d.id DESC
          LIMIT $2
@@ -534,7 +547,7 @@ export class WebhookService {
   static async processDueRetries(options: { now?: Date; limit?: number } = {}): Promise<number> {
     const now = options.now ?? new Date();
     const result = await pool.query<WebhookDeliveryRow>(
-      `SELECT d.*, e.event_type, e.payload, e.platform_event_id
+      `SELECT d.*, e.event_type, e.payload, e.platform_event_id, e.idempotency_key
        FROM webhook_deliveries d
        JOIN webhook_events e ON e.id = d.webhook_event_id
        JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id
@@ -791,7 +804,7 @@ async function loadDeliveryForAttempt(
   scope: WebhookAppScope = {}
 ): Promise<WebhookDeliveryRow | null> {
   const result = await pool.query<WebhookDeliveryRow>(
-    `SELECT d.*, e.event_type, e.payload, e.platform_event_id,
+    `SELECT d.*, e.event_type, e.payload, e.platform_event_id, e.idempotency_key,
             COALESCE(
               jsonb_agg(
                 jsonb_build_object(
@@ -1460,6 +1473,8 @@ function toDeliveryDto(row: any): WebhookDeliveryDto {
     id: row.id,
     webhook_subscription_id: row.webhook_subscription_id,
     webhook_event_id: row.webhook_event_id,
+    platform_event_id: row.platform_event_id,
+    idempotency_key: row.idempotency_key,
     event_type: row.event_type,
     signing_secret_version: row.signing_secret_version,
     attempt_number: row.attempt_number,

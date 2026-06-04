@@ -5,10 +5,20 @@ const API_URL = import.meta.env.VITE_API_URL ?? '';
 interface ApiResponse<T> {
   success: boolean;
   data?: T;
+  meta?: {
+    rate_limit?: PublicApiRateLimitDiagnostics;
+  };
   error?: {
     code: string;
     message: string;
   };
+}
+
+export interface PublicApiRateLimitDiagnostics {
+  limit: number | null;
+  remaining: number | null;
+  reset_seconds: number | null;
+  policy: string | null;
 }
 
 // CSRF token cache for state-changing requests
@@ -239,13 +249,16 @@ async function publicApiRequest<T>(
     headers,
   });
 
+  const meta = { rate_limit: readPublicRateLimitDiagnostics(response.headers) };
+
   if (response.status === 204) {
-    return { success: true } as ApiResponse<T>;
+    return { success: true, meta } as ApiResponse<T>;
   }
 
   if (!isJsonResponse(response)) {
     return {
       success: false,
+      meta,
       error: { code: 'NETWORK_ERROR', message: 'Server returned non-JSON response' },
     };
   }
@@ -254,6 +267,7 @@ async function publicApiRequest<T>(
   if (!response.ok) {
     return {
       success: false,
+      meta,
       error: {
         code: String(data.code ?? 'PUBLIC_API_ERROR'),
         message: String(data.message ?? 'Public API request failed'),
@@ -261,7 +275,22 @@ async function publicApiRequest<T>(
     };
   }
 
-  return { success: true, data };
+  return { success: true, data, meta };
+}
+
+function readPublicRateLimitDiagnostics(headers: Headers): PublicApiRateLimitDiagnostics {
+  return {
+    limit: parseNullableInteger(headers.get('X-RateLimit-Limit') ?? headers.get('RateLimit-Limit')),
+    remaining: parseNullableInteger(headers.get('X-RateLimit-Remaining') ?? headers.get('RateLimit-Remaining')),
+    reset_seconds: parseNullableInteger(headers.get('X-RateLimit-Reset') ?? headers.get('RateLimit-Reset')),
+    policy: headers.get('RateLimit-Policy'),
+  };
+}
+
+function parseNullableInteger(value: string | null): number | null {
+  if (value === null) return null;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) ? parsed : null;
 }
 
 // Types for workspace management
@@ -384,6 +413,8 @@ export interface DeveloperWebhookDelivery {
   id: string;
   webhook_subscription_id: string;
   webhook_event_id: string;
+  platform_event_id: string;
+  idempotency_key: string;
   event_type: string;
   signing_secret_version: number;
   attempt_number: number;
@@ -842,10 +873,21 @@ export const api = {
           method: 'DELETE',
         }),
 
-      listDeliveries: (token: string, options: { limit?: number; cursor?: string } = {}) => {
+      listDeliveries: (token: string, options: {
+        limit?: number;
+        cursor?: string;
+        statuses?: DeveloperWebhookDeliveryStatus[];
+        event_types?: string[];
+        created_after?: string;
+        created_before?: string;
+      } = {}) => {
         const params = new URLSearchParams();
         if (options.limit !== undefined) params.set('limit', String(options.limit));
         if (options.cursor !== undefined) params.set('cursor', options.cursor);
+        for (const status of options.statuses ?? []) params.append('status', status);
+        for (const eventType of options.event_types ?? []) params.append('event_type', eventType);
+        if (options.created_after !== undefined) params.set('created_after', options.created_after);
+        if (options.created_before !== undefined) params.set('created_before', options.created_before);
         const query = params.toString();
         return publicApiRequest<{ data: DeveloperWebhookDelivery[]; next_cursor: string | null }>(
           `/webhooks/deliveries${query ? `?${query}` : ''}`,

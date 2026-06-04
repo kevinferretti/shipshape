@@ -370,12 +370,32 @@ const PublicWebhookDeliveriesQuerySchema = z.object({
     z.number().int().min(1).max(100).optional().default(50)
   ),
   cursor: z.string().min(1).optional(),
+  status: z.preprocess((value) => {
+    if (value === undefined) return undefined;
+    const values = Array.isArray(value) ? value : [value];
+    return values
+      .flatMap((item) => String(item).split(','))
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }, z.array(z.enum(['pending', 'success', 'failed', 'dlq'])).max(4).optional().default([])),
+  event_type: z.preprocess((value) => {
+    if (value === undefined) return undefined;
+    const values = Array.isArray(value) ? value : [value];
+    return values
+      .flatMap((item) => String(item).split(','))
+      .map((item) => item.trim())
+      .filter(Boolean);
+  }, z.array(PublicWebhookEventTypeSchema).max(10).optional().default([])),
+  created_after: z.string().datetime().optional(),
+  created_before: z.string().datetime().optional(),
 });
 
 const PublicWebhookDeliverySchema = z.object({
   id: z.string().uuid(),
   webhook_subscription_id: z.string().uuid(),
   webhook_event_id: z.string().uuid(),
+  platform_event_id: z.string().uuid(),
+  idempotency_key: z.string(),
   event_type: PublicWebhookEventTypeSchema,
   signing_secret_version: z.number().int().positive(),
   attempt_number: z.number().int().positive(),
@@ -1558,7 +1578,10 @@ router.get(
       const page = await WebhookService.listDeliveriesPage({
         workspaceId: publicAuth.workspace.id,
         limit: query.limit,
-        statuses: [],
+        statuses: query.status,
+        eventTypes: query.event_type,
+        createdAfter: query.created_after ? new Date(query.created_after) : undefined,
+        createdBefore: query.created_before ? new Date(query.created_before) : undefined,
         cursor,
         scope: { oauthAppId: publicAuth.app.id },
       });
