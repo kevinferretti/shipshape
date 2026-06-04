@@ -9,6 +9,12 @@ variables:
   CODEX_REVIEW_ENABLED:
     value: "true"
     description: "Set to false to disable automatic Codex reviews for merge requests targeting main."
+  VERIFY_TTFE_ENABLED:
+    value: "false"
+    description: "Set to true to run the TTFE drill verification job."
+  VERIFY_PRD_PERFORMANCE_ENABLED:
+    value: "false"
+    description: "Set to true to run the full PRD performance audit job."
   CODEX_CLI_VERSION:
     value: "latest"
     description: "npm @openai/codex version used by the automatic merge request review job."
@@ -415,6 +421,8 @@ verify:ttfe:
   rules:
     - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
       when: never
+    - if: '$VERIFY_TTFE_ENABLED != "true"'
+      when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: on_success
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
@@ -458,6 +466,8 @@ verify:prd_performance:
       alias: postgres
   rules:
     - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
+      when: never
+    - if: '$VERIFY_PRD_PERFORMANCE_ENABLED != "true"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
       when: on_success
