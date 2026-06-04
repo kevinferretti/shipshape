@@ -363,8 +363,6 @@ codex_pipeline_autofix:merge_request:
   before_script:
     - apt-get update
     - apt-get install -y curl git jq unzip util-linux
-    - bash scripts/ci-prepare-pnpm.sh
-    - pnpm install --frozen-lockfile --ignore-scripts
     - export PLAYWRIGHT_BROWSERS_PATH="${CI_PROJECT_DIR}/${CODEX_PLAYWRIGHT_BROWSERS_PATH:-.cache/ms-playwright}"
     - npx -y -p "@playwright/mcp@${CODEX_PLAYWRIGHT_MCP_VERSION:-0.0.75}" playwright install --with-deps chromium
     - npm install -g "@openai/codex@${CODEX_CLI_VERSION:-latest}"
