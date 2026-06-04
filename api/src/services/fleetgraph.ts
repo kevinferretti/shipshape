@@ -1,6 +1,7 @@
 import { randomUUID } from 'crypto';
 import { Annotation, END, START, StateGraph } from '@langchain/langgraph';
 import { ChatOpenAI } from '@langchain/openai';
+import { ShipClient } from '@ship/sdk';
 import { traceable } from 'langsmith/traceable';
 import { z } from 'zod';
 import { pool } from '../db/client.js';
@@ -12,6 +13,8 @@ import {
 } from './fleetgraph-roles.js';
 import {
   createFleetGraphActionProposal,
+  createFleetGraphPublicApiToken,
+  FLEETGRAPH_AGENT_PUBLIC_API_SCOPES,
   type FleetGraphActionType,
 } from './fleetgraph-actions.js';
 import { resolveFleetGraphTraceUrl } from './fleetgraph-observability.js';
@@ -35,13 +38,13 @@ interface FleetGraphRunInput {
   userMessage?: string | null;
 }
 
-interface WorkspaceSnapshot {
+export interface WorkspaceSnapshot {
   id: string;
   name: string;
   sprint_start_date: string;
 }
 
-interface DocumentContext {
+export interface DocumentContext {
   id: string;
   document_type: string;
   title: string;
@@ -60,7 +63,7 @@ interface DocumentContext {
 
 type ProactiveCandidateType = 'stale_issue' | 'unowned_high_priority_issue';
 
-interface IssueRiskCandidate {
+export interface IssueRiskCandidate {
   candidate_key: string;
   candidate_type: ProactiveCandidateType;
   id: string;
@@ -125,6 +128,10 @@ interface ResolvedReference {
   email?: string;
   document_type?: string;
 }
+
+type FleetGraphReadOptions = {
+  publicVisibleOnly?: boolean;
+};
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const REFERENCE_PROPERTY_KEYS = new Set([
@@ -277,21 +284,12 @@ async function initializeRun(state: FleetGraphStateType) {
 }
 
 async function fetchContext(state: FleetGraphStateType) {
-  const workspaceResult = await pool.query(
-    `SELECT id, name, sprint_start_date::text
-     FROM workspaces
-     WHERE id = $1 AND archived_at IS NULL`,
-    [state.workspaceId]
-  );
-
-  if (workspaceResult.rows.length === 0) {
-    throw new Error('Workspace not found for FleetGraph run.');
-  }
-
-  const workspace = workspaceResult.rows[0] as WorkspaceSnapshot;
-  const context = state.contextDocumentId
-    ? await getDocumentContext(state.workspaceId, state.contextDocumentId)
-    : null;
+  const { workspace, context } = usePublicApiReadPath()
+    ? await getFleetGraphAgentContextSnapshotViaPublicApi(state)
+    : await getFleetGraphAgentContextSnapshot({
+      workspaceId: state.workspaceId,
+      documentId: state.contextDocumentId,
+    });
 
   return {
     workspace,
@@ -356,6 +354,56 @@ function routeAfterOnDemandClassification(
 }
 
 async function fetchProactiveCandidates(state: FleetGraphStateType) {
+  if (usePublicApiReadPath()) {
+    const candidates = await getFleetGraphProactiveCandidatesViaPublicApi(state);
+    return {
+      candidates,
+      branch: candidates.length > 0 ? 'proactive_candidates_found' : 'proactive_no_candidates',
+    };
+  }
+
+  const candidates = await getFleetGraphProactiveCandidates(state.workspaceId);
+  return {
+    candidates,
+    branch: candidates.length > 0 ? 'proactive_candidates_found' : 'proactive_no_candidates',
+  };
+}
+
+export async function getFleetGraphAgentContextSnapshot(params: {
+  workspaceId: string;
+  documentId?: string | null;
+  publicVisibleOnly?: boolean;
+}): Promise<{
+  workspace: WorkspaceSnapshot;
+  context: DocumentContext | null;
+}> {
+  const workspaceResult = await pool.query(
+    `SELECT id, name, sprint_start_date::text
+     FROM workspaces
+     WHERE id = $1 AND archived_at IS NULL`,
+    [params.workspaceId]
+  );
+
+  if (workspaceResult.rows.length === 0) {
+    throw new Error('Workspace not found for FleetGraph run.');
+  }
+
+  return {
+    workspace: workspaceResult.rows[0] as WorkspaceSnapshot,
+    context: params.documentId
+      ? await getDocumentContext(params.workspaceId, params.documentId, {
+          publicVisibleOnly: params.publicVisibleOnly ?? false,
+        })
+      : null,
+  };
+}
+
+export async function getFleetGraphProactiveCandidates(
+  workspaceId: string,
+  options: { publicVisibleOnly?: boolean } = {}
+): Promise<IssueRiskCandidate[]> {
+  const publicDocumentFilter = options.publicVisibleOnly ? "AND i.visibility = 'workspace'" : '';
+  const publicProjectJoinFilter = options.publicVisibleOnly ? "AND p.visibility = 'workspace'" : '';
   const staleHours = Number.parseInt(process.env.FLEETGRAPH_STALE_ISSUE_HOURS || '48', 10);
   const staleIssues = await pool.query(
     `WITH issue_projects AS (
@@ -383,11 +431,12 @@ async function fetchProactiveCandidates(state: FleetGraphStateType) {
      FROM documents i
      LEFT JOIN users assignee ON assignee.id::text = i.properties->>'assignee_id'
      LEFT JOIN issue_projects ip ON ip.document_id = i.id
-     LEFT JOIN documents p ON p.id = ip.project_id AND p.document_type = 'project'
+     LEFT JOIN documents p ON p.id = ip.project_id AND p.document_type = 'project' ${publicProjectJoinFilter}
      LEFT JOIN users accountable ON accountable.id::text = p.properties->>'accountable_id'
      LEFT JOIN users creator ON creator.id = i.created_by
      WHERE i.workspace_id = $1
        AND i.document_type = 'issue'
+       ${publicDocumentFilter}
        AND i.archived_at IS NULL
        AND i.deleted_at IS NULL
        AND COALESCE(i.properties->>'state', '') = 'in_progress'
@@ -415,7 +464,7 @@ async function fetchProactiveCandidates(state: FleetGraphStateType) {
        )
      ORDER BY i.updated_at ASC
      LIMIT 10`,
-    [state.workspaceId, staleHours]
+    [workspaceId, staleHours]
   );
 
   const unownedHighPriorityIssues = await pool.query(
@@ -442,11 +491,12 @@ async function fetchProactiveCandidates(state: FleetGraphStateType) {
        i.content
      FROM documents i
      LEFT JOIN issue_projects ip ON ip.document_id = i.id
-     LEFT JOIN documents p ON p.id = ip.project_id AND p.document_type = 'project'
+     LEFT JOIN documents p ON p.id = ip.project_id AND p.document_type = 'project' ${publicProjectJoinFilter}
      LEFT JOIN users accountable ON accountable.id::text = p.properties->>'accountable_id'
      LEFT JOIN users creator ON creator.id = i.created_by
      WHERE i.workspace_id = $1
        AND i.document_type = 'issue'
+       ${publicDocumentFilter}
        AND i.archived_at IS NULL
        AND i.deleted_at IS NULL
        AND COALESCE(i.properties->>'state', '') NOT IN ('done', 'cancelled')
@@ -471,7 +521,7 @@ async function fetchProactiveCandidates(state: FleetGraphStateType) {
        )
      ORDER BY i.updated_at ASC
      LIMIT 10`,
-    [state.workspaceId]
+    [workspaceId]
   );
 
   const staleCandidates: IssueRiskCandidate[] = staleIssues.rows.map((row) => ({
@@ -522,10 +572,118 @@ async function fetchProactiveCandidates(state: FleetGraphStateType) {
     ...unownedCandidates,
   ];
 
-  return {
-    candidates,
-    branch: candidates.length > 0 ? 'proactive_candidates_found' : 'proactive_no_candidates',
-  };
+  return candidates;
+}
+
+async function getFleetGraphAgentContextSnapshotViaPublicApi(
+  state: FleetGraphStateType
+): Promise<{
+  workspace: WorkspaceSnapshot;
+  context: DocumentContext | null;
+}> {
+  const ship = await createFleetGraphPublicApiClient({
+    workspaceId: state.workspaceId,
+    actorUserId: state.actorUserId,
+    scopes: fleetGraphReadScopes(),
+  });
+
+  return ship.agent.getFleetGraphContext({ document_id: state.contextDocumentId });
+}
+
+async function getFleetGraphProactiveCandidatesViaPublicApi(
+  state: FleetGraphStateType
+): Promise<IssueRiskCandidate[]> {
+  const ship = await createFleetGraphPublicApiClient({
+    workspaceId: state.workspaceId,
+    actorUserId: state.actorUserId,
+    scopes: fleetGraphReadScopes(),
+  });
+
+  const response = await ship.agent.listFleetGraphProactiveCandidates();
+  return response.data;
+}
+
+async function getFleetGraphAgentUseCaseContextViaPublicApi(
+  state: FleetGraphStateType
+): Promise<Record<string, unknown>> {
+  if (!state.contextDocumentId) {
+    return {
+      workspace: state.workspace,
+      use_case: state.useCase,
+      current_view: null,
+      user_question: state.userMessage,
+    };
+  }
+  if (
+    state.useCase !== 'weekly_plan_quality'
+    && state.useCase !== 'retro_evidence_check'
+    && state.useCase !== 'director_risk_summary'
+  ) {
+    throw new Error(`Unsupported FleetGraph public API use-case context: ${state.useCase ?? 'unknown'}`);
+  }
+
+  const ship = await createFleetGraphPublicApiClient({
+    workspaceId: state.workspaceId,
+    actorUserId: state.actorUserId,
+    scopes: fleetGraphReadScopes(),
+  });
+
+  const response = await ship.agent.getFleetGraphUseCaseContext({
+    document_id: state.contextDocumentId,
+    use_case: state.useCase,
+    user_message: state.userMessage,
+  });
+  return response.context;
+}
+
+async function createFleetGraphPublicApiClient(params: {
+  workspaceId: string;
+  actorUserId?: string | null;
+  scopes: string[];
+}): Promise<ShipClient> {
+  const userId = params.actorUserId ?? await resolveFleetGraphPublicApiUserId(params.workspaceId);
+  if (!userId) {
+    throw new Error('FleetGraph public API path requires a workspace user for OAuth attribution.');
+  }
+
+  const token = await createFleetGraphPublicApiToken({
+    workspaceId: params.workspaceId,
+    userId,
+    scopes: params.scopes,
+  });
+
+  return new ShipClient({
+    baseUrl: getFleetGraphPublicApiBaseUrl(),
+    token,
+  });
+}
+
+async function resolveFleetGraphPublicApiUserId(workspaceId: string): Promise<string | null> {
+  const result = await pool.query(
+    `SELECT user_id
+     FROM workspace_memberships
+     WHERE workspace_id = $1
+     ORDER BY CASE role WHEN 'admin' THEN 0 ELSE 1 END, created_at ASC
+     LIMIT 1`,
+    [workspaceId]
+  );
+
+  return result.rows[0]?.user_id ? String(result.rows[0].user_id) : null;
+}
+
+function fleetGraphReadScopes(): string[] {
+  return FLEETGRAPH_AGENT_PUBLIC_API_SCOPES.filter((scope) => scope.endsWith(':read'));
+}
+
+function usePublicApiReadPath(): boolean {
+  return process.env.FLEETGRAPH_PUBLIC_API_READS_ENABLED === 'true';
+}
+
+function getFleetGraphPublicApiBaseUrl(): string {
+  return process.env.FLEETGRAPH_PUBLIC_API_BASE_URL
+    || process.env.SHIP_PUBLIC_API_BASE_URL
+    || process.env.SHIP_URL
+    || `http://localhost:${process.env.PORT || 3000}`;
 }
 
 function routeAfterCandidates(state: FleetGraphStateType): 'reasonProactive' | 'completeRun' {
@@ -832,7 +990,9 @@ async function answerGenericOnDemand(state: FleetGraphStateType) {
 }
 
 async function answerWeeklyPlanQuality(state: FleetGraphStateType) {
-  const context = await getWeeklyPlanQualityContext(state);
+  const context = usePublicApiReadPath()
+    ? await getFleetGraphAgentUseCaseContextViaPublicApi(state)
+    : await getWeeklyPlanQualityContext(state);
   return invokeChatAnswerModel({
     state,
     useCase: 'weekly_plan_quality',
@@ -849,7 +1009,9 @@ async function answerWeeklyPlanQuality(state: FleetGraphStateType) {
 }
 
 async function answerRetroEvidence(state: FleetGraphStateType) {
-  const context = await getRetroEvidenceContext(state);
+  const context = usePublicApiReadPath()
+    ? await getFleetGraphAgentUseCaseContextViaPublicApi(state)
+    : await getRetroEvidenceContext(state);
   return invokeChatAnswerModel({
     state,
     useCase: 'retro_evidence_check',
@@ -866,7 +1028,9 @@ async function answerRetroEvidence(state: FleetGraphStateType) {
 }
 
 async function answerDirectorRisk(state: FleetGraphStateType) {
-  const context = await getDirectorRiskContext(state);
+  const context = usePublicApiReadPath()
+    ? await getFleetGraphAgentUseCaseContextViaPublicApi(state)
+    : await getDirectorRiskContext(state);
   return invokeChatAnswerModel({
     state,
     useCase: 'director_risk_summary',
@@ -1013,20 +1177,23 @@ async function maybeCreateOnDemandAssignIssueProposal(
   };
 }
 
-async function getWeeklyPlanQualityContext(state: FleetGraphStateType): Promise<Record<string, unknown>> {
+async function getWeeklyPlanQualityContext(
+  state: FleetGraphStateType,
+  options: FleetGraphReadOptions = {}
+): Promise<Record<string, unknown>> {
   const current = state.context;
   const props = current?.properties || {};
   const personId = stringUuid(props.person_id);
   const projectId = stringUuid(props.project_id) || associatedDocumentId(current, 'project');
   const weekNumber = numberFromUnknown(props.week_number);
-  const person = personId ? await getDocumentSummary(state.workspaceId, personId) : null;
-  const project = projectId ? await getDocumentSummary(state.workspaceId, projectId) : null;
+  const person = personId ? await getDocumentSummary(state.workspaceId, personId, options) : null;
+  const project = projectId ? await getDocumentSummary(state.workspaceId, projectId, options) : null;
   const personUserId = stringUuid(person?.properties?.user_id);
 
   const [issues, standups, retro] = await Promise.all([
-    getProjectIssuesForContext(state.workspaceId, projectId, weekNumber),
-    getRecentStandupsForUser(state.workspaceId, personUserId),
-    getWeeklyDocumentPeer(state.workspaceId, 'weekly_retro', personId, projectId, weekNumber),
+    getProjectIssuesForContext(state.workspaceId, projectId, weekNumber, options),
+    getRecentStandupsForUser(state.workspaceId, personUserId, options),
+    getWeeklyDocumentPeer(state.workspaceId, 'weekly_retro', personId, projectId, weekNumber, options),
   ]);
 
   return {
@@ -1042,20 +1209,23 @@ async function getWeeklyPlanQualityContext(state: FleetGraphStateType): Promise<
   };
 }
 
-async function getRetroEvidenceContext(state: FleetGraphStateType): Promise<Record<string, unknown>> {
+async function getRetroEvidenceContext(
+  state: FleetGraphStateType,
+  options: FleetGraphReadOptions = {}
+): Promise<Record<string, unknown>> {
   const current = state.context;
   const props = current?.properties || {};
   const personId = stringUuid(props.person_id);
   const projectId = stringUuid(props.project_id) || associatedDocumentId(current, 'project');
   const weekNumber = numberFromUnknown(props.week_number);
-  const person = personId ? await getDocumentSummary(state.workspaceId, personId) : null;
-  const project = projectId ? await getDocumentSummary(state.workspaceId, projectId) : null;
+  const person = personId ? await getDocumentSummary(state.workspaceId, personId, options) : null;
+  const project = projectId ? await getDocumentSummary(state.workspaceId, projectId, options) : null;
   const personUserId = stringUuid(person?.properties?.user_id);
 
   const [plan, issues, standups] = await Promise.all([
-    getWeeklyDocumentPeer(state.workspaceId, 'weekly_plan', personId, projectId, weekNumber),
-    getProjectIssuesForContext(state.workspaceId, projectId, weekNumber),
-    getRecentStandupsForUser(state.workspaceId, personUserId),
+    getWeeklyDocumentPeer(state.workspaceId, 'weekly_plan', personId, projectId, weekNumber, options),
+    getProjectIssuesForContext(state.workspaceId, projectId, weekNumber, options),
+    getRecentStandupsForUser(state.workspaceId, personUserId, options),
   ]);
 
   return {
@@ -1071,13 +1241,16 @@ async function getRetroEvidenceContext(state: FleetGraphStateType): Promise<Reco
   };
 }
 
-async function getDirectorRiskContext(state: FleetGraphStateType): Promise<Record<string, unknown>> {
+async function getDirectorRiskContext(
+  state: FleetGraphStateType,
+  options: FleetGraphReadOptions = {}
+): Promise<Record<string, unknown>> {
   const current = state.context;
-  const projectIds = await getDirectorProjectIds(state.workspaceId, current);
+  const projectIds = await getDirectorProjectIds(state.workspaceId, current, options);
   const [projects, issues, weeklyDocs] = await Promise.all([
-    getDocumentSummaries(state.workspaceId, projectIds),
-    getDirectorIssueSignals(state.workspaceId, projectIds),
-    getDirectorWeeklySignals(state.workspaceId, projectIds),
+    getDocumentSummaries(state.workspaceId, projectIds, options),
+    getDirectorIssueSignals(state.workspaceId, projectIds, options),
+    getDirectorWeeklySignals(state.workspaceId, projectIds, options),
   ]);
 
   const roleResolution = await resolveFleetGraphRoles(state.workspaceId, {
@@ -1099,12 +1272,55 @@ async function getDirectorRiskContext(state: FleetGraphStateType): Promise<Recor
   };
 }
 
-async function getDocumentSummary(workspaceId: string, documentId: string) {
+export async function getFleetGraphAgentUseCaseContext(params: {
+  workspaceId: string;
+  documentId: string;
+  useCase: Extract<FleetGraphUseCase, 'weekly_plan_quality' | 'retro_evidence_check' | 'director_risk_summary'>;
+  userMessage?: string | null;
+  publicVisibleOnly?: boolean;
+}): Promise<Record<string, unknown>> {
+  const { workspace, context } = await getFleetGraphAgentContextSnapshot({
+    workspaceId: params.workspaceId,
+    documentId: params.documentId,
+    publicVisibleOnly: params.publicVisibleOnly ?? false,
+  });
+  const state = {
+    runId: 'public-api-read-context',
+    workspaceId: params.workspaceId,
+    triggerType: 'on_demand' as const,
+    triggerSource: 'public_api',
+    actorUserId: null,
+    contextDocumentId: params.documentId,
+    userMessage: params.userMessage ?? null,
+    useCase: params.useCase,
+    workspace,
+    context,
+    useCaseContext: null,
+    candidates: [],
+    findings: [],
+    chatAnswer: null,
+    branch: null,
+    tokenUsage: { input_tokens: 0, output_tokens: 0, total_tokens: 0 },
+  };
+
+  switch (params.useCase) {
+    case 'weekly_plan_quality':
+      return getWeeklyPlanQualityContext(state, { publicVisibleOnly: params.publicVisibleOnly ?? false });
+    case 'retro_evidence_check':
+      return getRetroEvidenceContext(state, { publicVisibleOnly: params.publicVisibleOnly ?? false });
+    case 'director_risk_summary':
+      return getDirectorRiskContext(state, { publicVisibleOnly: params.publicVisibleOnly ?? false });
+  }
+}
+
+async function getDocumentSummary(workspaceId: string, documentId: string, options: FleetGraphReadOptions = {}) {
+  const publicDocumentFilter = options.publicVisibleOnly ? "AND visibility = 'workspace'" : '';
   const result = await pool.query(
     `SELECT id, document_type, title, properties, content, updated_at
      FROM documents
      WHERE id = $1
        AND workspace_id = $2
+       ${publicDocumentFilter}
        AND archived_at IS NULL
        AND deleted_at IS NULL`,
     [documentId, workspaceId]
@@ -1121,13 +1337,15 @@ async function getDocumentSummary(workspaceId: string, documentId: string) {
   };
 }
 
-async function getDocumentSummaries(workspaceId: string, documentIds: string[]) {
+async function getDocumentSummaries(workspaceId: string, documentIds: string[], options: FleetGraphReadOptions = {}) {
   if (documentIds.length === 0) return [];
+  const publicDocumentFilter = options.publicVisibleOnly ? "AND visibility = 'workspace'" : '';
   const result = await pool.query(
     `SELECT id, document_type, title, properties, updated_at
      FROM documents
      WHERE workspace_id = $1
        AND id = ANY($2::uuid[])
+       ${publicDocumentFilter}
        AND archived_at IS NULL
        AND deleted_at IS NULL
      ORDER BY title ASC`,
@@ -1147,14 +1365,17 @@ async function getWeeklyDocumentPeer(
   documentType: 'weekly_plan' | 'weekly_retro',
   personId: string | null,
   projectId: string | null,
-  weekNumber: number | null
+  weekNumber: number | null,
+  options: FleetGraphReadOptions = {}
 ) {
   if (!personId || weekNumber == null) return null;
+  const publicDocumentFilter = options.publicVisibleOnly ? "AND visibility = 'workspace'" : '';
   const result = await pool.query(
     `SELECT id, document_type, title, properties, content, updated_at
      FROM documents
      WHERE workspace_id = $1
        AND document_type = $2
+       ${publicDocumentFilter}
        AND properties->>'person_id' = $3
        AND (properties->>'week_number')::int = $4
        AND ($5::uuid IS NULL OR properties->>'project_id' = $5::text)
@@ -1179,8 +1400,11 @@ async function getWeeklyDocumentPeer(
 async function getProjectIssuesForContext(
   workspaceId: string,
   projectId: string | null,
-  weekNumber: number | null
+  weekNumber: number | null,
+  options: FleetGraphReadOptions = {}
 ) {
+  const publicIssueFilter = options.publicVisibleOnly ? "AND i.visibility = 'workspace'" : '';
+  const publicSprintJoinFilter = options.publicVisibleOnly ? "AND sprint.visibility = 'workspace'" : '';
   const result = await pool.query(
     `SELECT
        i.id,
@@ -1203,8 +1427,10 @@ async function getProjectIssuesForContext(
      LEFT JOIN documents sprint
        ON sprint.id = sprint_da.related_id
        AND sprint.document_type = 'sprint'
+       ${publicSprintJoinFilter}
      WHERE i.workspace_id = $1
        AND i.document_type = 'issue'
+       ${publicIssueFilter}
        AND i.archived_at IS NULL
        AND i.deleted_at IS NULL
        AND ($2::uuid IS NULL OR project_da.related_id = $2::uuid)
@@ -1235,13 +1461,19 @@ async function getProjectIssuesForContext(
   }));
 }
 
-async function getRecentStandupsForUser(workspaceId: string, userId: string | null) {
+async function getRecentStandupsForUser(
+  workspaceId: string,
+  userId: string | null,
+  options: FleetGraphReadOptions = {}
+) {
   if (!userId) return [];
+  const publicDocumentFilter = options.publicVisibleOnly ? "AND visibility = 'workspace'" : '';
   const result = await pool.query(
     `SELECT id, title, content, created_at, updated_at
      FROM documents
      WHERE workspace_id = $1
        AND document_type = 'standup'
+       ${publicDocumentFilter}
        AND created_by = $2
        AND archived_at IS NULL
        AND deleted_at IS NULL
@@ -1259,11 +1491,16 @@ async function getRecentStandupsForUser(workspaceId: string, userId: string | nu
   }));
 }
 
-async function getDirectorProjectIds(workspaceId: string, current: DocumentContext | null): Promise<string[]> {
+async function getDirectorProjectIds(
+  workspaceId: string,
+  current: DocumentContext | null,
+  options: FleetGraphReadOptions = {}
+): Promise<string[]> {
   if (!current) return [];
   if (current.document_type === 'project') return [current.id];
   if (current.document_type !== 'program') return [];
 
+  const publicDocumentFilter = options.publicVisibleOnly ? "AND d.visibility = 'workspace'" : '';
   const result = await pool.query(
     `SELECT d.id
      FROM documents d
@@ -1273,6 +1510,7 @@ async function getDirectorProjectIds(workspaceId: string, current: DocumentConte
      WHERE d.workspace_id = $1
        AND d.document_type = 'project'
        AND da.related_id = $2
+       ${publicDocumentFilter}
        AND d.archived_at IS NULL
        AND d.deleted_at IS NULL
      ORDER BY d.title ASC
@@ -1283,8 +1521,10 @@ async function getDirectorProjectIds(workspaceId: string, current: DocumentConte
   return result.rows.map((row) => String(row.id));
 }
 
-async function getDirectorIssueSignals(workspaceId: string, projectIds: string[]) {
+async function getDirectorIssueSignals(workspaceId: string, projectIds: string[], options: FleetGraphReadOptions = {}) {
   if (projectIds.length === 0) return [];
+  const publicIssueFilter = options.publicVisibleOnly ? "AND i.visibility = 'workspace'" : '';
+  const publicProjectFilter = options.publicVisibleOnly ? "AND project.visibility = 'workspace'" : '';
   const result = await pool.query(
     `SELECT
        i.id,
@@ -1303,9 +1543,15 @@ async function getDirectorIssueSignals(workspaceId: string, projectIds: string[]
        AND project_da.relationship_type = 'project'
        AND project_da.related_id = ANY($2::uuid[])
      JOIN documents project ON project.id = project_da.related_id
+       AND project.workspace_id = $1
+       AND project.document_type = 'project'
+       AND project.archived_at IS NULL
+       AND project.deleted_at IS NULL
+       ${publicProjectFilter}
      LEFT JOIN users assignee ON assignee.id::text = i.properties->>'assignee_id'
      WHERE i.workspace_id = $1
        AND i.document_type = 'issue'
+       ${publicIssueFilter}
        AND i.archived_at IS NULL
        AND i.deleted_at IS NULL
        AND COALESCE(i.properties->>'state', '') NOT IN ('done', 'cancelled')
@@ -1337,8 +1583,10 @@ async function getDirectorIssueSignals(workspaceId: string, projectIds: string[]
   }));
 }
 
-async function getDirectorWeeklySignals(workspaceId: string, projectIds: string[]) {
+async function getDirectorWeeklySignals(workspaceId: string, projectIds: string[], options: FleetGraphReadOptions = {}) {
   if (projectIds.length === 0) return [];
+  const publicWeeklyFilter = options.publicVisibleOnly ? "AND d.visibility = 'workspace'" : '';
+  const publicProjectJoinFilter = options.publicVisibleOnly ? "AND project.visibility = 'workspace'" : '';
   const result = await pool.query(
     `SELECT
        d.id,
@@ -1353,8 +1601,10 @@ async function getDirectorWeeklySignals(workspaceId: string, projectIds: string[
      FROM documents d
      LEFT JOIN documents person ON person.id::text = d.properties->>'person_id'
      LEFT JOIN documents project ON project.id::text = d.properties->>'project_id'
+       ${publicProjectJoinFilter}
      WHERE d.workspace_id = $1
        AND d.document_type IN ('weekly_plan', 'weekly_retro')
+       ${publicWeeklyFilter}
        AND d.properties->>'project_id' = ANY($2::text[])
        AND d.archived_at IS NULL
        AND d.deleted_at IS NULL
@@ -1621,18 +1871,28 @@ export async function getRecentFleetGraphRuns(workspaceId: string, limit = 10) {
   return result.rows;
 }
 
-async function getDocumentContext(workspaceId: string, documentId: string): Promise<DocumentContext> {
+async function getDocumentContext(
+  workspaceId: string,
+  documentId: string,
+  options: { publicVisibleOnly?: boolean } = {}
+): Promise<DocumentContext | null> {
+  const publicDocumentFilter = options.publicVisibleOnly ? "AND visibility = 'workspace'" : '';
+  const publicAssociationFilter = options.publicVisibleOnly ? "AND d.visibility = 'workspace'" : '';
   const documentResult = await pool.query(
     `SELECT id, document_type, title, properties, content, updated_at
      FROM documents
      WHERE id = $1
        AND workspace_id = $2
+       ${publicDocumentFilter}
        AND archived_at IS NULL
        AND deleted_at IS NULL`,
     [documentId, workspaceId]
   );
 
   if (documentResult.rows.length === 0) {
+    if (options.publicVisibleOnly) {
+      return null;
+    }
     throw new Error('Context document not found for FleetGraph chat.');
   }
 
@@ -1643,6 +1903,7 @@ async function getDocumentContext(workspaceId: string, documentId: string): Prom
      JOIN documents d ON d.id = da.related_id
      WHERE da.document_id = $1
        AND d.workspace_id = $2
+       ${publicAssociationFilter}
        AND d.archived_at IS NULL
        AND d.deleted_at IS NULL
      UNION
@@ -1651,6 +1912,7 @@ async function getDocumentContext(workspaceId: string, documentId: string): Prom
      JOIN documents d ON d.id = da.document_id
      WHERE da.related_id = $1
        AND d.workspace_id = $2
+       ${publicAssociationFilter}
        AND d.archived_at IS NULL
        AND d.deleted_at IS NULL
      LIMIT 30`,
@@ -1661,6 +1923,7 @@ async function getDocumentContext(workspaceId: string, documentId: string): Prom
     `SELECT d.id, d.document_type, d.title, d.properties, d.updated_at
      FROM documents d
      WHERE d.workspace_id = $1
+       ${publicAssociationFilter}
        AND d.archived_at IS NULL
        AND d.deleted_at IS NULL
        AND (

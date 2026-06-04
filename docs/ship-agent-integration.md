@@ -26,6 +26,16 @@ The MCP server loads configuration with this precedence, highest first:
 
 `SHIP_URL` may point at either the app root or `/api`; the MCP server normalizes it to the app root internally. `SHIP_URL` defaults to `http://localhost:3001` when omitted. `SHIP_API_TOKEN` is required.
 
+## First-Party FleetGraph Agent
+
+FleetGraph is Ship's built-in agent. In public-API mode it uses the same `/api/v1` routes and `@ship/sdk` request path as external clients:
+
+* Reads: `ShipClient.agent.getFleetGraphContext()` and `ShipClient.agent.listFleetGraphProactiveCandidates()` call `GET /api/v1/agent/fleetgraph/context` and `GET /api/v1/agent/fleetgraph/proactive-candidates` when `FLEETGRAPH_PUBLIC_API_READS_ENABLED=true`.
+* Actions: approved `assign_issue` proposals call `ShipClient.issues.assign()` and `POST /api/v1/issues/:id/assign` when `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true`.
+* Audit: public audit rows identify the stable FleetGraph OAuth app client id, attributed user id, route, required scope, status, and latency.
+
+The remaining internal exception is token issuance: FleetGraph mints short-lived first-party OAuth access tokens server-side so scheduled runs can be attributed without an external OAuth redirect. Request handling after minting still goes through OAuth bearer middleware, scope checks, rate limiting, SDK calls, and public audit.
+
 ## MCP Server
 
 Ship's MCP server fetches `{SHIP_URL}/api/openapi.json` at startup and generates tools from the live API spec. This keeps Claude, Codex, and other MCP clients aligned with the deployed API.

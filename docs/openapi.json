@@ -82,6 +82,7 @@
         ],
         "security": [],
         "x-required-scope": null,
+        "x-required-scopes": [],
         "x-paginated": false,
         "responses": {
           "200": {
@@ -154,6 +155,7 @@
           }
         ],
         "x-required-scope": null,
+        "x-required-scopes": [],
         "x-paginated": false,
         "responses": {
           "200": {
@@ -300,6 +302,746 @@
         }
       }
     },
+    "/agent/fleetgraph/context": {
+      "get": {
+        "operationId": "get_public_agent_fleetgraph_context",
+        "summary": "Get FleetGraph agent context",
+        "description": "Returns the OAuth-visible FleetGraph workspace and optional document context used by the first-party agent.",
+        "tags": [
+          "Agent"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-scope": null,
+        "x-required-scopes": [
+          "documents:read",
+          "issues:read",
+          "sprints:read"
+        ],
+        "x-paginated": false,
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": false,
+            "name": "document_id",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "workspace": {
+                      "type": "object",
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "name": {
+                          "type": "string"
+                        },
+                        "sprint_start_date": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "name",
+                        "sprint_start_date"
+                      ]
+                    },
+                    "context": {
+                      "type": [
+                        "object",
+                        "null"
+                      ],
+                      "properties": {
+                        "id": {
+                          "type": "string",
+                          "format": "uuid"
+                        },
+                        "document_type": {
+                          "type": "string"
+                        },
+                        "title": {
+                          "type": "string"
+                        },
+                        "properties": {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        "updated_at": {
+                          "type": "string",
+                          "format": "date-time"
+                        },
+                        "content_text": {
+                          "type": "string"
+                        },
+                        "associations": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "type": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "document_type": {
+                                "type": "string"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "type",
+                              "title",
+                              "document_type"
+                            ]
+                          }
+                        },
+                        "related_documents": {
+                          "type": "array",
+                          "items": {
+                            "type": "object",
+                            "properties": {
+                              "id": {
+                                "type": "string",
+                                "format": "uuid"
+                              },
+                              "document_type": {
+                                "type": "string"
+                              },
+                              "title": {
+                                "type": "string"
+                              },
+                              "properties": {
+                                "type": "object",
+                                "additionalProperties": {}
+                              },
+                              "updated_at": {
+                                "type": "string",
+                                "format": "date-time"
+                              }
+                            },
+                            "required": [
+                              "id",
+                              "document_type",
+                              "title",
+                              "properties",
+                              "updated_at"
+                            ]
+                          }
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "document_type",
+                        "title",
+                        "properties",
+                        "updated_at",
+                        "content_text",
+                        "associations",
+                        "related_documents"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "workspace",
+                    "context"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Query parameters are invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "validation_failed"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "array",
+                          "items": {}
+                        }
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OAuth bearer token is missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "missing_bearer"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "array",
+                          "items": {}
+                        }
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OAuth token is missing required read scopes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "array",
+                          "items": {}
+                        }
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent/fleetgraph/proactive-candidates": {
+      "get": {
+        "operationId": "list_public_agent_fleetgraph_proactive_candidates",
+        "summary": "List FleetGraph proactive candidates",
+        "description": "Lists OAuth-visible proactive risk candidates used by the first-party FleetGraph agent.",
+        "tags": [
+          "Agent"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-scope": "issues:read",
+        "x-required-scopes": [
+          "issues:read"
+        ],
+        "x-paginated": false,
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "data": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "candidate_key": {
+                            "type": "string"
+                          },
+                          "candidate_type": {
+                            "type": "string",
+                            "enum": [
+                              "stale_issue",
+                              "unowned_high_priority_issue"
+                            ]
+                          },
+                          "id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "title": {
+                            "type": "string"
+                          },
+                          "ticket_number": {
+                            "type": [
+                              "integer",
+                              "null"
+                            ]
+                          },
+                          "state": {
+                            "type": "string"
+                          },
+                          "priority": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "assignee_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "assignee_name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "project_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "project_title": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "accountable_id": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "accountable_name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "created_by": {
+                            "type": [
+                              "string",
+                              "null"
+                            ],
+                            "format": "uuid"
+                          },
+                          "created_by_name": {
+                            "type": [
+                              "string",
+                              "null"
+                            ]
+                          },
+                          "updated_at": {
+                            "type": "string",
+                            "format": "date-time"
+                          },
+                          "hours_since_update": {
+                            "type": "integer"
+                          },
+                          "content_text": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "candidate_key",
+                          "candidate_type",
+                          "id",
+                          "title",
+                          "ticket_number",
+                          "state",
+                          "priority",
+                          "assignee_id",
+                          "assignee_name",
+                          "project_id",
+                          "project_title",
+                          "accountable_id",
+                          "accountable_name",
+                          "created_by",
+                          "created_by_name",
+                          "updated_at",
+                          "hours_since_update",
+                          "content_text"
+                        ]
+                      }
+                    }
+                  },
+                  "required": [
+                    "data"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OAuth bearer token is missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "missing_bearer"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "array",
+                          "items": {}
+                        }
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OAuth token is missing required read scopes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "array",
+                          "items": {}
+                        }
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/agent/fleetgraph/use-case-context": {
+      "get": {
+        "operationId": "get_public_agent_fleetgraph_use_case_context",
+        "summary": "Get FleetGraph on-demand use-case context",
+        "description": "Returns OAuth-visible specialized context for first-party FleetGraph on-demand weekly, retro, and director reads.",
+        "tags": [
+          "Agent"
+        ],
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "x-required-scope": null,
+        "x-required-scopes": [
+          "documents:read",
+          "issues:read",
+          "sprints:read"
+        ],
+        "x-paginated": false,
+        "parameters": [
+          {
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "required": true,
+            "name": "document_id",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "enum": [
+                "weekly_plan_quality",
+                "retro_evidence_check",
+                "director_risk_summary"
+              ]
+            },
+            "required": true,
+            "name": "use_case",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": false,
+            "name": "user_message",
+            "in": "query"
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "context": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    }
+                  },
+                  "required": [
+                    "context"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Query parameters are invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "validation_failed"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "array",
+                          "items": {}
+                        }
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "OAuth bearer token is missing",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "missing_bearer"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "array",
+                          "items": {}
+                        }
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "OAuth token is missing required read scopes",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "code": {
+                      "type": "string",
+                      "enum": [
+                        "forbidden"
+                      ]
+                    },
+                    "message": {
+                      "type": "string"
+                    },
+                    "details": {
+                      "anyOf": [
+                        {
+                          "type": "object",
+                          "additionalProperties": {}
+                        },
+                        {
+                          "type": "array",
+                          "items": {}
+                        }
+                      ]
+                    },
+                    "request_id": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "code",
+                    "message",
+                    "details",
+                    "request_id"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/documents": {
       "get": {
         "operationId": "list_public_documents",
@@ -314,6 +1056,9 @@
           }
         ],
         "x-required-scope": "documents:read",
+        "x-required-scopes": [
+          "documents:read"
+        ],
         "x-paginated": true,
         "parameters": [
           {
@@ -538,6 +1283,9 @@
           }
         ],
         "x-required-scope": "documents:write",
+        "x-required-scopes": [
+          "documents:write"
+        ],
         "x-paginated": false,
         "requestBody": {
           "content": {
@@ -743,6 +1491,9 @@
           }
         ],
         "x-required-scope": "documents:read",
+        "x-required-scopes": [
+          "documents:read"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -982,6 +1733,9 @@
           }
         ],
         "x-required-scope": "issues:read",
+        "x-required-scopes": [
+          "issues:read"
+        ],
         "x-paginated": true,
         "parameters": [
           {
@@ -1365,6 +2119,9 @@
           }
         ],
         "x-required-scope": "issues:write",
+        "x-required-scopes": [
+          "issues:write"
+        ],
         "x-paginated": false,
         "requestBody": {
           "content": {
@@ -1744,6 +2501,9 @@
           }
         ],
         "x-required-scope": "issues:read",
+        "x-required-scopes": [
+          "issues:read"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -2089,6 +2849,9 @@
           }
         ],
         "x-required-scope": "issues:write",
+        "x-required-scopes": [
+          "issues:write"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -2561,6 +3324,9 @@
           }
         ],
         "x-required-scope": "issues:write",
+        "x-required-scopes": [
+          "issues:write"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -2977,6 +3743,9 @@
           }
         ],
         "x-required-scope": "issues:write",
+        "x-required-scopes": [
+          "issues:write"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -3269,6 +4038,9 @@
           }
         ],
         "x-required-scope": "sprints:read",
+        "x-required-scopes": [
+          "sprints:read"
+        ],
         "x-paginated": true,
         "parameters": [
           {
@@ -3580,6 +4352,9 @@
           }
         ],
         "x-required-scope": "sprints:read",
+        "x-required-scopes": [
+          "sprints:read"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -3891,6 +4666,9 @@
           }
         ],
         "x-required-scope": "sprints:write",
+        "x-required-scopes": [
+          "sprints:write"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -4206,6 +4984,9 @@
           }
         ],
         "x-required-scope": "sprints:write",
+        "x-required-scopes": [
+          "sprints:write"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -4521,6 +5302,9 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
+        "x-required-scopes": [
+          "webhooks:manage"
+        ],
         "x-paginated": false,
         "requestBody": {
           "content": {
@@ -4771,6 +5555,9 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
+        "x-required-scopes": [
+          "webhooks:manage"
+        ],
         "x-paginated": true,
         "parameters": [
           {
@@ -5020,6 +5807,9 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
+        "x-required-scopes": [
+          "webhooks:manage"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -5318,6 +6108,9 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
+        "x-required-scopes": [
+          "webhooks:manage"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -5519,6 +6312,9 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
+        "x-required-scopes": [
+          "webhooks:manage"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -5785,6 +6581,9 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
+        "x-required-scopes": [
+          "webhooks:manage"
+        ],
         "x-paginated": true,
         "parameters": [
           {
@@ -6239,6 +7038,9 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
+        "x-required-scopes": [
+          "webhooks:manage"
+        ],
         "x-paginated": false,
         "parameters": [
           {

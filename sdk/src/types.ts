@@ -340,3 +340,70 @@ export type ListWebhookDeliveriesResponse = {
   data: ShipWebhookDelivery[];
   next_cursor: string | null;
 };
+
+export type ShipAgentWorkspaceSnapshot = {
+  id: string;
+  name: string;
+  sprint_start_date: string;
+};
+
+export type ShipAgentDocumentContext = {
+  id: string;
+  document_type: string;
+  title: string;
+  properties: Record<string, unknown>;
+  updated_at: string;
+  content_text: string;
+  associations: Array<{
+    id: string;
+    type: string;
+    title: string;
+    document_type: string;
+  }>;
+  related_documents: Array<{
+    id: string;
+    document_type: string;
+    title: string;
+    properties: Record<string, unknown>;
+    updated_at: string;
+  }>;
+};
+
+export type ShipAgentContextResponse = {
+  workspace: ShipAgentWorkspaceSnapshot;
+  context: ShipAgentDocumentContext | null;
+};
+
+export type ShipAgentFleetGraphUseCase =
+  | 'weekly_plan_quality'
+  | 'retro_evidence_check'
+  | 'director_risk_summary';
+
+export type ShipAgentUseCaseContextResponse = {
+  context: Record<string, unknown>;
+};
+
+export type ShipAgentProactiveCandidate = {
+  candidate_key: string;
+  candidate_type: 'stale_issue' | 'unowned_high_priority_issue';
+  id: string;
+  title: string;
+  ticket_number: number | null;
+  state: string;
+  priority: string | null;
+  assignee_id: string | null;
+  assignee_name: string | null;
+  project_id: string | null;
+  project_title: string | null;
+  accountable_id: string | null;
+  accountable_name: string | null;
+  created_by: string | null;
+  created_by_name: string | null;
+  updated_at: string;
+  hours_since_update: number;
+  content_text: string;
+};
+
+export type ShipAgentProactiveCandidatesResponse = {
+  data: ShipAgentProactiveCandidate[];
+};

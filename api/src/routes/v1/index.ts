@@ -14,7 +14,7 @@ import {
 import { publicRouteRegistry } from '../../platform/openapi/publicRegistry.js';
 import { definePublicRoute } from '../../platform/openapi/publicRoute.js';
 import { validatePublicRequest } from '../../platform/api-errors/validatePublicRequest.js';
-import { requireScope } from '../../platform/scopes/requireScope.js';
+import { requireScope, requireScopes } from '../../platform/scopes/requireScope.js';
 import { decodeStableDocumentCursor, encodeStableDocumentCursor } from '../../platform/pagination/cursor.js';
 import { REQUIRED_EVENT_TYPES } from '../../platform/events/EventRegistry.js';
 import { DocumentService } from '../../services/documents.js';
@@ -31,6 +31,11 @@ import {
   SprintService,
   SprintServiceError,
 } from '../../services/sprints.js';
+import {
+  getFleetGraphAgentContextSnapshot,
+  getFleetGraphAgentUseCaseContext,
+  getFleetGraphProactiveCandidates,
+} from '../../services/fleetgraph.js';
 
 const router = express.Router();
 
@@ -177,6 +182,15 @@ const PublicIssueIdParamsSchema = PublicDocumentIdParamsSchema;
 const PublicSprintIdParamsSchema = PublicDocumentIdParamsSchema;
 const PublicWebhookIdParamsSchema = PublicDocumentIdParamsSchema;
 const PublicWebhookDeliveryIdParamsSchema = PublicDocumentIdParamsSchema;
+
+const PublicAgentFleetGraphContextQuerySchema = z.object({
+  document_id: z.string().uuid().optional(),
+});
+const PublicAgentFleetGraphUseCaseContextQuerySchema = z.object({
+  document_id: z.string().uuid(),
+  use_case: z.enum(['weekly_plan_quality', 'retro_evidence_check', 'director_risk_summary']),
+  user_message: z.string().optional(),
+});
 
 const PublicDocumentsQuerySchema = z.object({
   limit: z.preprocess(
@@ -426,6 +440,131 @@ const PublicWebhookDeliverySchema = z.object({
 const PublicWebhookDeliveriesListResponseSchema = z.object({
   data: z.array(PublicWebhookDeliverySchema),
   next_cursor: z.string().nullable(),
+});
+
+const PublicAgentWorkspaceSnapshotSchema = z.object({
+  id: z.string().uuid(),
+  name: z.string(),
+  sprint_start_date: z.string(),
+});
+
+const PublicAgentDocumentContextSchema = z.object({
+  id: z.string().uuid(),
+  document_type: z.string(),
+  title: z.string(),
+  properties: z.record(z.unknown()),
+  updated_at: z.string().datetime(),
+  content_text: z.string(),
+  associations: z.array(z.object({
+    id: z.string().uuid(),
+    type: z.string(),
+    title: z.string(),
+    document_type: z.string(),
+  })),
+  related_documents: z.array(z.object({
+    id: z.string().uuid(),
+    document_type: z.string(),
+    title: z.string(),
+    properties: z.record(z.unknown()),
+    updated_at: z.string().datetime(),
+  })),
+});
+
+const PublicAgentFleetGraphContextResponseSchema = z.object({
+  workspace: PublicAgentWorkspaceSnapshotSchema,
+  context: PublicAgentDocumentContextSchema.nullable(),
+});
+
+const PublicAgentFleetGraphUseCaseContextResponseSchema = z.object({
+  context: z.record(z.unknown()),
+});
+
+const PublicAgentFleetGraphProactiveCandidateSchema = z.object({
+  candidate_key: z.string(),
+  candidate_type: z.enum(['stale_issue', 'unowned_high_priority_issue']),
+  id: z.string().uuid(),
+  title: z.string(),
+  ticket_number: z.number().int().nullable(),
+  state: z.string(),
+  priority: z.string().nullable(),
+  assignee_id: z.string().uuid().nullable(),
+  assignee_name: z.string().nullable(),
+  project_id: z.string().uuid().nullable(),
+  project_title: z.string().nullable(),
+  accountable_id: z.string().uuid().nullable(),
+  accountable_name: z.string().nullable(),
+  created_by: z.string().uuid().nullable(),
+  created_by_name: z.string().nullable(),
+  updated_at: z.string().datetime(),
+  hours_since_update: z.number().int(),
+  content_text: z.string(),
+});
+
+const PublicAgentFleetGraphProactiveCandidatesResponseSchema = z.object({
+  data: z.array(PublicAgentFleetGraphProactiveCandidateSchema),
+});
+
+export const publicAgentFleetGraphContextRoute = definePublicRoute({
+  method: 'GET',
+  path: '/agent/fleetgraph/context',
+  operationId: 'get_public_agent_fleetgraph_context',
+  summary: 'Get FleetGraph agent context',
+  description: 'Returns the OAuth-visible FleetGraph workspace and optional document context used by the first-party agent.',
+  tags: ['Agent'],
+  requiredScope: null,
+  requiredScopes: ['documents:read', 'issues:read', 'sprints:read'],
+  authRequired: true,
+  schemas: {
+    query: PublicAgentFleetGraphContextQuerySchema,
+    response: PublicAgentFleetGraphContextResponseSchema,
+  },
+  errorResponses: [
+    { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
+    { status: 403, code: 'forbidden', description: 'OAuth token is missing required read scopes' },
+    { status: 400, code: 'validation_failed', description: 'Query parameters are invalid' },
+  ],
+  paginated: false,
+});
+
+export const publicAgentFleetGraphProactiveCandidatesRoute = definePublicRoute({
+  method: 'GET',
+  path: '/agent/fleetgraph/proactive-candidates',
+  operationId: 'list_public_agent_fleetgraph_proactive_candidates',
+  summary: 'List FleetGraph proactive candidates',
+  description: 'Lists OAuth-visible proactive risk candidates used by the first-party FleetGraph agent.',
+  tags: ['Agent'],
+  requiredScope: 'issues:read',
+  authRequired: true,
+  schemas: {
+    response: PublicAgentFleetGraphProactiveCandidatesResponseSchema,
+  },
+  errorResponses: [
+    { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
+    { status: 403, code: 'forbidden', description: 'OAuth token is missing required read scopes' },
+  ],
+  paginated: false,
+});
+
+export const publicAgentFleetGraphUseCaseContextRoute = definePublicRoute({
+  method: 'GET',
+  path: '/agent/fleetgraph/use-case-context',
+  operationId: 'get_public_agent_fleetgraph_use_case_context',
+  summary: 'Get FleetGraph on-demand use-case context',
+  description: 'Returns OAuth-visible specialized context for first-party FleetGraph on-demand weekly, retro, and director reads.',
+  tags: ['Agent'],
+  requiredScope: null,
+  requiredScopes: ['documents:read', 'issues:read', 'sprints:read'],
+  authRequired: true,
+  schemas: {
+    query: PublicAgentFleetGraphUseCaseContextQuerySchema,
+    response: PublicAgentFleetGraphUseCaseContextResponseSchema,
+  },
+  errorResponses: [
+    { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
+    { status: 403, code: 'forbidden', description: 'OAuth token is missing required read scopes' },
+    { status: 400, code: 'validation_failed', description: 'Query parameters are invalid' },
+  ],
+  paginated: false,
 });
 
 export const publicDocumentsListRoute = definePublicRoute({
@@ -1029,6 +1168,82 @@ export const publicWebhookDeliveryReplayRoute = definePublicRoute({
   ],
   paginated: false,
 });
+
+router.get(
+  publicAgentFleetGraphContextRoute.path,
+  oauthBearerMiddleware,
+  requireScopes(['documents:read', 'issues:read', 'sprints:read']),
+  validatePublicRequest(publicAgentFleetGraphContextRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+      const query = req.query as unknown as z.infer<typeof PublicAgentFleetGraphContextQuerySchema>;
+      const snapshot = await getFleetGraphAgentContextSnapshot({
+        workspaceId: publicAuth.workspace.id,
+        documentId: query.document_id,
+        publicVisibleOnly: true,
+      });
+
+      res.json(snapshot);
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.get(
+  publicAgentFleetGraphProactiveCandidatesRoute.path,
+  oauthBearerMiddleware,
+  requireScope('issues:read'),
+  validatePublicRequest(publicAgentFleetGraphProactiveCandidatesRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+
+      res.json({
+        data: await getFleetGraphProactiveCandidates(publicAuth.workspace.id, {
+          publicVisibleOnly: true,
+        }),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.get(
+  publicAgentFleetGraphUseCaseContextRoute.path,
+  oauthBearerMiddleware,
+  requireScopes(['documents:read', 'issues:read', 'sprints:read']),
+  validatePublicRequest(publicAgentFleetGraphUseCaseContextRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+      const query = req.query as unknown as z.infer<typeof PublicAgentFleetGraphUseCaseContextQuerySchema>;
+
+      res.json({
+        context: await getFleetGraphAgentUseCaseContext({
+          workspaceId: publicAuth.workspace.id,
+          documentId: query.document_id,
+          useCase: query.use_case,
+          userMessage: query.user_message,
+          publicVisibleOnly: true,
+        }),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
 
 router.get(
   publicDocumentsListRoute.path,

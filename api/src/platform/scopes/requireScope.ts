@@ -43,3 +43,26 @@ export function requireScope(requiredScope: PublicScope) {
     }));
   };
 }
+
+export function requireScopes(requiredScopes: readonly PublicScope[]) {
+  for (const requiredScope of requiredScopes) {
+    scopeRegistry.assertRegistered(requiredScope);
+  }
+
+  return (req: Request, _res: Response, next: NextFunction): void => {
+    const granted = new Set((req as PublicAuthenticatedRequest).publicAuth?.scopes ?? []);
+    const missingScope = requiredScopes.find((scope) => !granted.has(scope));
+
+    if (!missingScope) {
+      next();
+      return;
+    }
+
+    next(new ApiError('forbidden', `Missing required scope: ${missingScope}`, {
+      details: {
+        required_scope: missingScope,
+        required_scopes: requiredScopes,
+      },
+    }));
+  };
+}

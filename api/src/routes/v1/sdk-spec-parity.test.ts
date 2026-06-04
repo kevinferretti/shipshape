@@ -136,6 +136,16 @@ async function invokeSdkHelper(client: ShipClient, sdkMethod: string): Promise<u
       return client.me();
     case 'ShipClient.documents.list':
       return client.documents.list({ cursor: 'cursor', limit: 25 });
+    case 'ShipClient.agent.getFleetGraphContext':
+      return client.agent.getFleetGraphContext({ document_id: '00000000-0000-4000-8000-000000000001' });
+    case 'ShipClient.agent.listFleetGraphProactiveCandidates':
+      return client.agent.listFleetGraphProactiveCandidates();
+    case 'ShipClient.agent.getFleetGraphUseCaseContext':
+      return client.agent.getFleetGraphUseCaseContext({
+        document_id: '00000000-0000-4000-8000-000000000001',
+        use_case: 'weekly_plan_quality',
+        user_message: 'Check this plan',
+      });
     case 'ShipClient.documents.get':
       return client.documents.get('resource/id');
     case 'ShipClient.documents.create':

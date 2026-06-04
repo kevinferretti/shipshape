@@ -18,3 +18,5 @@ mkdirSync(dirname(outputPath), { recursive: true });
 writeFileSync(outputPath, `${JSON.stringify(document, null, 2)}\n`, 'utf8');
 
 console.log(`Public OpenAPI spec written to ${outputPath}`);
+
+process.exit(0);

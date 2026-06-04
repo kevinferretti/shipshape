@@ -84,6 +84,53 @@ describe('ShipClient', () => {
     expect(url.searchParams.get('cursor')).toBe('cursor/value');
   });
 
+  it('sends FleetGraph agent read requests through the public API', async () => {
+    const fetchMock = vi.fn(async (input: URL | RequestInfo) => {
+      const url = input instanceof URL ? input : new URL(String(input));
+      if (url.pathname === '/api/v1/agent/fleetgraph/proactive-candidates') {
+        return jsonResponse({ data: [] });
+      }
+      if (url.pathname === '/api/v1/agent/fleetgraph/use-case-context') {
+        return jsonResponse({ context: { use_case: url.searchParams.get('use_case') } });
+      }
+
+      return jsonResponse({
+        workspace: {
+          id: 'workspace-id',
+          name: 'Workspace',
+          sprint_start_date: '2026-01-01',
+        },
+        context: null,
+      });
+    });
+    const client = new ShipClient({
+      baseUrl: 'https://ship.example.com',
+      token: 'pf_at_test',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await expect(client.agent.getFleetGraphContext({ document_id: 'document-id' })).resolves.toMatchObject({
+      workspace: { id: 'workspace-id' },
+      context: null,
+    });
+    await expect(client.agent.listFleetGraphProactiveCandidates()).resolves.toEqual({ data: [] });
+    await expect(client.agent.getFleetGraphUseCaseContext({
+      document_id: 'document-id',
+      use_case: 'weekly_plan_quality',
+      user_message: 'Check this plan',
+    })).resolves.toEqual({ context: { use_case: 'weekly_plan_quality' } });
+
+    const contextUrl = fetchMock.mock.calls[0]?.[0] as URL;
+    expect(contextUrl.pathname).toBe('/api/v1/agent/fleetgraph/context');
+    expect(contextUrl.searchParams.get('document_id')).toBe('document-id');
+    expect((fetchMock.mock.calls[1]?.[0] as URL).pathname).toBe('/api/v1/agent/fleetgraph/proactive-candidates');
+    const useCaseUrl = fetchMock.mock.calls[2]?.[0] as URL;
+    expect(useCaseUrl.pathname).toBe('/api/v1/agent/fleetgraph/use-case-context');
+    expect(useCaseUrl.searchParams.get('document_id')).toBe('document-id');
+    expect(useCaseUrl.searchParams.get('use_case')).toBe('weekly_plan_quality');
+    expect(useCaseUrl.searchParams.get('user_message')).toBe('Check this plan');
+  });
+
   it('sends document create requests as JSON', async () => {
     const fetchMock = vi.fn(async () => jsonResponse({
       id: 'doc-id',

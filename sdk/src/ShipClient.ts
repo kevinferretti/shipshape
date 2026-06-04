@@ -1,4 +1,5 @@
 import { DocumentsClient } from './documents/DocumentsClient.js';
+import { AgentClient } from './agent/AgentClient.js';
 import { IssuesClient } from './issues/IssuesClient.js';
 import { SprintsClient } from './sprints/SprintsClient.js';
 import { WebhooksClient } from './webhooks/WebhooksClient.js';
@@ -21,6 +22,7 @@ import type {
 } from './types.js';
 
 export class ShipClient {
+  readonly agent: AgentClient;
   readonly documents: DocumentsClient;
   readonly issues: IssuesClient;
   readonly sprints: SprintsClient;
@@ -43,6 +45,7 @@ export class ShipClient {
       throw new Error('ShipClient requires a fetch implementation');
     }
 
+    this.agent = new AgentClient(this);
     this.documents = new DocumentsClient(this);
     this.issues = new IssuesClient(this);
     this.sprints = new SprintsClient(this);

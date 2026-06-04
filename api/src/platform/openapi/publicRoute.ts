@@ -26,6 +26,7 @@ export type PublicRouteMetadata = {
   description?: string;
   tags?: string[];
   requiredScope: PublicScope | null;
+  requiredScopes?: readonly PublicScope[];
   authRequired: boolean;
   schemas?: PublicRouteSchema;
   successStatus?: number;
@@ -43,12 +44,25 @@ export function definePublicRoute(metadata: PublicRouteMetadata): PublicRouteMet
   if (metadata.requiredScope) {
     scopeRegistry.assertRegistered(metadata.requiredScope);
   }
+  for (const requiredScope of metadata.requiredScopes ?? []) {
+    scopeRegistry.assertRegistered(requiredScope);
+  }
 
-  if (metadata.requiredScope && !metadata.authRequired) {
+  if (metadata.requiredScope && metadata.requiredScopes?.length) {
+    throw new Error(`Public route must use requiredScope or requiredScopes, not both: ${metadata.method} ${metadata.path}`);
+  }
+
+  if ((metadata.requiredScope || metadata.requiredScopes?.length) && !metadata.authRequired) {
     throw new Error(`Public route with required scope must require auth: ${metadata.method} ${metadata.path}`);
   }
 
   return publicRouteRegistry.register(metadata);
+}
+
+export function publicRouteRequiredScopes(metadata: PublicRouteMetadata): readonly PublicScope[] {
+  return metadata.requiredScopes && metadata.requiredScopes.length > 0
+    ? metadata.requiredScopes
+    : metadata.requiredScope ? [metadata.requiredScope] : [];
 }
 
 export function toPublicOpenApiPath(expressPath: PublicRouteMetadata['path']): `/${string}` {
