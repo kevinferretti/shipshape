@@ -120,6 +120,29 @@ describe('public v1 OpenAPI', () => {
     });
     expect(document.paths?.['/scoped-test']?.get?.security).toEqual([{ bearerAuth: [] }]);
     expect(document.paths?.['/scoped-test']?.get?.['x-required-scope']).toBe('documents:read');
+    expect(document.paths?.['/scoped-test']?.get?.['x-required-scopes']).toEqual(['documents:read']);
+  });
+
+  it('represents routes that require multiple OAuth scopes', () => {
+    const scopedRoute: PublicRouteMetadata = {
+      method: 'GET',
+      path: '/multi-scoped-test',
+      operationId: 'get_multi_scoped_test',
+      summary: 'Multi-scoped test route',
+      requiredScope: null,
+      requiredScopes: ['documents:read', 'issues:read'],
+      authRequired: true,
+      errorResponses: [],
+      paginated: false,
+    };
+    const document = generatePublicOpenApiDocument([scopedRoute]);
+
+    expect(document.paths?.['/multi-scoped-test']?.get?.security).toEqual([{ bearerAuth: [] }]);
+    expect(document.paths?.['/multi-scoped-test']?.get?.['x-required-scope']).toBeNull();
+    expect(document.paths?.['/multi-scoped-test']?.get?.['x-required-scopes']).toEqual([
+      'documents:read',
+      'issues:read',
+    ]);
   });
 
   it('represents OAuth-required routes that do not require a specific scope', () => {

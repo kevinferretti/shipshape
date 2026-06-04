@@ -5,7 +5,7 @@ import { ApiError } from '../../platform/api-errors/ApiError.js';
 import { publicErrorMiddleware } from '../../platform/api-errors/publicErrorMiddleware.js';
 import { publicRequestIdMiddleware } from '../../platform/api-errors/requestId.js';
 import { validatePublicRequest } from '../../platform/api-errors/validatePublicRequest.js';
-import { requireScope } from '../../platform/scopes/requireScope.js';
+import { requireScope, requireScopes } from '../../platform/scopes/requireScope.js';
 import { publicRateLimitHandler } from '../../app.js';
 import { publicRouteNotFound } from './index.js';
 
@@ -80,6 +80,30 @@ describe('public v1 ApiError boundary', () => {
       message: 'Missing required scope: documents:read',
       details: { required_scope: 'documents:read' },
       request_id: 'req_scope_test',
+    });
+  });
+
+  it('normalizes multi-scope failures to public ApiError shape', () => {
+    const req = publicRequest({ 'x-request-id': 'req_multi_scope_test' });
+    const res = publicResponse();
+    const next = vi.fn() as NextFunction;
+
+    (req as Request & { publicAuth?: { scopes: string[] } }).publicAuth = {
+      scopes: ['documents:read'],
+    };
+
+    requireScopes(['documents:read', 'issues:read', 'sprints:read'])(req, res, next);
+    publicErrorMiddleware(vi.mocked(next).mock.calls[0]?.[0], req, res, vi.fn());
+
+    expect(res.status).toHaveBeenCalledWith(403);
+    expect(res.json).toHaveBeenCalledWith({
+      code: 'forbidden',
+      message: 'Missing required scope: issues:read',
+      details: {
+        required_scope: 'issues:read',
+        required_scopes: ['documents:read', 'issues:read', 'sprints:read'],
+      },
+      request_id: 'req_multi_scope_test',
     });
   });
 

@@ -82,6 +82,7 @@
         ],
         "security": [],
         "x-required-scope": null,
+        "x-required-scopes": [],
         "x-paginated": false,
         "responses": {
           "200": {
@@ -154,6 +155,7 @@
           }
         ],
         "x-required-scope": null,
+        "x-required-scopes": [],
         "x-paginated": false,
         "responses": {
           "200": {
@@ -313,7 +315,12 @@
             "bearerAuth": []
           }
         ],
-        "x-required-scope": "documents:read",
+        "x-required-scope": null,
+        "x-required-scopes": [
+          "documents:read",
+          "issues:read",
+          "sprints:read"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -605,6 +612,9 @@
           }
         ],
         "x-required-scope": "issues:read",
+        "x-required-scopes": [
+          "issues:read"
+        ],
         "x-paginated": false,
         "responses": {
           "200": {
@@ -845,6 +855,9 @@
           }
         ],
         "x-required-scope": "documents:read",
+        "x-required-scopes": [
+          "documents:read"
+        ],
         "x-paginated": true,
         "parameters": [
           {
@@ -1069,6 +1082,9 @@
           }
         ],
         "x-required-scope": "documents:write",
+        "x-required-scopes": [
+          "documents:write"
+        ],
         "x-paginated": false,
         "requestBody": {
           "content": {
@@ -1274,6 +1290,9 @@
           }
         ],
         "x-required-scope": "documents:read",
+        "x-required-scopes": [
+          "documents:read"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -1513,6 +1532,9 @@
           }
         ],
         "x-required-scope": "issues:read",
+        "x-required-scopes": [
+          "issues:read"
+        ],
         "x-paginated": true,
         "parameters": [
           {
@@ -1896,6 +1918,9 @@
           }
         ],
         "x-required-scope": "issues:write",
+        "x-required-scopes": [
+          "issues:write"
+        ],
         "x-paginated": false,
         "requestBody": {
           "content": {
@@ -2275,6 +2300,9 @@
           }
         ],
         "x-required-scope": "issues:read",
+        "x-required-scopes": [
+          "issues:read"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -2620,6 +2648,9 @@
           }
         ],
         "x-required-scope": "issues:write",
+        "x-required-scopes": [
+          "issues:write"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -3092,6 +3123,9 @@
           }
         ],
         "x-required-scope": "issues:write",
+        "x-required-scopes": [
+          "issues:write"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -3508,6 +3542,9 @@
           }
         ],
         "x-required-scope": "issues:write",
+        "x-required-scopes": [
+          "issues:write"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -3800,6 +3837,9 @@
           }
         ],
         "x-required-scope": "sprints:read",
+        "x-required-scopes": [
+          "sprints:read"
+        ],
         "x-paginated": true,
         "parameters": [
           {
@@ -4111,6 +4151,9 @@
           }
         ],
         "x-required-scope": "sprints:read",
+        "x-required-scopes": [
+          "sprints:read"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -4422,6 +4465,9 @@
           }
         ],
         "x-required-scope": "sprints:write",
+        "x-required-scopes": [
+          "sprints:write"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -4737,6 +4783,9 @@
           }
         ],
         "x-required-scope": "sprints:write",
+        "x-required-scopes": [
+          "sprints:write"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -5052,6 +5101,9 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
+        "x-required-scopes": [
+          "webhooks:manage"
+        ],
         "x-paginated": false,
         "requestBody": {
           "content": {
@@ -5302,6 +5354,9 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
+        "x-required-scopes": [
+          "webhooks:manage"
+        ],
         "x-paginated": true,
         "parameters": [
           {
@@ -5551,6 +5606,9 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
+        "x-required-scopes": [
+          "webhooks:manage"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -5849,6 +5907,9 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
+        "x-required-scopes": [
+          "webhooks:manage"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -6050,6 +6111,9 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
+        "x-required-scopes": [
+          "webhooks:manage"
+        ],
         "x-paginated": false,
         "parameters": [
           {
@@ -6316,6 +6380,9 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
+        "x-required-scopes": [
+          "webhooks:manage"
+        ],
         "x-paginated": true,
         "parameters": [
           {
@@ -6770,6 +6837,9 @@
           }
         ],
         "x-required-scope": "webhooks:manage",
+        "x-required-scopes": [
+          "webhooks:manage"
+        ],
         "x-paginated": false,
         "parameters": [
           {

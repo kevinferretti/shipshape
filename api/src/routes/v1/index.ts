@@ -14,7 +14,7 @@ import {
 import { publicRouteRegistry } from '../../platform/openapi/publicRegistry.js';
 import { definePublicRoute } from '../../platform/openapi/publicRoute.js';
 import { validatePublicRequest } from '../../platform/api-errors/validatePublicRequest.js';
-import { requireScope } from '../../platform/scopes/requireScope.js';
+import { requireScope, requireScopes } from '../../platform/scopes/requireScope.js';
 import { decodeStableDocumentCursor, encodeStableDocumentCursor } from '../../platform/pagination/cursor.js';
 import { REQUIRED_EVENT_TYPES } from '../../platform/events/EventRegistry.js';
 import { DocumentService } from '../../services/documents.js';
@@ -501,7 +501,8 @@ export const publicAgentFleetGraphContextRoute = definePublicRoute({
   summary: 'Get FleetGraph agent context',
   description: 'Returns the OAuth-visible FleetGraph workspace and optional document context used by the first-party agent.',
   tags: ['Agent'],
-  requiredScope: 'documents:read',
+  requiredScope: null,
+  requiredScopes: ['documents:read', 'issues:read', 'sprints:read'],
   authRequired: true,
   schemas: {
     query: PublicAgentFleetGraphContextQuerySchema,
@@ -1139,7 +1140,7 @@ export const publicWebhookDeliveryReplayRoute = definePublicRoute({
 router.get(
   publicAgentFleetGraphContextRoute.path,
   oauthBearerMiddleware,
-  requireScope('documents:read'),
+  requireScopes(['documents:read', 'issues:read', 'sprints:read']),
   validatePublicRequest(publicAgentFleetGraphContextRoute.schemas ?? {}),
   async (req, res, next) => {
     try {
@@ -1147,12 +1148,11 @@ router.get(
       if (!publicAuth) {
         throw new Error('Public auth context missing after OAuth bearer middleware');
       }
-      requirePublicScopes(publicAuth.scopes, ['documents:read', 'issues:read', 'sprints:read']);
-
       const query = req.query as unknown as z.infer<typeof PublicAgentFleetGraphContextQuerySchema>;
       const snapshot = await getFleetGraphAgentContextSnapshot({
         workspaceId: publicAuth.workspace.id,
         documentId: query.document_id,
+        publicVisibleOnly: true,
       });
 
       res.json(snapshot);
@@ -1175,7 +1175,9 @@ router.get(
       }
 
       res.json({
-        data: await getFleetGraphProactiveCandidates(publicAuth.workspace.id),
+        data: await getFleetGraphProactiveCandidates(publicAuth.workspace.id, {
+          publicVisibleOnly: true,
+        }),
       });
     } catch (error) {
       next(error);
@@ -1809,14 +1811,6 @@ function toPublicDocumentDto(doc: any): z.infer<typeof PublicDocumentSchema> {
     created_at: new Date(doc.created_at).toISOString(),
     updated_at: new Date(doc.updated_at).toISOString(),
   };
-}
-
-function requirePublicScopes(grantedScopes: readonly string[], requiredScopes: readonly string[]): void {
-  const granted = new Set(grantedScopes);
-  const missing = requiredScopes.filter((scope) => !granted.has(scope));
-  if (missing.length > 0) {
-    throw new ApiError('forbidden', `OAuth token is missing required scope: ${missing[0]}`);
-  }
 }
 
 function toWebhookValidationError(error: unknown): unknown {

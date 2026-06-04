@@ -3,7 +3,7 @@ import type { NextFunction, Request, Response } from 'express';
 import { pool } from '../../db/client.js';
 import { getPublicRequestId } from '../api-errors/requestId.js';
 import { publicRouteRegistry } from '../openapi/publicRegistry.js';
-import type { PublicRouteMetadata } from '../openapi/publicRoute.js';
+import { publicRouteRequiredScopes, type PublicRouteMetadata } from '../openapi/publicRoute.js';
 import type { PublicAuthenticatedRequest } from '../auth/oauthBearer.js';
 import { getPublicApiRequestContext, mergePublicApiRequestContext } from './requestContext.js';
 
@@ -70,9 +70,10 @@ function publicRouteForRequest(req: Request): { route: string; requiredScope: st
   const routePath = typeof req.route?.path === 'string' ? req.route.path : null;
   const metadata = routePath ? findRouteMetadata(req.method, routePath) : null;
   if (metadata) {
+    const requiredScopes = publicRouteRequiredScopes(metadata);
     return {
       route: `${metadata.method} /api/v1${metadata.path}`,
-      requiredScope: metadata.requiredScope,
+      requiredScope: requiredScopes.length > 0 ? requiredScopes.join(' ') : null,
     };
   }
 

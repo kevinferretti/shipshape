@@ -7,7 +7,11 @@ import {
 import type { OpenAPIObject } from 'openapi3-ts/oas31';
 import { z } from 'zod';
 import { PUBLIC_API_ERROR_CODES, type ApiErrorCode } from '../api-errors/ApiError.js';
-import { toPublicOpenApiPath, type PublicRouteMetadata } from './publicRoute.js';
+import {
+  publicRouteRequiredScopes,
+  toPublicOpenApiPath,
+  type PublicRouteMetadata,
+} from './publicRoute.js';
 
 extendZodWithOpenApi(z);
 
@@ -91,6 +95,8 @@ function toRouteConfig(route: PublicRouteMetadata): RouteConfig {
     };
   }
 
+  const requiredScopes = publicRouteRequiredScopes(route);
+
   return {
     method: route.method.toLowerCase() as RouteConfig['method'],
     path: toPublicOpenApiPath(route.path),
@@ -98,7 +104,7 @@ function toRouteConfig(route: PublicRouteMetadata): RouteConfig {
     summary: route.summary,
     description: route.description,
     tags: route.tags,
-    security: route.authRequired || route.requiredScope
+    security: route.authRequired || requiredScopes.length > 0
       ? [{ bearerAuth: [] }]
       : [],
     request: {
@@ -116,6 +122,7 @@ function toRouteConfig(route: PublicRouteMetadata): RouteConfig {
     },
     responses,
     'x-required-scope': route.requiredScope,
+    'x-required-scopes': requiredScopes,
     'x-paginated': route.paginated,
   };
 }

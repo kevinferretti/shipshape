@@ -368,6 +368,7 @@ async function fetchProactiveCandidates(state: FleetGraphStateType) {
 export async function getFleetGraphAgentContextSnapshot(params: {
   workspaceId: string;
   documentId?: string | null;
+  publicVisibleOnly?: boolean;
 }): Promise<{
   workspace: WorkspaceSnapshot;
   context: DocumentContext | null;
@@ -386,12 +387,19 @@ export async function getFleetGraphAgentContextSnapshot(params: {
   return {
     workspace: workspaceResult.rows[0] as WorkspaceSnapshot,
     context: params.documentId
-      ? await getDocumentContext(params.workspaceId, params.documentId)
+      ? await getDocumentContext(params.workspaceId, params.documentId, {
+          publicVisibleOnly: params.publicVisibleOnly ?? false,
+        })
       : null,
   };
 }
 
-export async function getFleetGraphProactiveCandidates(workspaceId: string): Promise<IssueRiskCandidate[]> {
+export async function getFleetGraphProactiveCandidates(
+  workspaceId: string,
+  options: { publicVisibleOnly?: boolean } = {}
+): Promise<IssueRiskCandidate[]> {
+  const publicDocumentFilter = options.publicVisibleOnly ? "AND i.visibility = 'workspace'" : '';
+  const publicProjectJoinFilter = options.publicVisibleOnly ? "AND p.visibility = 'workspace'" : '';
   const staleHours = Number.parseInt(process.env.FLEETGRAPH_STALE_ISSUE_HOURS || '48', 10);
   const staleIssues = await pool.query(
     `WITH issue_projects AS (
@@ -419,11 +427,12 @@ export async function getFleetGraphProactiveCandidates(workspaceId: string): Pro
      FROM documents i
      LEFT JOIN users assignee ON assignee.id::text = i.properties->>'assignee_id'
      LEFT JOIN issue_projects ip ON ip.document_id = i.id
-     LEFT JOIN documents p ON p.id = ip.project_id AND p.document_type = 'project'
+     LEFT JOIN documents p ON p.id = ip.project_id AND p.document_type = 'project' ${publicProjectJoinFilter}
      LEFT JOIN users accountable ON accountable.id::text = p.properties->>'accountable_id'
      LEFT JOIN users creator ON creator.id = i.created_by
      WHERE i.workspace_id = $1
        AND i.document_type = 'issue'
+       ${publicDocumentFilter}
        AND i.archived_at IS NULL
        AND i.deleted_at IS NULL
        AND COALESCE(i.properties->>'state', '') = 'in_progress'
@@ -478,11 +487,12 @@ export async function getFleetGraphProactiveCandidates(workspaceId: string): Pro
        i.content
      FROM documents i
      LEFT JOIN issue_projects ip ON ip.document_id = i.id
-     LEFT JOIN documents p ON p.id = ip.project_id AND p.document_type = 'project'
+     LEFT JOIN documents p ON p.id = ip.project_id AND p.document_type = 'project' ${publicProjectJoinFilter}
      LEFT JOIN users accountable ON accountable.id::text = p.properties->>'accountable_id'
      LEFT JOIN users creator ON creator.id = i.created_by
      WHERE i.workspace_id = $1
        AND i.document_type = 'issue'
+       ${publicDocumentFilter}
        AND i.archived_at IS NULL
        AND i.deleted_at IS NULL
        AND COALESCE(i.properties->>'state', '') NOT IN ('done', 'cancelled')
@@ -1732,18 +1742,28 @@ export async function getRecentFleetGraphRuns(workspaceId: string, limit = 10) {
   return result.rows;
 }
 
-async function getDocumentContext(workspaceId: string, documentId: string): Promise<DocumentContext> {
+async function getDocumentContext(
+  workspaceId: string,
+  documentId: string,
+  options: { publicVisibleOnly?: boolean } = {}
+): Promise<DocumentContext | null> {
+  const publicDocumentFilter = options.publicVisibleOnly ? "AND visibility = 'workspace'" : '';
+  const publicAssociationFilter = options.publicVisibleOnly ? "AND d.visibility = 'workspace'" : '';
   const documentResult = await pool.query(
     `SELECT id, document_type, title, properties, content, updated_at
      FROM documents
      WHERE id = $1
        AND workspace_id = $2
+       ${publicDocumentFilter}
        AND archived_at IS NULL
        AND deleted_at IS NULL`,
     [documentId, workspaceId]
   );
 
   if (documentResult.rows.length === 0) {
+    if (options.publicVisibleOnly) {
+      return null;
+    }
     throw new Error('Context document not found for FleetGraph chat.');
   }
 
@@ -1754,6 +1774,7 @@ async function getDocumentContext(workspaceId: string, documentId: string): Prom
      JOIN documents d ON d.id = da.related_id
      WHERE da.document_id = $1
        AND d.workspace_id = $2
+       ${publicAssociationFilter}
        AND d.archived_at IS NULL
        AND d.deleted_at IS NULL
      UNION
@@ -1762,6 +1783,7 @@ async function getDocumentContext(workspaceId: string, documentId: string): Prom
      JOIN documents d ON d.id = da.document_id
      WHERE da.related_id = $1
        AND d.workspace_id = $2
+       ${publicAssociationFilter}
        AND d.archived_at IS NULL
        AND d.deleted_at IS NULL
      LIMIT 30`,
@@ -1772,6 +1794,7 @@ async function getDocumentContext(workspaceId: string, documentId: string): Prom
     `SELECT d.id, d.document_type, d.title, d.properties, d.updated_at
      FROM documents d
      WHERE d.workspace_id = $1
+       ${publicAssociationFilter}
        AND d.archived_at IS NULL
        AND d.deleted_at IS NULL
        AND (

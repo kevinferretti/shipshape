@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { NextFunction, Request, Response } from 'express';
 import { generatePublicOpenApiDocument, PublicApiErrorSchema } from '../../platform/openapi/generatePublicOpenApi.js';
 import { publicRouteRegistry } from '../../platform/openapi/publicRegistry.js';
-import { toPublicOpenApiPath } from '../../platform/openapi/publicRoute.js';
+import { publicRouteRequiredScopes, toPublicOpenApiPath } from '../../platform/openapi/publicRoute.js';
 import { publicErrorMiddleware } from '../../platform/api-errors/publicErrorMiddleware.js';
 import { publicRequestIdMiddleware } from '../../platform/api-errors/requestId.js';
 import { requireScope } from '../../platform/scopes/requireScope.js';
@@ -37,8 +37,11 @@ describe('public v1 route inventory', () => {
       expect(typeof route.authRequired).toBe('boolean');
       expect(route.paginated).toEqual(expect.any(Boolean));
 
-      if (route.requiredScope) {
-        expect(scopeRegistry.has(route.requiredScope)).toBe(true);
+      const requiredScopes = publicRouteRequiredScopes(route);
+      for (const requiredScope of requiredScopes) {
+        expect(scopeRegistry.has(requiredScope)).toBe(true);
+      }
+      if (requiredScopes.length > 0) {
         expect(route.authRequired).toBe(true);
       }
 
@@ -47,9 +50,10 @@ describe('public v1 route inventory', () => {
       ];
       expect(openApiOperation?.operationId).toBe(route.operationId);
       expect(openApiOperation?.['x-required-scope']).toBe(route.requiredScope);
+      expect(openApiOperation?.['x-required-scopes']).toEqual(requiredScopes);
       expect(openApiOperation?.['x-paginated']).toBe(route.paginated);
       expect(openApiOperation?.security).toEqual(
-        route.authRequired || route.requiredScope ? [{ bearerAuth: [] }] : []
+        route.authRequired || requiredScopes.length > 0 ? [{ bearerAuth: [] }] : []
       );
 
       if (route.paginated) {

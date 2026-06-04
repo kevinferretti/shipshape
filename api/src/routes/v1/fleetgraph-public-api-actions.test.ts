@@ -22,6 +22,10 @@ describe('FleetGraph public API action path', () => {
   let userId: string;
   let assigneeId: string;
   let issueId: string;
+  let privateIssueId: string;
+  let privateContextDocId: string;
+  let privateRelatedDocId: string;
+  let privateProjectId: string;
   let actionId: string;
 
   beforeAll(async () => {
@@ -76,6 +80,40 @@ describe('FleetGraph public API action path', () => {
     );
     issueId = issue.rows[0].id;
 
+    const privateDocs = await pool.query(
+      `INSERT INTO documents (
+         workspace_id, document_type, title, content, properties, visibility, created_by
+       )
+       VALUES
+         ($1, 'issue', 'Private FleetGraph candidate', $2, $3, 'private', $5),
+         ($1, 'wiki', 'Private FleetGraph context', $2, '{}', 'private', $5),
+         ($1, 'wiki', 'Private FleetGraph related', $2, '{}', 'private', $5),
+         ($1, 'project', 'Private FleetGraph project', $2, $4, 'private', $5)
+       RETURNING id, title`,
+      [
+        workspaceId,
+        JSON.stringify({
+          type: 'doc',
+          content: [{ type: 'paragraph', content: [{ type: 'text', text: 'private FleetGraph content' }] }],
+        }),
+        JSON.stringify({ priority: 'high', state: 'backlog' }),
+        JSON.stringify({ accountable_id: assigneeId }),
+        userId,
+      ]
+    );
+    privateIssueId = privateDocs.rows.find((doc) => doc.title === 'Private FleetGraph candidate').id;
+    privateContextDocId = privateDocs.rows.find((doc) => doc.title === 'Private FleetGraph context').id;
+    privateRelatedDocId = privateDocs.rows.find((doc) => doc.title === 'Private FleetGraph related').id;
+    privateProjectId = privateDocs.rows.find((doc) => doc.title === 'Private FleetGraph project').id;
+
+    await pool.query<never>(
+      `INSERT INTO document_associations (document_id, related_id, relationship_type)
+       VALUES
+         ($1, $2, 'parent'),
+         ($1, $3, 'project')`,
+      [issueId, privateRelatedDocId, privateProjectId]
+    );
+
     const action = await pool.query(
       `INSERT INTO fleetgraph_action_proposals (
          workspace_id, action_type, target_document_id, target_user_id, payload, preconditions
@@ -118,7 +156,8 @@ describe('FleetGraph public API action path', () => {
     });
     const ship = new ShipClient({ baseUrl, token });
 
-    await expect(ship.agent.getFleetGraphContext({ document_id: issueId })).resolves.toMatchObject({
+    const contextResponse = await ship.agent.getFleetGraphContext({ document_id: issueId });
+    expect(contextResponse).toMatchObject({
       workspace: { id: workspaceId },
       context: {
         id: issueId,
@@ -126,15 +165,32 @@ describe('FleetGraph public API action path', () => {
         title: 'FleetGraph assign through public API',
       },
     });
-    await expect(ship.agent.listFleetGraphProactiveCandidates()).resolves.toMatchObject({
+    expect(contextResponse.context?.associations.map((doc) => doc.id)).not.toContain(privateRelatedDocId);
+    expect(contextResponse.context?.related_documents.map((doc) => doc.id)).not.toContain(privateRelatedDocId);
+
+    await expect(ship.agent.getFleetGraphContext({ document_id: privateContextDocId })).resolves.toMatchObject({
+      workspace: { id: workspaceId },
+      context: null,
+    });
+
+    const candidatesResponse = await ship.agent.listFleetGraphProactiveCandidates();
+    expect(candidatesResponse).toMatchObject({
       data: expect.any(Array),
+    });
+    expect(candidatesResponse.data.map((candidate) => candidate.id)).not.toContain(privateIssueId);
+    const publicIssueCandidate = candidatesResponse.data.find((candidate) => candidate.id === issueId);
+    expect(publicIssueCandidate).toMatchObject({
+      project_id: null,
+      project_title: null,
+      accountable_id: null,
+      accountable_name: null,
     });
 
     const contextAudit = await waitForPublicAuditRow('GET /api/v1/agent/fleetgraph/context');
     expect(contextAudit).toMatchObject({
       client_id: fleetGraphAgentClientId(workspaceId),
       user_id: userId,
-      required_scope: 'documents:read',
+      required_scope: 'documents:read issues:read sprints:read',
       status_code: 200,
     });
 
