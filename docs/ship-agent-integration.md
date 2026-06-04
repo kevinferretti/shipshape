@@ -36,6 +36,8 @@ FleetGraph is Ship's built-in agent. In public-API mode it uses the same `/api/v
 
 The remaining internal exception is token issuance: FleetGraph mints short-lived first-party OAuth access tokens server-side so scheduled runs can be attributed without an external OAuth redirect. Request handling after minting still goes through OAuth bearer middleware, scope checks, rate limiting, SDK calls, and public audit.
 
+`FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED` stays in place only while the legacy direct-service action fallback exists. GitLab CI runs `verify:fleetgraph_agent_flag_matrix` with the flag set to both `true` and `false`; remove the flag only after deleting the fallback path and updating the FleetGraph action tests so rollback compatibility is no longer expected.
+
 ## MCP Server
 
 Ship's MCP server fetches `{SHIP_URL}/api/openapi.json` at startup and generates tools from the live API spec. This keeps Claude, Codex, and other MCP clients aligned with the deployed API.

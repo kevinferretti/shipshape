@@ -44,6 +44,29 @@ DATABASE_URL=postgresql://localhost:5432/ship_test \
   pnpm drill ttfe
 ```
 
+## FleetGraph Agent Flag Matrix
+
+`verify:fleetgraph_agent_flag_matrix` runs in the `verify` stage for merge request pipelines and default-branch pushes. It starts a Postgres service, installs dependencies, builds the shared package and SDK, runs API migrations, and executes the focused FleetGraph agent suite with:
+
+```text
+FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true
+FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=false
+```
+
+Both matrix entries are blocking and use `retry: 0`; a regression in either the public API action path or the legacy fallback path fails CI. Each job publishes `artifacts/fleetgraph-agent-flag-<value>.log` for 30 days.
+
+Run the same proof locally from a migrated test database:
+
+```bash
+FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=false \
+  pnpm --filter @ship/api exec vitest run src/services/fleetgraph-actions.test.ts src/services/fleetgraph-public-api-read-path.test.ts
+
+FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true \
+  pnpm --filter @ship/api exec vitest run src/services/fleetgraph-actions.test.ts src/services/fleetgraph-public-api-read-path.test.ts src/routes/v1/fleetgraph-public-api-actions.test.ts
+```
+
+The flag can be removed only after the legacy direct-service action path is deleted and the FleetGraph action tests no longer need to prove rollback compatibility. Until then, keep both matrix entries required so rollout safety does not depend on a single flag state.
+
 ## Branch Names
 
 Use `skip-codex-review/<short-name>` when an MR is intentionally low risk and the automated Codex review would add noise:
