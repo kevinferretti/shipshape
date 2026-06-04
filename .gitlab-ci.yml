@@ -413,6 +413,50 @@ verify:sdk_footprint:
     paths:
       - artifacts/sdk-footprint.json
 
+verify:public_openapi:
+  stage: verify
+  image: node:20-bookworm
+  rules:
+    - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - .gitlab-ci.yml
+        - README.md
+        - docs/openapi.json
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - api/package.json
+        - api/src/platform/openapi/**/*
+        - api/src/routes/v1/**/*
+        - api/src/scripts/generate-public-openapi.ts
+        - sdk/src/**/*
+      when: on_success
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - .gitlab-ci.yml
+        - README.md
+        - docs/openapi.json
+        - package.json
+        - pnpm-lock.yaml
+        - pnpm-workspace.yaml
+        - api/package.json
+        - api/src/platform/openapi/**/*
+        - api/src/routes/v1/**/*
+        - api/src/scripts/generate-public-openapi.ts
+        - sdk/src/**/*
+      when: on_success
+    - when: never
+  before_script:
+    - corepack enable
+    - timeout "${COREPACK_PREPARE_TIMEOUT:-120s}" corepack prepare pnpm@10.27.0 --activate
+    - pnpm install --frozen-lockfile --ignore-scripts
+    - pnpm build:shared
+  script:
+    - pnpm plugforge:openapi:check
+    - SKIP_API_TEST_DB_SETUP=1 pnpm --filter @ship/api exec vitest run src/routes/v1/public-openapi.test.ts src/routes/v1/sdk-spec-parity.test.ts
+
 verify:ttfe:
   stage: verify
   image: node:20-bookworm
