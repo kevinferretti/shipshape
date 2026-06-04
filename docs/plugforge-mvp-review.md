@@ -53,6 +53,21 @@ curl -fsS "$SHIP_URL/api/v1/openapi.json" -o /tmp/ship-public-openapi.json
 node -e "const fs=require('fs'); const d=JSON.parse(fs.readFileSync('/tmp/ship-public-openapi.json','utf8')); if (d.openapi !== '3.1.0') throw new Error('expected OpenAPI 3.1.0'); for (const p of ['/openapi.json','/me','/documents','/documents/{id}']) if (!d.paths[p]) throw new Error('missing '+p);"
 ```
 
+The deployment smoke job also writes a retained public evidence bundle:
+
+```sh
+SHIP_URL=https://ship.demos.kevinferretti.com \
+SHIP_EXPECTED_COMMIT="$(git rev-parse HEAD)" \
+pnpm plugforge:live-evidence -- --public-only
+```
+
+Artifacts:
+
+- `artifacts/plugforge-live-evidence.json`
+- `artifacts/plugforge-public-openapi.json`
+- `artifacts/plugforge-live-latency.json`
+- `artifacts/plugforge-live-bundle.json`
+
 ## Grader OAuth App
 
 The reviewer app is read-only. Its default scope is:
@@ -119,6 +134,33 @@ Minimum manual smoke:
    `documents:read`.
 8. Call `POST /api/v1/documents` and confirm it returns 403 with missing
    `documents:write`; this proves the grader app is read-only.
+
+After the browser flow has produced a reviewer token through the approved secret
+channel, run the full evidence collector. It records only redacted identities and
+must never receive raw credential JSON:
+
+```sh
+pnpm build:sdk
+SHIP_URL=https://ship.demos.kevinferretti.com \
+SHIP_EXPECTED_COMMIT="$(git rev-parse HEAD)" \
+SHIP_GRADER_OAUTH_FLOW_EVIDENCE=authorization-code-pkce \
+SHIP_GRADER_OAUTH_ACCESS_TOKEN="<token from approved secret channel>" \
+SHIP_GRADER_OAUTH_CLIENT_ID="<grader client id>" \
+SHIP_GRADER_OAUTH_REDIRECT_URI="https://grader.example.com/oauth/callback" \
+SHIP_GRADER_OAUTH_WORKSPACE_ID="<deployment workspace UUID>" \
+SHIP_QUERY_COUNT_EVIDENCE_PATH="audit/artifacts/baseline/db-query-audit.json" \
+SHIP_AUDIT_TEST_EVIDENCE_PATH="audit/artifacts/baseline/tests.json" \
+SHIP_TTFE_PUBLIC_EVIDENCE_PATH="artifacts/ttfe-public-smoke.json" \
+pnpm plugforge:live-evidence -- \
+  --require-auth \
+  --require-grader-metadata \
+  --require-regression-artifacts
+```
+
+The same full command is available in GitLab as `smoke:plugforge_live_evidence`
+when `PLUGFORGE_LIVE_EVIDENCE_ENABLED=true`. Required CI variables are the
+grader OAuth token, client id, redirect URI, workspace id, and the artifact paths
+for query-count, audit-test, and public TTFE evidence.
 
 ## Regression Evidence
 

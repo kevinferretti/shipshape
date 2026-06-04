@@ -4,11 +4,13 @@ This ledger records evidence for merge request !70. The automated review loop
 started from commit `9e90a1a6f7ead64cf868dfab9935c18de489959e`; later commits
 on the same MR branch should keep this ledger current.
 
-Hard-gate status: blocked on live-deployment evidence. The repository evidence
-below proves the static contract and local code paths that can be checked
-without network or deployment credentials. This MR must not be treated as
-satisfying the Plugforge MVP hard gate until a deployment operator appends or
-attaches the required live evidence listed below.
+Hard-gate status: pending full live evidence artifact. The repository now
+contains the deployment evidence collector and CI artifact retention needed to
+prove the live deployment for the submitted commit. The public OVH smoke records
+deployment identity, live OpenAPI, public latency, and bundle artifacts on every
+deployment. The full `smoke:plugforge_live_evidence` job remains fail-closed
+unless a deployment operator supplies the approved grader OAuth token, redacted
+grader metadata, and regression artifact paths described below.
 
 ## CI Review Loop Evidence
 
@@ -130,23 +132,23 @@ tokens, and live callback URLs are intentionally kept out of committed artifacts
 
 ## Required Live Evidence
 
-The following evidence cannot be produced by this CI worker because it has no
-deployment control, no reviewer OAuth secret, and no database access to the live
-environment. These items must be recorded in the MR or attached artifacts by the
-deployment operator:
+The local issue worker cannot produce the full live evidence because it has no
+deployment control, no reviewer OAuth token, and no database access to the live
+environment. The default deployment pipeline and the opt-in full evidence job now
+produce retained artifacts for these items:
 
 | Requirement                           | Command or artifact                                                                                                         | Required recorded result                                                                                                         |
 | ------------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |
-| Target deployment identity            | `git rev-parse HEAD`, deployment release metadata, or FleetGraph deployment evidence JSON.                                  | Deployed SHA equals `9e90a1a6f7ead64cf868dfab9935c18de489959e` or the reviewed successor commit.                                 |
-| Public app health                     | `curl -fsS "$SHIP_URL/health"`                                                                                              | HTTP success with timestamp and deployment URL.                                                                                  |
-| Public OpenAPI fetch and validation   | `curl -fsS "$SHIP_URL/api/v1/openapi.json" -o artifacts/plugforge-public-openapi.json` plus the validator from the runbook. | OpenAPI `3.1.0`; paths `/openapi.json`, `/me`, `/documents`, and `/documents/{id}` present.                                      |
-| Grader OAuth app                      | `pnpm plugforge:grader-app` with `GRADER_OAUTH_WORKSPACE_ID` and `GRADER_OAUTH_OUTPUT_PATH` set by the operator.            | Redacted stdout summary, client ID, read-only scopes, redirect URI, workspace ID, and proof the secret file mode is `0600`.      |
-| OAuth Authorization Code + PKCE smoke | Browser authorization, consent, token exchange, and bearer calls.                                                           | `/api/v1/me` succeeds, `GET /api/v1/documents` succeeds, and `POST /api/v1/documents` returns 403 for missing `documents:write`. |
-| SDK smoke                             | `new ShipClient({ baseUrl: SHIP_URL, token }).me()` against the live token.                                                 | SDK `me()` returns the same reviewer/user identity as `/api/v1/me`.                                                              |
+| Target deployment identity            | `smoke:ovh` runs `SHIP_URL="$OVH_APP_URL" SHIP_EXPECTED_COMMIT="$CI_COMMIT_SHA" node scripts/plugforge-live-evidence.mjs --public-only`. | `artifacts/plugforge-live-evidence.json` records `/health` commit equal to the submitted `CI_COMMIT_SHA`.                        |
+| Public app health                     | `curl -fsS "$SHIP_URL/health"` plus the public evidence collector.                                                          | HTTP success with timestamp, deployment URL, and deployed commit.                                                                |
+| Public OpenAPI fetch and validation   | `artifacts/plugforge-public-openapi.json` from `scripts/plugforge-live-evidence.mjs`.                                      | OpenAPI `3.1.0`; paths `/openapi.json`, `/me`, `/documents`, and `/documents/{id}` present.                                      |
+| Grader OAuth app                      | `pnpm plugforge:grader-app` with `GRADER_OAUTH_WORKSPACE_ID` and `GRADER_OAUTH_OUTPUT_PATH` set by the operator, then `smoke:plugforge_live_evidence` with redacted metadata variables. | Redacted client ID, read-only scopes, redirect URI, workspace ID, and proof the secret output file mode is `0600`; raw secret is never recorded. |
+| OAuth Authorization Code + PKCE smoke | Browser authorization, consent, token exchange, and `smoke:plugforge_live_evidence` with `SHIP_GRADER_OAUTH_FLOW_EVIDENCE=authorization-code-pkce`. | `/api/v1/me` succeeds, `GET /api/v1/documents` succeeds, and `POST /api/v1/documents` returns 403 for missing `documents:write`. |
+| SDK smoke                             | `smoke:plugforge_live_evidence` builds `@ship/sdk` and runs `new ShipClient({ baseUrl: SHIP_URL, token }).me()` against the live token. | SDK `me()` returns the same reviewer/user identity as `/api/v1/me`, with only redacted identity fields retained.                  |
 | App behavior regression               | Opt-in `verify:playwright_regression` in GitLab CI with `VERIFY_PLAYWRIGHT_REGRESSION_ENABLED=true`, or `pnpm test:e2e` in an equivalent environment with package-manager access and PostgreSQL isolation. | Passing command output or artifact path for the full Playwright regression suite.                                                 |
-| Latency evidence                      | `pnpm audit:api` and any deployment latency smoke.                                                                          | JSON artifact with request timing metrics and timestamp.                                                                         |
-| Bundle size evidence                  | `pnpm audit:bundle`                                                                                                         | JSON artifact with bundle sizes and timestamp.                                                                                   |
-| Query count evidence                  | `pnpm audit:db`                                                                                                             | JSON artifact with query-count findings and timestamp.                                                                           |
+| Latency evidence                      | `artifacts/plugforge-live-latency.json` from the public or full evidence collector, plus `pnpm audit:api` when the PRD performance job is enabled. | JSON artifact with request timing metrics, P95, and timestamp.                                                                   |
+| Bundle size evidence                  | `artifacts/plugforge-live-bundle.json` from the public or full evidence collector, plus `pnpm audit:bundle` when the PRD performance job is enabled. | JSON artifact with fetched production JS/CSS asset sizes and gzip sizes.                                                         |
+| Query count evidence                  | `SHIP_QUERY_COUNT_EVIDENCE_PATH` supplied to `smoke:plugforge_live_evidence`, normally from `pnpm audit:db`.                 | JSON artifact path exists and is recorded in `artifacts/plugforge-live-evidence.json`.                                           |
 | Audit test evidence                   | `pnpm audit:tests`                                                                                                          | JSON artifact with test-run summary and timestamp.                                                                               |
 | TTFE CI gate                          | `verify:ttfe` in GitLab CI                                                                                                  | Blocking merge-request job runs `pnpm drill ttfe` with Postgres+migrations, enforces `SHIP_TTFE_MAX_ELAPSED_MS=60000`, declares `retry: 0`, and publishes `artifacts/ttfe-drill.log` plus redacted `artifacts/ttfe-drill.json` for auth, subscription, delivery, verification, replay, total elapsed time, threshold status, flake policy, and stage timing diagnosis. Any failure or threshold breach fails the merge-request job. |
 | TTFE local drill                      | `DATABASE_URL=postgresql://localhost:5432/ship_test SHIP_TTFE_EVIDENCE_PATH=artifacts/ttfe-drill.json pnpm drill ttfe`     | Passing output with total elapsed time and timings for setup, device login, webhook subscription, `ship docs create --title hello`, webhook arrival, SDK signature verification, `ship webhooks tail`, replay, and optional JSON evidence. Override `SHIP_TTFE_MAX_ELAPSED_MS` only when intentionally testing a non-CI budget. |
@@ -154,6 +156,20 @@ deployment operator:
 
 OAuth secrets, bearer tokens, CI tokens, and database credentials must not be
 stored in this file, committed artifacts, MR text, or issue comments.
+
+## Issue #58 Live Evidence Contract
+
+Recorded at: `2026-06-04T15:07:16Z`
+
+Current issue branch HEAD: `231159d`
+
+| Evidence item | Artifact or command | Current repository status |
+| --- | --- | --- |
+| Public deployment identity and OpenAPI | `smoke:ovh` artifact `artifacts/plugforge-live-evidence.json`; `artifacts/plugforge-public-openapi.json` | Implemented and retained for each OVH deployment smoke. |
+| Public latency and bundle smoke | `artifacts/plugforge-live-latency.json`; `artifacts/plugforge-live-bundle.json` | Implemented and retained for each OVH deployment smoke. |
+| Grader OAuth app redacted metadata | `smoke:plugforge_live_evidence` with `SHIP_GRADER_OAUTH_CLIENT_ID`, `SHIP_GRADER_OAUTH_REDIRECT_URI`, and `SHIP_GRADER_OAUTH_WORKSPACE_ID` | Implemented as a fail-closed CI input contract; raw `client_secret` summaries are rejected. |
+| OAuth PKCE and SDK smoke | `smoke:plugforge_live_evidence` with `SHIP_GRADER_OAUTH_ACCESS_TOKEN` and `SHIP_GRADER_OAUTH_FLOW_EVIDENCE=authorization-code-pkce` | Implemented as a live smoke that calls `/api/v1/me`, `GET /api/v1/documents`, denied `POST /api/v1/documents`, and SDK `me()`. |
+| Query count, audit-test, and TTFE public evidence | `SHIP_QUERY_COUNT_EVIDENCE_PATH`, `SHIP_AUDIT_TEST_EVIDENCE_PATH`, and `SHIP_TTFE_PUBLIC_EVIDENCE_PATH` | Implemented as required artifact-path checks when the full live evidence job is enabled. |
 
 ## Agent-As-Citizen Evidence
 

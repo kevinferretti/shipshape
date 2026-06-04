@@ -164,7 +164,10 @@ For Plugforge MVP grading, use the runbook in
 [docs/plugforge-mvp-review.md](docs/plugforge-mvp-review.md). It documents the
 read-only reviewer OAuth app, redirect URI and scope requirements, safe
 credential handoff, deployed OAuth + SDK smoke tests, and hard-gate evidence
-commands.
+commands. The live deployment evidence collector is available as
+`pnpm plugforge:live-evidence`; CI retains its public OVH smoke artifacts, and
+the full smoke requires approved grader OAuth inputs so secrets are never
+committed.
 
 ### External SDK and CLI Install
 
