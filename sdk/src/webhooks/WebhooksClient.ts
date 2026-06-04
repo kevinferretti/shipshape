@@ -72,6 +72,17 @@ export class WebhooksClient {
       query.set('cursor', options.cursor);
     }
 
+    appendQueryValues(query, 'status', options.status);
+    appendQueryValues(query, 'event_type', options.event_type);
+
+    if (options.created_after !== undefined) {
+      query.set('created_after', options.created_after);
+    }
+
+    if (options.created_before !== undefined) {
+      query.set('created_before', options.created_before);
+    }
+
     return this.client.request<ListWebhookDeliveriesResponse>('GET', '/webhooks/deliveries', { query });
   }
 
@@ -84,5 +95,13 @@ export class WebhooksClient {
       'POST',
       `/webhooks/deliveries/${encodeURIComponent(id)}/replay`
     );
+  }
+}
+
+function appendQueryValues(query: URLSearchParams, key: string, value: string | string[] | undefined): void {
+  if (value === undefined) return;
+  const values = Array.isArray(value) ? value : [value];
+  for (const item of values) {
+    query.append(key, item);
   }
 }

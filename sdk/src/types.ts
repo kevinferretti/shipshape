@@ -309,6 +309,8 @@ export type ShipWebhookDelivery = {
   id: string;
   webhook_subscription_id: string;
   webhook_event_id: string;
+  platform_event_id: string;
+  idempotency_key: string;
   event_type: WebhookEventType;
   signing_secret_version: number;
   attempt_number: number;
@@ -327,6 +329,10 @@ export type ShipWebhookDelivery = {
 export type ListWebhookDeliveriesOptions = {
   limit?: number;
   cursor?: string;
+  status?: WebhookDeliveryStatus | WebhookDeliveryStatus[];
+  event_type?: WebhookEventType | WebhookEventType[];
+  created_after?: string;
+  created_before?: string;
 };
 
 export type ListWebhookDeliveriesResponse = {

@@ -5802,6 +5802,66 @@
             "required": false,
             "name": "cursor",
             "in": "query"
+          },
+          {
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "pending",
+                  "success",
+                  "failed",
+                  "dlq"
+                ]
+              },
+              "maxItems": 4,
+              "default": []
+            },
+            "required": false,
+            "name": "status",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "document.created",
+                  "document.updated",
+                  "document.deleted",
+                  "issue.created",
+                  "issue.assigned",
+                  "issue.status_changed",
+                  "sprint.started",
+                  "sprint.completed"
+                ]
+              },
+              "maxItems": 10,
+              "default": []
+            },
+            "required": false,
+            "name": "event_type",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": false,
+            "name": "created_after",
+            "in": "query"
+          },
+          {
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            },
+            "required": false,
+            "name": "created_before",
+            "in": "query"
           }
         ],
         "responses": {
@@ -5828,6 +5888,13 @@
                           "webhook_event_id": {
                             "type": "string",
                             "format": "uuid"
+                          },
+                          "platform_event_id": {
+                            "type": "string",
+                            "format": "uuid"
+                          },
+                          "idempotency_key": {
+                            "type": "string"
                           },
                           "event_type": {
                             "type": "string",
@@ -5992,6 +6059,8 @@
                           "id",
                           "webhook_subscription_id",
                           "webhook_event_id",
+                          "platform_event_id",
+                          "idempotency_key",
                           "event_type",
                           "signing_secret_version",
                           "attempt_number",
@@ -6198,6 +6267,13 @@
                       "type": "string",
                       "format": "uuid"
                     },
+                    "platform_event_id": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "idempotency_key": {
+                      "type": "string"
+                    },
                     "event_type": {
                       "type": "string",
                       "enum": [
@@ -6361,6 +6437,8 @@
                     "id",
                     "webhook_subscription_id",
                     "webhook_event_id",
+                    "platform_event_id",
+                    "idempotency_key",
                     "event_type",
                     "signing_secret_version",
                     "attempt_number",

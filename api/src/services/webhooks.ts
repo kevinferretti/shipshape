@@ -108,7 +108,7 @@ type WebhookDeliveryRow = {
 };
 
 type WebhookDeliveryCursorRow = WebhookDeliveryRow & {
-  created_at_cursor: string;
+  attempted_at_cursor: string;
 };
 
 export type CreateWebhookSubscriptionInput = {
@@ -470,13 +470,13 @@ export class WebhookService {
     let cursorPredicate = '';
     if (input.cursor) {
       params.push(input.cursor.timestamp, input.cursor.id);
-      cursorPredicate = `AND (d.created_at, d.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
+      cursorPredicate = `AND (d.attempted_at, d.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
     }
 
     const result = await pool.query<WebhookDeliveryCursorRow>(
       `WITH limited_deliveries AS (
          SELECT d.*, e.event_type, e.platform_event_id, e.idempotency_key,
-                to_char(d.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
+                to_char(d.attempted_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS attempted_at_cursor
          FROM webhook_deliveries d
          JOIN webhook_events e ON e.id = d.webhook_event_id
          JOIN webhook_subscriptions s ON s.id = d.webhook_subscription_id
@@ -484,10 +484,10 @@ export class WebhookService {
            AND (cardinality($3::text[]) = 0 OR d.status = ANY($3::text[]))
            AND ($4::uuid IS NULL OR s.oauth_app_id = $4)
            AND (cardinality($5::text[]) = 0 OR e.event_type = ANY($5::text[]))
-           AND ($6::timestamptz IS NULL OR d.created_at >= $6::timestamptz)
-           AND ($7::timestamptz IS NULL OR d.created_at <= $7::timestamptz)
+           AND ($6::timestamptz IS NULL OR d.attempted_at >= $6::timestamptz)
+           AND ($7::timestamptz IS NULL OR d.attempted_at <= $7::timestamptz)
            ${cursorPredicate}
-         ORDER BY d.created_at DESC, d.id DESC
+         ORDER BY d.attempted_at DESC, d.id DESC
          LIMIT $2
        )
        SELECT d.*,
@@ -512,7 +512,7 @@ export class WebhookService {
          FROM webhook_delivery_attempts a
          WHERE a.webhook_delivery_id = d.id
        ) a ON true
-       ORDER BY d.created_at DESC, d.id DESC`,
+       ORDER BY d.attempted_at DESC, d.id DESC`,
       params
     );
 
@@ -1494,7 +1494,7 @@ function toDeliveryDto(row: any): WebhookDeliveryDto {
 function deliveryCursor(row: WebhookDeliveryCursorRow): StableDocumentCursor {
   return {
     id: row.id,
-    timestamp: row.created_at_cursor,
+    timestamp: row.attempted_at_cursor,
   };
 }
 

@@ -311,7 +311,14 @@ describe('ShipClient', () => {
       data: [{ id: 'subscription-id' }],
       next_cursor: 'next-webhook-cursor',
     });
-    await expect(client.webhooks.listDeliveries({ limit: 25, cursor: 'delivery-cursor/value' })).resolves.toMatchObject({
+    await expect(client.webhooks.listDeliveries({
+      limit: 25,
+      cursor: 'delivery-cursor/value',
+      status: ['failed', 'dlq'],
+      event_type: ['document.created', 'issue.assigned'],
+      created_after: '2026-01-01T00:00:00.000Z',
+      created_before: '2026-01-31T23:59:59.999Z',
+    })).resolves.toMatchObject({
       data: [{ id: 'delivery-id' }],
       next_cursor: 'next-delivery-cursor',
     });
@@ -335,6 +342,10 @@ describe('ShipClient', () => {
     expect(deliveryListUrl.pathname).toBe('/api/v1/webhooks/deliveries');
     expect(deliveryListUrl.searchParams.get('limit')).toBe('25');
     expect(deliveryListUrl.searchParams.get('cursor')).toBe('delivery-cursor/value');
+    expect(deliveryListUrl.searchParams.getAll('status')).toEqual(['failed', 'dlq']);
+    expect(deliveryListUrl.searchParams.getAll('event_type')).toEqual(['document.created', 'issue.assigned']);
+    expect(deliveryListUrl.searchParams.get('created_after')).toBe('2026-01-01T00:00:00.000Z');
+    expect(deliveryListUrl.searchParams.get('created_before')).toBe('2026-01-31T23:59:59.999Z');
     const webhookListUrl = fetchMock.mock.calls[1]?.[0] as URL;
     expect(webhookListUrl.pathname).toBe('/api/v1/webhooks');
     expect(webhookListUrl.searchParams.get('limit')).toBe('10');
@@ -1016,6 +1027,8 @@ function webhookDelivery(overrides: Record<string, unknown> = {}): Record<string
     id: 'delivery-id',
     webhook_subscription_id: 'subscription-id',
     webhook_event_id: 'event-id',
+    platform_event_id: '00000000-0000-4000-8000-000000000001',
+    idempotency_key: 'document.created:00000000-0000-4000-8000-000000000001',
     event_type: 'document.created',
     signing_secret_version: 1,
     attempt_number: 1,
