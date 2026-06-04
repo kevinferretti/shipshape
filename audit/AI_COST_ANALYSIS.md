@@ -52,7 +52,7 @@ explicit.
 | API traffic per user | 200 public API requests/day across CLI, portal, SDK, and agent access. |
 | Write ratio | 10% of API requests create or update resources that can emit webhook events. |
 | Webhook fanout ratio | 2.5 deliveries per write operation on average: one first-party CLI/dev portal subscription, one installed app, and intermittent second app/subscriber overlap at higher tiers. |
-| Active agent rate | 1% of users/day use agent features. |
+| Active agent rate | 10% of users/day use agent features, matching the PRD baseline production examples. |
 | Agent turns | 5 turns per active agent user/day. |
 | LLM call policy | One external LLM request per agent turn. The platform does zero LLM work outside those user turns. |
 | Delivery-log retention | 30 days for delivery log rows so developers can debug recent failures and replay from the portal. |
@@ -68,24 +68,24 @@ traffic.
 
 | Tier | API requests/day | Webhook deliveries/day | Agent LLM calls/day | Retained delivery log | Retained audit log | Est. egress/month | Est. platform + agent cost/month |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| 100 users | 20,000 | 5,000 | 5 | 0.75 GB | 1.80 GB | 0.50 GB | `$2-$8` |
-| 1,000 users | 200,000 | 50,000 | 50 | 7.50 GB | 18.00 GB | 4.95 GB | `$15-$50` |
-| 10,000 users | 2,000,000 | 500,000 | 500 | 75.00 GB | 180.00 GB | 49.50 GB | `$80-$250` |
-| 100,000 users | 20,000,000 | 5,000,000 | 5,000 | 750.00 GB | 1,800.00 GB | 495.00 GB | `$500-$1,500` |
+| 100 users | 20,000 | 5,000 | 50 | 0.75 GB | 1.80 GB | 0.50 GB | `$2-$8` |
+| 1,000 users | 200,000 | 50,000 | 500 | 7.50 GB | 18.00 GB | 4.95 GB | `$15-$50` |
+| 10,000 users | 2,000,000 | 500,000 | 5,000 | 75.00 GB | 180.00 GB | 49.50 GB | `$80-$250` |
+| 100,000 users | 20,000,000 | 5,000,000 | 50,000 | 750.00 GB | 1,800.00 GB | 495.00 GB | `$500-$1,500` |
 
 ### Projection Notes
 
 - The estimated monthly cost range intentionally follows the PRD projection
   bands. It includes application compute, queueing, database/storage growth,
   webhook egress, and agent-attributable LLM usage.
-- Agent LLM calls are calculated as `users * 1% active agent rate * 5 turns`.
+- Agent LLM calls are calculated as `users * 10% active agent rate * 5 turns`.
 - Delivery-log storage is calculated as `deliveries/day * 30 days * 5 KB`.
 - Audit-log storage is calculated as `API requests/day * 90 days * 1 KB`.
 - Egress is calculated as `deliveries/day * 30 days * 3 KB * 1.10` to include
   normal retry overhead. A failing subscriber can exceed this; production needs
   retry caps, dead-letter queues, and subscriber-level rate limits to bound it.
 - LLM costs can dominate the high tier if active agent rate or turns/user/day
-  rise above the 1% and 5-turn assumptions. Platform traffic alone should not
+  rise above the 10% and 5-turn PRD baseline assumptions. Platform traffic alone should not
   trigger LLM spend.
 - Storage estimates assume delivery payload truncation. Retaining full document
   payloads or response bodies would materially increase storage and privacy
