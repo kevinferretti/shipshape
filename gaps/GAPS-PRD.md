@@ -428,15 +428,15 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **Needed:** Replace planning estimates with actual CI/cloud invoice values when production billing data exists.
 
-### 39. Per-epic final writeups are missing
+### 39. Per-epic final writeups are complete
 
 **PRD expectation:** Per-epic write-up: before -> fix -> after -> proof. Epic 6 proof is TTFE CI passing; Epic 7 proof is agent audit rows.
 
-**Current evidence:** `docs/plugforge-mvp-evidence.md` is an MVP hard-gate ledger, not a per-epic final writeup.
+**Current evidence:** `docs/plugforge-final-epic-writeup.md` now packages Epics 1-7 with before, fix, after, and proof sections. Epic 6 links the `verify:ttfe` CI proof and retained TTFE artifacts; Epic 7 links the FleetGraph OAuth/public API audit-row proof and flag-matrix CI job.
 
-**Gap:** Final narrative/proof artifacts are incomplete.
+**Gap:** Closed for the final narrative/proof artifact. Keep the linked proof paths current as TTFE, live deployment, and FleetGraph audit evidence evolve.
 
-**Needed:** Add per-epic documents or one structured final writeup with evidence links.
+**Needed:** No further PRD 39 action unless the PRD epics or proof requirements change.
 
 ### 40. Demo video and social post artifacts are absent
 
