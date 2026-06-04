@@ -154,13 +154,14 @@ flowchart LR
   BeforeUI["Ship UI or scheduler"] --> BeforeAgent["Agent code"]
   BeforeAgent --> BeforeService["Direct service/database path"]
 
-  AfterAgent["First-party OAuth app"] --> SDK["@ship/sdk"]
+  AfterAgent["FleetGraph agent"] --> Mint["first-party token mint"]
+  Mint --> SDK["@ship/sdk"]
   SDK --> Public["/api/v1"]
   Public --> Domain["same domain services"]
   Domain --> Audit["public_api_audit_logs"]
 ```
 
-The architectural payoff is visibility and constraint. The agent uses OAuth app credentials, SDK calls, public scopes, public rate limits, and the same audit trail as external developers. It stops being a privileged internal shortcut while still reusing the same services as the UI after it crosses the public boundary.
+The architectural payoff is visibility and constraint. FleetGraph is a first-party exception for token issuance: the server ensures a workspace-local OAuth app, mints a user-attributed five-minute access token, and does not issue a refresh token. After that handoff, reads and actions use SDK calls, `/api/v1` routes, bearer auth, public scopes, public rate limits, and the same audit trail as external developers. The public path is feature-flagged separately for reads and actions while it is being rolled out, so disabled flags keep FleetGraph on the internal service path instead of overstating the public boundary.
 
 ## Contract Decisions And Failure Modes
 
@@ -178,4 +179,4 @@ If a subscriber rotates a webhook signing secret mid-flight while deliveries are
 
 If the queue deliverer crashes mid-batch, persisted `webhook_events`, `webhook_deliveries`, and attempt rows are the recovery boundary. Already-recorded successes stay delivered; retryable failures retain `next_attempt_at`; deliveries with no terminal attempt are eligible when `processDueRetries` or a future worker restarts. The contract remains at-least-once, so duplicate sends are possible and subscribers must dedupe with `Ship-Idempotency-Key`.
 
-If the OpenAPI generator throws at boot, production startup fails rather than serving `/api/v1` with a stale or missing contract. Tests and CI also fail on generation or OpenAPI 3.1 validation errors. Development may surface the same exception during app creation, but the route metadata remains the source of truth; Ship should not fall back to a hand-written spec that can drift from runtime behavior.
+If the public OpenAPI generator throws, `/api/v1/openapi.json` fails for that request because the document is generated inside the route handler from `publicRouteRegistry.list()`. Boot does not currently validate the public spec before mounting `/api/v1`, so CI is the fail-fast boundary: public OpenAPI tests, route inventory checks, SDK parity tests, and the committed `docs/openapi.json` comparison catch generation errors or contract drift before deployment. Ship should not fall back to a hand-written spec that can drift from runtime behavior.
