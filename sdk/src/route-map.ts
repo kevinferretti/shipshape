@@ -65,6 +65,19 @@ export const SDK_PUBLIC_ROUTE_METHODS = [
   },
   {
     method: 'GET',
+    path: '/agent/fleetgraph/use-case-context',
+    sdkMethod: 'ShipClient.agent.getFleetGraphUseCaseContext',
+    request: {
+      query: ['document_id', 'use_case', 'user_message'],
+    },
+    response: {
+      status: 200,
+      fields: ['context'],
+      paginated: false,
+    },
+  },
+  {
+    method: 'GET',
     path: '/documents/:id',
     sdkMethod: 'ShipClient.documents.get',
     request: {

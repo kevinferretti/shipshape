@@ -33,6 +33,7 @@ import {
 } from '../../services/sprints.js';
 import {
   getFleetGraphAgentContextSnapshot,
+  getFleetGraphAgentUseCaseContext,
   getFleetGraphProactiveCandidates,
 } from '../../services/fleetgraph.js';
 
@@ -184,6 +185,11 @@ const PublicWebhookDeliveryIdParamsSchema = PublicDocumentIdParamsSchema;
 
 const PublicAgentFleetGraphContextQuerySchema = z.object({
   document_id: z.string().uuid().optional(),
+});
+const PublicAgentFleetGraphUseCaseContextQuerySchema = z.object({
+  document_id: z.string().uuid(),
+  use_case: z.enum(['weekly_plan_quality', 'retro_evidence_check', 'director_risk_summary']),
+  user_message: z.string().optional(),
 });
 
 const PublicDocumentsQuerySchema = z.object({
@@ -469,6 +475,10 @@ const PublicAgentFleetGraphContextResponseSchema = z.object({
   context: PublicAgentDocumentContextSchema.nullable(),
 });
 
+const PublicAgentFleetGraphUseCaseContextResponseSchema = z.object({
+  context: z.record(z.unknown()),
+});
+
 const PublicAgentFleetGraphProactiveCandidateSchema = z.object({
   candidate_key: z.string(),
   candidate_type: z.enum(['stale_issue', 'unowned_high_priority_issue']),
@@ -531,6 +541,28 @@ export const publicAgentFleetGraphProactiveCandidatesRoute = definePublicRoute({
   errorResponses: [
     { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
     { status: 403, code: 'forbidden', description: 'OAuth token is missing required read scopes' },
+  ],
+  paginated: false,
+});
+
+export const publicAgentFleetGraphUseCaseContextRoute = definePublicRoute({
+  method: 'GET',
+  path: '/agent/fleetgraph/use-case-context',
+  operationId: 'get_public_agent_fleetgraph_use_case_context',
+  summary: 'Get FleetGraph on-demand use-case context',
+  description: 'Returns OAuth-visible specialized context for first-party FleetGraph on-demand weekly, retro, and director reads.',
+  tags: ['Agent'],
+  requiredScope: null,
+  requiredScopes: ['documents:read', 'issues:read', 'sprints:read'],
+  authRequired: true,
+  schemas: {
+    query: PublicAgentFleetGraphUseCaseContextQuerySchema,
+    response: PublicAgentFleetGraphUseCaseContextResponseSchema,
+  },
+  errorResponses: [
+    { status: 401, code: 'missing_bearer', description: 'OAuth bearer token is missing' },
+    { status: 403, code: 'forbidden', description: 'OAuth token is missing required read scopes' },
+    { status: 400, code: 'validation_failed', description: 'Query parameters are invalid' },
   ],
   paginated: false,
 });
@@ -1176,6 +1208,34 @@ router.get(
 
       res.json({
         data: await getFleetGraphProactiveCandidates(publicAuth.workspace.id, {
+          publicVisibleOnly: true,
+        }),
+      });
+    } catch (error) {
+      next(error);
+    }
+  }
+);
+
+router.get(
+  publicAgentFleetGraphUseCaseContextRoute.path,
+  oauthBearerMiddleware,
+  requireScopes(['documents:read', 'issues:read', 'sprints:read']),
+  validatePublicRequest(publicAgentFleetGraphUseCaseContextRoute.schemas ?? {}),
+  async (req, res, next) => {
+    try {
+      const publicAuth = (req as PublicAuthenticatedRequest).publicAuth;
+      if (!publicAuth) {
+        throw new Error('Public auth context missing after OAuth bearer middleware');
+      }
+      const query = req.query as unknown as z.infer<typeof PublicAgentFleetGraphUseCaseContextQuerySchema>;
+
+      res.json({
+        context: await getFleetGraphAgentUseCaseContext({
+          workspaceId: publicAuth.workspace.id,
+          documentId: query.document_id,
+          useCase: query.use_case,
+          userMessage: query.user_message,
           publicVisibleOnly: true,
         }),
       });

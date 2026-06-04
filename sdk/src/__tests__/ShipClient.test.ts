@@ -90,6 +90,9 @@ describe('ShipClient', () => {
       if (url.pathname === '/api/v1/agent/fleetgraph/proactive-candidates') {
         return jsonResponse({ data: [] });
       }
+      if (url.pathname === '/api/v1/agent/fleetgraph/use-case-context') {
+        return jsonResponse({ context: { use_case: url.searchParams.get('use_case') } });
+      }
 
       return jsonResponse({
         workspace: {
@@ -111,11 +114,21 @@ describe('ShipClient', () => {
       context: null,
     });
     await expect(client.agent.listFleetGraphProactiveCandidates()).resolves.toEqual({ data: [] });
+    await expect(client.agent.getFleetGraphUseCaseContext({
+      document_id: 'document-id',
+      use_case: 'weekly_plan_quality',
+      user_message: 'Check this plan',
+    })).resolves.toEqual({ context: { use_case: 'weekly_plan_quality' } });
 
     const contextUrl = fetchMock.mock.calls[0]?.[0] as URL;
     expect(contextUrl.pathname).toBe('/api/v1/agent/fleetgraph/context');
     expect(contextUrl.searchParams.get('document_id')).toBe('document-id');
     expect((fetchMock.mock.calls[1]?.[0] as URL).pathname).toBe('/api/v1/agent/fleetgraph/proactive-candidates');
+    const useCaseUrl = fetchMock.mock.calls[2]?.[0] as URL;
+    expect(useCaseUrl.pathname).toBe('/api/v1/agent/fleetgraph/use-case-context');
+    expect(useCaseUrl.searchParams.get('document_id')).toBe('document-id');
+    expect(useCaseUrl.searchParams.get('use_case')).toBe('weekly_plan_quality');
+    expect(useCaseUrl.searchParams.get('user_message')).toBe('Check this plan');
   });
 
   it('sends document create requests as JSON', async () => {

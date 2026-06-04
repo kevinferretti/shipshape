@@ -374,6 +374,15 @@ export type ShipAgentContextResponse = {
   context: ShipAgentDocumentContext | null;
 };
 
+export type ShipAgentFleetGraphUseCase =
+  | 'weekly_plan_quality'
+  | 'retro_evidence_check'
+  | 'director_risk_summary';
+
+export type ShipAgentUseCaseContextResponse = {
+  context: Record<string, unknown>;
+};
+
 export type ShipAgentProactiveCandidate = {
   candidate_key: string;
   candidate_type: 'stale_issue' | 'unowned_high_priority_issue';
