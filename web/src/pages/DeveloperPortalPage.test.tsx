@@ -7,14 +7,15 @@ const mocks = vi.hoisted(() => ({
   oauthAppsList: vi.fn(),
   oauthAppsCreate: vi.fn(),
   oauthAppsRotateSecret: vi.fn(),
+  oauthAppsCreateDogfoodToken: vi.fn(),
   oauthAppsListAuditLogs: vi.fn(),
-  webhooksList: vi.fn(),
-  webhooksCreate: vi.fn(),
-  webhooksRotateSecret: vi.fn(),
-  webhooksUpdate: vi.fn(),
-  webhooksDelete: vi.fn(),
-  webhooksListDeliveries: vi.fn(),
-  webhooksReplayDelivery: vi.fn(),
+  publicWebhooksList: vi.fn(),
+  publicWebhooksCreate: vi.fn(),
+  publicWebhooksRotateSecret: vi.fn(),
+  publicWebhooksUpdate: vi.fn(),
+  publicWebhooksDelete: vi.fn(),
+  publicWebhooksListDeliveries: vi.fn(),
+  publicWebhooksReplayDelivery: vi.fn(),
 }));
 
 vi.mock('@/contexts/WorkspaceContext', () => ({
@@ -35,16 +36,19 @@ vi.mock('@/lib/api', () => ({
         list: mocks.oauthAppsList,
         create: mocks.oauthAppsCreate,
         rotateSecret: mocks.oauthAppsRotateSecret,
+        createDogfoodToken: mocks.oauthAppsCreateDogfoodToken,
         listAuditLogs: mocks.oauthAppsListAuditLogs,
       },
+    },
+    public: {
       webhooks: {
-        list: mocks.webhooksList,
-        create: mocks.webhooksCreate,
-        rotateSecret: mocks.webhooksRotateSecret,
-        update: mocks.webhooksUpdate,
-        delete: mocks.webhooksDelete,
-        listDeliveries: mocks.webhooksListDeliveries,
-        replayDelivery: mocks.webhooksReplayDelivery,
+        list: mocks.publicWebhooksList,
+        create: mocks.publicWebhooksCreate,
+        rotateSecret: mocks.publicWebhooksRotateSecret,
+        update: mocks.publicWebhooksUpdate,
+        delete: mocks.publicWebhooksDelete,
+        listDeliveries: mocks.publicWebhooksListDeliveries,
+        replayDelivery: mocks.publicWebhooksReplayDelivery,
       },
     },
   },
@@ -80,33 +84,40 @@ describe('DeveloperPortalPage', () => {
         }],
       },
     });
-    mocks.webhooksList.mockResolvedValue({
-      success: true,
-      data: { subscriptions: [] },
-    });
-    mocks.webhooksUpdate.mockResolvedValue({
+    mocks.oauthAppsCreateDogfoodToken.mockResolvedValue({
       success: true,
       data: {
-        subscription: {
-          id: 'subscription-1',
-          target_url: 'https://hooks.example.com/updated',
-          event_types: ['issue.assigned'],
-          active: false,
-          signing_secret_fingerprint: 'fp_123',
-          signing_secret_version: 1,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
+        access_token: 'pf_at_portal_webhooks',
+        token_type: 'Bearer',
+        expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        scopes: ['webhooks:manage'],
       },
     });
-    mocks.webhooksDelete.mockResolvedValue({
+    mocks.publicWebhooksList.mockResolvedValue({
+      success: true,
+      data: { data: [], next_cursor: null },
+    });
+    mocks.publicWebhooksUpdate.mockResolvedValue({
+      success: true,
+      data: {
+        id: 'subscription-1',
+        target_url: 'https://hooks.example.com/updated',
+        event_types: ['issue.assigned'],
+        active: false,
+        signing_secret_fingerprint: 'fp_123',
+        signing_secret_version: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
+      },
+    });
+    mocks.publicWebhooksDelete.mockResolvedValue({
       success: true,
       data: {},
     });
-    mocks.webhooksListDeliveries.mockResolvedValue({
+    mocks.publicWebhooksListDeliveries.mockResolvedValue({
       success: true,
       data: {
-        deliveries: [
+        data: [
           {
             id: 'delivery-1',
             webhook_subscription_id: 'subscription-1',
@@ -123,6 +134,7 @@ describe('DeveloperPortalPage', () => {
             attempted_at: new Date().toISOString(),
             next_attempt_at: null,
             completed_at: new Date().toISOString(),
+            attempts: [],
           },
           {
             id: 'delivery-2',
@@ -140,8 +152,10 @@ describe('DeveloperPortalPage', () => {
             attempted_at: new Date().toISOString(),
             next_attempt_at: null,
             completed_at: new Date().toISOString(),
+            attempts: [],
           },
         ],
+        next_cursor: null,
       },
     });
     mocks.oauthAppsListAuditLogs.mockResolvedValue({
@@ -311,22 +325,186 @@ describe('DeveloperPortalPage', () => {
     expect(screen.queryByText(/client secret/i)).not.toBeInTheDocument();
   });
 
-  it('creates webhook subscriptions and displays the raw signing secret once', async () => {
-    mocks.webhooksCreate.mockResolvedValue({
+  it('loads every public webhook page and merges deliveries newest-first across apps', async () => {
+    mocks.oauthAppsList.mockResolvedValue({
       success: true,
       data: {
-        subscription: {
-          id: 'subscription-1',
-          target_url: 'https://hooks.example.com/ship',
-          event_types: ['document.created'],
-          active: true,
-          signing_secret: 'whsec_once',
-          signing_secret_fingerprint: 'fp_123',
-          signing_secret_version: 1,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-          warning: 'Save this signing secret now. It will not be shown again.',
+        apps: [
+          {
+            id: 'app-1',
+            name: 'Webhook App',
+            client_id: 'ship_oac_existing',
+            client_type: 'confidential',
+            redirect_uris: ['https://client.example.com/callback'],
+            requested_scopes: ['documents:read', 'webhooks:manage'],
+            revoked_at: null,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+          {
+            id: 'app-2',
+            name: 'Second Webhook App',
+            client_id: 'ship_oac_second',
+            client_type: 'confidential',
+            redirect_uris: ['https://second.example.com/callback'],
+            requested_scopes: ['webhooks:manage'],
+            revoked_at: null,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          },
+        ],
+      },
+    });
+    mocks.oauthAppsCreateDogfoodToken.mockImplementation(async (appId: string) => ({
+      success: true,
+      data: {
+        access_token: `token-${appId}`,
+        token_type: 'Bearer',
+        expires_at: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+        scopes: ['webhooks:manage'],
+      },
+    }));
+    mocks.publicWebhooksList.mockImplementation(async (token: string, options: { cursor?: string }) => {
+      if (token === 'token-app-1' && !options.cursor) {
+        return {
+          success: true,
+          data: {
+            data: [{
+              id: 'subscription-1',
+              target_url: 'https://hooks.example.com/app-one-page-one',
+              event_types: ['document.created'],
+              active: true,
+              signing_secret_fingerprint: 'fp_1',
+              signing_secret_version: 1,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }],
+            next_cursor: 'subscriptions-cursor-app-1',
+          },
+        };
+      }
+
+      if (token === 'token-app-1' && options.cursor === 'subscriptions-cursor-app-1') {
+        return {
+          success: true,
+          data: {
+            data: [{
+              id: 'subscription-2',
+              target_url: 'https://hooks.example.com/app-one-page-two',
+              event_types: ['issue.assigned'],
+              active: true,
+              signing_secret_fingerprint: 'fp_2',
+              signing_secret_version: 1,
+              created_at: new Date().toISOString(),
+              updated_at: new Date().toISOString(),
+            }],
+            next_cursor: null,
+          },
+        };
+      }
+
+      return {
+        success: true,
+        data: {
+          data: [{
+            id: 'subscription-3',
+            target_url: 'https://hooks.example.com/app-two',
+            event_types: ['document.updated'],
+            active: true,
+            signing_secret_fingerprint: 'fp_3',
+            signing_secret_version: 1,
+            created_at: new Date().toISOString(),
+            updated_at: new Date().toISOString(),
+          }],
+          next_cursor: null,
         },
+      };
+    });
+    mocks.publicWebhooksListDeliveries.mockImplementation(async (token: string, options: { cursor?: string }) => {
+      const delivery = (id: string, requestUrl: string, attemptedAt: string) => ({
+        id,
+        webhook_subscription_id: 'subscription-1',
+        webhook_event_id: `event-${id}`,
+        event_type: 'document.created',
+        signing_secret_version: 1,
+        attempt_number: 1,
+        status: 'success',
+        request_url: requestUrl,
+        response_status: 202,
+        response_excerpt: 'accepted',
+        error_message: null,
+        latency_ms: 10,
+        attempted_at: attemptedAt,
+        next_attempt_at: null,
+        completed_at: attemptedAt,
+        attempts: [],
+      });
+
+      if (token === 'token-app-1' && !options.cursor) {
+        return {
+          success: true,
+          data: {
+            data: [delivery('delivery-oldest', 'https://hooks.example.com/delivery-oldest', '2026-01-01T00:00:00.000Z')],
+            next_cursor: 'deliveries-cursor-app-1',
+          },
+        };
+      }
+
+      if (token === 'token-app-1' && options.cursor === 'deliveries-cursor-app-1') {
+        return {
+          success: true,
+          data: {
+            data: [delivery('delivery-newest', 'https://hooks.example.com/delivery-newest', '2026-01-03T00:00:00.000Z')],
+            next_cursor: null,
+          },
+        };
+      }
+
+      return {
+        success: true,
+        data: {
+          data: [delivery('delivery-middle', 'https://hooks.example.com/delivery-middle', '2026-01-02T00:00:00.000Z')],
+          next_cursor: null,
+        },
+      };
+    });
+
+    render(<DeveloperPortalPage />);
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Webhooks' }));
+    expect(await screen.findByText('https://hooks.example.com/app-one-page-one')).toBeInTheDocument();
+    expect(screen.getByText('https://hooks.example.com/app-one-page-two')).toBeInTheDocument();
+    expect(screen.getByText('https://hooks.example.com/app-two')).toBeInTheDocument();
+    expect(mocks.publicWebhooksList).toHaveBeenCalledWith('token-app-1', {
+      limit: 100,
+      cursor: 'subscriptions-cursor-app-1',
+    });
+
+    fireEvent.click(screen.getByRole('button', { name: 'Delivery Log' }));
+    const newest = await screen.findByText('https://hooks.example.com/delivery-newest');
+    const middle = screen.getByText('https://hooks.example.com/delivery-middle');
+    const oldest = screen.getByText('https://hooks.example.com/delivery-oldest');
+    expect(newest.compareDocumentPosition(middle) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(middle.compareDocumentPosition(oldest) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(mocks.publicWebhooksListDeliveries).toHaveBeenCalledWith('token-app-1', {
+      limit: 50,
+      cursor: 'deliveries-cursor-app-1',
+    });
+  });
+
+  it('creates webhook subscriptions and displays the raw signing secret once', async () => {
+    mocks.publicWebhooksCreate.mockResolvedValue({
+      success: true,
+      data: {
+        id: 'subscription-1',
+        target_url: 'https://hooks.example.com/ship',
+        event_types: ['document.created'],
+        active: true,
+        signing_secret: 'whsec_once',
+        signing_secret_fingerprint: 'fp_123',
+        signing_secret_version: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
       },
     });
 
@@ -343,8 +521,8 @@ describe('DeveloperPortalPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Create Webhook' }));
 
     await screen.findByText('whsec_once');
-    expect(mocks.webhooksCreate).toHaveBeenCalledWith({
-      oauth_app_id: 'app-1',
+    expect(mocks.oauthAppsCreateDogfoodToken).toHaveBeenCalledWith('app-1');
+    expect(mocks.publicWebhooksCreate).toHaveBeenCalledWith('pf_at_portal_webhooks', {
       target_url: 'https://hooks.example.com/ship',
       event_types: ['document.created', 'issue.assigned'],
     });
@@ -352,10 +530,10 @@ describe('DeveloperPortalPage', () => {
   });
 
   it('updates active state, edits details, and deletes webhook subscriptions', async () => {
-    mocks.webhooksList.mockResolvedValue({
+    mocks.publicWebhooksList.mockResolvedValue({
       success: true,
       data: {
-        subscriptions: [{
+        data: [{
           id: 'subscription-1',
           target_url: 'https://hooks.example.com/ship',
           event_types: ['document.created'],
@@ -365,6 +543,7 @@ describe('DeveloperPortalPage', () => {
           created_at: new Date().toISOString(),
           updated_at: new Date().toISOString(),
         }],
+        next_cursor: null,
       },
     });
 
@@ -372,28 +551,26 @@ describe('DeveloperPortalPage', () => {
 
     fireEvent.click(await screen.findByRole('button', { name: 'Webhooks' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Deactivate' }));
-    await waitFor(() => expect(mocks.webhooksUpdate).toHaveBeenCalledWith('subscription-1', {
+    await waitFor(() => expect(mocks.publicWebhooksUpdate).toHaveBeenCalledWith('pf_at_portal_webhooks', 'subscription-1', {
       active: false,
     }));
     await screen.findByText('inactive');
 
-    mocks.webhooksUpdate.mockResolvedValueOnce({
+    mocks.publicWebhooksUpdate.mockResolvedValueOnce({
       success: true,
       data: {
-        subscription: {
-          id: 'subscription-1',
-          target_url: 'https://hooks.example.com/updated',
-          event_types: ['issue.assigned'],
-          active: true,
-          signing_secret_fingerprint: 'fp_123',
-          signing_secret_version: 1,
-          created_at: new Date().toISOString(),
-          updated_at: new Date().toISOString(),
-        },
+        id: 'subscription-1',
+        target_url: 'https://hooks.example.com/updated',
+        event_types: ['issue.assigned'],
+        active: true,
+        signing_secret_fingerprint: 'fp_123',
+        signing_secret_version: 1,
+        created_at: new Date().toISOString(),
+        updated_at: new Date().toISOString(),
       },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Reactivate' }));
-    await waitFor(() => expect(mocks.webhooksUpdate).toHaveBeenLastCalledWith('subscription-1', {
+    await waitFor(() => expect(mocks.publicWebhooksUpdate).toHaveBeenLastCalledWith('pf_at_portal_webhooks', 'subscription-1', {
       active: true,
     }));
 
@@ -404,44 +581,43 @@ describe('DeveloperPortalPage', () => {
     fireEvent.click(screen.getAllByLabelText('document.created').at(-1)!);
     fireEvent.click(screen.getAllByLabelText('issue.assigned').at(-1)!);
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
-    await waitFor(() => expect(mocks.webhooksUpdate).toHaveBeenLastCalledWith('subscription-1', {
+    await waitFor(() => expect(mocks.publicWebhooksUpdate).toHaveBeenLastCalledWith('pf_at_portal_webhooks', 'subscription-1', {
       target_url: 'https://hooks.example.com/updated',
       event_types: ['document.created'],
     }));
 
     fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
-    await waitFor(() => expect(mocks.webhooksDelete).toHaveBeenCalledWith('subscription-1'));
+    await waitFor(() => expect(mocks.publicWebhooksDelete).toHaveBeenCalledWith('pf_at_portal_webhooks', 'subscription-1'));
     await screen.findByText('No webhook subscriptions');
   });
 
   it('replays failed deliveries', async () => {
-    mocks.webhooksReplayDelivery.mockResolvedValue({
+    mocks.publicWebhooksReplayDelivery.mockResolvedValue({
       success: true,
       data: {
-        delivery: {
-          id: 'delivery-1',
-          webhook_subscription_id: 'subscription-1',
-          webhook_event_id: 'event-1',
-          event_type: 'document.created',
-          signing_secret_version: 1,
-          attempt_number: 2,
-          status: 'success',
-          request_url: 'https://hooks.example.com/ship',
-          response_status: 202,
-          response_excerpt: 'replayed',
-          error_message: null,
-          latency_ms: 14,
-          attempted_at: new Date().toISOString(),
-          next_attempt_at: null,
-          completed_at: new Date().toISOString(),
-        },
+        id: 'delivery-1',
+        webhook_subscription_id: 'subscription-1',
+        webhook_event_id: 'event-1',
+        event_type: 'document.created',
+        signing_secret_version: 1,
+        attempt_number: 2,
+        status: 'success',
+        request_url: 'https://hooks.example.com/ship',
+        response_status: 202,
+        response_excerpt: 'replayed',
+        error_message: null,
+        latency_ms: 14,
+        attempted_at: new Date().toISOString(),
+        next_attempt_at: null,
+        completed_at: new Date().toISOString(),
+        attempts: [],
       },
     });
 
     render(<DeveloperPortalPage />);
 
     fireEvent.click(await screen.findByRole('button', { name: 'Delivery Log' }));
-    expect(mocks.webhooksListDeliveries).toHaveBeenCalledWith({
+    expect(mocks.publicWebhooksListDeliveries).toHaveBeenCalledWith('pf_at_portal_webhooks', {
       limit: 50,
     });
     expect(await screen.findByText('success')).toBeInTheDocument();
@@ -450,7 +626,7 @@ describe('DeveloperPortalPage', () => {
     expect(replayButtons[1]).toBeDisabled();
     fireEvent.click(replayButtons[0]);
 
-    await waitFor(() => expect(mocks.webhooksReplayDelivery).toHaveBeenCalledWith('delivery-1'));
+    await waitFor(() => expect(mocks.publicWebhooksReplayDelivery).toHaveBeenCalledWith('pf_at_portal_webhooks', 'delivery-1'));
     await waitFor(() => {
       expect(screen.getAllByRole('button', { name: 'Replay' })).toHaveLength(2);
       expect(screen.getAllByRole('button', { name: 'Replay' })[0]).toBeDisabled();

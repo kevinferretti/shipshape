@@ -1,4 +1,4 @@
-import { FormEvent, ReactNode, useEffect, useMemo, useState } from 'react';
+import { FormEvent, ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import {
   api,
   DeveloperOAuthApp,
@@ -13,6 +13,8 @@ import { cn } from '@/lib/cn';
 import { SUPPORTED_WEBHOOK_EVENT_TYPES } from '@ship/shared';
 
 type PortalTab = 'apps' | 'webhooks' | 'deliveries' | 'audit';
+type PortalWebhookSubscription = DeveloperWebhookSubscription & { oauth_app_id: string };
+type PortalWebhookDelivery = DeveloperWebhookDelivery & { oauth_app_id: string };
 type RevealedSecret =
   | { kind: 'client'; label: string; value: string; warning: string }
   | { kind: 'webhook'; label: string; value: string; warning: string };
@@ -20,22 +22,34 @@ type RevealedSecret =
 const PUBLIC_SCOPES = ['documents:read', 'documents:write', 'webhooks:manage'];
 const WEBHOOK_EVENTS = [...SUPPORTED_WEBHOOK_EVENT_TYPES];
 const REPLAYABLE_DELIVERY_STATUSES: DeveloperWebhookDelivery['status'][] = ['failed', 'dlq'];
+const PUBLIC_WEBHOOK_PAGE_LIMIT = 100;
+const PUBLIC_WEBHOOK_DELIVERY_PAGE_LIMIT = 50;
 const inputClassName = 'w-full rounded-md border border-border bg-background px-3 py-2 text-sm text-foreground outline-none focus:border-accent';
 type OAuthClientType = DeveloperOAuthApp['client_type'];
+type DogfoodTokenCacheEntry = {
+  token: string;
+  expiresAtMs: number;
+};
+type PublicWebhookListResult<T> = {
+  success: boolean;
+  data?: T[];
+  error?: { message: string };
+};
 
 export function DeveloperPortalPage() {
   const { currentWorkspace, isWorkspaceAdmin } = useWorkspace();
   const { showToast } = useToast();
   const [activeTab, setActiveTab] = useState<PortalTab>('apps');
   const [apps, setApps] = useState<DeveloperOAuthApp[]>([]);
-  const [subscriptions, setSubscriptions] = useState<DeveloperWebhookSubscription[]>([]);
-  const [deliveries, setDeliveries] = useState<DeveloperWebhookDelivery[]>([]);
+  const [subscriptions, setSubscriptions] = useState<PortalWebhookSubscription[]>([]);
+  const [deliveries, setDeliveries] = useState<PortalWebhookDelivery[]>([]);
   const [auditLogs, setAuditLogs] = useState<DeveloperPublicApiAuditLog[]>([]);
   const [auditFilters, setAuditFilters] = useState<DeveloperPublicApiAuditLogFilters>({ limit: 50 });
   const [auditNextCursor, setAuditNextCursor] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [revealedSecret, setRevealedSecret] = useState<RevealedSecret | null>(null);
+  const dogfoodTokens = useRef(new Map<string, DogfoodTokenCacheEntry>());
 
   const webhookCapableApps = useMemo(
     () => apps.filter((app) => app.requested_scopes.includes('webhooks:manage')),
@@ -50,20 +64,82 @@ export function DeveloperPortalPage() {
   async function loadPortalData() {
     setLoading(true);
     setError(null);
-    const [appsRes, webhooksRes, deliveriesRes] = await Promise.all([
-      api.developer.oauthApps.list(),
-      api.developer.webhooks.list(),
-      api.developer.webhooks.listDeliveries({ limit: 50 }),
-    ]);
 
+    // Boundary: OAuth app registration/secret rotation and workspace audit stay session-admin.
+    // App-owned webhook operations below dogfood the external /api/v1 surface with app-scoped tokens.
+    const appsRes = await api.developer.oauthApps.list();
     if (appsRes.success && appsRes.data) setApps(appsRes.data.apps);
-    if (webhooksRes.success && webhooksRes.data) setSubscriptions(webhooksRes.data.subscriptions);
-    if (deliveriesRes.success && deliveriesRes.data) setDeliveries(deliveriesRes.data.deliveries);
+
+    let webhookError: string | null = null;
+    if (appsRes.success && appsRes.data) {
+      webhookError = await loadPublicWebhookData(
+        appsRes.data.apps.filter((app) => app.requested_scopes.includes('webhooks:manage'))
+      );
+    }
     const auditError = await loadAuditLogs({ limit: 50 }, false);
 
-    const firstError = appsRes.error || webhooksRes.error || deliveriesRes.error;
-    setError(firstError?.message || auditError || null);
+    setError(appsRes.error?.message || webhookError || auditError || null);
     setLoading(false);
+  }
+
+  async function loadPublicWebhookData(appsForWebhooks: DeveloperOAuthApp[]): Promise<string | null> {
+    if (appsForWebhooks.length === 0) {
+      setSubscriptions([]);
+      setDeliveries([]);
+      return null;
+    }
+
+    const results = await Promise.all(appsForWebhooks.map(async (app) => {
+      try {
+        const token = await getPublicWebhookToken(app.id);
+        const [webhooksRes, deliveriesRes] = await Promise.all([
+          listAllPublicWebhookSubscriptions(token),
+          listAllPublicWebhookDeliveries(token),
+        ]);
+        return { appId: app.id, webhooksRes, deliveriesRes, error: null };
+      } catch (error) {
+        return {
+          appId: app.id,
+          webhooksRes: null,
+          deliveriesRes: null,
+          error: error instanceof Error ? error.message : 'Failed to load public webhook data',
+        };
+      }
+    }));
+
+    setSubscriptions(results.flatMap(({ appId, webhooksRes }) => (
+      webhooksRes?.success && webhooksRes.data
+        ? webhooksRes.data.map((subscription) => ({ ...subscription, oauth_app_id: appId }))
+        : []
+    )));
+    setDeliveries(results.flatMap(({ appId, deliveriesRes }) => (
+      deliveriesRes?.success && deliveriesRes.data
+        ? deliveriesRes.data.map((delivery) => ({ ...delivery, oauth_app_id: appId }))
+        : []
+    )).sort(compareDeliveriesNewestFirst));
+
+    const firstError = results
+      .map(({ webhooksRes, deliveriesRes, error }) => error || webhooksRes?.error?.message || deliveriesRes?.error?.message)
+      .find((message): message is string => Boolean(message));
+    return firstError ?? null;
+  }
+
+  async function getPublicWebhookToken(appId: string): Promise<string> {
+    const cached = dogfoodTokens.current.get(appId);
+    if (cached && cached.expiresAtMs - Date.now() > 60_000) {
+      return cached.token;
+    }
+
+    const response = await api.developer.oauthApps.createDogfoodToken(appId);
+    if (!response.success || !response.data) {
+      throw new Error(response.error?.message || 'Failed to issue public API dogfood token');
+    }
+
+    dogfoodTokens.current.set(appId, {
+      token: response.data.access_token,
+      expiresAtMs: new Date(response.data.expires_at).getTime(),
+    });
+    return response.data.access_token;
   }
 
   async function loadAuditLogs(filters: DeveloperPublicApiAuditLogFilters, append: boolean): Promise<string | null> {
@@ -144,56 +220,79 @@ export function DeveloperPortalPage() {
   }
 
   async function handleCreateWebhook(data: { oauthAppId: string; targetUrl: string; events: string[] }) {
-    const response = await api.developer.webhooks.create({
-      oauth_app_id: data.oauthAppId,
-      target_url: data.targetUrl,
-      event_types: data.events,
-    });
+    let response;
+    try {
+      const token = await getPublicWebhookToken(data.oauthAppId);
+      response = await api.public.webhooks.create(token, {
+        target_url: data.targetUrl,
+        event_types: data.events,
+      });
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to create webhook', 'error');
+      return;
+    }
 
     if (!response.success || !response.data) {
       showToast(response.error?.message || 'Failed to create webhook', 'error');
       return;
     }
 
-    setSubscriptions((current) => [withoutWebhookSecret(response.data!.subscription), ...current]);
+    setSubscriptions((current) => [
+      { ...withoutWebhookSecret(response.data!), oauth_app_id: data.oauthAppId },
+      ...current,
+    ]);
     setRevealedSecret({
       kind: 'webhook',
       label: 'Webhook signing secret',
-      value: response.data.subscription.signing_secret,
-      warning: response.data.subscription.warning,
+      value: response.data.signing_secret,
+      warning: 'Save this signing secret now. It will not be shown again.',
     });
     showToast('Webhook subscription created');
   }
 
-  async function handleRotateWebhookSecret(subscription: DeveloperWebhookSubscription) {
+  async function handleRotateWebhookSecret(subscription: PortalWebhookSubscription) {
     if (!confirm('Rotate this webhook signing secret? Subscribers must update their verification secret.')) {
       return;
     }
 
-    const response = await api.developer.webhooks.rotateSecret(subscription.id);
+    let response;
+    try {
+      const token = await getPublicWebhookToken(subscription.oauth_app_id);
+      response = await api.public.webhooks.rotateSecret(token, subscription.id);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to rotate webhook secret', 'error');
+      return;
+    }
     if (!response.success || !response.data) {
       showToast(response.error?.message || 'Failed to rotate webhook secret', 'error');
       return;
     }
 
     setSubscriptions((current) => current.map((row) => (
-      row.id === subscription.id ? withoutWebhookSecret(response.data!.subscription) : row
+      row.id === subscription.id ? { ...withoutWebhookSecret(response.data!), oauth_app_id: subscription.oauth_app_id } : row
     )));
     setRevealedSecret({
       kind: 'webhook',
       label: 'Rotated webhook signing secret',
-      value: response.data.subscription.signing_secret,
-      warning: response.data.subscription.warning,
+      value: response.data.signing_secret,
+      warning: 'Save this signing secret now. It will not be shown again.',
     });
     showToast('Webhook signing secret rotated');
   }
 
-  async function handleUpdateWebhook(subscription: DeveloperWebhookSubscription, data: { targetUrl?: string; events?: string[]; active?: boolean }) {
-    const response = await api.developer.webhooks.update(subscription.id, {
-      ...(data.targetUrl !== undefined ? { target_url: data.targetUrl } : {}),
-      ...(data.events !== undefined ? { event_types: data.events } : {}),
-      ...(data.active !== undefined ? { active: data.active } : {}),
-    });
+  async function handleUpdateWebhook(subscription: PortalWebhookSubscription, data: { targetUrl?: string; events?: string[]; active?: boolean }) {
+    let response;
+    try {
+      const token = await getPublicWebhookToken(subscription.oauth_app_id);
+      response = await api.public.webhooks.update(token, subscription.id, {
+        ...(data.targetUrl !== undefined ? { target_url: data.targetUrl } : {}),
+        ...(data.events !== undefined ? { event_types: data.events } : {}),
+        ...(data.active !== undefined ? { active: data.active } : {}),
+      });
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to update webhook', 'error');
+      return;
+    }
 
     if (!response.success || !response.data) {
       showToast(response.error?.message || 'Failed to update webhook', 'error');
@@ -201,17 +300,24 @@ export function DeveloperPortalPage() {
     }
 
     setSubscriptions((current) => current.map((row) => (
-      row.id === subscription.id ? response.data!.subscription : row
+      row.id === subscription.id ? { ...response.data!, oauth_app_id: subscription.oauth_app_id } : row
     )));
     showToast('Webhook subscription updated');
   }
 
-  async function handleDeleteWebhook(subscription: DeveloperWebhookSubscription) {
+  async function handleDeleteWebhook(subscription: PortalWebhookSubscription) {
     if (!confirm('Delete this webhook subscription and its delivery log?')) {
       return;
     }
 
-    const response = await api.developer.webhooks.delete(subscription.id);
+    let response;
+    try {
+      const token = await getPublicWebhookToken(subscription.oauth_app_id);
+      response = await api.public.webhooks.delete(token, subscription.id);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to delete webhook', 'error');
+      return;
+    }
     if (!response.success) {
       showToast(response.error?.message || 'Failed to delete webhook', 'error');
       return;
@@ -222,17 +328,24 @@ export function DeveloperPortalPage() {
     showToast('Webhook subscription deleted');
   }
 
-  async function handleReplay(delivery: DeveloperWebhookDelivery) {
+  async function handleReplay(delivery: PortalWebhookDelivery) {
     if (!isReplayableDelivery(delivery)) return;
 
-    const response = await api.developer.webhooks.replayDelivery(delivery.id);
+    let response;
+    try {
+      const token = await getPublicWebhookToken(delivery.oauth_app_id);
+      response = await api.public.webhooks.replayDelivery(token, delivery.id);
+    } catch (error) {
+      showToast(error instanceof Error ? error.message : 'Failed to replay delivery', 'error');
+      return;
+    }
     if (!response.success || !response.data) {
       showToast(response.error?.message || 'Failed to replay delivery', 'error');
       return;
     }
 
     setDeliveries((current) => current.map((row) => (
-      row.id === delivery.id ? response.data!.delivery : row
+      row.id === delivery.id ? { ...response.data!, oauth_app_id: delivery.oauth_app_id } : row
     )));
     showToast('Delivery replayed');
   }
@@ -320,6 +433,48 @@ export function DeveloperPortalPage() {
   );
 }
 
+async function listAllPublicWebhookSubscriptions(token: string): Promise<PublicWebhookListResult<DeveloperWebhookSubscription>> {
+  const subscriptions: DeveloperWebhookSubscription[] = [];
+  let cursor: string | undefined;
+
+  do {
+    const response = await api.public.webhooks.list(token, {
+      limit: PUBLIC_WEBHOOK_PAGE_LIMIT,
+      ...(cursor ? { cursor } : {}),
+    });
+    if (!response.success || !response.data) {
+      return { success: false, error: response.error };
+    }
+    subscriptions.push(...response.data.data);
+    cursor = response.data.next_cursor ?? undefined;
+  } while (cursor);
+
+  return { success: true as const, data: subscriptions };
+}
+
+async function listAllPublicWebhookDeliveries(token: string): Promise<PublicWebhookListResult<DeveloperWebhookDelivery>> {
+  const deliveries: DeveloperWebhookDelivery[] = [];
+  let cursor: string | undefined;
+
+  do {
+    const response = await api.public.webhooks.listDeliveries(token, {
+      limit: PUBLIC_WEBHOOK_DELIVERY_PAGE_LIMIT,
+      ...(cursor ? { cursor } : {}),
+    });
+    if (!response.success || !response.data) {
+      return { success: false, error: response.error };
+    }
+    deliveries.push(...response.data.data);
+    cursor = response.data.next_cursor ?? undefined;
+  } while (cursor);
+
+  return { success: true as const, data: deliveries };
+}
+
+function compareDeliveriesNewestFirst(a: PortalWebhookDelivery, b: PortalWebhookDelivery): number {
+  return new Date(b.attempted_at).getTime() - new Date(a.attempted_at).getTime();
+}
+
 function AppsTab({
   apps,
   onCreate,
@@ -382,11 +537,11 @@ function WebhooksTab({
   onDelete,
 }: {
   apps: DeveloperOAuthApp[];
-  subscriptions: DeveloperWebhookSubscription[];
+  subscriptions: PortalWebhookSubscription[];
   onCreate: (data: { oauthAppId: string; targetUrl: string; events: string[] }) => Promise<void>;
-  onRotateSecret: (subscription: DeveloperWebhookSubscription) => Promise<void>;
-  onUpdate: (subscription: DeveloperWebhookSubscription, data: { targetUrl?: string; events?: string[]; active?: boolean }) => Promise<void>;
-  onDelete: (subscription: DeveloperWebhookSubscription) => Promise<void>;
+  onRotateSecret: (subscription: PortalWebhookSubscription) => Promise<void>;
+  onUpdate: (subscription: PortalWebhookSubscription, data: { targetUrl?: string; events?: string[]; active?: boolean }) => Promise<void>;
+  onDelete: (subscription: PortalWebhookSubscription) => Promise<void>;
 }) {
   return (
     <div className="grid gap-6 xl:grid-cols-[minmax(20rem,24rem)_1fr]">
@@ -428,10 +583,10 @@ function WebhookSubscriptionRow({
   onUpdate,
   onDelete,
 }: {
-  subscription: DeveloperWebhookSubscription;
-  onRotateSecret: (subscription: DeveloperWebhookSubscription) => Promise<void>;
-  onUpdate: (subscription: DeveloperWebhookSubscription, data: { targetUrl?: string; events?: string[]; active?: boolean }) => Promise<void>;
-  onDelete: (subscription: DeveloperWebhookSubscription) => Promise<void>;
+  subscription: PortalWebhookSubscription;
+  onRotateSecret: (subscription: PortalWebhookSubscription) => Promise<void>;
+  onUpdate: (subscription: PortalWebhookSubscription, data: { targetUrl?: string; events?: string[]; active?: boolean }) => Promise<void>;
+  onDelete: (subscription: PortalWebhookSubscription) => Promise<void>;
 }) {
   const [editing, setEditing] = useState(false);
   const [targetUrl, setTargetUrl] = useState(subscription.target_url);
@@ -545,8 +700,8 @@ function DeliveriesTab({
   deliveries,
   onReplay,
 }: {
-  deliveries: DeveloperWebhookDelivery[];
-  onReplay: (delivery: DeveloperWebhookDelivery) => Promise<void>;
+  deliveries: PortalWebhookDelivery[];
+  onReplay: (delivery: PortalWebhookDelivery) => Promise<void>;
 }) {
   return (
     <section>

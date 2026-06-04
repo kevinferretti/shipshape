@@ -15,6 +15,7 @@ import {
   generateOAuthClientSecret,
   normalizeRedirectUris,
 } from '../services/oauth-apps.js';
+import { generateAccessToken, hashOAuthToken } from '../services/oauth-flow.js';
 import { scopeRegistry } from '../platform/scopes/ScopeRegistry.js';
 
 const router: RouterType = Router();
@@ -323,6 +324,90 @@ router.post('/', async (req: Request, res: Response): Promise<void> => {
       error: {
         code: ERROR_CODES.INTERNAL_ERROR,
         message: 'Failed to create OAuth app',
+      },
+    });
+  }
+});
+
+// POST /api/developer/oauth-apps/:id/dogfood-token - Mint a short-lived app-scoped token for portal public API dogfooding
+router.post('/:id/dogfood-token', async (req: Request, res: Response): Promise<void> => {
+  const appId = String(req.params.id);
+
+  try {
+    assertAuthContext(req);
+    assertUserContext(req);
+
+    const appResult = await pool.query<{
+      id: string;
+      name: string;
+      client_id: string;
+      requested_scopes: string[];
+    }>(
+      `SELECT id, name, client_id, requested_scopes
+       FROM oauth_apps
+       WHERE id = $1 AND workspace_id = $2 AND revoked_at IS NULL`,
+      [appId, req.workspaceId]
+    );
+    const app = appResult.rows[0];
+
+    if (!app) {
+      res.status(HTTP_STATUS.NOT_FOUND).json({
+        success: false,
+        error: {
+          code: ERROR_CODES.NOT_FOUND,
+          message: 'OAuth app not found',
+        },
+      });
+      return;
+    }
+
+    if (!app.requested_scopes.includes('webhooks:manage')) {
+      res.status(HTTP_STATUS.BAD_REQUEST).json({
+        success: false,
+        error: {
+          code: ERROR_CODES.VALIDATION_ERROR,
+          message: 'OAuth app must request webhooks:manage to dogfood webhook operations',
+        },
+      });
+      return;
+    }
+
+    const accessToken = generateAccessToken();
+    const expiresAt = new Date(Date.now() + 5 * 60 * 1000);
+    const scopes = ['webhooks:manage'];
+
+    await pool.query<never>(
+      `INSERT INTO oauth_access_tokens (token_hash, client_id, user_id, workspace_id, scopes, expires_at)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [hashOAuthToken(accessToken), app.client_id, req.userId, req.workspaceId, scopes, expiresAt]
+    );
+
+    await logAuditEvent({
+      workspaceId: req.workspaceId,
+      actorUserId: req.userId,
+      action: 'oauth_app.dogfood_token_issued',
+      resourceType: 'oauth_app',
+      resourceId: app.id,
+      details: { name: app.name, client_id: app.client_id, scopes },
+      req,
+    });
+
+    res.json({
+      success: true,
+      data: {
+        access_token: accessToken,
+        token_type: 'Bearer',
+        expires_at: expiresAt.toISOString(),
+        scopes,
+      },
+    });
+  } catch (error) {
+    console.error('Issue OAuth app dogfood token error:', error);
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
+      success: false,
+      error: {
+        code: ERROR_CODES.INTERNAL_ERROR,
+        message: 'Failed to issue public API dogfood token',
       },
     });
   }
