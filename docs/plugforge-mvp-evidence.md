@@ -88,9 +88,9 @@ Local CI-worker exception: this issue worker could not generate current performa
 
 ## Playwright Regression Suite Evidence
 
-Recorded at: `2026-06-03T23:13:52Z`
+Recorded at: `2026-06-03T23:59:53Z`
 
-Current HEAD: `ac08406259670f09010f01b430713dcf84a8e179`
+Current HEAD: `687a7a577842f2ec8db3be23813f5b5660a452de`
 
 | Command | Result |
 | --- | --- |
