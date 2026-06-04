@@ -1,10 +1,6 @@
 import type { ITokenStore, ShipTokenSet } from '../types.js';
-
-export type BrowserStorageLike = {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
-};
+export { BrowserLocalStorageTokenStore } from './browserLocalStorageTokenStore.js';
+export type { BrowserStorageLike } from './browserLocalStorageTokenStore.js';
 
 export class MemoryTokenStore implements ITokenStore {
   private tokens: ShipTokenSet | null;
@@ -23,26 +19,6 @@ export class MemoryTokenStore implements ITokenStore {
 
   async clear(): Promise<void> {
     this.tokens = null;
-  }
-}
-
-export class BrowserLocalStorageTokenStore implements ITokenStore {
-  constructor(
-    private readonly key = 'ship.tokens',
-    private readonly storage: BrowserStorageLike = getDefaultLocalStorage(),
-  ) {}
-
-  async save(tokens: ShipTokenSet): Promise<void> {
-    this.storage.setItem(this.key, JSON.stringify(tokens));
-  }
-
-  async load(): Promise<ShipTokenSet | null> {
-    const value = this.storage.getItem(this.key);
-    return value ? JSON.parse(value) as ShipTokenSet : null;
-  }
-
-  async clear(): Promise<void> {
-    this.storage.removeItem(this.key);
   }
 }
 
@@ -81,15 +57,6 @@ export class FileTokenStore implements ITokenStore {
     const { rm } = await import('node:fs/promises');
     await rm(this.filePath, { force: true });
   }
-}
-
-function getDefaultLocalStorage(): BrowserStorageLike {
-  const storage = globalThis.localStorage as BrowserStorageLike | undefined;
-  if (!storage) {
-    throw new Error('BrowserLocalStorageTokenStore requires globalThis.localStorage or an injected storage.');
-  }
-
-  return storage;
 }
 
 function defaultTokenPath(): string {

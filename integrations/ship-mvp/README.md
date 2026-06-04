@@ -4,6 +4,13 @@ Standalone, short-lived demo app for the Plugforge MVP review. It runs on its
 own domain and connects to Ship through OAuth, so the walkthrough feels like a
 third-party app instead of an embedded Ship page.
 
+The browser flow intentionally uses the public, browser-safe SDK surface from
+`@ship/sdk/browser`:
+`ShipClient.authorizationCodeFlow()` generates the Authorization Code + PKCE
+URL, `BrowserLocalStorageTokenStore` stores the returned token set, and the
+document checks call `client.documents`. The demo never asks for, stores, or
+sends a `client_secret`; configure the OAuth app as a public client.
+
 Target public URL:
 
 ```text

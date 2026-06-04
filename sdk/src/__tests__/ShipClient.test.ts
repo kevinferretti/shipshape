@@ -48,6 +48,26 @@ describe('ShipClient', () => {
     });
   });
 
+  it('preserves path-prefixed browser proxy base URLs', async () => {
+    const fetchMock = vi.fn(async () => jsonResponse({
+      app: { id: 'app-id', clientId: 'ship_oac_test', name: 'Test app' },
+      user: { id: 'user-id', email: 'user@example.com', name: 'User' },
+      workspace: { id: 'workspace-id', name: 'Workspace', role: 'admin' },
+      scopes: ['documents:read'],
+      token_id: 'token-id',
+      request_id: 'req_sdk_me',
+    }));
+    const client = new ShipClient({
+      baseUrl: 'https://demo.example.com/ship',
+      token: 'pf_at_test',
+      fetch: fetchMock as unknown as typeof fetch,
+    });
+
+    await client.me();
+
+    expect(fetchMock).toHaveBeenCalledWith(new URL('https://demo.example.com/ship/api/v1/me'), expect.any(Object));
+  });
+
   it('encodes document list query parameters', async () => {
     const fetchMock = vi.fn(async () => jsonResponse({ data: [], next_cursor: null }));
     const client = new ShipClient({

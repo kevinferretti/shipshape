@@ -69,7 +69,7 @@ export class ShipClient {
 
     const pkce = await createPkcePair(options.codeVerifier);
     const state = options.state ?? randomBase64Url(16);
-    const authorizationUrl = new URL('/oauth/authorize', baseUrl);
+    const authorizationUrl = makeBaseUrl(baseUrl, '/oauth/authorize');
     authorizationUrl.searchParams.set('response_type', 'code');
     authorizationUrl.searchParams.set('client_id', options.clientId);
     authorizationUrl.searchParams.set('redirect_uri', options.redirectUri);
@@ -279,7 +279,7 @@ export class ShipClient {
       body?: unknown;
     } = {}
   ): Promise<TResponse> {
-    const url = new URL(`/api/v1${path}`, this.baseUrl);
+    const url = makeBaseUrl(this.baseUrl, `/api/v1${path}`);
     if (options.query) {
       url.search = options.query.toString();
     }
@@ -316,6 +316,16 @@ export class ShipClient {
 
 function normalizeBaseUrl(baseUrl: string): string {
   return baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+}
+
+function makeBaseUrl(baseUrl: string, path: string): URL {
+  const url = new URL(baseUrl);
+  const basePath = url.pathname.endsWith('/') ? url.pathname : `${url.pathname}/`;
+  const relativePath = path.replace(/^\/+/, '');
+  url.pathname = `${basePath}${relativePath}`.replace(/\/{2,}/g, '/');
+  url.search = '';
+  url.hash = '';
+  return url;
 }
 
 async function readJsonBody(response: Response): Promise<unknown> {
@@ -377,7 +387,7 @@ async function oauthFormRequest<TResponse>(
   body: Record<string, string>,
   options: { allowOAuthErrors?: boolean } = {},
 ): Promise<TResponse> {
-  const response = await fetchImpl(new URL(path, baseUrl), {
+  const response = await fetchImpl(makeBaseUrl(baseUrl, path), {
     method: 'POST',
     headers: {
       'Content-Type': 'application/x-www-form-urlencoded',

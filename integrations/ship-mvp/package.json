@@ -5,14 +5,15 @@
   "description": "Short-lived standalone Ship MVP OAuth demo app",
   "type": "module",
   "scripts": {
-    "mvp:dev": "vite --host 0.0.0.0 --port 5174",
-    "build": "tsc && vite build",
+    "mvp:dev": "pnpm --filter @ship/sdk build && vite --host 0.0.0.0 --port 5174",
+    "build": "pnpm --filter @ship/sdk build && tsc && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4174",
-    "type-check": "tsc --noEmit",
-    "test": "vitest run",
+    "type-check": "pnpm --filter @ship/sdk build && tsc --noEmit",
+    "test": "pnpm --filter @ship/sdk build && vitest run",
     "clean": "rm -rf dist"
   },
   "dependencies": {
+    "@ship/sdk": "workspace:*",
     "react": "^18.3.1",
     "react-dom": "^18.3.1"
   },
