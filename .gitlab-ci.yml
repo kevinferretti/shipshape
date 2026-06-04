@@ -1036,7 +1036,13 @@ smoke:plugforge_live_evidence:
   image: node:20-bookworm
   extends: .ovh_cd_rules
   needs:
-    - deploy:ovh
+    - job: deploy:ovh
+    - job: verify:prd_performance
+      artifacts: true
+      optional: true
+    - job: verify:ttfe
+      artifacts: true
+      optional: true
   rules:
     - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
       when: never
@@ -1060,6 +1066,9 @@ smoke:plugforge_live_evidence:
       SHIP_URL="$OVH_APP_URL"
       SHIP_EXPECTED_COMMIT="$CI_COMMIT_SHA"
       SHIP_GRADER_OAUTH_FLOW_EVIDENCE=authorization-code-pkce
+      SHIP_QUERY_COUNT_EVIDENCE_PATH="audit/artifacts/baseline/latest-database.json"
+      SHIP_AUDIT_TEST_EVIDENCE_PATH="audit/artifacts/baseline/latest-tests.json"
+      SHIP_TTFE_PUBLIC_EVIDENCE_PATH="artifacts/ttfe-drill.json"
       node scripts/plugforge-live-evidence.mjs
       --require-auth
       --require-grader-metadata
@@ -1072,6 +1081,9 @@ smoke:plugforge_live_evidence:
       - artifacts/plugforge-live-latency.json
       - artifacts/plugforge-live-bundle.json
       - artifacts/plugforge-public-openapi.json
+      - artifacts/ttfe-drill.json
+      - artifacts/ttfe-drill.log
+      - audit/artifacts/baseline/
 
 audit:manual:
   stage: audit

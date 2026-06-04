@@ -148,10 +148,6 @@ async function collectAuthEvidence() {
     return { checks, latencySamples };
   }
 
-  addLocalCheck(checks, 'grader_oauth_app', Boolean(metadata) || !requireGraderMetadata, {
-    status: metadata ? 'recorded' : 'missing metadata',
-    metadata: metadata ?? null,
-  });
   addLocalCheck(checks, 'oauth_pkce_handoff', flowEvidence === 'authorization-code-pkce' || !requireAuth, {
     status: flowEvidence === 'authorization-code-pkce'
       ? 'operator token source confirms Authorization Code + PKCE'
@@ -162,10 +158,20 @@ async function collectAuthEvidence() {
   latencySamples.push(toLatencySample('GET /api/v1/me', me));
   addLocalCheck(checks, 'oauth_me', me.ok, {
     status: me.status,
+    app: redactApp(me.body?.app),
     user: redactIdentity(me.body?.user),
     workspace: redactIdentity(me.body?.workspace),
     scopes: Array.isArray(me.body?.scopes) ? me.body.scopes : null,
     request_id: me.body?.request_id ?? null,
+  });
+  const graderComparison = compareGraderMetadataToToken(metadata?.raw ?? null, me.body);
+  addLocalCheck(checks, 'grader_oauth_app', graderComparison.matches || !requireGraderMetadata, {
+    status: graderComparison.status,
+    metadata: metadata?.safe ?? null,
+    live_app: redactApp(me.body?.app),
+    live_workspace: redactIdentity(me.body?.workspace),
+    live_scopes: Array.isArray(me.body?.scopes) ? me.body.scopes : null,
+    mismatches: graderComparison.mismatches,
   });
 
   const documents = await timedJson(`${shipUrl}/api/v1/documents`, { headers: bearerHeaders(token) });
@@ -223,15 +229,62 @@ async function readGraderMetadata() {
 }
 
 function normalizeGraderMetadata(metadata) {
-  return {
-    client_id: redactClientId(metadata.client_id),
+  const raw = {
+    client_id: stringOrNull(metadata.client_id),
     name: metadata.name ?? null,
     redirect_uris: Array.isArray(metadata.redirect_uris) ? metadata.redirect_uris : [],
     requested_scopes: Array.isArray(metadata.requested_scopes) ? metadata.requested_scopes : [],
-    workspace_id: redactId(metadata.workspace_id),
-    owner_user_id: redactId(metadata.owner_user_id),
+    workspace_id: stringOrNull(metadata.workspace_id),
+    owner_user_id: stringOrNull(metadata.owner_user_id),
     rotated_existing_secret: typeof metadata.rotated_existing_secret === 'boolean' ? metadata.rotated_existing_secret : null,
     credentials_file_mode: metadata.credentials_file_mode ?? null,
+  };
+  return {
+    raw,
+    safe: {
+      client_id: redactClientId(raw.client_id),
+      name: raw.name,
+      redirect_uris: raw.redirect_uris,
+      requested_scopes: raw.requested_scopes,
+      workspace_id: redactId(raw.workspace_id),
+      owner_user_id: redactId(raw.owner_user_id),
+      rotated_existing_secret: raw.rotated_existing_secret,
+      credentials_file_mode: raw.credentials_file_mode,
+    },
+  };
+}
+
+function compareGraderMetadataToToken(metadata, meBody) {
+  if (!metadata) {
+    return {
+      matches: false,
+      status: 'missing metadata',
+      mismatches: ['metadata'],
+    };
+  }
+  if (!meBody || typeof meBody !== 'object') {
+    return {
+      matches: false,
+      status: 'missing /api/v1/me body',
+      mismatches: ['me'],
+    };
+  }
+
+  const mismatches = [];
+  if (!metadata.client_id || meBody.app?.clientId !== metadata.client_id) {
+    mismatches.push('client_id');
+  }
+  if (!metadata.workspace_id || meBody.workspace?.id !== metadata.workspace_id) {
+    mismatches.push('workspace_id');
+  }
+  if (!sameStringSet(meBody.scopes, metadata.requested_scopes)) {
+    mismatches.push('scopes');
+  }
+
+  return {
+    matches: mismatches.length === 0,
+    status: mismatches.length === 0 ? 'live token matches grader OAuth metadata' : 'live token does not match grader OAuth metadata',
+    mismatches,
   };
 }
 
@@ -295,26 +348,154 @@ async function collectBundleEvidence() {
 async function collectRegressionEvidence() {
   const checks = [];
   const requiredArtifacts = {
-    query_count: process.env.SHIP_QUERY_COUNT_EVIDENCE_PATH,
-    audit_tests: process.env.SHIP_AUDIT_TEST_EVIDENCE_PATH,
-    ttfe_public_smoke: process.env.SHIP_TTFE_PUBLIC_EVIDENCE_PATH,
+    query_count: {
+      path: process.env.SHIP_QUERY_COUNT_EVIDENCE_PATH,
+      kind: 'audit-run-pointer',
+      suite: 'database',
+    },
+    audit_tests: {
+      path: process.env.SHIP_AUDIT_TEST_EVIDENCE_PATH,
+      kind: 'audit-run-pointer',
+      suite: 'tests',
+    },
+    ttfe_public_smoke: {
+      path: process.env.SHIP_TTFE_PUBLIC_EVIDENCE_PATH,
+      kind: 'ttfe-drill',
+      suite: 'ttfe',
+    },
   };
 
-  for (const [name, artifactPath] of Object.entries(requiredArtifacts)) {
+  for (const [name, artifact] of Object.entries(requiredArtifacts)) {
+    const artifactPath = artifact.path;
     if (!artifactPath) {
       addOptionalCheck(checks, name, requireRegressionArtifacts, {
         status: requireRegressionArtifacts ? 'missing artifact path environment variable' : 'skipped',
       });
       continue;
     }
-    const exists = await fileExists(artifactPath);
-    addLocalCheck(checks, name, exists, {
-      artifact_path: artifactPath,
-      status: exists ? 'recorded' : 'missing file',
-    });
+    const validation = await validateRegressionArtifact(artifact);
+    addLocalCheck(checks, name, validation.valid, validation.details);
   }
 
   return { checks };
+}
+
+async function validateRegressionArtifact(artifact) {
+  if (!(await fileExists(artifact.path))) {
+    return {
+      valid: false,
+      details: {
+        artifact_path: artifact.path,
+        status: 'missing file',
+      },
+    };
+  }
+
+  if (artifact.kind === 'ttfe-drill') {
+    return validateTtfeArtifact(artifact.path);
+  }
+
+  return validateAuditRunArtifact(artifact);
+}
+
+async function validateAuditRunArtifact(artifact) {
+  try {
+    const pointer = JSON.parse(await readFile(artifact.path, 'utf8'));
+    const pointerSuiteMatches = pointer.suite === artifact.suite;
+    const runPath = pointer.path ? resolve(repoRoot, pointer.path) : dirname(resolve(artifact.path));
+    const manifest = JSON.parse(await readFile(join(runPath, 'manifest.json'), 'utf8'));
+    const metrics = JSON.parse(await readFile(join(runPath, 'metrics.json'), 'utf8'));
+    const measuredCommit = manifest.product_git_sha ?? manifest.git_sha ?? null;
+    const commitMatches = !expectedCommit || measuredCommit === expectedCommit;
+    const suiteMatches = pointerSuiteMatches && manifest.suite === artifact.suite;
+    const complete = metrics.status === 'complete';
+    const shape = auditArtifactShapeStatus(artifact.suite, metrics);
+    const valid = suiteMatches && complete && shape.valid && commitMatches;
+
+    return {
+      valid,
+      details: {
+        artifact_path: artifact.path,
+        status: valid ? 'current complete artifact recorded' : 'artifact validation failed',
+        pointer_path: pointer.path ?? null,
+        run_id: manifest.run_id ?? pointer.run_id ?? null,
+        suite: manifest.suite ?? pointer.suite ?? null,
+        metrics_status: metrics.status ?? null,
+        expected_commit: expectedCommit || null,
+        measured_commit: measuredCommit,
+        product_git_sha: manifest.product_git_sha ?? null,
+        git_sha: manifest.git_sha ?? null,
+        shape_status: shape.status,
+      },
+    };
+  } catch (error) {
+    return {
+      valid: false,
+      details: {
+        artifact_path: artifact.path,
+        status: 'artifact validation error',
+        error: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
+}
+
+function auditArtifactShapeStatus(suite, metrics) {
+  if (suite === 'database') {
+    const values = metrics.deliverable_values;
+    const valid = values
+      && typeof values.total_queries_per_flow === 'object'
+      && values.total_queries_per_flow !== null
+      && typeof values.n_plus_one_detected === 'object'
+      && values.n_plus_one_detected !== null;
+    return {
+      valid,
+      status: valid ? 'database query-count values present' : 'missing database query-count values',
+    };
+  }
+  if (suite === 'tests') {
+    const values = metrics.deliverable_values;
+    const valid = values
+      && Number.isFinite(Number(values.fail_count))
+      && Number.isFinite(Number(values.flaky_count))
+      && Number.isFinite(Number(values.total_tests));
+    return {
+      valid,
+      status: valid ? 'audit test summary values present' : 'missing audit test summary values',
+    };
+  }
+  return { valid: false, status: `unsupported audit suite ${suite}` };
+}
+
+async function validateTtfeArtifact(artifactPath) {
+  try {
+    const artifact = JSON.parse(await readFile(artifactPath, 'utf8'));
+    const measuredCommit = artifact.commit ?? artifact.git_sha ?? null;
+    const commitMatches = !expectedCommit || measuredCommit === expectedCommit;
+    const valid = artifact.drill === 'ttfe' && artifact.status === 'pass' && commitMatches;
+    return {
+      valid,
+      details: {
+        artifact_path: artifactPath,
+        status: valid ? 'current TTFE artifact recorded' : 'TTFE artifact validation failed',
+        drill: artifact.drill ?? null,
+        drill_status: artifact.status ?? null,
+        expected_commit: expectedCommit || null,
+        measured_commit: measuredCommit,
+        total_elapsed_ms: artifact.total_elapsed_ms ?? null,
+        threshold_ms: artifact.threshold_ms ?? null,
+      },
+    };
+  } catch (error) {
+    return {
+      valid: false,
+      details: {
+        artifact_path: artifactPath,
+        status: 'TTFE artifact validation error',
+        error: error instanceof Error ? error.message : String(error),
+      },
+    };
+  }
 }
 
 async function timedJson(url, options) {
@@ -407,6 +588,17 @@ function redactIdentity(value) {
   };
 }
 
+function redactApp(value) {
+  if (!value || typeof value !== 'object') {
+    return null;
+  }
+  return {
+    id: redactId(value.id),
+    client_id: redactClientId(value.clientId),
+    name_present: typeof value.name === 'string' && value.name.length > 0,
+  };
+}
+
 function redactClientId(value) {
   if (!value || typeof value !== 'string') {
     return null;
@@ -426,6 +618,20 @@ function redactId(value) {
 
 function splitCsv(value) {
   return value.split(',').map((entry) => entry.trim()).filter(Boolean);
+}
+
+function sameStringSet(left, right) {
+  if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length || right.length === 0) {
+    return false;
+  }
+  const normalize = (values) => values.map((value) => String(value)).sort();
+  const leftValues = normalize(left);
+  const rightValues = normalize(right);
+  return leftValues.every((value, index) => value === rightValues[index]);
+}
+
+function stringOrNull(value) {
+  return typeof value === 'string' && value.length > 0 ? value : null;
 }
 
 function percentile(values, percentileValue) {

@@ -148,9 +148,9 @@ SHIP_GRADER_OAUTH_ACCESS_TOKEN="<token from approved secret channel>" \
 SHIP_GRADER_OAUTH_CLIENT_ID="<grader client id>" \
 SHIP_GRADER_OAUTH_REDIRECT_URI="https://grader.example.com/oauth/callback" \
 SHIP_GRADER_OAUTH_WORKSPACE_ID="<deployment workspace UUID>" \
-SHIP_QUERY_COUNT_EVIDENCE_PATH="audit/artifacts/baseline/db-query-audit.json" \
-SHIP_AUDIT_TEST_EVIDENCE_PATH="audit/artifacts/baseline/tests.json" \
-SHIP_TTFE_PUBLIC_EVIDENCE_PATH="artifacts/ttfe-public-smoke.json" \
+SHIP_QUERY_COUNT_EVIDENCE_PATH="audit/artifacts/baseline/latest-database.json" \
+SHIP_AUDIT_TEST_EVIDENCE_PATH="audit/artifacts/baseline/latest-tests.json" \
+SHIP_TTFE_PUBLIC_EVIDENCE_PATH="artifacts/ttfe-drill.json" \
 pnpm plugforge:live-evidence -- \
   --require-auth \
   --require-grader-metadata \
@@ -159,8 +159,10 @@ pnpm plugforge:live-evidence -- \
 
 The same full command is available in GitLab as `smoke:plugforge_live_evidence`
 when `PLUGFORGE_LIVE_EVIDENCE_ENABLED=true`. Required CI variables are the
-grader OAuth token, client id, redirect URI, workspace id, and the artifact paths
-for query-count, audit-test, and public TTFE evidence.
+grader OAuth token, client id, redirect URI, and workspace id. The job downloads
+`verify:prd_performance` and `verify:ttfe` artifacts, then validates that
+query-count, audit-test, and TTFE evidence is complete and measured for
+`CI_COMMIT_SHA`.
 
 ## Regression Evidence
 

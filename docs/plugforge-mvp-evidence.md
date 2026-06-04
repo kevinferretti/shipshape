@@ -9,8 +9,9 @@ contains the deployment evidence collector and CI artifact retention needed to
 prove the live deployment for the submitted commit. The public OVH smoke records
 deployment identity, live OpenAPI, public latency, and bundle artifacts on every
 deployment. The full `smoke:plugforge_live_evidence` job remains fail-closed
-unless a deployment operator supplies the approved grader OAuth token, redacted
-grader metadata, and regression artifact paths described below.
+unless a deployment operator supplies the approved grader OAuth token and
+redacted grader metadata, and the current pipeline provides the PRD performance
+and TTFE producer artifacts described below.
 
 ## CI Review Loop Evidence
 
@@ -148,8 +149,8 @@ produce retained artifacts for these items:
 | App behavior regression               | Opt-in `verify:playwright_regression` in GitLab CI with `VERIFY_PLAYWRIGHT_REGRESSION_ENABLED=true`, or `pnpm test:e2e` in an equivalent environment with package-manager access and PostgreSQL isolation. | Passing command output or artifact path for the full Playwright regression suite.                                                 |
 | Latency evidence                      | `artifacts/plugforge-live-latency.json` from the public or full evidence collector, plus `pnpm audit:api` when the PRD performance job is enabled. | JSON artifact with request timing metrics, P95, and timestamp.                                                                   |
 | Bundle size evidence                  | `artifacts/plugforge-live-bundle.json` from the public or full evidence collector, plus `pnpm audit:bundle` when the PRD performance job is enabled. | JSON artifact with fetched production JS/CSS asset sizes and gzip sizes.                                                         |
-| Query count evidence                  | `SHIP_QUERY_COUNT_EVIDENCE_PATH` supplied to `smoke:plugforge_live_evidence`, normally from `pnpm audit:db`.                 | JSON artifact path exists and is recorded in `artifacts/plugforge-live-evidence.json`.                                           |
-| Audit test evidence                   | `pnpm audit:tests`                                                                                                          | JSON artifact with test-run summary and timestamp.                                                                               |
+| Query count evidence                  | `SHIP_QUERY_COUNT_EVIDENCE_PATH` supplied to `smoke:plugforge_live_evidence`, normally `audit/artifacts/baseline/latest-database.json` from `pnpm audit:db`. | JSON artifact is complete, measured for `CI_COMMIT_SHA`, contains query-count and N+1 values, and is recorded in `artifacts/plugforge-live-evidence.json`. |
+| Audit test evidence                   | `SHIP_AUDIT_TEST_EVIDENCE_PATH=audit/artifacts/baseline/latest-tests.json` from `pnpm audit:tests`.                        | JSON artifact is complete, measured for `CI_COMMIT_SHA`, and includes total, failed, and flaky test counts.                      |
 | TTFE CI gate                          | `verify:ttfe` in GitLab CI                                                                                                  | Blocking merge-request job runs `pnpm drill ttfe` with Postgres+migrations, enforces `SHIP_TTFE_MAX_ELAPSED_MS=60000`, declares `retry: 0`, and publishes `artifacts/ttfe-drill.log` plus redacted `artifacts/ttfe-drill.json` for auth, subscription, delivery, verification, replay, total elapsed time, threshold status, flake policy, and stage timing diagnosis. Any failure or threshold breach fails the merge-request job. |
 | TTFE local drill                      | `DATABASE_URL=postgresql://localhost:5432/ship_test SHIP_TTFE_EVIDENCE_PATH=artifacts/ttfe-drill.json pnpm drill ttfe`     | Passing output with total elapsed time and timings for setup, device login, webhook subscription, `ship docs create --title hello`, webhook arrival, SDK signature verification, `ship webhooks tail`, replay, and optional JSON evidence. Override `SHIP_TTFE_MAX_ELAPSED_MS` only when intentionally testing a non-CI budget. |
 | TTFE public smoke                     | Writable deployment test app plus the public smoke commands in [`DEPLOYMENT.md`](../DEPLOYMENT.md).                        | Terminal event arrival, portal or public replay success, and SDK verification of the signed event.                               |
@@ -161,7 +162,7 @@ stored in this file, committed artifacts, MR text, or issue comments.
 
 Recorded at: `2026-06-04T15:07:16Z`
 
-Current issue branch HEAD: `231159d`
+Commit under automated review: `cfef6e1`
 
 | Evidence item | Artifact or command | Current repository status |
 | --- | --- | --- |
@@ -169,7 +170,7 @@ Current issue branch HEAD: `231159d`
 | Public latency and bundle smoke | `artifacts/plugforge-live-latency.json`; `artifacts/plugforge-live-bundle.json` | Implemented and retained for each OVH deployment smoke. |
 | Grader OAuth app redacted metadata | `smoke:plugforge_live_evidence` with `SHIP_GRADER_OAUTH_CLIENT_ID`, `SHIP_GRADER_OAUTH_REDIRECT_URI`, and `SHIP_GRADER_OAUTH_WORKSPACE_ID` | Implemented as a fail-closed CI input contract; raw `client_secret` summaries are rejected. |
 | OAuth PKCE and SDK smoke | `smoke:plugforge_live_evidence` with `SHIP_GRADER_OAUTH_ACCESS_TOKEN` and `SHIP_GRADER_OAUTH_FLOW_EVIDENCE=authorization-code-pkce` | Implemented as a live smoke that calls `/api/v1/me`, `GET /api/v1/documents`, denied `POST /api/v1/documents`, and SDK `me()`. |
-| Query count, audit-test, and TTFE public evidence | `SHIP_QUERY_COUNT_EVIDENCE_PATH`, `SHIP_AUDIT_TEST_EVIDENCE_PATH`, and `SHIP_TTFE_PUBLIC_EVIDENCE_PATH` | Implemented as required artifact-path checks when the full live evidence job is enabled. |
+| Query count, audit-test, and TTFE public evidence | `SHIP_QUERY_COUNT_EVIDENCE_PATH`, `SHIP_AUDIT_TEST_EVIDENCE_PATH`, and `SHIP_TTFE_PUBLIC_EVIDENCE_PATH` | Implemented as required current-commit artifact validation when the full live evidence job is enabled. The GitLab job downloads `verify:prd_performance` and `verify:ttfe` artifacts and fails when those producer artifacts are missing, incomplete, stale, or for a different commit. |
 
 ## Agent-As-Citizen Evidence
 

@@ -27,6 +27,7 @@ const cliCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_CLI_TIMEO
 const tailCommandTimeoutMs = parsePositiveInteger(process.env.SHIP_TTFE_TAIL_TIMEOUT_MS, 20_000);
 const maxElapsedMs = parsePositiveInteger(process.env.SHIP_TTFE_MAX_ELAPSED_MS, 60_000);
 const evidencePath = process.env.SHIP_TTFE_EVIDENCE_PATH;
+const evidenceCommit = process.env.SHIP_EXPECTED_COMMIT ?? process.env.CI_COMMIT_SHA ?? process.env.GIT_COMMIT_SHA ?? null;
 
 if (!databaseUrl) {
   console.error('DATABASE_URL is required for `pnpm drill ttfe`.');
@@ -533,6 +534,7 @@ async function writeEvidence(status, details = {}) {
   await writeFile(evidencePath, `${JSON.stringify({
     drill: 'ttfe',
     status,
+    commit: evidenceCommit,
     run_id: runId,
     started_at: evidenceStartedAt,
     completed_at: new Date().toISOString(),
@@ -556,6 +558,7 @@ async function writeStandaloneEvidence(drillName, status, details = {}) {
   await writeFile(evidencePath, `${JSON.stringify({
     drill: drillName,
     status,
+    commit: evidenceCommit,
     run_id: runId,
     started_at: evidenceStartedAt,
     completed_at: new Date().toISOString(),

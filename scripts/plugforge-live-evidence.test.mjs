@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -72,6 +72,103 @@ test('rejects grader summaries that contain raw client secrets', async (t) => {
   }
 });
 
+test('rejects OAuth tokens from a different app than the grader metadata', async (t) => {
+  const server = await startMockShip(t);
+  if (!server) {
+    return;
+  }
+  const tempDir = await mkdtemp(join(tmpdir(), 'ship-live-evidence-'));
+
+  try {
+    const result = await runEvidence({
+      SHIP_URL: server.url,
+      SHIP_EXPECTED_COMMIT: 'test-sha',
+      SHIP_EVIDENCE_OUTPUT_DIR: tempDir,
+      SHIP_GRADER_OAUTH_ACCESS_TOKEN: 'token',
+      SHIP_GRADER_OAUTH_CLIENT_ID: 'ship_oac_other',
+      SHIP_GRADER_OAUTH_REDIRECT_URI: 'https://grader.example.test/callback',
+      SHIP_GRADER_OAUTH_WORKSPACE_ID: '11111111-1111-4111-8111-111111111111',
+    }, ['--require-grader-metadata']);
+
+    assert.notEqual(result.code, 0);
+
+    const evidence = JSON.parse(await readFile(join(tempDir, 'plugforge-live-evidence.json'), 'utf8'));
+    const graderCheck = evidence.checks.find((check) => check.name === 'grader_oauth_app');
+    assert.equal(graderCheck?.result, 'fail');
+    assert.deepEqual(graderCheck?.details.mismatches, ['client_id']);
+    assert.doesNotMatch(JSON.stringify(evidence), /ship_oac_other"/);
+  } finally {
+    server.close();
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
+test('rejects stale regression artifact commits', async (t) => {
+  const server = await startMockShip(t);
+  if (!server) {
+    return;
+  }
+  const tempDir = await mkdtemp(join(tmpdir(), 'ship-live-evidence-'));
+  const databasePointer = join(tempDir, 'latest-database.json');
+  const testsPointer = join(tempDir, 'latest-tests.json');
+  const ttfeEvidence = join(tempDir, 'ttfe-drill.json');
+  const databaseRunDir = join(tempDir, 'database-run');
+  const testsRunDir = join(tempDir, 'tests-run');
+
+  try {
+    await writeAuditRun(databasePointer, databaseRunDir, {
+      suite: 'database',
+      gitSha: 'old-sha',
+      metrics: {
+        status: 'complete',
+        deliverable_values: {
+          total_queries_per_flow: { 'load main page': 8 },
+          n_plus_one_detected: { 'load main page': false },
+        },
+      },
+    });
+    await writeAuditRun(testsPointer, testsRunDir, {
+      suite: 'tests',
+      gitSha: 'test-sha',
+      metrics: {
+        status: 'complete',
+        deliverable_values: {
+          total_tests: 10,
+          fail_count: 0,
+          flaky_count: 0,
+        },
+      },
+    });
+    await writeJson(ttfeEvidence, {
+      drill: 'ttfe',
+      status: 'pass',
+      commit: 'test-sha',
+      total_elapsed_ms: 1200,
+      threshold_ms: 60000,
+    });
+
+    const result = await runEvidence({
+      SHIP_URL: server.url,
+      SHIP_EXPECTED_COMMIT: 'test-sha',
+      SHIP_EVIDENCE_OUTPUT_DIR: tempDir,
+      SHIP_QUERY_COUNT_EVIDENCE_PATH: databasePointer,
+      SHIP_AUDIT_TEST_EVIDENCE_PATH: testsPointer,
+      SHIP_TTFE_PUBLIC_EVIDENCE_PATH: ttfeEvidence,
+    }, ['--public-only', '--require-regression-artifacts']);
+
+    assert.notEqual(result.code, 0);
+
+    const evidence = JSON.parse(await readFile(join(tempDir, 'plugforge-live-evidence.json'), 'utf8'));
+    const queryCheck = evidence.checks.find((check) => check.name === 'query_count');
+    assert.equal(queryCheck?.result, 'fail');
+    assert.equal(queryCheck?.details.expected_commit, 'test-sha');
+    assert.equal(queryCheck?.details.measured_commit, 'old-sha');
+  } finally {
+    server.close();
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
 async function startMockShip(t) {
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
@@ -109,6 +206,43 @@ async function startMockShip(t) {
     if (url.pathname === '/assets/index.css') {
       res.writeHead(200, { 'content-type': 'text/css' });
       res.end('body{font-family:sans-serif;}');
+      return;
+    }
+
+    if (url.pathname === '/api/v1/me') {
+      sendJson(res, 200, {
+        app: {
+          id: '22222222-2222-4222-8222-222222222222',
+          clientId: 'ship_oac_live',
+          name: 'Live Grader App',
+        },
+        user: {
+          id: '33333333-3333-4333-8333-333333333333',
+          email: 'grader@example.test',
+          name: 'Grader User',
+        },
+        workspace: {
+          id: '11111111-1111-4111-8111-111111111111',
+          name: 'Grader Workspace',
+          role: 'admin',
+        },
+        scopes: ['documents:read'],
+        token_id: '44444444-4444-4444-8444-444444444444',
+        request_id: 'req_mock',
+      });
+      return;
+    }
+
+    if (url.pathname === '/api/v1/documents' && req.method === 'GET') {
+      sendJson(res, 200, { data: [] });
+      return;
+    }
+
+    if (url.pathname === '/api/v1/documents' && req.method === 'POST') {
+      sendJson(res, 403, {
+        code: 'forbidden',
+        details: { required_scope: 'documents:write' },
+      });
       return;
     }
 
@@ -163,4 +297,26 @@ async function runEvidence(env, args = []) {
       resolve({ code, stdout, stderr });
     });
   });
+}
+
+async function writeAuditRun(pointerPath, runDir, { suite, gitSha, metrics }) {
+  await mkdir(runDir, { recursive: true });
+  await writeJson(pointerPath, {
+    run_id: `${suite}-run`,
+    suite,
+    phase: 'baseline',
+    path: runDir,
+    created_at: '2026-06-04T00:00:00.000Z',
+  });
+  await writeJson(join(runDir, 'manifest.json'), {
+    run_id: `${suite}-run`,
+    phase: 'baseline',
+    suite,
+    git_sha: gitSha,
+  });
+  await writeJson(join(runDir, 'metrics.json'), metrics);
+}
+
+async function writeJson(path, value) {
+  await writeFile(path, `${JSON.stringify(value, null, 2)}\n`);
 }
