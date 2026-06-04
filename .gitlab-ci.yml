@@ -420,32 +420,8 @@ verify:public_openapi:
     - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
       when: never
     - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
-      changes:
-        - .gitlab-ci.yml
-        - README.md
-        - docs/openapi.json
-        - package.json
-        - pnpm-lock.yaml
-        - pnpm-workspace.yaml
-        - api/package.json
-        - api/src/platform/openapi/**/*
-        - api/src/routes/v1/**/*
-        - api/src/scripts/generate-public-openapi.ts
-        - sdk/src/**/*
       when: on_success
     - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
-      changes:
-        - .gitlab-ci.yml
-        - README.md
-        - docs/openapi.json
-        - package.json
-        - pnpm-lock.yaml
-        - pnpm-workspace.yaml
-        - api/package.json
-        - api/src/platform/openapi/**/*
-        - api/src/routes/v1/**/*
-        - api/src/scripts/generate-public-openapi.ts
-        - sdk/src/**/*
       when: on_success
     - when: never
   before_script:
