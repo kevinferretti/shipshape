@@ -379,11 +379,11 @@ export function App() {
       return;
     }
 
-    if (expectedState && oauthCallback.state && expectedState !== oauthCallback.state) {
+    if (expectedState && expectedState !== oauthCallback.state) {
       setTokenExchangeResult({
         ok: false,
         title: 'State mismatch',
-        detail: 'The callback state does not match the state generated with this PKCE verifier.',
+        detail: 'The callback state is missing or does not match the state generated with this PKCE verifier.',
       });
       return;
     }

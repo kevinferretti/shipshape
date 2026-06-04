@@ -128,4 +128,28 @@ describe('Ship MVP app', () => {
       expect(window.localStorage.getItem('ship-mvp:token')).toBe('ship_access_browser_demo');
     });
   });
+
+  it('rejects an OAuth callback with a saved PKCE state but no callback state', async () => {
+    window.localStorage.setItem('ship-mvp:client-id', 'ship_oac_browser_demo');
+    window.localStorage.setItem('ship-mvp:pkce-state', 'mvp-demo-test');
+    window.localStorage.setItem('ship-mvp:pkce-flow', JSON.stringify({
+      verifier: 'abcdefghijklmnopqrstuvwxyz0123456789ABCDEFGHI',
+      challenge: 'saved_challenge',
+      state: 'mvp-demo-test',
+      authorizeUrl: 'https://ship.demos.kevinferretti.com/oauth/authorize',
+    }));
+    window.history.pushState({}, '', '/?code=ship_code_123');
+
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response('{}', {
+      status: 200,
+      headers: { 'Content-Type': 'application/json' },
+    }));
+
+    render(<App />);
+    fireEvent.click(screen.getByRole('button', { name: 'Exchange for token' }));
+
+    expect(await screen.findByText('State mismatch')).toBeInTheDocument();
+    expect(screen.getByText('The callback state is missing or does not match the state generated with this PKCE verifier.')).toBeInTheDocument();
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
 });
