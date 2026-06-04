@@ -206,6 +206,21 @@ the drill installs SDK and CLI tarballs into a clean temp project, authenticates
 with device flow, creates a webhook subscription, creates a document, and
 verifies the signed webhook received by `ship webhooks tail`.
 
+Focused Plugforge proof drills are also available when `DATABASE_URL` points at
+an isolated migrated test database:
+
+```bash
+pnpm drill oauth-refresh-rotation
+pnpm drill webhook-replay-idempotency
+```
+
+The refresh drill mints a token through the real Device Authorization Grant,
+rotates it through `/oauth/token`, verifies original-token reuse returns
+`invalid_grant`, and confirms the refresh-token family is revoked. The webhook
+replay drill creates a public webhook subscription, triggers `document.created`,
+replays the delivery through `/api/v1/webhooks/deliveries/:id/replay`, and
+proves the subscriber sees the replay as the same `Ship-Idempotency-Key`.
+
 ---
 
 ## Technical Details

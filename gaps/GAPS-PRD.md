@@ -318,27 +318,27 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **Current status:**
 
-- CLI tool: partially complete. `ship login`, `ship docs ls/get/create`, and log-polling `ship webhooks tail` exist, but tail does not stream/verify signed events itself.
+- CLI tool: complete for local/CI proof. `ship login`, `ship docs ls/get/create`, and `ship webhooks tail --once` are exercised by `pnpm drill ttfe`; tail listens for signed deliveries and verifies them with the SDK helper.
 - Slack integration: absent.
-- Browser SDK demo: absent.
+- Browser OAuth/public API demo: present under `integrations/ship-mvp`; it proves Authorization Code + PKCE and live public API calls from a standalone browser app, but does not bundle/import the SDK in-browser.
 - GitHub integration: absent.
-- Refresh-token rotation drill: backend tests exist, but no standalone final drill artifact was found.
-- Idempotency-Key end-to-end: replay preserves the key in tests, but there is no subscriber dedupe drill/portal evidence.
+- Refresh-token rotation drill: `pnpm drill oauth-refresh-rotation` mints a token through Device Authorization Grant, rotates it through `/oauth/token`, rejects original-token reuse with `invalid_grant`, and verifies family revocation.
+- Idempotency-Key end-to-end: `pnpm drill webhook-replay-idempotency` creates a public webhook subscription, triggers a delivery, replays it through public API, and proves the subscriber observes the same `Ship-Idempotency-Key` as a duplicate.
 - In-process plugin runtime: absent.
 
-**Gap:** Under a strict interpretation, the project has one partial must-ship integration plus pieces of two flows, not five completed PRD flows.
+**Gap:** The repository now has five named PRD-listed flows with runnable proof paths, documented in `docs/plugforge-mvp-evidence.md`. Optional Slack, GitHub, and in-process plugin integrations remain absent and should not be claimed.
 
-**Needed:** Finish CLI tail, then add at least four more complete flows with proof artifacts.
+**Needed:** Keep the five-flow evidence table current as drills evolve. Implement Slack or GitHub only if a later issue selects external-service integrations beyond the five-flow proof.
 
-### 30. Browser SDK demo is absent
+### 30. Browser SDK demo is partial
 
 **PRD expectation:** Browser SDK demo uses Authorization Code + PKCE in a SPA that lists documents.
 
-**Current evidence:** No browser SDK demo integration was found under `integrations/` or `web/`.
+**Current evidence:** `integrations/ship-mvp` is a standalone browser app that runs Authorization Code + PKCE, exchanges the code, and calls public document API checks from the browser.
 
-**Gap:** No SPA demo proves browser-side developer experience.
+**Gap:** The SPA demo proves browser OAuth and public API behavior, but it does not import a browser-bundled `@ship/sdk` package.
 
-**Needed:** Add a small demo app or in-repo page that authenticates with PKCE and lists documents through the SDK/public API.
+**Needed:** If the strict browser-SDK interpretation is selected, adapt the demo to consume a browser-safe SDK bundle instead of hand-calling the public API.
 
 ### 31. Slack and GitHub integrations are absent
 
