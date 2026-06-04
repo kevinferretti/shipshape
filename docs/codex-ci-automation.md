@@ -8,6 +8,7 @@ This is the quick reference for Shipshape's GitLab CI automation around Codex ag
 | --- | --- | --- |
 | Skip automated Codex MR review | `skip-codex-review/<name>` | Source branch prefix that prevents the Codex MR review and Codex review feedback jobs from running. Normal CI and human review still apply. |
 | Reviewed same-project MR branch | any same-project branch except `skip-codex-review/<name>` | Runs automated Codex review and, when enabled, the review feedback worker that can arm auto-merge after a no-findings review. |
+| Pipeline autofix | `codex_pipeline_autofix:merge_request` | Runs after a failed same-project MR pipeline, collects failed-job evidence, and lets Codex push a scoped fixup commit. |
 | Codex issue branch | `codex/issue-<issue-iid>-<pipeline-id>-<slug>` | Branch format created by `codex_issue_worker` when it claims a GitLab issue. These get extra provenance checks before automated fixups. |
 | Ready issue label | `codex:ready` | Issues with this label are eligible for the issue worker. |
 | Claimed issue label | `codex:working` | Temporary label while the issue worker is implementing an issue. |
@@ -18,6 +19,8 @@ This is the quick reference for Shipshape's GitLab CI automation around Codex ag
 | Skill workflow | `WORKFLOW=codex_skill` | Runs a Codex skill job, currently `CODEX_SKILL=prd-gaps`. |
 | Codex runner tag | `shipshape-codex-auth` | Dedicated runner tag for jobs that can access the Codex auth pool. |
 | Corepack prepare timeout | `COREPACK_PREPARE_TIMEOUT=120s` | Bounds each Corepack pnpm setup attempt so a stuck download cannot pin the Codex runner indefinitely. |
+| Pipeline autofix model | `CODEX_PIPELINE_AUTOFIX_MODEL=gpt-5.5` | Model used by failed-pipeline autofix. |
+| Pipeline autofix reasoning | `CODEX_PIPELINE_AUTOFIX_REASONING_EFFORT=xhigh` | Extra reasoning depth passed to Codex for failed-pipeline autofix. |
 
 ## TTFE Drill Gate
 
@@ -112,6 +115,30 @@ The job installs the Codex CLI, uses the dedicated `shipshape-codex-auth` runner
 - `codex-review.env`
 
 The review job is `allow_failure: true`, so it should not block the MR by itself. The review output is still consumed by the feedback worker for every reviewed same-project MR when `CODEX_REVIEW_FIXUP_ENABLED=true`. Fork MRs can still receive the read-only review, but the feedback worker skips them because it would need permission to push fixup commits back to the source branch.
+
+## Pipeline Autofix Worker
+
+`codex_pipeline_autofix:merge_request` runs in the final `triage` stage with `when: on_failure`. It is gated by:
+
+- `CODEX_AUTH_POOL_RUNNER_ENABLED=true`
+- `CODEX_PIPELINE_AUTOFIX_ENABLED=true`
+- The pipeline source is `merge_request_event`
+- The MR targets `main`
+- The MR source project is the same GitLab project
+- The workflow is not `codex_issue` or `codex_skill`
+
+The job uses the trusted `scripts/codex-pipeline-autofix-worker.sh` from the MR target branch. The bootstrap MR that first introduces this worker can skip autofix until the script exists on `main`; later MRs do not execute an untrusted source-branch copy of the worker.
+
+When a blocking job fails, the worker fetches failed-job metadata, traces, and artifacts through the GitLab API, stores them under `.codex-pipeline-autofix-evidence/`, and prompts Codex to diagnose and make a scoped fix. The default model profile is:
+
+```text
+CODEX_PIPELINE_AUTOFIX_MODEL=gpt-5.5
+CODEX_PIPELINE_AUTOFIX_REASONING_EFFORT=xhigh
+```
+
+If Codex changes files, the wrapper verifies `git diff --check`, commits with a signed `Codex-Pipeline-Autofix-*` marker, force-pushes with lease to the same MR branch, and posts a GitLab note containing the diagnosis, fix summary, verification, and residual risk. It refuses stale branches and caps retries with `CODEX_PIPELINE_AUTOFIX_MAX_LOOPS`, which defaults to `2`. If Codex decides no repository change is appropriate, the worker posts the diagnosis summary without pushing.
+
+For `codex/issue-...` branches, pipeline autofix also validates the signed issue-worker provenance marker before it can push. Default-branch pipeline failures are intentionally not patched directly; create a follow-up MR for those.
 
 ## Review Feedback Worker
 
