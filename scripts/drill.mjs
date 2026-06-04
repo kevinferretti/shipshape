@@ -1003,7 +1003,11 @@ async function cleanupDrillRows({ workspaceId: id, userId: currentUserId, userEm
       `DELETE FROM users
        WHERE id = $1
          AND email = $2
-         AND email LIKE 'ttfe-%@ship.local'`,
+         AND (
+           email LIKE 'ttfe-%@ship.local'
+           OR email LIKE 'refresh-%@ship.local'
+           OR email LIKE 'replay-%@ship.local'
+         )`,
       [currentUserId, currentUserEmail],
     );
   }
