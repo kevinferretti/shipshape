@@ -429,6 +429,54 @@ verify:public_openapi:
     - pnpm plugforge:openapi:check
     - SKIP_API_TEST_DB_SETUP=1 pnpm --filter @ship/api exec vitest run src/routes/v1/public-openapi.test.ts src/routes/v1/sdk-spec-parity.test.ts
 
+verify:fleetgraph_agent_flag_matrix:
+  stage: verify
+  image: node:20-bookworm
+  retry: 0
+  services:
+    - name: postgres:16
+      alias: postgres
+  parallel:
+    matrix:
+      - FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED: ["true", "false"]
+  rules:
+    - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      when: on_success
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      when: on_success
+    - when: never
+  variables:
+    POSTGRES_DB: ship_test
+    POSTGRES_USER: ship
+    POSTGRES_PASSWORD: ship_test_password
+    DATABASE_URL: postgresql://ship:ship_test_password@postgres:5432/ship_test
+    NODE_ENV: test
+  before_script:
+    - apt-get update
+    - apt-get install -y postgresql-client
+    - bash scripts/ci-prepare-pnpm.sh
+    - pnpm install --frozen-lockfile
+    - pnpm build:shared
+    - pnpm build:sdk
+    - until pg_isready -h postgres -p 5432 -U "$POSTGRES_USER" -d "$POSTGRES_DB"; do sleep 1; done
+    - pnpm --filter @ship/api db:migrate
+  script:
+    - mkdir -p artifacts
+    - echo "FleetGraph public API action flag matrix value FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=${FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED}; retry policy is zero automatic retries."
+    - |
+      tests="src/services/fleetgraph-actions.test.ts src/services/fleetgraph-public-api-read-path.test.ts"
+      if [ "$FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED" = "true" ]; then
+        tests="$tests src/routes/v1/fleetgraph-public-api-actions.test.ts"
+      fi
+      bash -o pipefail -c "pnpm --filter @ship/api exec vitest run $tests 2>&1 | tee artifacts/fleetgraph-agent-flag-${FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED}.log"
+  artifacts:
+    when: always
+    expire_in: 30 days
+    paths:
+      - artifacts/fleetgraph-agent-flag-*.log
+
 verify:ttfe:
   stage: verify
   image: node:20-bookworm
