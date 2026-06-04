@@ -452,11 +452,11 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **PRD expectation:** Three discoveries, preferably around OAuth Device Grant, Zod/OpenAPI generation, HMAC replay protection, async iterator pagination, etc.
 
-**Current evidence:** `docs/discovery-writeup.md` documents Yjs, isolated Playwright environments, and unified document model from the existing app.
+**Current evidence:** Resolved. `docs/discovery-writeup.md` now documents three Plugforge-specific discoveries with file references and lessons learned: OAuth Device Grant polling as a server/SDK contract, HMAC webhook replay protection, and async-iterator cursor pagination. `docs/plugforge-mvp-evidence.md` links the discovery write-up from the Plugforge evidence ledger.
 
-**Gap:** Discoveries are not focused on the Plugforge platform work.
+**Gap:** Closed for PRD gap 41.
 
-**Needed:** Write three Plugforge-specific discovery notes with file references and lessons learned.
+**Needed:** Keep the discovery notes current if the submitted Plugforge evidence changes materially.
 
 ### 42. README does not yet provide a one-command external CLI/SDK setup
 
