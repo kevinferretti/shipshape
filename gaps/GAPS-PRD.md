@@ -432,11 +432,11 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **PRD expectation:** Per-epic write-up: before -> fix -> after -> proof. Epic 6 proof is TTFE CI passing; Epic 7 proof is agent audit rows.
 
-**Current evidence:** `docs/plugforge-final-epic-writeup.md` now packages Epics 1-7 with before, fix, after, and proof sections. Epic 6 links the `verify:ttfe` CI proof and retained TTFE artifacts; Epic 7 links the FleetGraph OAuth/public API audit-row proof and flag-matrix CI job.
+**Current evidence:** `docs/plugforge-final-epic-writeup.md` now packages Epics 1-7 with before, fix, after, and proof sections. Epic 6 documents the `verify:ttfe` CI proof contract and retained artifact paths, but `.gitlab-ci.yml` keeps `VERIFY_TTFE_ENABLED` defaulted to `false`, so normal MR/default-branch pipelines do not currently produce the retained TTFE artifacts. Epic 7 links the FleetGraph OAuth/public API audit-row proof and flag-matrix CI job.
 
-**Gap:** Closed for the final narrative/proof artifact. Keep the linked proof paths current as TTFE, live deployment, and FleetGraph audit evidence evolve.
+**Gap:** Qualified open for Epic 6 CI proof. The final narrative artifact exists, but PRD 39 is not fully closed until TTFE is enabled for a current CI run or the writeup links to a current retained passing TTFE artifact.
 
-**Needed:** No further PRD 39 action unless the PRD epics or proof requirements change.
+**Needed:** Produce and link a current passing `verify:ttfe` CI artifact/run, or enable `VERIFY_TTFE_ENABLED=true` for the relevant MR/default-branch proof path.
 
 ### 40. Demo video and social post artifacts are absent
 

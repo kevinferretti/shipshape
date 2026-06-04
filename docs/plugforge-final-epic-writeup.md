@@ -172,16 +172,22 @@ timings, and emits redacted artifacts.
 
 ### After
 
-TTFE is a blocking CI proof when enabled for merge requests and default-branch
+TTFE is implemented as an opt-in CI proof for merge requests and default-branch
 pushes. A failed install, login, subscription, document creation, signed webhook
-receipt, SDK verification, replay, or elapsed-time threshold exits non-zero.
+receipt, SDK verification, replay, or elapsed-time threshold exits non-zero when
+the job runs. Because `VERIFY_TTFE_ENABLED` currently defaults to `false`, normal
+MR and default-branch pipelines do not yet produce retained TTFE artifacts.
 
 ### Proof
 
 - `verify:ttfe` is defined in
   [.gitlab-ci.yml](../.gitlab-ci.yml) and runs `pnpm drill ttfe` with
   `SHIP_TTFE_MAX_ELAPSED_MS=60000`, `retry: 0`, and retained
-  `artifacts/ttfe-drill.log` plus `artifacts/ttfe-drill.json`.
+  `artifacts/ttfe-drill.log` plus `artifacts/ttfe-drill.json` when
+  `VERIFY_TTFE_ENABLED=true`.
+- Current proof gap: the job is skipped while `VERIFY_TTFE_ENABLED` remains
+  `false`, so Epic 6 still needs a current passing TTFE CI run or retained
+  artifact link before the CI proof is complete.
 - The CI automation doc describes the TTFE job, failure modes, and artifact
   contract in
   [docs/codex-ci-automation.md](./codex-ci-automation.md#ttfe-drill-gate).
@@ -227,4 +233,3 @@ and public audit.
   [.gitlab-ci.yml](../.gitlab-ci.yml) and runs the focused FleetGraph suite with
   `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true` and `false`, retaining
   `artifacts/fleetgraph-agent-flag-<value>.log`.
-
