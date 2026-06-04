@@ -17,7 +17,7 @@ This is the quick reference for Shipshape's GitLab CI automation around Codex ag
 | Issue-worker workflow | `WORKFLOW=codex_issue` | Runs the issue worker on the default branch when the worker is enabled. |
 | Skill workflow | `WORKFLOW=codex_skill` | Runs a Codex skill job, currently `CODEX_SKILL=prd-gaps`. |
 | Codex runner tag | `shipshape-codex-auth` | Dedicated runner tag for jobs that can access the Codex auth pool. |
-| Corepack prepare timeout | `COREPACK_PREPARE_TIMEOUT=120s` | Bounds pnpm setup so a stuck Corepack download cannot pin the Codex runner indefinitely. |
+| Corepack prepare timeout | `COREPACK_PREPARE_TIMEOUT=120s` | Bounds each Corepack pnpm setup attempt so a stuck download cannot pin the Codex runner indefinitely. |
 
 ## TTFE Drill Gate
 
@@ -170,7 +170,7 @@ CODEX_AUTH_POOL_RUNNER_ENABLED=true
 
 Leave it `false` until the dedicated runner is registered, online, locked down, and seeded with healthy auth slots. See [Codex ChatGPT Auth Pool](./codex-auth-pool.md) for runner setup, slot seeding, and failure behavior.
 
-CI sets `COREPACK_ENABLE_DOWNLOAD_PROMPT=0` and wraps pnpm preparation in `timeout "${COREPACK_PREPARE_TIMEOUT:-120s}"`. If Corepack or npm registry access hangs, the job should fail quickly and release the runner instead of leaving queued Codex jobs blocked behind setup.
+CI sets `COREPACK_ENABLE_DOWNLOAD_PROMPT=0` and prepares pnpm through `scripts/ci-prepare-pnpm.sh`. The helper uses the root `packageManager` version, bounds each Corepack attempt with `COREPACK_PREPARE_TIMEOUT`, retries once by default, and falls back to `npm install --global pnpm@<version>` before failing. If package-manager registry access is unavailable, the job should fail quickly and release the runner instead of leaving queued Codex jobs blocked behind setup.
 
 ## Deployment And Audit Interaction
 
