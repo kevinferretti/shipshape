@@ -223,6 +223,47 @@ async function request<T>(
   return data;
 }
 
+async function publicApiRequest<T>(
+  endpoint: string,
+  token: string,
+  options: RequestInit = {}
+): Promise<ApiResponse<T>> {
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+    Authorization: `Bearer ${token}`,
+    ...(options.headers as Record<string, string>),
+  };
+
+  const response = await fetch(`${API_URL}/api/v1${endpoint}`, {
+    ...options,
+    headers,
+  });
+
+  if (response.status === 204) {
+    return { success: true } as ApiResponse<T>;
+  }
+
+  if (!isJsonResponse(response)) {
+    return {
+      success: false,
+      error: { code: 'NETWORK_ERROR', message: 'Server returned non-JSON response' },
+    };
+  }
+
+  const data = await response.json();
+  if (!response.ok) {
+    return {
+      success: false,
+      error: {
+        code: String(data.code ?? 'PUBLIC_API_ERROR'),
+        message: String(data.message ?? 'Public API request failed'),
+      },
+    };
+  }
+
+  return { success: true, data };
+}
+
 // Types for workspace management
 export interface Workspace {
   id: string;
@@ -281,6 +322,13 @@ export interface DeveloperOAuthApp {
 export interface DeveloperOAuthAppWithSecret extends DeveloperOAuthApp {
   client_secret?: string;
   warning?: string;
+}
+
+export interface DeveloperDogfoodToken {
+  access_token: string;
+  token_type: 'Bearer';
+  expires_at: string;
+  scopes: string[];
 }
 
 export interface DeveloperWebhookSubscription {
@@ -677,6 +725,11 @@ export const api = {
           method: 'POST',
         }),
 
+      createDogfoodToken: (appId: string) =>
+        request<DeveloperDogfoodToken>(`/api/developer/oauth-apps/${appId}/dogfood-token`, {
+          method: 'POST',
+        }),
+
       listAuditLogs: (filters: DeveloperPublicApiAuditLogFilters = {}) => {
         const params = new URLSearchParams();
         for (const [key, value] of Object.entries(filters)) {
@@ -731,6 +784,63 @@ export const api = {
         request<{ delivery: DeveloperWebhookDelivery }>(`/api/developer/webhooks/deliveries/${deliveryId}/replay`, {
           method: 'POST',
         }),
+    },
+  },
+
+  public: {
+    webhooks: {
+      list: (token: string, options: { limit?: number; cursor?: string } = {}) => {
+        const params = new URLSearchParams();
+        if (options.limit !== undefined) params.set('limit', String(options.limit));
+        if (options.cursor !== undefined) params.set('cursor', options.cursor);
+        const query = params.toString();
+        return publicApiRequest<{ data: DeveloperWebhookSubscription[]; next_cursor: string | null }>(
+          `/webhooks${query ? `?${query}` : ''}`,
+          token
+        );
+      },
+
+      create: (token: string, data: { target_url: string; event_types: string[] }) =>
+        publicApiRequest<DeveloperWebhookSubscriptionWithSecret>('/webhooks', token, {
+          method: 'POST',
+          body: JSON.stringify(data),
+        }),
+
+      rotateSecret: (token: string, subscriptionId: string) =>
+        publicApiRequest<DeveloperWebhookSubscriptionWithSecret>(
+          `/webhooks/${encodeURIComponent(subscriptionId)}/rotate`,
+          token,
+          { method: 'POST' }
+        ),
+
+      update: (token: string, subscriptionId: string, data: DeveloperWebhookSubscriptionUpdate) =>
+        publicApiRequest<DeveloperWebhookSubscription>(`/webhooks/${encodeURIComponent(subscriptionId)}`, token, {
+          method: 'PATCH',
+          body: JSON.stringify(data),
+        }),
+
+      delete: (token: string, subscriptionId: string) =>
+        publicApiRequest<void>(`/webhooks/${encodeURIComponent(subscriptionId)}`, token, {
+          method: 'DELETE',
+        }),
+
+      listDeliveries: (token: string, options: { limit?: number; cursor?: string } = {}) => {
+        const params = new URLSearchParams();
+        if (options.limit !== undefined) params.set('limit', String(options.limit));
+        if (options.cursor !== undefined) params.set('cursor', options.cursor);
+        const query = params.toString();
+        return publicApiRequest<{ data: DeveloperWebhookDelivery[]; next_cursor: string | null }>(
+          `/webhooks/deliveries${query ? `?${query}` : ''}`,
+          token
+        );
+      },
+
+      replayDelivery: (token: string, deliveryId: string) =>
+        publicApiRequest<DeveloperWebhookDelivery>(
+          `/webhooks/deliveries/${encodeURIComponent(deliveryId)}/replay`,
+          token,
+          { method: 'POST' }
+        ),
     },
   },
 };

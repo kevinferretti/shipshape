@@ -4,6 +4,7 @@ import crypto from 'crypto';
 import { createApp } from '../app.js';
 import { pool } from '../db/client.js';
 import { hashOAuthClientSecret } from '../services/oauth-apps.js';
+import { hashOAuthToken } from '../services/oauth-flow.js';
 
 describe('Developer OAuth apps API', () => {
   const app = createApp();
@@ -67,6 +68,7 @@ describe('Developer OAuth apps API', () => {
 
   afterAll(async () => {
     await pool.query<never>('DELETE FROM public_api_audit_logs WHERE workspace_id = $1', [workspaceId]);
+    await pool.query<never>('DELETE FROM oauth_access_tokens WHERE workspace_id = $1', [workspaceId]);
     await pool.query<never>('DELETE FROM oauth_app_secret_rotations WHERE rotated_by_user_id IN ($1, $2)', [
       adminUserId,
       memberUserId,
@@ -150,6 +152,85 @@ describe('Developer OAuth apps API', () => {
     expect(response.body.data.apps.length).toBeGreaterThan(0);
     expect(response.body.data.apps[0]).not.toHaveProperty('client_secret');
     expect(response.body.data.apps[0]).not.toHaveProperty('client_secret_hash');
+  });
+
+  it('issues a short-lived dogfood token for app-scoped public webhook operations', async () => {
+    const createResponse = await request(app)
+      .post('/api/developer/oauth-apps')
+      .set('Cookie', adminSessionCookie)
+      .set('x-csrf-token', adminCsrfToken)
+      .send({
+        name: 'Portal webhook dogfood client',
+        redirect_uris: ['https://portal.example.com/callback'],
+        requested_scopes: ['documents:read', 'webhooks:manage'],
+      });
+    const appId = createResponse.body.data.app.id;
+    const clientId = createResponse.body.data.app.client_id;
+
+    const tokenResponse = await request(app)
+      .post(`/api/developer/oauth-apps/${appId}/dogfood-token`)
+      .set('Cookie', adminSessionCookie)
+      .set('x-csrf-token', adminCsrfToken);
+
+    expect(tokenResponse.status).toBe(200);
+    expect(tokenResponse.body.success).toBe(true);
+    expect(tokenResponse.body.data.access_token).toMatch(/^pf_at_/);
+    expect(tokenResponse.body.data.scopes).toEqual(['webhooks:manage']);
+    expect(tokenResponse.body.data).not.toHaveProperty('refresh_token');
+
+    const stored = await pool.query(
+      `SELECT client_id, user_id, workspace_id, scopes, expires_at
+       FROM oauth_access_tokens
+       WHERE token_hash = $1`,
+      [hashOAuthToken(tokenResponse.body.data.access_token)]
+    );
+    expect(stored.rows[0]).toMatchObject({
+      client_id: clientId,
+      user_id: adminUserId,
+      workspace_id: workspaceId,
+      scopes: ['webhooks:manage'],
+    });
+    expect(new Date(stored.rows[0].expires_at).getTime()).toBeGreaterThan(Date.now());
+  });
+
+  it('rejects dogfood tokens for apps without webhooks:manage', async () => {
+    const createResponse = await request(app)
+      .post('/api/developer/oauth-apps')
+      .set('Cookie', adminSessionCookie)
+      .set('x-csrf-token', adminCsrfToken)
+      .send({
+        name: 'Portal docs-only client',
+        redirect_uris: ['https://portal.example.com/docs-only'],
+        requested_scopes: ['documents:read'],
+      });
+
+    const tokenResponse = await request(app)
+      .post(`/api/developer/oauth-apps/${createResponse.body.data.app.id}/dogfood-token`)
+      .set('Cookie', adminSessionCookie)
+      .set('x-csrf-token', adminCsrfToken);
+
+    expect(tokenResponse.status).toBe(400);
+    expect(tokenResponse.body.error.message).toContain('webhooks:manage');
+  });
+
+  it('rejects dogfood token issuance for non-admin workspace members', async () => {
+    const createResponse = await request(app)
+      .post('/api/developer/oauth-apps')
+      .set('Cookie', adminSessionCookie)
+      .set('x-csrf-token', adminCsrfToken)
+      .send({
+        name: 'Portal admin-only dogfood client',
+        redirect_uris: ['https://portal.example.com/admin-only'],
+        requested_scopes: ['webhooks:manage'],
+      });
+
+    const tokenResponse = await request(app)
+      .post(`/api/developer/oauth-apps/${createResponse.body.data.app.id}/dogfood-token`)
+      .set('Cookie', memberSessionCookie)
+      .set('x-csrf-token', memberCsrfToken);
+
+    expect(tokenResponse.status).toBe(403);
+    expect(tokenResponse.body.error.code).toBe('FORBIDDEN');
   });
 
   it('rotates a secret, returns the new secret once, and invalidates the old hash', async () => {
