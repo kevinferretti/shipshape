@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { EventEmitter } from 'node:events';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -257,6 +257,67 @@ describe('ship webhooks', () => {
         verification: { ok: true },
         idempotency_key: 'evt_public_target',
       });
+    } finally {
+      await rm(join(tokenPath, '..'), { recursive: true, force: true });
+    }
+  });
+
+  it('writes a ready file after the listener and temporary subscription are ready', async () => {
+    const tokenPath = await writeToken();
+    process.env.SHIP_TOKEN_STORE_PATH = tokenPath;
+    const readyFile = join(tokenPath, '..', 'webhook-ready.json');
+    await writeFile(readyFile, '', 'utf8');
+    const fetchMock = vi.fn(async (url: URL | string, init?: RequestInit) => {
+      const requestUrl = new URL(String(url));
+      if (
+        requestUrl.pathname === '/api/v1/webhooks/subscription-ready-file' &&
+        init?.method === 'DELETE'
+      ) {
+        return emptyResponse();
+      }
+
+      const body = JSON.parse(String(init?.body));
+      return jsonResponse(
+        webhookSubscription({
+          id: 'subscription-ready-file',
+          target_url: body.target_url,
+          signing_secret: 'whsec_ready_file',
+        }),
+        { status: 201 },
+      );
+    });
+    globalThis.fetch = fetchMock as unknown as typeof fetch;
+    vi.spyOn(console, 'log').mockImplementation(() => undefined);
+
+    try {
+      const tail = runCli([
+        'webhooks',
+        'tail',
+        '--base-url',
+        'https://ship.example.com',
+        '--ready-file',
+        readyFile,
+        '--once',
+        '--timeout-ms',
+        '1000',
+      ]);
+      const ready = await waitForReadyFile(readyFile);
+      expect(ready).toEqual({
+        local_url: 'http://127.0.0.1:4567/ship-webhook-tail',
+        target_url: 'http://127.0.0.1:4567/ship-webhook-tail',
+        event_type: 'document.created',
+        webhook_subscription_id: 'subscription-ready-file',
+      });
+
+      const response = await postWebhook(
+        ready.local_url,
+        JSON.stringify({ id: 'evt_ready_file', type: 'document.created' }),
+        'whsec_ready_file',
+      );
+
+      expect(response.status).toBe(202);
+      await tail;
+      expect(fetchMock.mock.calls.at(-1)?.[1]).toMatchObject({ method: 'DELETE' });
     } finally {
       await rm(join(tokenPath, '..'), { recursive: true, force: true });
     }
@@ -571,6 +632,23 @@ async function waitForCreatedTargetUrl(fetchMock: ReturnType<typeof vi.fn>): Pro
     await new Promise((resolve) => setTimeout(resolve, 1));
   }
   throw new Error('Timed out waiting for webhook subscription creation');
+}
+
+async function waitForReadyFile(path: string): Promise<{
+  local_url: string;
+  target_url: string;
+  event_type: string;
+  webhook_subscription_id?: string;
+}> {
+  const startedAt = Date.now();
+  while (Date.now() - startedAt < 500) {
+    try {
+      return JSON.parse(await readFile(path, 'utf8'));
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 1));
+    }
+  }
+  throw new Error('Timed out waiting for webhook ready file');
 }
 
 function postWebhook(

@@ -188,13 +188,25 @@ delivery payloads.
 export SHIP_BASE_URL="https://ship.example.com"
 export SHIP_CLIENT_ID="ship_oac_redacted_grader_client"
 export SHIP_WEBHOOK_TARGET_URL="https://callback.example.com/ship-webhook-tail"
+SHIP_TAIL_READY="$(mktemp)"
+SHIP_TAIL_OUTPUT="$(mktemp)"
 pnpm exec ship login --scope "documents:read documents:write webhooks:manage"
 pnpm exec ship docs ls
-pnpm exec ship webhooks tail --listen-port 8080 --target-url "$SHIP_WEBHOOK_TARGET_URL" --once > /tmp/ship-webhook.json &
+pnpm exec ship webhooks tail \
+  --listen-port 8080 \
+  --target-url "$SHIP_WEBHOOK_TARGET_URL" \
+  --ready-file "$SHIP_TAIL_READY" \
+  --once > "$SHIP_TAIL_OUTPUT" &
 SHIP_TAIL_PID=$!
+SHIP_TAIL_STARTED=$SECONDS
+while [ ! -s "$SHIP_TAIL_READY" ]; do
+  if ! kill -0 "$SHIP_TAIL_PID" 2>/dev/null; then wait "$SHIP_TAIL_PID"; exit $?; fi
+  if [ $((SECONDS - SHIP_TAIL_STARTED)) -gt 30 ]; then kill "$SHIP_TAIL_PID"; wait "$SHIP_TAIL_PID"; exit 1; fi
+  sleep 1
+done
 pnpm exec ship docs create --title "hello from external quickstart"
 wait "$SHIP_TAIL_PID"
-cat /tmp/ship-webhook.json
+cat "$SHIP_TAIL_OUTPUT"
 ```
 
 `pnpm exec ship login` runs the locally installed CLI, uses the OAuth Device
@@ -204,10 +216,12 @@ documents API through the SDK. `pnpm exec ship webhooks tail` creates a
 temporary `document.created` webhook subscription unless `--signing-secret` is
 supplied, listens for the signed POST, verifies it with the SDK
 `verifyWebhook()` helper, prints the verified event, and then removes the
-temporary subscription. For a deployed Ship instance, `--target-url` must be a
-callback URL that Ship can reach and that forwards to the local listener's port
-and path. Use the grader-provided callback host or a tunnel, and keep the
-generated callback URL out of committed docs.
+temporary subscription. `--ready-file` is written only after the local listener
+is bound and the temporary subscription exists, so the document creation cannot
+race ahead of webhook registration. For a deployed Ship instance, `--target-url`
+must be a callback URL that Ship can reach and that forwards to the local
+listener's port and path. Use the grader-provided callback host or a tunnel, and
+keep the generated callback URL out of committed docs.
 
 SDK consumers can use the same deployed token directly:
 

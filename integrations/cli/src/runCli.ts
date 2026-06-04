@@ -6,6 +6,7 @@ import {
   verifyWebhook,
 } from '@ship/sdk';
 import http from 'node:http';
+import { writeFile } from 'node:fs/promises';
 import { FileTokenStore } from './tokenStore.js';
 
 type LoginArgs = {
@@ -50,6 +51,7 @@ type WebhooksTailArgs = WebhooksArgs & {
   targetUrl?: string;
   eventType: 'document.created';
   signingSecret?: string;
+  readyFile?: string;
 };
 
 export async function runCli(argv: string[]): Promise<void> {
@@ -282,6 +284,14 @@ async function tailSignedWebhookPayloads(
       });
       signingSecret = subscription.signing_secret;
       subscriptionId = subscription.id;
+    }
+    if (args.readyFile) {
+      await writeReadyFile(args.readyFile, {
+        local_url: localUrl,
+        target_url: args.targetUrl ?? localUrl,
+        event_type: args.eventType,
+        webhook_subscription_id: subscriptionId,
+      });
     }
 
     let timeoutHandle: ReturnType<typeof setTimeout> | undefined;
@@ -538,6 +548,12 @@ function parseWebhooksTailArgs(argv: string[]): WebhooksTailArgs {
       continue;
     }
 
+    if (arg === '--ready-file') {
+      args.readyFile = requireValue(argv, index, arg);
+      index += 1;
+      continue;
+    }
+
     throw new Error(`Unknown webhooks tail option: ${arg ?? ''}`);
   }
 
@@ -630,6 +646,18 @@ function parseDateTime(value: string, flag: string): number {
 
 function printJson(value: unknown): void {
   console.log(JSON.stringify(value, null, 2));
+}
+
+async function writeReadyFile(
+  path: string,
+  payload: {
+    local_url: string;
+    target_url: string;
+    event_type: string;
+    webhook_subscription_id?: string;
+  },
+): Promise<void> {
+  await writeFile(path, `${JSON.stringify(payload, null, 2)}\n`, 'utf8');
 }
 
 function sleep(milliseconds: number): Promise<void> {
@@ -767,7 +795,7 @@ function printUsage(): void {
   console.log('  ship docs get <id> [--base-url <url>]');
   console.log('  ship docs create --title <title> [--base-url <url>]');
   console.log(
-    '  ship webhooks tail [--base-url <url>] [--once] [--listen-host <host>] [--listen-port <port>] [--listen-path <path>] [--target-url <url>] [--signing-secret <secret>] [--timeout-ms <ms>]',
+    '  ship webhooks tail [--base-url <url>] [--once] [--listen-host <host>] [--listen-port <port>] [--listen-path <path>] [--target-url <url>] [--signing-secret <secret>] [--ready-file <path>] [--timeout-ms <ms>]',
   );
   console.log(
     '  ship webhooks tail --delivery-log [--base-url <url>] [--limit <n>] [--once] [--ignore-existing] [--after-attempted-at <iso>] [--timeout-ms <ms>] [--poll-interval-ms <ms>]',
