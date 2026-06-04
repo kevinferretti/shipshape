@@ -320,7 +320,7 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 - CLI tool: complete for local/CI proof. `ship login`, `ship docs ls/get/create`, and `ship webhooks tail --once` are exercised by `pnpm drill ttfe`; tail listens for signed deliveries and verifies them with the SDK helper.
 - Slack integration: absent.
-- Browser OAuth/public API demo: present under `integrations/ship-mvp`; it proves Authorization Code + PKCE and live public API calls from a standalone browser app, but does not bundle/import the SDK in-browser.
+- Browser SDK demo: present under `integrations/ship-mvp`; it proves Authorization Code + PKCE and live document calls from a standalone browser app through `@ship/sdk/browser`.
 - GitHub integration: absent.
 - Refresh-token rotation drill: `pnpm drill oauth-refresh-rotation` mints a token through Device Authorization Grant, rotates it through `/oauth/token`, rejects original-token reuse with `invalid_grant`, and verifies family revocation.
 - Idempotency-Key end-to-end: `pnpm drill webhook-replay-idempotency` creates a public webhook subscription, triggers a delivery, replays it through public API, and proves the subscriber observes the same `Ship-Idempotency-Key` as a duplicate.
@@ -330,15 +330,15 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **Needed:** Keep the five-flow evidence table current as drills evolve. Harden the experimental plugin runtime or implement Slack/GitHub only if a later issue selects those flows beyond the five-flow proof.
 
-### 30. Browser SDK demo is partial
+### 30. Browser SDK demo exists
 
 **PRD expectation:** Browser SDK demo uses Authorization Code + PKCE in a SPA that lists documents.
 
-**Current evidence:** `integrations/ship-mvp` is a standalone browser app that runs Authorization Code + PKCE, exchanges the code, and calls public document API checks from the browser.
+**Current evidence:** `integrations/ship-mvp` is a standalone browser app that imports workspace `@ship/sdk/browser`, starts Authorization Code + PKCE with `ShipClient.authorizationCodeFlow()`, stores browser tokens with `BrowserLocalStorageTokenStore`, exchanges the callback code without a client secret, and calls `client.documents.list()` / `client.documents.create()` from the browser.
 
-**Gap:** The SPA demo proves browser OAuth and public API behavior, but it does not import a browser-bundled `@ship/sdk` package.
+**Gap:** Resolved for the local workspace demo. A deployed smoke still needs to confirm the registered grader OAuth app redirect URI and proxy target are configured for the live demo domain.
 
-**Needed:** If the strict browser-SDK interpretation is selected, adapt the demo to consume a browser-safe SDK bundle instead of hand-calling the public API.
+**Needed:** Keep the demo smoke command and deployed OAuth app settings current with the evidence document.
 
 ### 31. Slack and GitHub integrations are absent
 

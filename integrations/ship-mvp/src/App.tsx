@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import { BrowserLocalStorageTokenStore, ShipClient } from '@ship/sdk/browser';
+import type { ShipAuthorizationCodeFlow } from '@ship/sdk/browser';
 
 type RequirementId =
   | 'oauth-app-registration'
@@ -153,8 +155,9 @@ const REDIRECT_URI_KEY = `${STORAGE_PREFIX}:redirect-uri`;
 const SHIP_APP_URL_KEY = `${STORAGE_PREFIX}:ship-app-url`;
 const SHIP_API_BASE_URL_KEY = `${STORAGE_PREFIX}:ship-api-base-url`;
 const ACCESS_TOKEN_KEY = `${STORAGE_PREFIX}:token`;
+const SDK_TOKEN_STORE_KEY = `${STORAGE_PREFIX}:sdk-token-set`;
 const CLIENT_ID_KEY = `${STORAGE_PREFIX}:client-id`;
-const PKCE_VERIFIER_KEY = `${STORAGE_PREFIX}:pkce-verifier`;
+const PKCE_FLOW_KEY = `${STORAGE_PREFIX}:pkce-flow`;
 const PKCE_STATE_KEY = `${STORAGE_PREFIX}:pkce-state`;
 
 function getDefaultRedirectUri() {
@@ -183,6 +186,20 @@ function joinUrl(baseUrl: string, path: string) {
   return new URL(normalizedPath, baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`).toString();
 }
 
+function getSdkBaseUrl(baseUrl: string) {
+  if (typeof window === 'undefined' || !baseUrl.startsWith('/')) return baseUrl;
+  return new URL(baseUrl, window.location.origin).toString();
+}
+
+function getBrowserTokenStore() {
+  return new BrowserLocalStorageTokenStore(SDK_TOKEN_STORE_KEY);
+}
+
+async function readStoredAccessToken() {
+  const tokenSet = await getBrowserTokenStore().load();
+  return tokenSet?.accessToken ?? '';
+}
+
 function getOAuthCallbackParams(): OAuthCallbackParams {
   if (typeof window === 'undefined') {
     return { code: '', state: '', error: '', errorDescription: '' };
@@ -196,124 +213,6 @@ function getOAuthCallbackParams(): OAuthCallbackParams {
   };
 }
 
-function base64UrlEncode(bytes: Uint8Array) {
-  const binary = Array.from(bytes, (byte) => String.fromCharCode(byte)).join('');
-  return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/g, '');
-}
-
-const SHA_256_ROUND_CONSTANTS = [
-  0x428a2f98, 0x71374491, 0xb5c0fbcf, 0xe9b5dba5,
-  0x3956c25b, 0x59f111f1, 0x923f82a4, 0xab1c5ed5,
-  0xd807aa98, 0x12835b01, 0x243185be, 0x550c7dc3,
-  0x72be5d74, 0x80deb1fe, 0x9bdc06a7, 0xc19bf174,
-  0xe49b69c1, 0xefbe4786, 0x0fc19dc6, 0x240ca1cc,
-  0x2de92c6f, 0x4a7484aa, 0x5cb0a9dc, 0x76f988da,
-  0x983e5152, 0xa831c66d, 0xb00327c8, 0xbf597fc7,
-  0xc6e00bf3, 0xd5a79147, 0x06ca6351, 0x14292967,
-  0x27b70a85, 0x2e1b2138, 0x4d2c6dfc, 0x53380d13,
-  0x650a7354, 0x766a0abb, 0x81c2c92e, 0x92722c85,
-  0xa2bfe8a1, 0xa81a664b, 0xc24b8b70, 0xc76c51a3,
-  0xd192e819, 0xd6990624, 0xf40e3585, 0x106aa070,
-  0x19a4c116, 0x1e376c08, 0x2748774c, 0x34b0bcb5,
-  0x391c0cb3, 0x4ed8aa4a, 0x5b9cca4f, 0x682e6ff3,
-  0x748f82ee, 0x78a5636f, 0x84c87814, 0x8cc70208,
-  0x90befffa, 0xa4506ceb, 0xbef9a3f7, 0xc67178f2,
-];
-
-function rotateRight(value: number, amount: number) {
-  return (value >>> amount) | (value << (32 - amount));
-}
-
-export function sha256Bytes(input: Uint8Array): Uint8Array {
-  const paddedLength = input.length + 1 + ((64 - ((input.length + 1 + 8) % 64)) % 64) + 8;
-  const message = new Uint8Array(paddedLength);
-  message.set(input);
-  message[input.length] = 0x80;
-
-  const view = new DataView(message.buffer);
-  const bitLength = input.length * 8;
-  view.setUint32(message.length - 8, Math.floor(bitLength / 0x100000000), false);
-  view.setUint32(message.length - 4, bitLength >>> 0, false);
-
-  let h0 = 0x6a09e667;
-  let h1 = 0xbb67ae85;
-  let h2 = 0x3c6ef372;
-  let h3 = 0xa54ff53a;
-  let h4 = 0x510e527f;
-  let h5 = 0x9b05688c;
-  let h6 = 0x1f83d9ab;
-  let h7 = 0x5be0cd19;
-  const words = new Uint32Array(64);
-
-  for (let chunk = 0; chunk < message.length; chunk += 64) {
-    for (let index = 0; index < 16; index++) {
-      words[index] = view.getUint32(chunk + index * 4, false);
-    }
-
-    for (let index = 16; index < 64; index++) {
-      const s0 = rotateRight(words[index - 15], 7) ^ rotateRight(words[index - 15], 18) ^ (words[index - 15] >>> 3);
-      const s1 = rotateRight(words[index - 2], 17) ^ rotateRight(words[index - 2], 19) ^ (words[index - 2] >>> 10);
-      words[index] = (words[index - 16] + s0 + words[index - 7] + s1) >>> 0;
-    }
-
-    let a = h0;
-    let b = h1;
-    let c = h2;
-    let d = h3;
-    let e = h4;
-    let f = h5;
-    let g = h6;
-    let h = h7;
-
-    for (let index = 0; index < 64; index++) {
-      const s1 = rotateRight(e, 6) ^ rotateRight(e, 11) ^ rotateRight(e, 25);
-      const ch = (e & f) ^ (~e & g);
-      const temp1 = (h + s1 + ch + SHA_256_ROUND_CONSTANTS[index] + words[index]) >>> 0;
-      const s0 = rotateRight(a, 2) ^ rotateRight(a, 13) ^ rotateRight(a, 22);
-      const maj = (a & b) ^ (a & c) ^ (b & c);
-      const temp2 = (s0 + maj) >>> 0;
-
-      h = g;
-      g = f;
-      f = e;
-      e = (d + temp1) >>> 0;
-      d = c;
-      c = b;
-      b = a;
-      a = (temp1 + temp2) >>> 0;
-    }
-
-    h0 = (h0 + a) >>> 0;
-    h1 = (h1 + b) >>> 0;
-    h2 = (h2 + c) >>> 0;
-    h3 = (h3 + d) >>> 0;
-    h4 = (h4 + e) >>> 0;
-    h5 = (h5 + f) >>> 0;
-    h6 = (h6 + g) >>> 0;
-    h7 = (h7 + h) >>> 0;
-  }
-
-  const digest = new Uint8Array(32);
-  const digestView = new DataView(digest.buffer);
-  [h0, h1, h2, h3, h4, h5, h6, h7].forEach((value, index) => {
-    digestView.setUint32(index * 4, value, false);
-  });
-  return digest;
-}
-
-export function createFallbackPkceChallenge(verifier: string) {
-  return base64UrlEncode(sha256Bytes(new TextEncoder().encode(verifier)));
-}
-
-async function createPkceChallenge(verifier: string) {
-  const browserCrypto = globalThis.crypto;
-  if (browserCrypto?.subtle) {
-    const digest = await browserCrypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier));
-    return base64UrlEncode(new Uint8Array(digest));
-  }
-  return createFallbackPkceChallenge(verifier);
-}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
@@ -324,6 +223,24 @@ function compactJson(value: unknown) {
   } catch {
     return String(value).slice(0, 900);
   }
+}
+
+function parseSavedPkceFlow(value: string): PkceState | null {
+  if (!value) return null;
+  try {
+    const parsed = JSON.parse(value) as Partial<PkceState>;
+    if (
+      typeof parsed.verifier === 'string'
+      && typeof parsed.challenge === 'string'
+      && typeof parsed.state === 'string'
+      && typeof parsed.authorizeUrl === 'string'
+    ) {
+      return parsed as PkceState;
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
 
 function hasApiErrorShape(value: unknown) {
@@ -346,6 +263,7 @@ export function App() {
   const [documentTitle, setDocumentTitle] = useState('MVP demo document');
   const [liveResults, setLiveResults] = useState<Record<string, LiveResult>>({});
   const [pkce, setPkce] = useState<PkceState | null>(null);
+  const [pkceFlow, setPkceFlow] = useState<ShipAuthorizationCodeFlow | null>(null);
   const [pkceError, setPkceError] = useState<string | null>(null);
   const [oauthCallback, setOauthCallback] = useState(getOAuthCallbackParams);
   const [tokenExchangeResult, setTokenExchangeResult] = useState<LiveResult | null>(null);
@@ -388,6 +306,13 @@ export function App() {
     return joinUrl(shipAppUrl, path);
   }
 
+  function makeShipClient(token = accessToken) {
+    return new ShipClient({
+      baseUrl: getSdkBaseUrl(shipApiBaseUrl),
+      token,
+    });
+  }
+
   async function copyText(label: string, value: string) {
     if (!value) return;
     await navigator.clipboard?.writeText(value);
@@ -399,29 +324,35 @@ export function App() {
     try {
       setPkceError(null);
       setTokenExchangeResult(null);
-      const verifierBytes = new Uint8Array(32);
-      const browserCrypto = globalThis.crypto;
-      if (!browserCrypto?.getRandomValues) {
-        throw new Error('Browser crypto.getRandomValues is required to generate a PKCE verifier.');
-      }
-      browserCrypto.getRandomValues(verifierBytes);
-      const verifier = base64UrlEncode(verifierBytes);
-      const challenge = await createPkceChallenge(verifier);
-      const state = `mvp-demo-${Date.now()}`;
-      const authorizeUrl = new URL(makeShipUrl('/oauth/authorize'));
-      authorizeUrl.searchParams.set('response_type', 'code');
-      authorizeUrl.searchParams.set('client_id', clientId || 'ship_oac_replace_me');
-      authorizeUrl.searchParams.set('redirect_uri', redirectUri);
-      authorizeUrl.searchParams.set('scope', requestedScopes);
-      authorizeUrl.searchParams.set('code_challenge', challenge);
-      authorizeUrl.searchParams.set('code_challenge_method', 'S256');
-      authorizeUrl.searchParams.set('state', state);
-      persistField(PKCE_VERIFIER_KEY, verifier);
-      persistField(PKCE_STATE_KEY, state);
+      const flow = await ShipClient.authorizationCodeFlow({
+        baseUrl: getSdkBaseUrl(shipApiBaseUrl),
+        clientId: clientId || 'ship_oac_replace_me',
+        redirectUri,
+        scope: requestedScopes.trim().split(/\s+/).filter(Boolean),
+        state: `mvp-demo-${Date.now()}`,
+        tokenStore: getBrowserTokenStore(),
+      });
+      const authorizeUrl = new URL(flow.authorizationUrl);
+      const shipAuthorizeUrl = new URL(makeShipUrl('/oauth/authorize'));
+      shipAuthorizeUrl.search = authorizeUrl.search;
+      persistField(PKCE_FLOW_KEY, JSON.stringify({
+        verifier: flow.codeVerifier,
+        challenge: flow.codeChallenge,
+        state: flow.state,
+        authorizeUrl: shipAuthorizeUrl.toString(),
+      }));
+      persistField(PKCE_STATE_KEY, flow.state);
       persistField(REDIRECT_URI_KEY, redirectUri);
-      setPkce({ verifier, challenge, state, authorizeUrl: authorizeUrl.toString() });
+      setPkceFlow(flow);
+      setPkce({
+        verifier: flow.codeVerifier,
+        challenge: flow.codeChallenge,
+        state: flow.state,
+        authorizeUrl: shipAuthorizeUrl.toString(),
+      });
     } catch (error) {
       setPkce(null);
+      setPkceFlow(null);
       setPkceError(error instanceof Error ? error.message : 'Failed to generate PKCE verifier and challenge.');
     }
   }
@@ -430,11 +361,13 @@ export function App() {
     setTokenExchangeResult({
       ok: false,
       title: 'Exchanging code...',
-      detail: 'Calling /oauth/token with the saved PKCE verifier.',
+      detail: 'Calling ShipClient.authorizationCodeFlow().exchange() with the saved PKCE verifier.',
     });
 
     const code = oauthCallback.code;
-    const verifier = pkce?.verifier || getStoredValue(PKCE_VERIFIER_KEY, '');
+    const savedFlow = getStoredValue(PKCE_FLOW_KEY, '');
+    const savedPkce = parseSavedPkceFlow(savedFlow);
+    const verifier = pkce?.verifier || savedPkce?.verifier || '';
     const expectedState = getStoredValue(PKCE_STATE_KEY, '');
 
     if (!code || !clientId || !redirectUri || !verifier) {
@@ -455,43 +388,33 @@ export function App() {
       return;
     }
 
-    const body = new URLSearchParams({
-      grant_type: 'authorization_code',
-      code,
-      redirect_uri: redirectUri,
-      client_id: clientId,
-      code_verifier: verifier,
-    });
-
     try {
-      const response = await fetch(makeApiUrl('/oauth/token'), {
-        method: 'POST',
-        headers: {
-          Accept: 'application/json',
-          'Content-Type': 'application/x-www-form-urlencoded',
-        },
-        body,
+      const flow = pkceFlow ?? await ShipClient.authorizationCodeFlow({
+        baseUrl: getSdkBaseUrl(shipApiBaseUrl),
+        clientId,
+        redirectUri,
+        scope: requestedScopes.trim().split(/\s+/).filter(Boolean),
+        state: expectedState || oauthCallback.state,
+        codeVerifier: verifier,
+        tokenStore: getBrowserTokenStore(),
       });
-      const payload = await response.json();
-      const token = isRecord(payload) && typeof payload.access_token === 'string' ? payload.access_token : '';
-
-      if (response.ok && token) {
-        setAccessToken(token);
-        persistField(ACCESS_TOKEN_KEY, token);
-      }
+      const client = await flow.exchange(code);
+      const token = await readStoredAccessToken();
+      const me = await client.me();
+      setAccessToken(token);
+      persistField(ACCESS_TOKEN_KEY, token);
 
       setTokenExchangeResult({
-        ok: response.ok && Boolean(token),
-        status: response.status,
-        title: response.ok && token ? 'Access token captured' : 'Token exchange failed',
-        detail: response.ok && token ? 'Bearer token was saved into the live-check configuration.' : 'Expected /oauth/token to return an access_token.',
-        body: compactJson(payload),
+        ok: Boolean(token),
+        title: 'Access token captured by SDK',
+        detail: 'The browser SDK saved the token set and used ShipClient.me() with the returned bearer token.',
+        body: compactJson(me),
       });
     } catch (error) {
       setTokenExchangeResult({
         ok: false,
-        title: 'Token exchange request failed',
-        detail: error instanceof Error ? error.message : 'Unknown token exchange failure',
+        title: 'SDK token exchange failed',
+        detail: error instanceof Error ? error.message : 'Unknown SDK token exchange failure',
       });
     }
   }
@@ -529,13 +452,17 @@ export function App() {
       if (kind === 'openapi') {
         response = await fetch(makeApiUrl('/api/v1/openapi.json'), { headers: { Accept: 'application/json' } });
       } else if (kind === 'me') {
-        response = await fetch(makeApiUrl('/api/v1/me'), { headers });
+        const body = await makeShipClient().me();
+        setLiveResults((current) => ({ ...current, [kind]: evaluateSdkResult(kind, body) }));
+        return;
       } else if (kind === 'documents-create') {
-        response = await fetch(makeApiUrl('/api/v1/documents'), {
-          method: 'POST',
-          headers: { ...headers, 'Content-Type': 'application/json' },
-          body: JSON.stringify({ title: documentTitle }),
-        });
+        const body = await makeShipClient().documents.create({ title: documentTitle });
+        setLiveResults((current) => ({ ...current, [kind]: evaluateSdkResult(kind, body) }));
+        return;
+      } else if (kind === 'documents-list') {
+        const body = await makeShipClient().documents.list();
+        setLiveResults((current) => ({ ...current, [kind]: evaluateSdkResult(kind, body) }));
+        return;
       } else {
         response = await fetch(makeApiUrl('/api/v1/documents'), { headers });
       }
@@ -612,6 +539,37 @@ export function App() {
       status: response.status,
       title: ok ? 'Authenticated user returned' : 'SDK/me check needs attention',
       detail: ok ? 'The server returned an authenticated JSON payload suitable for ShipClient.me().' : 'Expected /api/v1/me to return the typed authenticated user.',
+      body: compactJson(body),
+    };
+  }
+
+  function evaluateSdkResult(kind: LiveCheckKind, body: unknown): LiveResult {
+    if (kind === 'documents-list') {
+      const data = isRecord(body) ? body.data : undefined;
+      const ok = Array.isArray(data) && isRecord(body) && 'next_cursor' in body;
+      return {
+        ok,
+        title: ok ? 'SDK document list verified' : 'SDK document list needs attention',
+        detail: ok ? 'ShipClient.documents.list() returned { data, next_cursor }.' : 'Expected the SDK document client to return a cursor-paginated list response.',
+        body: compactJson(body),
+      };
+    }
+
+    if (kind === 'documents-create') {
+      const ok = isRecord(body) && typeof body.id === 'string';
+      return {
+        ok,
+        title: ok ? 'SDK document create verified' : 'SDK document create needs attention',
+        detail: ok ? 'ShipClient.documents.create() created a document through the public API.' : 'Expected the SDK document client to return the created document.',
+        body: compactJson(body),
+      };
+    }
+
+    const ok = isRecord(body);
+    return {
+      ok,
+      title: ok ? 'SDK authenticated user returned' : 'SDK/me check needs attention',
+      detail: ok ? 'ShipClient.me() returned the typed authenticated user.' : 'Expected ShipClient.me() to return an authenticated user payload.',
       body: compactJson(body),
     };
   }
