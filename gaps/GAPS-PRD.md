@@ -428,11 +428,11 @@ The current work has a credible MVP platform foundation: OAuth app registration,
 
 **Needed:** Replace planning estimates with actual CI/cloud invoice values when production billing data exists.
 
-### 39. Per-epic final writeups are complete
+### 39. Per-epic final writeups still need TTFE CI proof
 
 **PRD expectation:** Per-epic write-up: before -> fix -> after -> proof. Epic 6 proof is TTFE CI passing; Epic 7 proof is agent audit rows.
 
-**Current evidence:** `docs/plugforge-final-epic-writeup.md` now packages Epics 1-7 with before, fix, after, and proof sections. Epic 6 documents the `verify:ttfe` CI proof contract and retained artifact paths, but `.gitlab-ci.yml` keeps `VERIFY_TTFE_ENABLED` defaulted to `false`, so normal MR/default-branch pipelines do not currently produce the retained TTFE artifacts. Epic 7 links the FleetGraph OAuth/public API audit-row proof and flag-matrix CI job.
+**Current evidence:** `docs/plugforge-final-epic-writeup.md` now packages Epics 1-7 with before, fix, after, and proof sections. Epic 6 documents the `verify:ttfe` CI proof contract and retained artifact paths, but `.gitlab-ci.yml` keeps `VERIFY_TTFE_ENABLED` defaulted to `false`, so normal MR/default-branch pipelines do not currently produce the retained TTFE artifacts required to close this gap. Epic 7 links the FleetGraph OAuth/public API audit-row proof and flag-matrix CI job.
 
 **Gap:** Qualified open for Epic 6 CI proof. The final narrative artifact exists, but PRD 39 is not fully closed until TTFE is enabled for a current CI run or the writeup links to a current retained passing TTFE artifact.
 

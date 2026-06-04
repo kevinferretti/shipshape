@@ -4,6 +4,10 @@ This document packages the Plugforge final PRD evidence in the requested
 per-epic format: before, fix, after, and proof. It links to current repository
 artifacts rather than restating the full evidence ledger.
 
+Status: the per-epic narrative is packaged here, but Epic 6 remains an open
+proof item until a current passing `verify:ttfe` CI run or retained TTFE
+artifact is produced and linked.
+
 Primary references:
 
 - PRD: [reqs/PRD.md](../reqs/PRD.md)
