@@ -54,6 +54,7 @@
     "audit:platform:viewer": "pnpm --filter @ship/audit-viewer dev",
     "audit:platform:worker": "pnpm --filter @ship/audit-schema build && pnpm --filter @ship/audit-worker worker",
     "plugforge:openapi": "pnpm --filter @ship/api plugforge:openapi",
+    "plugforge:openapi:check": "pnpm plugforge:openapi && git diff --exit-code docs/openapi.json",
     "plugforge:grader-app": "pnpm --filter @ship/api plugforge:grader-app",
     "sdk:external-smoke": "node scripts/sdk-external-smoke.mjs",
     "sdk:footprint": "node scripts/sdk-footprint.mjs",
