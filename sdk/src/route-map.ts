@@ -146,7 +146,7 @@ export const SDK_PUBLIC_ROUTE_METHODS = [
     sdkMethod: 'ShipClient.issues.update',
     request: {
       params: ['id'],
-      body: ['assignee_id', 'belongs_to', 'content', 'estimate', 'priority', 'state', 'title'],
+      body: ['assignee_id', 'belongs_to', 'content', 'estimate', 'expected_updated_at', 'priority', 'state', 'title'],
     },
     response: {
       status: 200,

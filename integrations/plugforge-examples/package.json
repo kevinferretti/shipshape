@@ -1,0 +1,33 @@
+{
+  "name": "@ship/plugforge-examples",
+  "version": "0.0.0",
+  "description": "Runnable Slack and GitHub Plugforge integration examples",
+  "type": "module",
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "plugforge-examples": "./dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "README.md"
+  ],
+  "scripts": {
+    "build": "pnpm --filter @ship/sdk build && tsc",
+    "clean": "rm -rf dist",
+    "slack:install-url": "node dist/cli.js slack install-url",
+    "slack:exchange-code": "node dist/cli.js slack exchange-code",
+    "slack:listen": "node dist/cli.js slack listen",
+    "github:listen": "node dist/cli.js github listen",
+    "type-check": "pnpm --filter @ship/sdk build && tsc --noEmit",
+    "test": "pnpm --filter @ship/sdk build && vitest run --config vitest.config.ts"
+  },
+  "dependencies": {
+    "@ship/sdk": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "^22.19.3",
+    "typescript": "^5.7.2",
+    "vitest": "^4.0.16"
+  }
+}

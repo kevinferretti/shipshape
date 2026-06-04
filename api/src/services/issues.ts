@@ -128,6 +128,7 @@ export type UpdatePublicIssueInput = {
   issueId: string;
   actorUserId: string;
   automatedBy?: string | null;
+  expectedUpdatedAt?: string;
   title?: string;
   state?: PublicIssueState;
   priority?: PublicIssuePriority;
@@ -459,6 +460,18 @@ async function updatePublicIssue(input: UpdatePublicIssueInput): Promise<PublicI
     }
 
     const row = existing.rows[0];
+    if (input.expectedUpdatedAt !== undefined && toIso(row.updated_at) !== input.expectedUpdatedAt) {
+      throw new IssueServiceError(
+        409,
+        'STALE_ISSUE_UPDATE',
+        'Issue was updated after it was read; fetch the latest issue before updating',
+        {
+          expected_updated_at: input.expectedUpdatedAt,
+          actual_updated_at: toIso(row.updated_at),
+        }
+      );
+    }
+
     const currentProps = row.properties || {};
     const isClosingIssue = input.state === 'done' || input.state === 'cancelled';
     const wasNotClosed = currentProps.state !== 'done' && currentProps.state !== 'cancelled';
