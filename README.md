@@ -150,6 +150,12 @@ Ship exposes an OAuth-only public API under `/api/v1`. The static public OpenAPI
 copy is committed at [docs/openapi.json](docs/openapi.json), and the live
 document is served from `/api/v1/openapi.json`.
 
+Regenerate the committed public contract with `pnpm plugforge:openapi`. The
+deterministic CI drift gate is `pnpm plugforge:openapi:check`, which regenerates
+[docs/openapi.json](docs/openapi.json) from public route metadata and fails when
+Git reports a diff. `pnpm --filter @ship/api test` keeps the generated document
+covered by the OpenAPI 3.1 validation and route/SDK parity tests.
+
 OAuth apps use explicit [confidential or public client policy](docs/oauth-client-types.md).
 Use confidential clients for server-side web apps that can keep a client secret,
 and public clients for CLI/device clients that cannot.
