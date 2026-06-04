@@ -40,3 +40,51 @@ export const SUPPORTED_WEBHOOK_EVENT_TYPES = [
 ] as const;
 
 export type WebhookEventType = typeof SUPPORTED_WEBHOOK_EVENT_TYPES[number];
+
+export const PUBLIC_SCOPE_DEFINITIONS = [
+  {
+    name: 'documents:read',
+    resource: 'documents',
+    action: 'read',
+    description: 'Read workspace-visible public document resources.',
+  },
+  {
+    name: 'documents:write',
+    resource: 'documents',
+    action: 'write',
+    description: 'Create and update public document resources.',
+  },
+  {
+    name: 'issues:read',
+    resource: 'issues',
+    action: 'read',
+    description: 'Read public issue resources.',
+  },
+  {
+    name: 'issues:write',
+    resource: 'issues',
+    action: 'write',
+    description: 'Create and update public issue resources.',
+  },
+  {
+    name: 'sprints:read',
+    resource: 'sprints',
+    action: 'read',
+    description: 'Read public sprint resources.',
+  },
+  {
+    name: 'sprints:write',
+    resource: 'sprints',
+    action: 'write',
+    description: 'Create and update public sprint resources.',
+  },
+  {
+    name: 'webhooks:manage',
+    resource: 'webhooks',
+    action: 'manage',
+    description: 'Manage public webhook subscriptions.',
+  },
+] as const;
+
+export type PublicScopeDefinition = typeof PUBLIC_SCOPE_DEFINITIONS[number];
+export type PublicScope = PublicScopeDefinition['name'];

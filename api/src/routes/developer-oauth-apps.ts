@@ -52,6 +52,29 @@ router.use(authMiddleware);
 router.use(rejectApiTokenAuth);
 router.use(workspaceAdminMiddleware);
 
+// GET /api/developer/oauth-apps/scopes - List public OAuth scopes exposed to developer portal
+router.get('/scopes', async (req: Request, res: Response): Promise<void> => {
+  try {
+    assertAuthContext(req);
+
+    res.json({
+      success: true,
+      data: {
+        scopes: scopeRegistry.list(),
+      },
+    });
+  } catch (error) {
+    console.error('List developer OAuth scopes error:', error);
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
+      success: false,
+      error: {
+        code: ERROR_CODES.INTERNAL_ERROR,
+        message: 'Failed to list public OAuth scopes',
+      },
+    });
+  }
+});
+
 // GET /api/developer/oauth-apps/audit-logs - Query public API call history for this workspace
 router.get('/audit-logs', async (req: Request, res: Response): Promise<void> => {
   const parseResult = listPublicApiAuditLogsSchema.safeParse(req.query);

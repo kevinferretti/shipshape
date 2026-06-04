@@ -4,7 +4,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import request from 'supertest';
 import { createApp } from '../app.js';
 import { pool } from '../db/client.js';
-import { REQUIRED_EVENT_TYPES } from '../platform/events/EventRegistry.js';
+import { eventRegistry, REQUIRED_EVENT_TYPES } from '../platform/events/EventRegistry.js';
 import { hashOAuthClientSecret } from '../services/oauth-apps.js';
 import { DocumentService } from '../services/documents.js';
 
@@ -160,6 +160,21 @@ describe('Developer webhooks API', () => {
     expect(response.status).toBe(201);
     expect(response.body.success).toBe(true);
     expect(response.body.data.subscription.event_types).toEqual([...REQUIRED_EVENT_TYPES]);
+  });
+
+  it('lists registry-backed webhook event types for the developer portal', async () => {
+    const response = await request(app)
+      .get('/api/developer/webhooks/event-types')
+      .set('Cookie', adminSessionCookie);
+
+    expect(response.status).toBe(200);
+    expect(response.body.success).toBe(true);
+    expect(response.body.data.event_types).toEqual(
+      eventRegistry.list().map((event) => ({
+        type: event.type,
+        schema_version: event.schemaVersion,
+      }))
+    );
   });
 
   it('rejects OAuth apps that did not request webhooks:manage', async () => {
