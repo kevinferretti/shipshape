@@ -54,9 +54,17 @@ try {
 
   const bundleEvidence = await collectBundleEvidence();
   await writeJson(bundleOutputPath, bundleEvidence);
-  addCheck('bundle_size', bundleEvidence.assets.length > 0, {
+  const bundleFetchesOk = bundleEvidence.index_ok
+    && bundleEvidence.assets.length > 0
+    && bundleEvidence.assets.every((asset) => asset.ok);
+  addCheck('bundle_size', bundleFetchesOk, {
     artifact_path: relativePath(bundleOutputPath),
     asset_count: bundleEvidence.assets.length,
+    index_status: bundleEvidence.index_status,
+    failed_assets: bundleEvidence.assets.filter((asset) => !asset.ok).map((asset) => ({
+      path: asset.path,
+      status: asset.status,
+    })),
     total_gzip_bytes: bundleEvidence.total_gzip_bytes,
   });
 
@@ -328,6 +336,7 @@ async function collectBundleEvidence() {
     const asset = await timedText(url);
     assets.push({
       path: new URL(url).pathname,
+      ok: asset.ok,
       status: asset.status,
       bytes: Buffer.byteLength(asset.body),
       gzip_bytes: gzipSync(asset.body).byteLength,
@@ -338,6 +347,7 @@ async function collectBundleEvidence() {
   return {
     recorded_at: new Date().toISOString(),
     ship_url: shipUrl,
+    index_ok: index.ok,
     index_status: index.status,
     assets,
     total_bytes: assets.reduce((sum, asset) => sum + asset.bytes, 0),

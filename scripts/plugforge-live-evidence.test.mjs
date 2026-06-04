@@ -37,6 +37,36 @@ test('collects public deployment evidence without secrets', async (t) => {
   }
 });
 
+test('rejects bundle evidence when referenced assets fail', async (t) => {
+  const server = await startMockShip(t, { brokenAssets: true });
+  if (!server) {
+    return;
+  }
+  const tempDir = await mkdtemp(join(tmpdir(), 'ship-live-evidence-'));
+
+  try {
+    const result = await runEvidence({
+      SHIP_URL: server.url,
+      SHIP_EXPECTED_COMMIT: 'test-sha',
+      SHIP_EVIDENCE_OUTPUT_DIR: tempDir,
+    }, ['--public-only']);
+
+    assert.notEqual(result.code, 0);
+
+    const evidence = JSON.parse(await readFile(join(tempDir, 'plugforge-live-evidence.json'), 'utf8'));
+    const bundleCheck = evidence.checks.find((check) => check.name === 'bundle_size');
+    assert.equal(bundleCheck?.result, 'fail');
+    assert.deepEqual(bundleCheck?.details.failed_assets, [{ path: '/assets/index.js', status: 404 }]);
+
+    const bundle = JSON.parse(await readFile(join(tempDir, 'plugforge-live-bundle.json'), 'utf8'));
+    assert.equal(bundle.index_ok, true);
+    assert.equal(bundle.assets.find((asset) => asset.path === '/assets/index.js')?.ok, false);
+  } finally {
+    server.close();
+    await rm(tempDir, { recursive: true, force: true });
+  }
+});
+
 test('rejects grader summaries that contain raw client secrets', async (t) => {
   const server = await startMockShip(t);
   if (!server) {
@@ -169,7 +199,7 @@ test('rejects stale regression artifact commits', async (t) => {
   }
 });
 
-async function startMockShip(t) {
+async function startMockShip(t, options = {}) {
   const server = createServer((req, res) => {
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
 
@@ -198,6 +228,10 @@ async function startMockShip(t) {
     }
 
     if (url.pathname === '/assets/index.js') {
+      if (options.brokenAssets) {
+        sendJson(res, 404, { code: 'NOT_FOUND' });
+        return;
+      }
       res.writeHead(200, { 'content-type': 'application/javascript' });
       res.end('console.log("ship");');
       return;

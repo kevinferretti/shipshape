@@ -1062,10 +1062,10 @@ smoke:plugforge_live_evidence:
     - test -n "$SHIP_GRADER_OAUTH_CLIENT_ID"
     - test -n "$SHIP_GRADER_OAUTH_REDIRECT_URI"
     - test -n "$SHIP_GRADER_OAUTH_WORKSPACE_ID"
+    - test "$SHIP_GRADER_OAUTH_FLOW_EVIDENCE" = "authorization-code-pkce"
     - >
       SHIP_URL="$OVH_APP_URL"
       SHIP_EXPECTED_COMMIT="$CI_COMMIT_SHA"
-      SHIP_GRADER_OAUTH_FLOW_EVIDENCE=authorization-code-pkce
       SHIP_QUERY_COUNT_EVIDENCE_PATH="audit/artifacts/baseline/latest-database.json"
       SHIP_AUDIT_TEST_EVIDENCE_PATH="audit/artifacts/baseline/latest-tests.json"
       SHIP_TTFE_PUBLIC_EVIDENCE_PATH="artifacts/ttfe-drill.json"
