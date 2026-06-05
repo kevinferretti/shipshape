@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { compileErrors, validate, type ValidationResult } from '@readme/openapi-parser';
 import { z } from 'zod';
 import { createApp } from '../../app.js';
 import { generatePublicOpenApiDocument } from '../../platform/openapi/generatePublicOpenApi.js';
@@ -9,32 +10,46 @@ import {
 } from '../../platform/openapi/publicRoute.js';
 import { swaggerSpec } from '../../swagger.js';
 
-const OpenApi31DocumentSchema = z.object({
-  openapi: z.literal('3.1.0'),
-  info: z.object({
-    title: z.string(),
-    version: z.string(),
-  }),
-  servers: z.array(z.object({ url: z.string() })).min(1),
-  paths: z.record(z.record(z.object({
-    operationId: z.string(),
-    responses: z.record(z.object({ description: z.string() })),
-  }).passthrough())),
-  components: z.object({
-    schemas: z.record(z.unknown()).optional(),
-    securitySchemes: z.record(z.unknown()).optional(),
-  }).optional(),
-}).passthrough();
-
 describe('public v1 OpenAPI', () => {
-  it('generates an OpenAPI 3.1 document in-process', () => {
+  it('generates an OpenAPI 3.1 document in-process', async () => {
     const document = generatePublicOpenApiDocument(publicRouteRegistry.list());
+    const validation = await validateOpenApiDocument(document);
 
-    expect(() => OpenApi31DocumentSchema.parse(document)).not.toThrow();
+    expectValidOpenApiDocument(validation);
     expect(document.openapi).toBe('3.1.0');
     expect(document.paths?.['/openapi.json']?.get?.operationId).toBe('get_public_openapi');
     expect(document.paths?.['/openapi.json']?.get?.security).toEqual([]);
     expect(document.paths?.['/me']?.get?.security).toEqual([{ bearerAuth: [] }]);
+  });
+
+  it('rejects malformed OpenAPI 3.1 documents with a schema validator', async () => {
+    const malformedDocument = {
+      openapi: '3.1.0',
+      info: {
+        title: 'Ship Public API',
+        version: '1.0.0',
+      },
+      servers: [{ url: '/api/v1' }],
+      paths: {
+        '/documents': {
+          get: {
+            operationId: 'list_documents',
+            responses: {
+              success: {
+                description: 'Invalid response key that loose top-level shape checks allow.',
+              },
+            },
+          },
+        },
+      },
+    };
+
+    const validation = await validateOpenApiDocument(malformedDocument);
+
+    expect(validation.valid).toBe(false);
+    if (!validation.valid) {
+      expect(compileErrors(validation)).toContain('responses');
+    }
   });
 
   it('generates paths from public route metadata without drift', () => {
@@ -167,3 +182,16 @@ describe('public v1 OpenAPI', () => {
     expect(swaggerSpec.openapi).toBe('3.0.0');
   });
 });
+
+type OpenApiParserInput = Parameters<typeof validate>[0];
+
+async function validateOpenApiDocument(document: unknown): Promise<ValidationResult> {
+  return validate(document as OpenApiParserInput);
+}
+
+function expectValidOpenApiDocument(validation: ValidationResult): void {
+  const validationErrors = validation.valid ? undefined : compileErrors(validation);
+
+  expect(validation.valid, validationErrors).toBe(true);
+  expect(validation.specification).toBe('OpenAPI');
+}
