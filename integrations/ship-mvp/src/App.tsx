@@ -1072,7 +1072,7 @@ export function App() {
                 <div className="mt-4 grid gap-4">
                   <Field label="Client ID" value={clientId} onChange={(value) => { setClientId(value); persistField(CLIENT_ID_KEY, value); }} placeholder="ship_oac_..." />
                   <Field label="Redirect URI" value={redirectUri} onChange={(value) => { setRedirectUri(value); persistField(REDIRECT_URI_KEY, value); }} />
-                  <Field label="Scopes" value={requestedScopes} onChange={setRequestedScopes} />
+                  <Field label="Scopes" value={requestedScopes} onChange={setRequestedScopes} multiline />
                 </div>
                 <div className="mt-5 flex flex-wrap gap-2">
                   <button type="button" onClick={useThisPageAsRedirectUri} className="rounded-md border border-[#dbe3ec] bg-white px-4 py-2 text-sm font-extrabold text-[#172033]">
@@ -1320,21 +1320,33 @@ function Field({
   value,
   onChange,
   placeholder,
+  multiline = false,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  multiline?: boolean;
 }) {
   return (
     <label className="grid min-w-0 gap-1.5">
       <span className="text-xs font-extrabold uppercase tracking-[0.12em] text-[#687386]">{label}</span>
-      <input
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        placeholder={placeholder}
-        className="min-h-11 min-w-0 w-full rounded-md border border-[#dbe3ec] bg-[#fafbfc] px-3 text-sm font-semibold text-[#172033] outline-none transition focus:border-[#4353ff]"
-      />
+      {multiline ? (
+        <textarea
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          rows={2}
+          className="min-h-16 min-w-0 w-full resize-y rounded-md border border-[#dbe3ec] bg-[#fafbfc] px-3 py-2 text-sm font-semibold leading-6 text-[#172033] outline-none transition focus:border-[#4353ff]"
+        />
+      ) : (
+        <input
+          value={value}
+          onChange={(event) => onChange(event.target.value)}
+          placeholder={placeholder}
+          className="min-h-11 min-w-0 w-full rounded-md border border-[#dbe3ec] bg-[#fafbfc] px-3 text-sm font-semibold text-[#172033] outline-none transition focus:border-[#4353ff]"
+        />
+      )}
     </label>
   );
 }
