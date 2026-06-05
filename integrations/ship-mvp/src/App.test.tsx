@@ -4,9 +4,10 @@ import {
   App,
   mvpRequirements,
   postMvpProofItems,
+  prdProofAreas,
 } from './App';
 
-describe('Ship MVP app', () => {
+describe('Ship PRD proof app', () => {
   afterEach(() => {
     cleanup();
     vi.restoreAllMocks();
@@ -14,12 +15,23 @@ describe('Ship MVP app', () => {
     window.history.replaceState({}, '', '/');
   });
 
-  it('renders the PRD MVP hard gates without TTFE as a hard gate', () => {
+  it('renders the full PRD proof areas and keeps MVP gates as baseline context', () => {
     render(<App />);
 
-    expect(screen.getByRole('heading', { name: 'Hard gates' })).toBeInTheDocument();
-    expect(screen.getByText('10 hard gates')).toBeInTheDocument();
-    expect(screen.getByRole('heading', { name: 'TTFE is the signature challenge, not the MVP gate.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'PRD proof areas' })).toBeInTheDocument();
+    expect(screen.getByText('6 proof areas')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'The original hard gates are the foundation, not the story.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Time to first event' })).toBeInTheDocument();
+
+    expect(prdProofAreas).toHaveLength(6);
+    expect(prdProofAreas.map((area) => area.eyebrow)).toEqual([
+      'Contract layer',
+      'OAuth for terminals',
+      'Event delivery',
+      'Developer experience',
+      'Production guardrails',
+      'Architecture payoff',
+    ]);
 
     expect(mvpRequirements).toHaveLength(10);
     expect(mvpRequirements.map((requirement) => requirement.title)).toEqual([
@@ -37,8 +49,9 @@ describe('Ship MVP app', () => {
     expect(mvpRequirements.some((requirement) => /ttfe|time-to-first-event/i.test(requirement.title))).toBe(false);
   });
 
-  it('keeps TTFE in the post-MVP proof section', () => {
-    expect(postMvpProofItems.some((item) => /ttfe|verified webhook/i.test(item))).toBe(true);
+  it('keeps TTFE in the final drill stages instead of the MVP gate list', () => {
+    expect(postMvpProofItems.some((item) => /signed|idempotency|device/i.test(item))).toBe(true);
+    expect(prdProofAreas.some((area) => /webhook|device|sdk|audit/i.test(area.summary))).toBe(true);
   });
 
   it('shows the OAuth callback capture when redirected back with an authorization code', () => {
@@ -66,7 +79,7 @@ describe('Ship MVP app', () => {
     expect(authorizeUrl.pathname).toBe('/oauth/authorize');
     expect(authorizeUrl.searchParams.get('client_id')).toBe('ship_oac_browser_demo');
     expect(authorizeUrl.searchParams.get('code_challenge_method')).toBe('S256');
-    expect(authorizeUrl.searchParams.get('scope')).toBe('documents:read documents:write');
+    expect(authorizeUrl.searchParams.get('scope')).toBe('documents:read documents:write issues:read sprints:read webhooks:manage');
   });
 
   it('exchanges an OAuth callback through the browser SDK and stores the token set', async () => {

@@ -2,7 +2,7 @@
   "name": "@ship/ship-mvp",
   "version": "0.0.0",
   "private": true,
-  "description": "Short-lived standalone Ship MVP OAuth demo app",
+  "description": "Short-lived standalone Ship PRD platform demo app",
   "type": "module",
   "scripts": {
     "mvp:dev": "pnpm --filter @ship/sdk build && vite --host 0.0.0.0 --port 5174",

@@ -14,7 +14,22 @@ type RequirementId =
   | 'regression-suite'
   | 'deployment-proof';
 
+type ProofAreaId =
+  | 'public-contract'
+  | 'device-cli'
+  | 'webhooks'
+  | 'sdk-integrations'
+  | 'observability'
+  | 'agent-citizen';
+
 type LiveCheckKind =
+  | 'platform-spec'
+  | 'rate-limit-headers'
+  | 'device-code'
+  | 'issues-list'
+  | 'sprints-list'
+  | 'webhooks-list'
+  | 'webhook-deliveries'
   | 'openapi'
   | 'me'
   | 'documents-list'
@@ -30,6 +45,17 @@ type MvpRequirement = {
   demo: string[];
   liveChecks?: LiveCheckKind[];
   scope?: string;
+};
+
+type PrdProofArea = {
+  id: ProofAreaId;
+  eyebrow: string;
+  title: string;
+  summary: string;
+  additions: string[];
+  proof: string;
+  liveChecks: LiveCheckKind[];
+  commands: string[];
 };
 
 type LiveResult = {
@@ -137,15 +163,146 @@ export const mvpRequirements: MvpRequirement[] = [
 ];
 
 export const postMvpProofItems = [
-  'TTFE drill from clean install to verified webhook',
-  'Device Authorization Grant CLI login',
-  'Webhook retry schedule, DLQ, and replay',
-  'SDK webhook verifier tamper and timestamp failures',
-  'CI drill threshold for final submission',
+  'Clean temp install loads @ship/sdk and the ship CLI',
+  'ship login completes Device Authorization Grant and honors slow_down',
+  'ship docs create writes through SDK-backed public API routes',
+  'ship webhooks tail receives a signed document.created delivery',
+  'Delivery replay preserves the original Ship-Idempotency-Key',
+];
+
+export const prdProofAreas: PrdProofArea[] = [
+  {
+    id: 'public-contract',
+    eyebrow: 'Contract layer',
+    title: 'Public API grew from documents into a platform surface.',
+    summary: 'The MVP proved /api/v1/documents. The PRD layer adds issues, sprints, webhooks, route inventory tests, generated OpenAPI metadata, and SDK parity checks over the whole authenticated surface.',
+    additions: [
+      'issues and sprints resource clients with cursor pagination',
+      'route registry asserts scopes, OpenAPI entries, and pagination flags',
+      'SDK route map is fitness-tested against generated OpenAPI',
+      'public/internal route boundary test blocks imports from legacy handlers',
+    ],
+    proof: 'Fetch the live spec, verify the new resource families, then run the route inventory and SDK parity tests in the command rail.',
+    liveChecks: ['platform-spec', 'issues-list', 'sprints-list', 'documents-list'],
+    commands: [
+      'pnpm --filter @ship/api test -- src/routes/v1/public-route-inventory.test.ts',
+      'pnpm --filter @ship/api test -- src/routes/v1/sdk-spec-parity.test.ts',
+      'pnpm plugforge:openapi:check',
+    ],
+  },
+  {
+    id: 'device-cli',
+    eyebrow: 'OAuth for terminals',
+    title: 'Device Authorization Grant turns the CLI into the must-ship integration.',
+    summary: 'The browser PKCE flow remains useful, but the final PRD story is terminal-first: ship login prints a user code, polls /oauth/token, handles slow_down, and stores tokens for subsequent SDK calls.',
+    additions: [
+      '/oauth/device/code and /oauth/device/verify endpoints',
+      'public clients can complete device login without a client secret',
+      'CLI token store powers ship docs and ship webhooks commands',
+      'TTFE drill proves slow_down before approving the user code',
+    ],
+    proof: 'Use the live device-code probe with a public client id, then run the TTFE drill for the full approval and polling loop.',
+    liveChecks: ['device-code', 'me'],
+    commands: [
+      'SHIP_CLIENT_ID=<public_client_id> ship login --base-url https://ship.demos.kevinferretti.com --scope "documents:read documents:write webhooks:manage"',
+      'pnpm drill ttfe',
+      'pnpm --filter @ship/cli test -- src/__tests__/login.test.ts',
+    ],
+  },
+  {
+    id: 'webhooks',
+    eyebrow: 'Event delivery',
+    title: 'Signed webhooks now have retries, DLQ visibility, and replay.',
+    summary: 'The PRD webhook layer adds per-app subscriptions, Stripe-style HMAC signatures, attempt logs, retry scheduling, DLQ states, signing-secret rotation, and replay with the original idempotency key.',
+    additions: [
+      'webhooks:manage public API for subscriptions and delivery logs',
+      'Ship-Signature t=...,v1=... signing plus SDK verification helper',
+      'retry schedule: 1s, 4s, 16s, 1m, 5m, 30m',
+      'delivery replay preserves subscriber dedupe metadata',
+    ],
+    proof: 'List subscriptions/deliveries through the live public API, then use the TTFE and replay drills to prove a real listener receives and verifies a signed delivery.',
+    liveChecks: ['webhooks-list', 'webhook-deliveries'],
+    commands: [
+      'ship webhooks tail --base-url https://ship.demos.kevinferretti.com --once',
+      'pnpm drill webhook-replay-idempotency',
+      'pnpm --filter @ship/api test -- src/routes/v1/public-webhooks.test.ts',
+      'pnpm --filter @ship/sdk test -- src/__tests__/webhooks.test.ts',
+    ],
+  },
+  {
+    id: 'sdk-integrations',
+    eyebrow: 'Developer experience',
+    title: '@ship/sdk is the integration boundary, not a convenience wrapper.',
+    summary: 'The SDK now exposes resource-segregated clients, OAuth helpers, async cursor iterators, typed error classes, and webhook verification. The CLI, Slack example, GitHub example, and agent read/action paths consume it.',
+    additions: [
+      'ShipClient.documents, issues, sprints, webhooks, and agent clients',
+      'authorizationCodeFlow(), deviceLogin(), and token stores',
+      'async iterators hide cursor mechanics from consumers',
+      'typed SDK errors map ApiError into auth, rate_limit, not_found, validation, and server kinds',
+    ],
+    proof: 'Run browser-safe SDK checks here, then run CLI and example integration tests to prove external packages only import @ship/sdk.',
+    liveChecks: ['me', 'documents-list', 'documents-create', 'issues-list'],
+    commands: [
+      'pnpm --filter @ship/cli test',
+      'pnpm --filter @ship/plugforge-examples test',
+      'pnpm sdk:external-smoke',
+      'pnpm sdk:footprint',
+    ],
+  },
+  {
+    id: 'observability',
+    eyebrow: 'Production guardrails',
+    title: 'Public traffic now carries rate-limit and audit evidence.',
+    summary: 'Public API requests are rate-limited per token/app, return standard and legacy rate-limit headers, emit Retry-After on 429, and write public audit rows for success, failure, and throttled paths.',
+    additions: [
+      'X-RateLimit-* and RateLimit-* headers on public responses',
+      'per-token and per-app token-bucket enforcement',
+      'public audit trail records app, token, user, route, status, latency, and scope',
+      'developer portal surfaces webhook delivery logs and replay actions',
+    ],
+    proof: 'The live rate-header probe confirms deployed headers; the observability test proves 429 and audit persistence paths.',
+    liveChecks: ['rate-limit-headers', 'missing-token', 'invalid-token'],
+    commands: [
+      'pnpm --filter @ship/api test -- src/routes/v1/public-observability.test.ts',
+      'pnpm --filter @ship/api test -- src/routes/v1/public-errors.test.ts',
+      'pnpm --filter @ship/api test -- src/routes/developer-webhooks.test.ts',
+    ],
+  },
+  {
+    id: 'agent-citizen',
+    eyebrow: 'Architecture payoff',
+    title: 'The agent path goes through OAuth, SDK, public API, and audit.',
+    summary: 'The final arc moves privileged internal reads/actions behind public API clients so first-party automation uses the same scopes, limits, and audit trail as external developers.',
+    additions: [
+      'FleetGraph read context is available through SDK-backed public API paths',
+      'approved actions can execute through OAuth and ShipClient',
+      'feature-flagged path preserves existing behavior while proving the platform route',
+      'audit rows make the agent visible as a platform citizen',
+    ],
+    proof: 'Run the FleetGraph public API action tests and show audit rows for OAuth-authenticated agent calls.',
+    liveChecks: ['platform-spec', 'rate-limit-headers'],
+    commands: [
+      'pnpm --filter @ship/api test -- src/routes/v1/fleetgraph-public-api-actions.test.ts',
+      'pnpm --filter @ship/api test -- src/services/fleetgraph-public-api-read-path.test.ts',
+      'pnpm --filter @ship/api test -- src/services/fleetgraph-actions.test.ts',
+    ],
+  },
 ];
 
 const requirementIndex = new Map(mvpRequirements.map((requirement, index) => [requirement.id, index + 1]));
-const liveCheckOrder: LiveCheckKind[] = ['openapi', 'missing-token', 'invalid-token', 'documents-list', 'documents-create', 'me'];
+const proofAreaIndex = new Map(prdProofAreas.map((area, index) => [area.id, index + 1]));
+const liveCheckOrder: LiveCheckKind[] = [
+  'platform-spec',
+  'rate-limit-headers',
+  'device-code',
+  'webhooks-list',
+  'webhook-deliveries',
+  'issues-list',
+  'sprints-list',
+  'documents-list',
+  'documents-create',
+  'me',
+];
 const DEFAULT_SHIP_APP_URL = import.meta.env.VITE_SHIP_BASE_URL || 'https://ship.demos.kevinferretti.com';
 const DEFAULT_SHIP_API_BASE_URL = import.meta.env.VITE_SHIP_API_BASE_URL || '/ship';
 const CONFIGURED_MVP_REDIRECT_URI = import.meta.env.VITE_MVP_REDIRECT_URI;
@@ -225,6 +382,22 @@ function compactJson(value: unknown) {
   }
 }
 
+function describeError(error: unknown) {
+  if (!isRecord(error)) {
+    return error instanceof Error ? error.message : 'Unknown request failure';
+  }
+
+  const parts = [
+    error instanceof Error ? error.message : typeof error.message === 'string' ? error.message : 'Request failed',
+    typeof error.kind === 'string' ? `kind=${error.kind}` : '',
+    typeof error.code === 'string' ? `code=${error.code}` : '',
+    typeof error.status === 'number' ? `status=${error.status}` : '',
+    typeof error.requestId === 'string' ? `request_id=${error.requestId}` : '',
+  ].filter(Boolean);
+
+  return parts.join(' ');
+}
+
 function parseSavedPkceFlow(value: string): PkceState | null {
   if (!value) return null;
   try {
@@ -253,14 +426,14 @@ function hasApiErrorShape(value: unknown) {
 }
 
 export function App() {
-  const [activeRequirementId, setActiveRequirementId] = useState<RequirementId>('oauth-app-registration');
+  const [activeProofAreaId, setActiveProofAreaId] = useState<ProofAreaId>('public-contract');
   const [shipAppUrl, setShipAppUrl] = useState(() => getStoredValue(SHIP_APP_URL_KEY, DEFAULT_SHIP_APP_URL));
   const [shipApiBaseUrl, setShipApiBaseUrl] = useState(() => getStoredValue(SHIP_API_BASE_URL_KEY, DEFAULT_SHIP_API_BASE_URL));
   const [accessToken, setAccessToken] = useState(() => getStoredValue(ACCESS_TOKEN_KEY, ''));
   const [clientId, setClientId] = useState(() => getStoredValue(CLIENT_ID_KEY, ''));
   const [redirectUri, setRedirectUri] = useState(getInitialRedirectUri);
-  const [requestedScopes, setRequestedScopes] = useState('documents:read documents:write');
-  const [documentTitle, setDocumentTitle] = useState('MVP demo document');
+  const [requestedScopes, setRequestedScopes] = useState('documents:read documents:write issues:read sprints:read webhooks:manage');
+  const [documentTitle, setDocumentTitle] = useState('PRD proof document');
   const [liveResults, setLiveResults] = useState<Record<string, LiveResult>>({});
   const [pkce, setPkce] = useState<PkceState | null>(null);
   const [pkceFlow, setPkceFlow] = useState<ShipAuthorizationCodeFlow | null>(null);
@@ -275,16 +448,18 @@ export function App() {
     regressionRun: getStoredValue(`${STORAGE_PREFIX}:regression-run`, ''),
   });
 
-  const activeRequirement = mvpRequirements.find((requirement) => requirement.id === activeRequirementId) ?? mvpRequirements[0];
+  const activeProofArea = prdProofAreas.find((area) => area.id === activeProofAreaId) ?? prdProofAreas[0];
   const completedLiveChecks = useMemo(
     () => Object.values(liveResults).filter((result) => result.ok).length,
     [liveResults]
   );
   const proofCommands = useMemo(() => [
-    'pnpm --filter @ship/api plugforge:grader-app',
-    'pnpm --filter @ship/api plugforge:openapi',
-    'pnpm --dir integrations/ship-mvp build',
-    'docker compose -f integrations/ship-mvp/docker-compose.yml up -d --build',
+    'pnpm drill ttfe',
+    'pnpm drill oauth-refresh-rotation',
+    'pnpm drill webhook-replay-idempotency',
+    'pnpm --filter @ship/api test -- src/routes/v1/public-route-inventory.test.ts',
+    'pnpm --filter @ship/api test -- src/routes/v1/sdk-spec-parity.test.ts',
+    'pnpm --filter @ship/api test -- src/routes/v1/public-webhooks.test.ts',
   ], []);
 
   function persistField(key: string, value: string) {
@@ -449,10 +624,54 @@ export function App() {
       }
 
       let response: Response;
-      if (kind === 'openapi') {
+      if (kind === 'platform-spec' || kind === 'openapi') {
         response = await fetch(makeApiUrl('/api/v1/openapi.json'), { headers: { Accept: 'application/json' } });
+      } else if (kind === 'rate-limit-headers') {
+        response = await fetch(makeApiUrl('/api/v1/openapi.json'), { headers: { Accept: 'application/json' } });
+        const body = await response.json();
+        setLiveResults((current) => ({ ...current, [kind]: evaluateRateLimitHeaders(response, body) }));
+        return;
+      } else if (kind === 'device-code') {
+        if (!clientId.trim()) {
+          setLiveResults((current) => ({
+            ...current,
+            [kind]: {
+              ok: false,
+              title: 'Client ID required',
+              detail: 'Paste a public OAuth client_id that requests the selected scopes, then run the device-code probe.',
+            },
+          }));
+          return;
+        }
+        response = await fetch(makeApiUrl('/oauth/device/code'), {
+          method: 'POST',
+          headers: {
+            Accept: 'application/json',
+            'Content-Type': 'application/x-www-form-urlencoded',
+          },
+          body: new URLSearchParams({
+            client_id: clientId.trim(),
+            scope: requestedScopes.trim(),
+          }),
+        });
       } else if (kind === 'me') {
         const body = await makeShipClient().me();
+        setLiveResults((current) => ({ ...current, [kind]: evaluateSdkResult(kind, body) }));
+        return;
+      } else if (kind === 'issues-list') {
+        const body = await makeShipClient().issues.list({ limit: 5 });
+        setLiveResults((current) => ({ ...current, [kind]: evaluateSdkResult(kind, body) }));
+        return;
+      } else if (kind === 'sprints-list') {
+        const body = await makeShipClient().sprints.list({ limit: 5 });
+        setLiveResults((current) => ({ ...current, [kind]: evaluateSdkResult(kind, body) }));
+        return;
+      } else if (kind === 'webhooks-list') {
+        const body = await makeShipClient().webhooks.list({ limit: 5 });
+        setLiveResults((current) => ({ ...current, [kind]: evaluateSdkResult(kind, body) }));
+        return;
+      } else if (kind === 'webhook-deliveries') {
+        const body = await makeShipClient().webhooks.listDeliveries({ limit: 5 });
         setLiveResults((current) => ({ ...current, [kind]: evaluateSdkResult(kind, body) }));
         return;
       } else if (kind === 'documents-create') {
@@ -477,23 +696,58 @@ export function App() {
         [kind]: {
           ok: false,
           title: 'Request failed',
-          detail: error instanceof Error ? error.message : 'Unknown request failure',
+          detail: describeError(error),
         },
       }));
     }
   }
 
   function evaluateResult(kind: LiveCheckKind, response: Response, body: unknown): LiveResult {
-    if (kind === 'openapi') {
+    if (kind === 'platform-spec' || kind === 'openapi') {
       const openapi = isRecord(body) ? body.openapi : undefined;
       const paths = isRecord(body) && isRecord(body.paths) ? body.paths : {};
-      const hasDocuments = Object.keys(paths).some((path) => path.includes('/api/v1/documents') || path.includes('/documents'));
-      const ok = response.ok && typeof openapi === 'string' && openapi.startsWith('3.1') && hasDocuments;
+      const pathNames = Object.keys(paths);
+      const hasDocuments = pathNames.some((path) => path.includes('/documents'));
+      const hasIssues = pathNames.some((path) => path.includes('/issues'));
+      const hasSprints = pathNames.some((path) => path.includes('/sprints'));
+      const hasWebhooks = pathNames.some((path) => path.includes('/webhooks'));
+      const serialized = JSON.stringify(body);
+      const hasScopeMetadata = serialized.includes('x-required-scope') || serialized.includes('x-required-scopes');
+      const hasPaginationMetadata = serialized.includes('x-paginated');
+      const ok = response.ok
+        && typeof openapi === 'string'
+        && openapi.startsWith('3.1')
+        && hasDocuments
+        && hasIssues
+        && hasSprints
+        && hasWebhooks
+        && hasScopeMetadata
+        && hasPaginationMetadata;
       return {
         ok,
         status: response.status,
-        title: ok ? 'OpenAPI 3.1 spec is live' : 'OpenAPI check needs attention',
-        detail: ok ? 'Spec is reachable and includes document routes.' : 'Expected openapi 3.1 and document paths from generated metadata.',
+        title: ok ? 'Full PRD OpenAPI contract is live' : 'OpenAPI contract needs attention',
+        detail: ok
+          ? 'Spec includes documents, issues, sprints, webhooks, required-scope metadata, and pagination metadata.'
+          : 'Expected OpenAPI 3.1 with documents, issues, sprints, webhooks, x-required-scope, and x-paginated metadata.',
+        body: compactJson(body),
+      };
+    }
+
+    if (kind === 'device-code') {
+      const ok = response.ok
+        && isRecord(body)
+        && typeof body.device_code === 'string'
+        && typeof body.user_code === 'string'
+        && typeof body.verification_uri === 'string'
+        && typeof body.interval === 'number';
+      return {
+        ok,
+        status: response.status,
+        title: ok ? 'Device code issued' : 'Device code check needs attention',
+        detail: ok
+          ? 'Ship returned a device_code, user_code, verification URI, expiry, and poll interval for CLI login.'
+          : 'Expected /oauth/device/code to accept this public client and requested scopes.',
         body: compactJson(body),
       };
     }
@@ -544,13 +798,28 @@ export function App() {
   }
 
   function evaluateSdkResult(kind: LiveCheckKind, body: unknown): LiveResult {
-    if (kind === 'documents-list') {
+    if (
+      kind === 'documents-list'
+      || kind === 'issues-list'
+      || kind === 'sprints-list'
+      || kind === 'webhooks-list'
+      || kind === 'webhook-deliveries'
+    ) {
       const data = isRecord(body) ? body.data : undefined;
       const ok = Array.isArray(data) && isRecord(body) && 'next_cursor' in body;
+      const resource = {
+        'documents-list': 'documents',
+        'issues-list': 'issues',
+        'sprints-list': 'sprints',
+        'webhooks-list': 'webhook subscriptions',
+        'webhook-deliveries': 'webhook deliveries',
+      }[kind];
       return {
         ok,
-        title: ok ? 'SDK document list verified' : 'SDK document list needs attention',
-        detail: ok ? 'ShipClient.documents.list() returned { data, next_cursor }.' : 'Expected the SDK document client to return a cursor-paginated list response.',
+        title: ok ? `SDK ${resource} list verified` : `SDK ${resource} list needs attention`,
+        detail: ok
+          ? `ShipClient returned a cursor-paginated ${resource} response with { data, next_cursor }.`
+          : `Expected the SDK ${resource} client to return a cursor-paginated list response.`,
         body: compactJson(body),
       };
     }
@@ -574,6 +843,33 @@ export function App() {
     };
   }
 
+  function evaluateRateLimitHeaders(response: Response, body: unknown): LiveResult {
+    const requiredHeaders = [
+      'x-ratelimit-limit',
+      'x-ratelimit-remaining',
+      'x-ratelimit-reset',
+      'ratelimit-limit',
+      'ratelimit-remaining',
+      'ratelimit-reset',
+      'ratelimit-policy',
+    ];
+    const present = requiredHeaders.filter((header) => Boolean(response.headers.get(header)));
+    const ok = response.ok && present.length === requiredHeaders.length;
+
+    return {
+      ok,
+      status: response.status,
+      title: ok ? 'Rate-limit headers verified' : 'Rate-limit headers missing',
+      detail: ok
+        ? 'Public metadata response includes standard and legacy rate-limit headers from the real Ship API.'
+        : `Expected all public rate-limit headers. Present: ${present.join(', ') || 'none'}.`,
+      body: compactJson({
+        headers: Object.fromEntries(requiredHeaders.map((header) => [header, response.headers.get(header)])),
+        sample: isRecord(body) ? { openapi: body.openapi, title: isRecord(body.info) ? body.info.title : undefined } : body,
+      }),
+    };
+  }
+
   return (
     <main
       className="h-screen overflow-y-auto bg-[#f4f6f1] text-[#172033]"
@@ -585,32 +881,33 @@ export function App() {
       <div className="mx-auto flex min-h-[100dvh] w-full max-w-[1500px] flex-col px-4 py-5 sm:px-6 lg:px-10">
         <nav className="mx-auto flex w-full max-w-6xl flex-wrap items-center justify-between gap-3 rounded-lg border border-[#dbe3ec] bg-white/95 px-3 py-3 shadow-[0_18px_60px_rgba(23,32,51,0.08)]">
           <a href="#top" className="flex items-center gap-3 rounded-md text-[#172033]">
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#172033] text-xs font-extrabold text-white">SM</span>
-            <span className="text-base font-extrabold">Ship MVP</span>
+            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[#172033] text-xs font-extrabold text-white">SP</span>
+            <span className="text-base font-extrabold">Ship PRD</span>
           </a>
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold">
-            <a className="rounded-full bg-[#172033] px-3 py-2 text-white" href="#mvp-gates">MVP gates</a>
-            <a className="rounded-full bg-[#eef3f8] px-3 py-2 text-[#536174]" href="#live-checks">Live checks</a>
-            <a className="rounded-full bg-[#eef3f8] px-3 py-2 text-[#536174]" href="#packet">Grader packet</a>
-            <a className="rounded-full bg-[#fff2d9] px-3 py-2 text-[#915a00]" href="#post-mvp">TTFE later</a>
+            <a className="rounded-full bg-[#172033] px-3 py-2 text-white" href="#prd-proof">PRD proof</a>
+            <a className="rounded-full bg-[#eef3f8] px-3 py-2 text-[#536174]" href="#live-checks">Live probes</a>
+            <a className="rounded-full bg-[#eef3f8] px-3 py-2 text-[#536174]" href="#final-drill">Final drill</a>
+            <a className="rounded-full bg-[#fff2d9] px-3 py-2 text-[#915a00]" href="#mvp-baseline">MVP baseline</a>
           </div>
         </nav>
 
         <section id="top" className="grid gap-5 py-8 lg:grid-cols-[1.08fr_0.92fr] lg:py-12">
           <div className="rounded-lg border border-[#dbe3ec] bg-white p-6 shadow-[0_22px_70px_rgba(23,32,51,0.08)] sm:p-8 lg:p-10">
             <p className="inline-flex rounded-full border border-[#cbd8ff] bg-[#eef4ff] px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#2c47c8]">
-              Tuesday MVP scope
+              Full PRD delta
             </p>
             <h1 className="mt-5 max-w-3xl text-4xl font-extrabold leading-[1.02] tracking-normal text-[#172033] sm:text-5xl lg:text-6xl">
-              Demo the hard gates without turning TTFE into MVP.
+              Demo Ship becoming a developer platform.
             </h1>
             <p className="mt-5 max-w-2xl text-base font-medium leading-7 text-[#536174]">
-              This page is a proof cockpit for the listed MVP requirements in <span className="font-semibold text-[#172033]">reqs/PRD.md</span>.
-              Use it to walk app registration, PKCE, bearer auth, documents API, ApiError, scopes, OpenAPI, SDK smoke, regressions, and deployment proof.
+              The MVP proved OAuth, bearer auth, documents, OpenAPI, and the first SDK smoke.
+              This version focuses on what was added on top: device login, webhooks, SDK parity, public API breadth,
+              rate-limit/audit guardrails, reference integrations, and the TTFE drill.
             </p>
             <div className="mt-7 flex flex-wrap gap-3">
-              <a className="group inline-flex items-center gap-3 rounded-md bg-[#172033] px-5 py-3 text-sm font-extrabold text-white transition duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98]" href="#mvp-gates">
-                Start MVP walkthrough
+              <a className="group inline-flex items-center gap-3 rounded-md bg-[#172033] px-5 py-3 text-sm font-extrabold text-white transition duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] active:scale-[0.98]" href="#prd-proof">
+                Start PRD proof
                 <span className="flex h-7 w-7 items-center justify-center rounded-md bg-white text-[#172033] transition duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] group-hover:translate-x-1">{'>'}</span>
               </a>
               <a className="inline-flex items-center rounded-md border border-[#dbe3ec] bg-white px-5 py-3 text-sm font-extrabold text-[#172033]" href={makeShipUrl('/developer')}>
@@ -622,28 +919,28 @@ export function App() {
           <section className="rounded-lg border border-[#293548] bg-[#121926] p-5 text-white shadow-[0_24px_80px_rgba(18,25,38,0.24)] sm:p-6">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#8ab4ff]">MVP proof run</p>
-                <h2 className="mt-2 text-2xl font-extrabold">No fake green checks</h2>
+                <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#8ab4ff]">Final proof run</p>
+                <h2 className="mt-2 text-2xl font-extrabold">No private shortcuts</h2>
               </div>
-              <span className="rounded-full bg-[#10a371] px-3 py-1 text-xs font-extrabold text-white">{mvpRequirements.length} hard gates</span>
+              <span className="rounded-full bg-[#10a371] px-3 py-1 text-xs font-extrabold text-white">{prdProofAreas.length} proof areas</span>
             </div>
             <div className="mt-5 overflow-hidden rounded-lg border border-[#2b3548] bg-[#0d1320]">
               <div className="flex min-h-10 items-center gap-2 border-b border-[#2b3548] bg-[#151d2b] px-4">
                 <span className="h-2.5 w-2.5 rounded-full bg-[#ff5c7a]" />
                 <span className="h-2.5 w-2.5 rounded-full bg-[#ffb020]" />
                 <span className="h-2.5 w-2.5 rounded-full bg-[#0e9f6e]" />
-                <span className="ml-2 font-mono text-xs text-[#91a0b8]">mvp-proof.sh</span>
+                <span className="ml-2 font-mono text-xs text-[#91a0b8]">prd-proof.sh</span>
               </div>
               <pre className="whitespace-pre-wrap p-5 font-mono text-xs leading-6 text-[#d7dee9] sm:text-sm">
                 {proofCommands.map((command) => `$ ${command}`).join('\n')}
-                {'\nPASS only when the running app and tests prove it'}
+                {'\nPASS only when OAuth, SDK, webhooks, replay, and route fitness all agree'}
               </pre>
             </div>
             <div className="mt-4 grid grid-cols-2 gap-3">
               {[
                 ['live checks', `${completedLiveChecks}`],
-                ['mvp gates', `${mvpRequirements.length}`],
-                ['ttfe status', 'post-MVP'],
+                ['proof areas', `${prdProofAreas.length}`],
+                ['ttfe target', '< 60s CI'],
                 ['domain', 'ship-mvp'],
               ].map(([label, value]) => (
                 <div key={label} className="rounded-lg border border-[#2b3548] bg-[#1a2435] p-3">
@@ -655,25 +952,25 @@ export function App() {
           </section>
         </section>
 
-        <section id="mvp-gates" className="grid gap-5 lg:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)]">
+        <section id="prd-proof" className="grid gap-5 lg:grid-cols-[minmax(20rem,24rem)_minmax(0,1fr)]">
           <aside className="min-w-0 rounded-lg border border-[#dbe3ec] bg-white p-4 shadow-[0_18px_60px_rgba(23,32,51,0.06)]">
             <div className="flex items-center justify-between gap-3">
               <div>
-                <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#4353ff]">MVP only</p>
-                <h2 className="mt-1 text-xl font-extrabold">Hard gates</h2>
+                <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#4353ff]">Post-MVP</p>
+                <h2 className="mt-1 text-xl font-extrabold">PRD proof areas</h2>
               </div>
               <span className="rounded-full bg-[#eef4ff] px-3 py-1 text-xs font-extrabold text-[#2c47c8]">
-                {mvpRequirements.length} items
+                {prdProofAreas.length} areas
               </span>
             </div>
             <div className="mt-4 grid gap-2">
-              {mvpRequirements.map((requirement) => {
-                const active = requirement.id === activeRequirement.id;
+              {prdProofAreas.map((area) => {
+                const active = area.id === activeProofArea.id;
                 return (
                   <button
-                    key={requirement.id}
+                    key={area.id}
                     type="button"
-                    onClick={() => setActiveRequirementId(requirement.id)}
+                    onClick={() => setActiveProofAreaId(area.id)}
                     aria-pressed={active}
                     className={`min-h-[4.25rem] rounded-md border px-3 py-2 text-left transition duration-500 ease-[cubic-bezier(0.32,0.72,0,1)] ${
                       active
@@ -683,11 +980,11 @@ export function App() {
                   >
                     <span className="flex items-center gap-3">
                       <span className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-md text-xs font-extrabold ${active ? 'bg-[#4353ff] text-white' : 'bg-[#e9eef5] text-[#536174]'}`}>
-                        {requirementIndex.get(requirement.id)}
+                        {proofAreaIndex.get(area.id)}
                       </span>
                       <span>
-                        <span className="block text-sm font-extrabold text-[#172033]">{requirement.title}</span>
-                        <span className="mt-1 block text-xs leading-5">{requirement.short}</span>
+                        <span className="block text-sm font-extrabold text-[#172033]">{area.eyebrow}</span>
+                        <span className="mt-1 block text-xs leading-5">{area.title}</span>
                       </span>
                     </span>
                   </button>
@@ -700,45 +997,54 @@ export function App() {
             <section className="rounded-lg border border-[#dbe3ec] bg-white p-5 shadow-[0_18px_60px_rgba(23,32,51,0.06)] sm:p-6">
               <div className="flex flex-wrap items-start justify-between gap-4">
                 <div>
-                  <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#0e9f6e]">Selected proof</p>
-                  <h2 className="mt-2 text-3xl font-extrabold text-[#172033]">{activeRequirement.title}</h2>
-                  <p className="mt-3 max-w-3xl text-sm font-medium leading-6 text-[#536174]">{activeRequirement.proof}</p>
+                  <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#0e9f6e]">{activeProofArea.eyebrow}</p>
+                  <h2 className="mt-2 text-3xl font-extrabold text-[#172033]">{activeProofArea.title}</h2>
+                  <p className="mt-3 max-w-3xl text-sm font-medium leading-6 text-[#536174]">{activeProofArea.summary}</p>
                 </div>
-                {activeRequirement.scope && (
-                  <span className="rounded-full border border-[#cbd8ff] bg-[#eef4ff] px-3 py-1 font-mono text-xs font-bold text-[#2c47c8]">
-                    {activeRequirement.scope}
-                  </span>
-                )}
+                <span className="rounded-full border border-[#cbd8ff] bg-[#eef4ff] px-3 py-1 font-mono text-xs font-bold text-[#2c47c8]">
+                  PRD delta
+                </span>
               </div>
 
-              <div className="mt-6 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                {activeRequirement.demo.map((step, index) => (
-                  <div key={step} className="rounded-md border border-[#e2e8f0] bg-[#fafbfc] p-4">
-                    <p className="text-xs font-extrabold text-[#4353ff]">Step {index + 1}</p>
-                    <p className="mt-2 text-sm font-bold leading-5 text-[#172033]">{step}</p>
+              <div className="mt-6 grid gap-3 md:grid-cols-2">
+                {activeProofArea.additions.map((addition, index) => (
+                  <div key={addition} className="rounded-md border border-[#e2e8f0] bg-[#fafbfc] p-4">
+                    <p className="text-xs font-extrabold text-[#4353ff]">Added {index + 1}</p>
+                    <p className="mt-2 text-sm font-bold leading-5 text-[#172033]">{addition}</p>
                   </div>
                 ))}
               </div>
 
-              {activeRequirement.liveChecks && (
-                <div className="mt-6 flex flex-wrap gap-2">
-                  {activeRequirement.liveChecks.map((kind) => (
-                    <LiveCheckButton
-                      key={kind}
-                      kind={kind}
-                      result={liveResults[kind]}
-                      onClick={() => runLiveCheck(kind)}
-                      variant="dark"
-                    />
+              <div className="mt-6 rounded-md border border-[#dbe3ec] bg-[#fafbfc] p-4">
+                <p className="text-sm font-extrabold text-[#172033]">How to prove it</p>
+                <p className="mt-2 text-sm font-medium leading-6 text-[#536174]">{activeProofArea.proof}</p>
+                <div className="mt-4 grid gap-2">
+                  {activeProofArea.commands.map((command) => (
+                    <CopyRow key={command} label="$" value={command} copied={copied} onCopy={copyText} />
                   ))}
                 </div>
-              )}
+              </div>
+
+              <div className="mt-6 flex flex-wrap gap-2">
+                {activeProofArea.liveChecks.map((kind) => (
+                  <LiveCheckButton
+                    key={kind}
+                    kind={kind}
+                    result={liveResults[kind]}
+                    onClick={() => runLiveCheck(kind)}
+                    variant="dark"
+                  />
+                ))}
+              </div>
             </section>
 
             <section id="live-checks" className="grid min-w-0 gap-5 xl:grid-cols-[minmax(22rem,0.76fr)_minmax(0,1.24fr)]">
               <div className="min-w-0 rounded-lg border border-[#dbe3ec] bg-white p-5 shadow-[0_18px_60px_rgba(23,32,51,0.06)] sm:p-6">
                 <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#ff5c7a]">Live server</p>
                 <h2 className="mt-2 text-xl font-extrabold">Configuration</h2>
+                <p className="mt-2 text-sm font-medium leading-6 text-[#536174]">
+                  Use <span className="font-mono font-bold">/ship</span> for same-origin proxying to the real Ship API. Authenticated probes need a bearer token with the scopes they exercise.
+                </p>
                 <div className="mt-4 grid gap-4">
                   <Field label="Ship app URL" value={shipAppUrl} onChange={(value) => { setShipAppUrl(value); persistField(SHIP_APP_URL_KEY, value); }} />
                   <Field label="Ship API/proxy URL" value={shipApiBaseUrl} onChange={(value) => { setShipApiBaseUrl(value); persistField(SHIP_API_BASE_URL_KEY, value); }} />
@@ -759,7 +1065,10 @@ export function App() {
 
               <div className="min-w-0 overflow-hidden rounded-lg border border-[#dbe3ec] bg-white p-5 shadow-[0_18px_60px_rgba(23,32,51,0.06)] sm:p-6">
                 <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#0e9f6e]">OAuth helper</p>
-                <h2 className="mt-2 text-xl font-extrabold">Generate PKCE authorize URL</h2>
+                <h2 className="mt-2 text-xl font-extrabold">Browser PKCE plus full-PRD scopes</h2>
+                <p className="mt-2 text-sm font-medium leading-6 text-[#536174]">
+                  PKCE still proves the browser integration, while the same client id can be used by the device-code probe when the app is public and requests the selected scopes.
+                </p>
                 <div className="mt-4 grid gap-4">
                   <Field label="Client ID" value={clientId} onChange={(value) => { setClientId(value); persistField(CLIENT_ID_KEY, value); }} placeholder="ship_oac_..." />
                   <Field label="Redirect URI" value={redirectUri} onChange={(value) => { setRedirectUri(value); persistField(REDIRECT_URI_KEY, value); }} />
@@ -852,18 +1161,49 @@ export function App() {
           </div>
         </section>
 
+        <section id="final-drill" className="grid gap-5 py-5 lg:grid-cols-[0.9fr_1.1fr]">
+          <div className="rounded-lg border border-[#293548] bg-[#121926] p-5 text-white shadow-[0_24px_80px_rgba(18,25,38,0.20)] sm:p-6">
+            <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#8ab4ff]">Signature challenge</p>
+            <h2 className="mt-2 text-2xl font-extrabold">Time to first event</h2>
+            <p className="mt-3 text-sm font-medium leading-6 text-[#b9c4d6]">
+              The final demo is not another browser click path. It is a clean terminal loop that installs the SDK, logs in with device flow,
+              creates a document, receives a signed webhook, verifies it with the SDK helper, and replays the delivery.
+            </p>
+            <pre className="mt-5 whitespace-pre-wrap rounded-md border border-[#2b3548] bg-[#0d1320] p-4 font-mono text-xs leading-6 text-[#d7dee9]">
+{`$ pnpm install @ship/sdk
+$ ship login
+$ ship docs create --title "hello"
+$ ship webhooks tail
+-> document.created verified`}
+            </pre>
+          </div>
+
+          <div className="rounded-lg border border-[#dbe3ec] bg-white p-5 shadow-[0_18px_60px_rgba(23,32,51,0.06)] sm:p-6">
+            <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#ff5c7a]">Drill stages</p>
+            <h2 className="mt-2 text-2xl font-extrabold">What the final PRD adds beyond MVP</h2>
+            <div className="mt-5 grid gap-3 md:grid-cols-2">
+              {postMvpProofItems.map((item, index) => (
+                <div key={item} className="rounded-md border border-[#e2e8f0] bg-[#fafbfc] p-4">
+                  <p className="text-xs font-extrabold text-[#4353ff]">Stage {index + 1}</p>
+                  <p className="mt-2 text-sm font-bold leading-5 text-[#172033]">{item}</p>
+                </div>
+              ))}
+            </div>
+          </div>
+        </section>
+
         <section id="packet" className="grid gap-5 py-5 lg:grid-cols-[0.92fr_1.08fr]">
           <div className="rounded-lg border border-[#dbe3ec] bg-white p-5 shadow-[0_18px_60px_rgba(23,32,51,0.06)] sm:p-6">
             <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#ffb020]">Grader packet</p>
-            <h2 className="mt-2 text-2xl font-extrabold">Deployment handoff</h2>
+            <h2 className="mt-2 text-2xl font-extrabold">Final handoff</h2>
             <p className="mt-3 text-sm font-medium leading-6 text-[#536174]">
               Fill this before the walkthrough. It stays in localStorage so the same browser can be reused for rehearsal.
             </p>
             <div className="mt-5 grid gap-4">
               <Field label="Deployed Ship URL" value={deploymentPacket.appUrl} onChange={(value) => setPacketValue('appUrl', value)} />
               <Field label="Published OpenAPI spec URL" value={deploymentPacket.specUrl} onChange={(value) => setPacketValue('specUrl', value)} />
-              <Field label="Readonly OAuth app" value={deploymentPacket.readonlyApp} onChange={(value) => setPacketValue('readonlyApp', value)} placeholder="client_id, scopes, redirect URI" />
-              <Field label="Regression/baseline run" value={deploymentPacket.regressionRun} onChange={(value) => setPacketValue('regressionRun', value)} placeholder="CI run URL or command transcript" />
+              <Field label="Full-scope OAuth app" value={deploymentPacket.readonlyApp} onChange={(value) => setPacketValue('readonlyApp', value)} placeholder="client_id, scopes, redirect URI" />
+              <Field label="Final drill / CI run" value={deploymentPacket.regressionRun} onChange={(value) => setPacketValue('regressionRun', value)} placeholder="CI run URL or command transcript" />
             </div>
           </div>
 
@@ -878,28 +1218,30 @@ export function App() {
             <div className="mt-5 rounded-md border border-[#dbe3ec] bg-[#fafbfc] p-4">
               <p className="text-sm font-extrabold text-[#172033]">What to narrate</p>
               <p className="mt-2 text-sm font-medium leading-6 text-[#536174]">
-                A small public API that matches its generated spec beats a sprawling API that contradicts it.
-                This demo keeps the story anchored to that PRD line.
+                The MVP made the first public API usable. The final PRD proof is that OAuth apps, the CLI, examples, agent path, webhooks,
+                rate limits, audit logs, and SDK parity all use the same front door.
               </p>
             </div>
           </div>
         </section>
 
-        <section id="post-mvp" className="mb-8 rounded-lg border border-[#ffd79b] bg-[#fff7ea] p-5 sm:p-6">
+        <section id="mvp-baseline" className="mb-8 rounded-lg border border-[#dbe3ec] bg-white p-5 shadow-[0_18px_60px_rgba(23,32,51,0.06)] sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
-              <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#9a5a00]">Post-MVP proof</p>
-              <h2 className="mt-2 text-2xl font-extrabold text-[#172033]">TTFE is the signature challenge, not the MVP gate.</h2>
-              <p className="mt-3 max-w-3xl text-sm font-medium leading-6 text-[#6d4b16]">
-                Keep this visible for the final arc, but do not let it crowd the Tuesday demo. The MVP must pass before the TTFE drill becomes meaningful.
+              <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#687386]">MVP baseline</p>
+              <h2 className="mt-2 text-2xl font-extrabold text-[#172033]">The original hard gates are the foundation, not the story.</h2>
+              <p className="mt-3 max-w-3xl text-sm font-medium leading-6 text-[#536174]">
+                Keep this section for questions and traceability. The main walkthrough should stay on the PRD capabilities that landed after the MVP gates.
               </p>
             </div>
-            <span className="rounded-full bg-white px-3 py-1 font-mono text-xs font-bold text-[#9a5a00]">final drill</span>
+            <span className="rounded-full bg-[#eef4ff] px-3 py-1 font-mono text-xs font-bold text-[#2c47c8]">{mvpRequirements.length} gates</span>
           </div>
           <div className="mt-5 grid gap-3 md:grid-cols-2 xl:grid-cols-5">
-            {postMvpProofItems.map((item) => (
-              <div key={item} className="rounded-md border border-[#ffd79b] bg-white/70 p-4 text-sm font-bold leading-5 text-[#6d4b16]">
-                {item}
+            {mvpRequirements.map((requirement) => (
+              <div key={requirement.id} className="rounded-md border border-[#e2e8f0] bg-[#fafbfc] p-4">
+                <p className="text-xs font-extrabold text-[#4353ff]">Gate {requirementIndex.get(requirement.id)}</p>
+                <p className="mt-2 text-sm font-extrabold leading-5 text-[#172033]">{requirement.title}</p>
+                <p className="mt-1 text-xs font-medium leading-5 text-[#536174]">{requirement.short}</p>
               </div>
             ))}
           </div>
@@ -910,6 +1252,13 @@ export function App() {
 }
 
 const liveCheckLabels: Record<LiveCheckKind, string> = {
+  'platform-spec': 'Full spec',
+  'rate-limit-headers': 'Rate headers',
+  'device-code': 'Device code',
+  'issues-list': 'Issues list',
+  'sprints-list': 'Sprints list',
+  'webhooks-list': 'Webhooks list',
+  'webhook-deliveries': 'Delivery log',
   openapi: 'OpenAPI',
   me: '/me',
   'documents-list': 'Docs list',
