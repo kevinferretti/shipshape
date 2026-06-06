@@ -21,6 +21,15 @@ function isValidReturnTo(url: string): boolean {
   }
 }
 
+function requiresDocumentNavigation(url: string): boolean {
+  try {
+    const parsed = new URL(url, window.location.origin);
+    return parsed.origin === window.location.origin && parsed.pathname.startsWith('/oauth/');
+  } catch {
+    return false;
+  }
+}
+
 export function LoginPage() {
   // Don't pre-fill in E2E tests (navigator.webdriver is true when controlled by Playwright)
   const isAutomated = typeof navigator !== 'undefined' && navigator.webdriver;
@@ -161,6 +170,10 @@ export function LoginPage() {
     const result = await login(email, password);
 
     if (result.success) {
+      if (requiresDocumentNavigation(from)) {
+        window.location.assign(from);
+        return;
+      }
       navigate(from, { replace: true });
     } else {
       setError(result.error || 'Login failed');

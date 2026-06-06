@@ -224,17 +224,36 @@ export function triggerImageUpload(
   input.type = 'file';
   input.accept = 'image/*';
   input.multiple = true;
+  input.style.position = 'fixed';
+  input.style.left = '-9999px';
+  input.style.opacity = '0';
+  document.body.appendChild(input);
+  const cleanupInput = () => input.remove();
+  input.addEventListener('cancel', cleanupInput, { once: true });
 
   input.onchange = () => {
-    // Check again in case it was aborted while file picker was open
-    if (options.abortController?.signal?.aborted) {
-      return;
+    try {
+      // Check again in case it was aborted while file picker was open
+      if (options.abortController?.signal?.aborted) {
+        return;
+      }
+      const files = Array.from(input.files || []);
+      files.forEach((file: File) => {
+        handleImageUpload(editor, file, options);
+      });
+    } finally {
+      cleanupInput();
     }
-    const files = Array.from(input.files || []);
-    files.forEach((file: File) => {
-      handleImageUpload(editor, file, options);
-    });
   };
 
-  input.click();
+  const pickerInput = input as HTMLInputElement & { showPicker?: () => void };
+  try {
+    if (typeof pickerInput.showPicker === 'function') {
+      pickerInput.showPicker();
+    } else {
+      pickerInput.click();
+    }
+  } catch {
+    pickerInput.click();
+  }
 }

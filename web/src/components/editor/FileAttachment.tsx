@@ -340,18 +340,37 @@ export function triggerFileUpload(editor: any, signal?: AbortSignal) {
   input.type = 'file';
   // No accept restriction - allow any file type (blocklist enforced in isAllowedFileType)
   input.multiple = false;
+  input.style.position = 'fixed';
+  input.style.left = '-9999px';
+  input.style.opacity = '0';
+  document.body.appendChild(input);
+  const cleanupInput = () => input.remove();
+  input.addEventListener('cancel', cleanupInput, { once: true });
 
   input.onchange = async () => {
-    // Check if aborted while file picker was open
-    if (signal?.aborted) {
-      return;
+    try {
+      // Check if aborted while file picker was open
+      if (signal?.aborted) {
+        return;
+      }
+
+      const file = input.files?.[0];
+      if (!file) return;
+
+      await handleFileUpload(editor, file, signal);
+    } finally {
+      cleanupInput();
     }
-
-    const file = input.files?.[0];
-    if (!file) return;
-
-    await handleFileUpload(editor, file, signal);
   };
 
-  input.click();
+  const pickerInput = input as HTMLInputElement & { showPicker?: () => void };
+  try {
+    if (typeof pickerInput.showPicker === 'function') {
+      pickerInput.showPicker();
+    } else {
+      pickerInput.click();
+    }
+  } catch {
+    pickerInput.click();
+  }
 }

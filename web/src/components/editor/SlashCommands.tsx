@@ -369,68 +369,87 @@ export function createSlashCommands({ onCreateSubDocument, onNavigateToDocument,
         const input = document.createElement('input');
         input.type = 'file';
         input.accept = 'image/*';
+        input.style.position = 'fixed';
+        input.style.left = '-9999px';
+        input.style.opacity = '0';
+        document.body.appendChild(input);
+        const cleanupInput = () => input.remove();
+        input.addEventListener('cancel', cleanupInput, { once: true });
         input.onchange = async () => {
-          const file = input.files?.[0];
-          if (!file) return;
+          try {
+            const file = input.files?.[0];
+            if (!file) return;
 
-          // Import and use upload service
-          const { uploadFile } = await import('@/services/upload');
+            // Import and use upload service
+            const { uploadFile } = await import('@/services/upload');
 
-          // Create data URL for immediate preview
-          const reader = new FileReader();
-          reader.onload = async () => {
-            // Check if aborted before processing
-            if (abortSignal?.aborted) return;
+            // Create data URL for immediate preview
+            const reader = new FileReader();
+            reader.onload = async () => {
+              // Check if aborted before processing
+              if (abortSignal?.aborted) return;
 
-            const dataUrl = reader.result as string;
+              const dataUrl = reader.result as string;
 
-            // Insert image with data URL preview
-            editor.chain().focus().setImage({ src: dataUrl, alt: file.name }).run();
+              // Insert image with data URL preview
+              editor.chain().focus().setImage({ src: dataUrl, alt: file.name }).run();
 
-            try {
-              // Upload and replace with CDN URL
-              const result = await uploadFile(file, undefined, abortSignal);
+              try {
+                // Upload and replace with CDN URL
+                const result = await uploadFile(file, undefined, abortSignal);
 
-              // Check if aborted before updating editor
-              if (abortSignal?.aborted) {
-                console.log('Slash command image upload completed but was cancelled - not updating editor');
-                return;
-              }
-
-              // Find and update the image node
-              const { state, view } = editor;
-              let imagePos: number | null = null;
-
-              state.doc.descendants((node: any, pos: number) => {
-                if (node.type.name === 'image' && node.attrs.src === dataUrl) {
-                  imagePos = pos;
-                  return false;
+                // Check if aborted before updating editor
+                if (abortSignal?.aborted) {
+                  console.log('Slash command image upload completed but was cancelled - not updating editor');
+                  return;
                 }
-                return true;
-              });
 
-              if (imagePos !== null) {
-                const cdnUrl = result.cdnUrl.startsWith('http')
-                  ? result.cdnUrl
-                  : `${API_URL}${result.cdnUrl}`;
-                const transaction = state.tr.setNodeMarkup(imagePos, undefined, {
-                  ...state.doc.nodeAt(imagePos)?.attrs,
-                  src: cdnUrl,
+                // Find and update the image node
+                const { state, view } = editor;
+                let imagePos: number | null = null;
+
+                state.doc.descendants((node: any, pos: number) => {
+                  if (node.type.name === 'image' && node.attrs.src === dataUrl) {
+                    imagePos = pos;
+                    return false;
+                  }
+                  return true;
                 });
-                view.dispatch(transaction);
+
+                if (imagePos !== null) {
+                  const cdnUrl = result.cdnUrl.startsWith('http')
+                    ? result.cdnUrl
+                    : `${API_URL}${result.cdnUrl}`;
+                  const transaction = state.tr.setNodeMarkup(imagePos, undefined, {
+                    ...state.doc.nodeAt(imagePos)?.attrs,
+                    src: cdnUrl,
+                  });
+                  view.dispatch(transaction);
+                }
+              } catch (error) {
+                // Don't report cancellation as an error - it's intentional
+                if (error instanceof DOMException && error.name === 'AbortError') {
+                  console.log('Slash command image upload cancelled');
+                  return;
+                }
+                console.error('Image upload failed:', error);
               }
-            } catch (error) {
-              // Don't report cancellation as an error - it's intentional
-              if (error instanceof DOMException && error.name === 'AbortError') {
-                console.log('Slash command image upload cancelled');
-                return;
-              }
-              console.error('Image upload failed:', error);
-            }
-          };
-          reader.readAsDataURL(file);
+            };
+            reader.readAsDataURL(file);
+          } finally {
+            cleanupInput();
+          }
         };
-        input.click();
+        const pickerInput = input as HTMLInputElement & { showPicker?: () => void };
+        try {
+          if (typeof pickerInput.showPicker === 'function') {
+            pickerInput.showPicker();
+          } else {
+            pickerInput.click();
+          }
+        } catch {
+          pickerInput.click();
+        }
       },
     },
     // File attachment

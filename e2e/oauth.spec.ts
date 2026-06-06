@@ -7,7 +7,7 @@ type OAuthApp = {
   client_secret: string;
 };
 
-const clientOrigin = 'http://client.example.test';
+const clientOrigin = 'http://localhost:31337';
 const redirectUri = `${clientOrigin}/oauth/callback`;
 
 test.describe('OAuth authorization code + PKCE browser flow', () => {
@@ -25,10 +25,12 @@ test.describe('OAuth authorization code + PKCE browser flow', () => {
     await page.goto(buildAuthorizeUrl(shipOrigin, oauthApp.client_id, pkce.challenge, 'browser_full_flow'));
 
     await expect(page.getByRole('heading', { name: /authorize e2e oauth client/i })).toBeVisible({ timeout: 10000 });
+    const callbackRequestPromise = waitForOAuthCallback(page, 'browser_full_flow');
     await page.getByRole('button', { name: 'Authorize' }).click();
 
-    await expect(page).toHaveURL(new RegExp(`${escapeRegExp(redirectUri)}\\?code=pf_code_.*state=browser_full_flow`));
-    const authorizationCode = new URL(page.url()).searchParams.get('code');
+    const callbackUrl = (await callbackRequestPromise).url();
+    expect(callbackUrl).toMatch(new RegExp(`${escapeRegExp(redirectUri)}\\?code=pf_code_.*state=browser_full_flow`));
+    const authorizationCode = new URL(callbackUrl).searchParams.get('code');
     expect(authorizationCode).toBeTruthy();
 
     const accessToken = await exchangeCodeForToken(shipOrigin, oauthApp, pkce.verifier, authorizationCode!);
@@ -66,16 +68,18 @@ test.describe('OAuth authorization code + PKCE browser flow', () => {
     await page.goto(`${clientOrigin}/oauth/start`);
     await page.getByRole('link', { name: 'Connect Ship' }).click();
 
-    await expect(page).toHaveURL(/\/login\?returnTo=.*\/oauth\/authorize\/resume/, { timeout: 10000 });
+    await expectLoginReturnToAuthorizeResume(page);
     await page.locator('#email').fill('dev@ship.local');
     await page.locator('#password').fill('admin123');
     await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 
     await expect(page.getByRole('heading', { name: /authorize e2e oauth client/i })).toBeVisible({ timeout: 10000 });
+    const callbackRequestPromise = waitForOAuthCallback(page, 'browser_third_party_continue');
     await page.getByRole('button', { name: 'Authorize' }).click();
 
-    await expect(page).toHaveURL(new RegExp(`${escapeRegExp(redirectUri)}\\?code=pf_code_.*state=browser_third_party_continue`));
-    const authorizationCode = new URL(page.url()).searchParams.get('code');
+    const callbackUrl = (await callbackRequestPromise).url();
+    expect(callbackUrl).toMatch(new RegExp(`${escapeRegExp(redirectUri)}\\?code=pf_code_.*state=browser_third_party_continue`));
+    const authorizationCode = new URL(callbackUrl).searchParams.get('code');
     expect(authorizationCode).toBeTruthy();
 
     const accessToken = await exchangeCodeForToken(shipOrigin, oauthApp, pkce.verifier, authorizationCode!);
@@ -102,10 +106,12 @@ test.describe('OAuth authorization code + PKCE browser flow', () => {
     await page.goto(buildAuthorizeUrl(shipOrigin, oauthApp.client_id, pkce.challenge, 'browser_bad_pkce'));
 
     await expect(page.getByRole('heading', { name: /authorize e2e oauth client/i })).toBeVisible({ timeout: 10000 });
+    const callbackRequestPromise = waitForOAuthCallback(page, 'browser_bad_pkce');
     await page.getByRole('button', { name: 'Authorize' }).click();
 
-    await expect(page).toHaveURL(new RegExp(`${escapeRegExp(redirectUri)}\\?code=pf_code_.*state=browser_bad_pkce`));
-    const authorizationCode = new URL(page.url()).searchParams.get('code');
+    const callbackUrl = (await callbackRequestPromise).url();
+    expect(callbackUrl).toMatch(new RegExp(`${escapeRegExp(redirectUri)}\\?code=pf_code_.*state=browser_bad_pkce`));
+    const authorizationCode = new URL(callbackUrl).searchParams.get('code');
     expect(authorizationCode).toBeTruthy();
 
     const badVerifierResponse = await exchangeCodeForTokenResponse(
@@ -159,7 +165,7 @@ async function createOAuthApp(
 }
 
 async function registerClientCallback(page: import('@playwright/test').Page): Promise<void> {
-  await page.context().route(`${clientOrigin}/oauth/callback**`, route => {
+  await page.context().route(new RegExp(`^${escapeRegExp(clientOrigin)}/oauth/callback(?:\\?.*)?$`), route => {
     route.fulfill({
       status: 200,
       contentType: 'text/html',
@@ -173,7 +179,7 @@ async function registerThirdPartyStartPage(
   authorizeUrl: string
 ): Promise<void> {
   await registerClientCallback(page);
-  await page.context().route(`${clientOrigin}/oauth/start`, route => {
+  await page.context().route(new RegExp(`^${escapeRegExp(clientOrigin)}/oauth/start$`), route => {
     route.fulfill({
       status: 200,
       contentType: 'text/html',
@@ -182,6 +188,24 @@ async function registerThirdPartyStartPage(
         <a href="${escapeAttribute(authorizeUrl)}">Connect Ship</a>`,
     });
   });
+}
+
+async function waitForOAuthCallback(
+  page: import('@playwright/test').Page,
+  state: string
+): Promise<import('@playwright/test').Request> {
+  return page.waitForRequest((request) => {
+    const url = new URL(request.url());
+    return `${url.origin}${url.pathname}` === redirectUri
+      && url.searchParams.get('state') === state
+      && url.searchParams.get('code')?.startsWith('pf_code_');
+  }, { timeout: 10000 });
+}
+
+async function expectLoginReturnToAuthorizeResume(page: import('@playwright/test').Page): Promise<void> {
+  await expect(page).toHaveURL(/\/login\?returnTo=/, { timeout: 10000 });
+  const returnTo = new URL(page.url()).searchParams.get('returnTo');
+  expect(returnTo).toMatch(/^\/oauth\/authorize\/resume\?request_id=/);
 }
 
 async function exchangeCodeForToken(
