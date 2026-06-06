@@ -8,10 +8,9 @@ rewire.
 
 Reference artifacts:
 
-- PRD source: `reqs/PRD.md`
-- Gap analysis: `gaps/GAPS-PRD.md`
-- MVP evidence ledger: `docs/plugforge-mvp-evidence.md`
-- Existing Ship discovery notes: `docs/discovery-writeup.md`
+- PRD source: [`reqs/PRD.md`](../../reqs/PRD.md)
+- MVP evidence ledger: [`docs/plugforge-mvp-evidence.md`](../plugforge-mvp-evidence.md)
+- Existing Ship discovery notes: [`docs/discovery-writeup.md`](../discovery-writeup.md)
 
 ## Saved AI Conversation Artifact
 

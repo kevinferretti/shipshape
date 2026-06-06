@@ -209,7 +209,7 @@ variables:
     value: "reqs/PRD.md"
     description: "PRD file used by the Codex PRD gaps skill job."
   SKILL_OUTPUT_ARTIFACT:
-    value: "gaps/GAPS-PRD.md"
+    value: "artifacts/prd-gaps.md"
     description: "Artifact path written by the Codex skill job and persisted by AI Workflow Hub."
 
 .lite_cd_rules:
