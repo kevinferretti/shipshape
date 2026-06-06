@@ -205,7 +205,7 @@ The current skill reads `PRD_PATH` and writes the artifact configured by `SKILL_
 
 ```text
 PRD_PATH=reqs/PRD.md
-SKILL_OUTPUT_ARTIFACT=gaps/GAPS-PRD.md
+SKILL_OUTPUT_ARTIFACT=artifacts/prd-gaps.md
 ```
 
 ## Auth Pool And Runners
@@ -264,5 +264,5 @@ Variables:
   WORKFLOW=codex_skill
   CODEX_SKILL=prd-gaps
   PRD_PATH=reqs/PRD.md
-  SKILL_OUTPUT_ARTIFACT=gaps/GAPS-PRD.md
+  SKILL_OUTPUT_ARTIFACT=artifacts/prd-gaps.md
 ```

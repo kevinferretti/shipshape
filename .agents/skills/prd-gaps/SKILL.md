@@ -9,4 +9,5 @@ Approach our final product with a skeptical mindset. Try to find ways that a str
 
 You don't have to run any evals or tests, but you can look at evals/tests.
 
-Output your findings into /gaps/GAPS-PRD.md
+Output your findings to the path provided by the calling workflow. In GitLab CI,
+that path is configured by `SKILL_OUTPUT_ARTIFACT`.

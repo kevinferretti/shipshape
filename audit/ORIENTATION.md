@@ -319,8 +319,9 @@ Docker:
 
 Deployment:
 
-- `DEPLOYMENT.md` describes a government-style AWS deployment: React frontend through CloudFront/S3, Express API through ALB/Elastic Beanstalk Docker, Aurora PostgreSQL, and SSM Parameter Store.
-- `scripts/deploy-api.sh`, `scripts/deploy-frontend.sh`, `scripts/deploy-infrastructure.sh`, and `scripts/deploy.sh` automate pieces of that flow.
+- `deploy/ovh/README.md` describes this fork's active OVH container deployment: Docker Compose on the VPS, a shared edge proxy, local Postgres, and GitLab CI deployment/smoke checks.
+- `scripts/deploy-ovh.sh` syncs the repository to the VPS, preserves `deploy/ovh/*.env`, rebuilds the compose stack, and checks the public routes.
+- `deploy/ovh/docker-compose.yml` and `deploy/ovh/host-caddy.example` define the active container stack and shared edge proxy routing.
 
 Terraform:
 
