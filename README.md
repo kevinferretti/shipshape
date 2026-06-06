@@ -427,6 +427,10 @@ We welcome contributions. See [CONTRIBUTING.md](./CONTRIBUTING.md) for guideline
 ## Documentation
 
 - [Application Architecture](./docs/application-architecture.md) — Tech stack and design decisions
+- [OVH Container Deployment](./deploy/ovh/README.md) — Active production deployment for this fork
+- [OVH Deployment Checklist](./docs/deployment/ovh-checklist.md) — Deploy, verify, rollback, and monitor the VPS stack
+- [FleetGraph](./docs/features/fleetgraph.md) — Agent workflow, evidence, and operational notes
+- [Welcome Guide](./docs/user-guide/welcome.md) — Product walkthrough for Ship users
 - [Unified Document Model](./docs/unified-document-model.md) — Data model and sync architecture
 - [Document Model Conventions](./docs/document-model-conventions.md) — Terminology and patterns
 - [Week Documentation Philosophy](./docs/week-documentation-philosophy.md) — Why weekly plans and retros work the way they do
