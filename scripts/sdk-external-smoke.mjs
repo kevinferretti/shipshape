@@ -44,6 +44,11 @@ try {
         version: '0.0.0',
         private: true,
         type: 'module',
+        pnpm: {
+          overrides: {
+            '@ship/sdk': `file:${join(packDir, sdkTarball)}`,
+          },
+        },
       },
       null,
       2,
