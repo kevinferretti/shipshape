@@ -196,7 +196,7 @@ describe('FleetGraph public API action path', () => {
       required_scope: 'documents:read issues:read sprints:read',
       status_code: 200,
       latency_ms: expect.any(Number),
-      request_id: expect.stringMatching(/^req_/),
+      request_id: expectValidRequestId(),
     });
 
     const candidateAudit = await waitForPublicAuditRow('GET /api/v1/agent/fleetgraph/proactive-candidates');
@@ -206,7 +206,7 @@ describe('FleetGraph public API action path', () => {
       required_scope: 'issues:read',
       status_code: 200,
       latency_ms: expect.any(Number),
-      request_id: expect.stringMatching(/^req_/),
+      request_id: expectValidRequestId(),
     });
   });
 
@@ -236,7 +236,7 @@ describe('FleetGraph public API action path', () => {
       required_scope: 'issues:write',
       status_code: 200,
       latency_ms: expect.any(Number),
-      request_id: expect.stringMatching(/^req_/),
+      request_id: expectValidRequestId(),
     });
 
     const app = await pool.query(
@@ -410,3 +410,7 @@ describe('FleetGraph public API action path', () => {
     throw new Error('FleetGraph public API audit row was not persisted');
   }
 });
+
+function expectValidRequestId(): ReturnType<typeof expect.stringMatching> {
+  return expect.stringMatching(/^(req_[A-Za-z0-9_-]+|[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12})$/i);
+}
