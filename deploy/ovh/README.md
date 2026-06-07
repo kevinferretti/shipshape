@@ -15,6 +15,15 @@ Create them from the `*.env.example` files and keep the real files out of git.
 The public origins for Ship and the audit viewer live in `api.env` and
 `audit.env`; the compose file should not hard-code those domains.
 
+`deploy/ovh/api.env` must include `WEBHOOK_SIGNING_SECRET_ENCRYPTION_KEY` in
+production. Webhook subscription creation returns the raw signing secret exactly
+once and stores only encrypted signing material afterward, so a missing key makes
+`POST /api/v1/webhooks` fail. Generate a 32-byte key with:
+
+```sh
+node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
+```
+
 The public-facing app services attach to the external Docker network
 `edge-proxy` with stable aliases:
 
@@ -77,6 +86,22 @@ curl -fsS https://ship.demos.kevinferretti.com/api/v1/openapi.json
 curl -fsS https://ship.demos.kevinferretti.com/oauth/device/verify
 curl -fsS https://audit.demos.kevinferretti.com/audit-api/health
 ```
+
+Webhook subscription smoke:
+
+```sh
+export SHIP_URL=https://ship.demos.kevinferretti.com
+export SHIP_WEBHOOK_SMOKE_ACCESS_TOKEN="<OAuth access token with webhooks:manage>"
+pnpm plugforge:webhook-smoke
+```
+
+The smoke creates a temporary `document.created` webhook subscription against a
+public HTTPS target, verifies that the raw signing secret was returned, deletes
+the subscription, and writes `artifacts/plugforge-webhook-subscription-smoke.json`
+without recording bearer tokens or webhook signing secrets. Set
+`SHIP_WEBHOOK_SMOKE_REQUIRED=true` in GitLab CI when the masked
+`SHIP_WEBHOOK_SMOKE_ACCESS_TOKEN` variable is available and the OVH smoke job
+should fail closed if the token is missing.
 
 Plugforge grader OAuth app:
 
