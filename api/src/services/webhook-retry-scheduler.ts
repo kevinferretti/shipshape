@@ -45,8 +45,8 @@ export class WebhookRetrySchedule {
 
     const jitter = this.jitterRatio <= 0
       ? 0
-      : Math.round(baseDelayMs * this.jitterRatio * ((this.random() * 2) - 1));
-    const delayMs = Math.max(0, baseDelayMs + jitter);
+      : Math.round(baseDelayMs * this.jitterRatio * this.random());
+    const delayMs = baseDelayMs + jitter;
 
     return {
       delayMs,

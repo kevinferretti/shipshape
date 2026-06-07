@@ -958,7 +958,7 @@ async function markDeliveryFailure(
     const previousAttemptNumber = current.rows[0]?.attempt_number ?? 1;
     const attemptNumber = previousAttemptNumber + (failure.incrementAttemptNumber ? 1 : 0);
     const retryable = isRetryableWebhookFailure(failure.response);
-    const schedule = retryable && attemptNumber < 6
+    const schedule = retryable
       ? new WebhookRetrySchedule().nextDelayForFailure(attemptNumber)
       : null;
     const shouldDlq = !retryable || !schedule;
