@@ -2,19 +2,43 @@ import { describe, expect, it } from 'vitest';
 import {
   generateOAuthClientSecret,
   hashOAuthClientSecret,
+  isCurrentOAuthClientSecretHash,
+  legacySha256OAuthClientSecretHash,
   normalizeRedirectUri,
   normalizeRedirectUris,
+  verifyOAuthClientSecret,
 } from './oauth-apps.js';
 
 describe('OAuth app service', () => {
-  it('hashes client secrets without returning the raw value as the hash', () => {
+  it('hashes client secrets into a versioned bcrypt verifier without returning the raw value', async () => {
     const { rawSecret, secretHash } = generateOAuthClientSecret();
 
     expect(rawSecret).toMatch(/^ship_oas_/);
-    expect(secretHash).toHaveLength(64);
-    expect(secretHash).toMatch(/^[a-f0-9]+$/);
+    expect(isCurrentOAuthClientSecretHash(secretHash)).toBe(true);
     expect(secretHash).not.toBe(rawSecret);
-    expect(hashOAuthClientSecret(rawSecret)).toBe(secretHash);
+
+    await expect(verifyOAuthClientSecret(rawSecret, secretHash)).resolves.toEqual({
+      valid: true,
+      needsRehash: false,
+    });
+    await expect(verifyOAuthClientSecret('wrong-secret', secretHash)).resolves.toEqual({
+      valid: false,
+      needsRehash: false,
+    });
+    expect(hashOAuthClientSecret(rawSecret)).not.toBe(secretHash);
+  });
+
+  it('verifies legacy sha256 client secret hashes and marks them for rehash', async () => {
+    const legacyHash = legacySha256OAuthClientSecretHash('legacy-secret');
+
+    await expect(verifyOAuthClientSecret('legacy-secret', legacyHash)).resolves.toEqual({
+      valid: true,
+      needsRehash: true,
+    });
+    await expect(verifyOAuthClientSecret('wrong-secret', legacyHash)).resolves.toEqual({
+      valid: false,
+      needsRehash: false,
+    });
   });
 
   it('normalizes HTTPS redirect URIs for exact matching', () => {
