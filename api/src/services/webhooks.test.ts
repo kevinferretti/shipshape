@@ -106,6 +106,65 @@ describe('webhook retry processing', () => {
     expect(pool.query).toHaveBeenCalledTimes(1);
   });
 
+  it('paginates public webhook deliveries by immutable created_at when attempted_at moves newer than the cursor', async () => {
+    const movedNewerId = crypto.randomUUID();
+    vi.mocked(pool.query).mockResolvedValueOnce({
+      rows: [deliveryRow({
+        id: movedNewerId,
+        created_at: new Date('2026-06-02T00:00:00.000Z'),
+        created_at_cursor: '2026-06-02T00:00:00.000000Z',
+        attempted_at: new Date('2099-01-01T00:00:00.000Z'),
+      })],
+    } as never);
+
+    const page = await WebhookService.listDeliveriesPage({
+      workspaceId: crypto.randomUUID(),
+      limit: 10,
+      cursor: {
+        id: crypto.randomUUID(),
+        timestamp: '2026-06-03T00:00:00.000Z',
+      },
+    });
+
+    expect(page.deliveries.map((delivery) => delivery.id)).toEqual([movedNewerId]);
+    const query = vi.mocked(pool.query).mock.calls[0]![0] as string;
+    expect(query).toContain('(d.created_at, d.id) <');
+    expect(query).toContain('ORDER BY d.created_at DESC, d.id DESC');
+    expect(query).not.toContain('(d.attempted_at, d.id) <');
+    expect(query).not.toContain('ORDER BY d.attempted_at DESC, d.id DESC');
+  });
+
+  it('builds the next public webhook delivery cursor from created_at when attempted_at moves older', async () => {
+    const firstId = crypto.randomUUID();
+    vi.mocked(pool.query).mockResolvedValueOnce({
+      rows: [
+        deliveryRow({
+          id: firstId,
+          created_at: new Date('2026-06-03T00:00:00.000Z'),
+          created_at_cursor: '2026-06-03T00:00:00.000000Z',
+          attempted_at: new Date('2000-01-01T00:00:00.000Z'),
+        }),
+        deliveryRow({
+          id: crypto.randomUUID(),
+          created_at: new Date('2026-06-02T00:00:00.000Z'),
+          created_at_cursor: '2026-06-02T00:00:00.000000Z',
+          attempted_at: new Date('2026-06-02T00:00:00.000Z'),
+        }),
+      ],
+    } as never);
+
+    const page = await WebhookService.listDeliveriesPage({
+      workspaceId: crypto.randomUUID(),
+      limit: 1,
+    });
+
+    expect(page.deliveries.map((delivery) => delivery.id)).toEqual([firstId]);
+    expect(page.nextCursorSource).toEqual({
+      id: firstId,
+      timestamp: '2026-06-03T00:00:00.000000Z',
+    });
+  });
+
   it('does not send an initial queued delivery after the delivery row is gone', async () => {
     const workspaceId = crypto.randomUUID();
     const subscriptionId = crypto.randomUUID();
@@ -253,6 +312,37 @@ describe('webhook retry processing', () => {
     expect(client.release).toHaveBeenCalledTimes(1);
   });
 });
+
+function deliveryRow(overrides: Record<string, unknown> = {}) {
+  const now = new Date('2026-06-02T00:00:00.000Z');
+  return {
+    id: crypto.randomUUID(),
+    workspace_id: crypto.randomUUID(),
+    webhook_subscription_id: crypto.randomUUID(),
+    webhook_event_id: crypto.randomUUID(),
+    signing_secret_version: 1,
+    signing_secret_ciphertext: 'ciphertext',
+    signing_secret_key_id: 'key',
+    attempt_number: 1,
+    status: 'success',
+    request_url: 'https://example.test/webhook',
+    response_status: 202,
+    response_excerpt: 'accepted',
+    error_message: null,
+    latency_ms: 10,
+    attempted_at: now,
+    next_attempt_at: null,
+    completed_at: now,
+    created_at: now,
+    created_at_cursor: '2026-06-02T00:00:00.000000Z',
+    event_type: 'document.created',
+    platform_event_id: crypto.randomUUID(),
+    idempotency_key: crypto.randomUUID(),
+    payload: { id: crypto.randomUUID(), type: 'document.created', data: {} },
+    attempts: [],
+    ...overrides,
+  };
+}
 
 async function waitFor(predicate: () => boolean, timeoutMs = 1000): Promise<void> {
   const started = Date.now();

@@ -195,11 +195,11 @@ export class PublicIssueService {
 
     if (input.cursor) {
       params.push(input.cursor.timestamp, input.cursor.id);
-      query += ` AND (d.updated_at, d.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
+      query += ` AND (d.created_at, d.id) < ($${params.length - 1}::timestamptz, $${params.length}::uuid)`;
     }
 
     params.push(input.limit + 1);
-    query += ` ORDER BY d.updated_at DESC, d.id DESC LIMIT $${params.length}`;
+    query += ` ORDER BY d.created_at DESC, d.id DESC LIMIT $${params.length}`;
 
     const result = await pool.query(query, params);
     const rows = result.rows.slice(0, input.limit);
@@ -209,7 +209,7 @@ export class PublicIssueService {
 
     return {
       issues,
-      nextCursorSource: extra ? toCursor(extra) : null,
+      nextCursorSource: extra ? toCursor(rows.at(-1) ?? extra) : null,
     };
   }
 
@@ -748,7 +748,8 @@ function associationKey(associations: BelongsToEntry[]): string {
 function publicIssueSelectSql(whereClause: string): string {
   return `
     SELECT d.id, d.title, d.content, d.properties, d.ticket_number, d.created_at, d.updated_at,
-           d.started_at, d.completed_at, d.cancelled_at, d.reopened_at
+           d.started_at, d.completed_at, d.cancelled_at, d.reopened_at,
+           to_char(d.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"') AS created_at_cursor
     FROM documents d
     ${whereClause}
   `;
@@ -781,7 +782,7 @@ function toPublicIssue(row: any, belongsTo: BelongsToEntry[]): PublicIssue {
 function toCursor(row: any): StableDocumentCursor {
   return {
     id: row.id,
-    timestamp: toIso(row.updated_at),
+    timestamp: row.created_at_cursor ?? toIso(row.created_at),
   };
 }
 

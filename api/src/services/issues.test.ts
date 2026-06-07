@@ -15,7 +15,7 @@ vi.mock('../utils/document-crud.js', () => ({
 }));
 
 import { pool } from '../db/client.js';
-import { getBelongsToAssociations } from '../utils/document-crud.js';
+import { getBelongsToAssociations, getBelongsToAssociationsBatch } from '../utils/document-crud.js';
 import { PublicIssueService, assignIssueAssignee } from './issues.js';
 import type { IEventBus } from '../platform/events/IEventBus.js';
 import type { PlatformEvent } from '../platform/events/EventRegistry.js';
@@ -31,6 +31,8 @@ describe('PublicIssueService events', () => {
     vi.mocked(pool.query).mockReset();
     vi.mocked(getBelongsToAssociations).mockReset();
     vi.mocked(getBelongsToAssociations).mockResolvedValue([]);
+    vi.mocked(getBelongsToAssociationsBatch).mockReset();
+    vi.mocked(getBelongsToAssociationsBatch).mockResolvedValue(new Map());
     PublicIssueService.resetEventBusForTesting();
   });
 
@@ -152,6 +154,68 @@ describe('PublicIssueService events', () => {
     expect(failureClient.query).toHaveBeenCalledWith('ROLLBACK');
     expect(eventBus.published).toHaveLength(1);
   });
+
+  it('paginates public issues by immutable created_at when an unreturned issue moves newer by updated_at', async () => {
+    const movedNewerId = '00000000-0000-4000-8000-000000000005';
+    vi.mocked(pool.query).mockResolvedValueOnce({
+      rows: [
+        issueRow({
+          id: movedNewerId,
+          title: 'Moved newer issue',
+          created_at: '2026-01-02T00:00:00.000Z',
+          updated_at: '2099-01-01T00:00:00.000Z',
+          created_at_cursor: '2026-01-02T00:00:00.000000Z',
+        }),
+      ],
+    } as never);
+
+    const page = await PublicIssueService.list({
+      workspaceId,
+      limit: 10,
+      cursor: {
+        id: '00000000-0000-4000-8000-000000000099',
+        timestamp: '2026-01-03T00:00:00.000Z',
+      },
+    });
+
+    expect(page.issues.map((issue) => issue.id)).toEqual([movedNewerId]);
+    const query = vi.mocked(pool.query).mock.calls[0]![0] as string;
+    expect(query).toContain('(d.created_at, d.id) <');
+    expect(query).toContain('ORDER BY d.created_at DESC, d.id DESC');
+    expect(query).not.toContain('(d.updated_at, d.id) <');
+    expect(query).not.toContain('ORDER BY d.updated_at DESC, d.id DESC');
+  });
+
+  it('builds the next public issue cursor from the last returned created_at when updated_at moves older', async () => {
+    const firstId = '00000000-0000-4000-8000-000000000005';
+    const extraId = '00000000-0000-4000-8000-000000000006';
+    vi.mocked(pool.query).mockResolvedValueOnce({
+      rows: [
+        issueRow({
+          id: firstId,
+          title: 'Moved older first page issue',
+          created_at: '2026-01-03T00:00:00.000Z',
+          updated_at: '2000-01-01T00:00:00.000Z',
+          created_at_cursor: '2026-01-03T00:00:00.000000Z',
+        }),
+        issueRow({
+          id: extraId,
+          title: 'Extra issue',
+          created_at: '2026-01-02T00:00:00.000Z',
+          updated_at: '2026-01-02T00:00:00.000Z',
+          created_at_cursor: '2026-01-02T00:00:00.000000Z',
+        }),
+      ],
+    } as never);
+
+    const page = await PublicIssueService.list({ workspaceId, limit: 1 });
+
+    expect(page.issues.map((issue) => issue.id)).toEqual([firstId]);
+    expect(page.nextCursorSource).toEqual({
+      id: firstId,
+      timestamp: '2026-01-03T00:00:00.000000Z',
+    });
+  });
 });
 
 function issueRow(overrides: Record<string, unknown> = {}) {
@@ -164,6 +228,7 @@ function issueRow(overrides: Record<string, unknown> = {}) {
     ticket_number: 7,
     created_at: '2026-01-01T00:00:00.000Z',
     updated_at: '2026-01-01T00:00:00.000Z',
+    created_at_cursor: '2026-01-01T00:00:00.000000Z',
     started_at: null,
     completed_at: null,
     cancelled_at: null,
