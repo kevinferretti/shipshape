@@ -23,6 +23,11 @@ const requestedScopes = new Set(
 const apiSrcDir = path.join(repoRoot, 'api', 'src');
 const publicV1RoutesDir = path.join(apiSrcDir, 'routes', 'v1');
 const legacyRoutesDir = path.join(apiSrcDir, 'routes');
+const sdkPackageDir = path.join(repoRoot, 'sdk');
+const publicSdkImportSpecifiers = getPublicPackageImportSpecifiers(
+  '@ship/sdk',
+  path.join(sdkPackageDir, 'package.json')
+);
 
 const integrationPackages = [
   'integrations/cli',
@@ -124,8 +129,9 @@ function lintPackageDoesNotImportApiInternals(sourcePath) {
 
 function lintIntegrationShipPackageImports(sourcePath) {
   // Integration packages are the reference external consumers. Their only
-  // allowed @ship/* dependency is @ship/sdk, including exported subpaths such
-  // as @ship/sdk/browser.
+  // allowed @ship/* dependency is @ship/sdk. Allowed @ship/sdk subpaths are
+  // derived from sdk/package.json exports so integrations cannot couple to SDK
+  // internals such as @ship/sdk/dist/* or relative imports into sdk/*.
   const sourceDir = path.join(repoRoot, sourcePath);
   if (!existsSync(sourceDir)) {
     return;
@@ -137,17 +143,53 @@ function lintIntegrationShipPackageImports(sourcePath) {
     for (const imported of imports) {
       const specifier = imported.specifier;
 
-      if (
-        specifier.startsWith('@ship/')
-        && specifier !== '@ship/sdk'
-        && !specifier.startsWith('@ship/sdk/')
-      ) {
+      if (isSdkPackageImport(specifier) && !publicSdkImportSpecifiers.has(specifier)) {
+        violations.push(
+          `${relativeToRepo(filePath)} imports non-public SDK path ${specifier}; integrations must use exported @ship/sdk entry points`
+        );
+        continue;
+      }
+
+      if (specifier.startsWith('@ship/') && !isSdkPackageImport(specifier)) {
         violations.push(
           `${relativeToRepo(filePath)} imports non-public workspace package ${specifier}; integrations must use @ship/sdk`
         );
+        continue;
+      }
+
+      if (specifier.startsWith('.')) {
+        const resolvedPath = resolveRelativeImport(filePath, specifier);
+        if (resolvedPath !== undefined && isWithin(resolvedPath, sdkPackageDir)) {
+          violations.push(
+            `${relativeToRepo(filePath)} imports SDK internals via ${specifier}; integrations must use exported @ship/sdk entry points`
+          );
+        }
       }
     }
   }
+}
+
+function isSdkPackageImport(specifier) {
+  return specifier === '@ship/sdk' || specifier.startsWith('@ship/sdk/');
+}
+
+function getPublicPackageImportSpecifiers(packageName, packageJsonPath) {
+  const packageJson = JSON.parse(readFileSync(packageJsonPath, 'utf8'));
+  const exportMap = packageJson.exports;
+
+  if (!exportMap || typeof exportMap !== 'object') {
+    return new Set([packageName]);
+  }
+
+  return new Set(
+    Object.keys(exportMap).map((exportPath) => {
+      if (exportPath === '.') {
+        return packageName;
+      }
+
+      return `${packageName}/${exportPath.replace(/^\.\//, '')}`;
+    })
+  );
 }
 
 function listSourceFiles(directory, options) {
