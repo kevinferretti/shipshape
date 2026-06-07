@@ -1143,6 +1143,8 @@ function renderDeviceCodeEntry(
 }
 
 function renderDeviceComplete(res: Response, message: string): void {
+  const escapedMessage = escapeHtml(message);
+
   res.setHeader('Content-Type', 'text/html; charset=utf-8');
   res.setHeader('Cache-Control', 'no-store');
   res.send(`<!doctype html>
@@ -1151,11 +1153,32 @@ function renderDeviceComplete(res: Response, message: string): void {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Device login</title>
+    ${renderOAuthDeviceStyles()}
   </head>
   <body>
-    <main>
-      <h1>Device login</h1>
-      <p>${escapeHtml(message)}</p>
+    <main class="oauth-page" aria-labelledby="device-complete-title">
+      <section class="oauth-card">
+        <div class="brand" aria-label="Ship">
+          <div class="brand-mark" aria-hidden="true">S</div>
+          <span>Ship</span>
+        </div>
+        <div class="panel">
+          <div class="status-bar">
+            <span class="status-label"><span class="status-dot" aria-hidden="true"></span> Device authorization</span>
+            <span class="status-value">Complete</span>
+          </div>
+          <div class="content">
+            <div class="app-lockup">
+              <div class="app-avatar" aria-hidden="true">D</div>
+              <div>
+                <p class="eyebrow">Device flow</p>
+                <h1 id="device-complete-title" class="oauth-title">Device login</h1>
+                <p class="summary">${escapedMessage}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
   </body>
 </html>`);
@@ -1953,8 +1976,9 @@ function appInitialFor(appName: string): string {
 
 function renderDeviceEntryHtml(userCode: string, errorMessage: string): string {
   const error = errorMessage
-    ? `<p role="alert">${escapeHtml(errorMessage)}</p>`
+    ? `<div class="error-alert" role="alert">${escapeHtml(errorMessage)}</div>`
     : '';
+  const escapedUserCode = escapeHtml(userCode);
 
   return `<!doctype html>
 <html lang="en">
@@ -1962,16 +1986,42 @@ function renderDeviceEntryHtml(userCode: string, errorMessage: string): string {
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Device login</title>
+    ${renderOAuthDeviceStyles()}
   </head>
   <body>
-    <main>
-      <h1>Device login</h1>
-      ${error}
-      <form method="get" action="/oauth/device/verify">
-        <label for="user_code">Code</label>
-        <input id="user_code" name="user_code" value="${escapeHtml(userCode)}" autocomplete="one-time-code">
-        <button type="submit">Continue</button>
-      </form>
+    <main class="oauth-page" aria-labelledby="device-login-title">
+      <section class="oauth-card">
+        <div class="brand" aria-label="Ship">
+          <div class="brand-mark" aria-hidden="true">S</div>
+          <span>Ship</span>
+        </div>
+        <div class="panel">
+          <div class="status-bar">
+            <span class="status-label"><span class="status-dot" aria-hidden="true"></span> Device authorization</span>
+            <span class="status-value">Code required</span>
+          </div>
+          <div class="content">
+            <div class="app-lockup">
+              <div class="app-avatar" aria-hidden="true">D</div>
+              <div>
+                <p class="eyebrow">Device flow</p>
+                <h1 id="device-login-title" class="oauth-title">Device login</h1>
+                <p class="summary">Enter the code shown by your device or command line to continue in Ship.</p>
+              </div>
+            </div>
+
+            ${error}
+
+            <form class="single-action" method="get" action="/oauth/device/verify">
+              <div class="field">
+                <label class="field-label" for="user_code">Code</label>
+                <input class="text-input" id="user_code" name="user_code" value="${escapedUserCode}" autocomplete="one-time-code" inputmode="text">
+              </div>
+              <button class="button button-primary" type="submit">Continue</button>
+            </form>
+          </div>
+        </div>
+      </section>
     </main>
   </body>
 </html>`;
@@ -1983,32 +2033,535 @@ function renderDeviceApprovalHtml(input: {
   userCode: string;
   csrfToken: string;
 }): string {
-  const scopes =
-    input.scopes.length > 0
-      ? `<ul>${input.scopes.map((scope) => `<li>${escapeHtml(scope)}</li>`).join('')}</ul>`
-      : '<p>This app is requesting basic account access.</p>';
+  const appName = escapeHtml(input.appName);
+  const appInitial = escapeHtml(appInitialFor(input.appName));
+  const userCode = escapeHtml(input.userCode);
+  const scopeCount = input.scopes.length;
+  const accessTone = requestedAccessTone(input.scopes);
+  const scopes = renderConsentScopes(input.scopes);
 
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Authorize ${escapeHtml(input.appName)}</title>
+    <title>Authorize ${appName}</title>
+    ${renderOAuthDeviceStyles()}
   </head>
   <body>
-    <main>
-      <h1>Authorize ${escapeHtml(input.appName)}</h1>
-      <p>Confirm code <strong>${escapeHtml(input.userCode)}</strong>.</p>
-      ${scopes}
-      <form method="post" action="/oauth/device/verify">
-        <input type="hidden" name="user_code" value="${escapeHtml(input.userCode)}">
-        <input type="hidden" name="csrf_token" value="${escapeHtml(input.csrfToken)}">
-        <button type="submit" name="decision" value="approve">Authorize</button>
-        <button type="submit" name="decision" value="deny">Deny</button>
-      </form>
+    <main class="oauth-page" aria-labelledby="device-authorize-title">
+      <section class="oauth-card">
+        <div class="brand" aria-label="Ship">
+          <div class="brand-mark" aria-hidden="true">S</div>
+          <span>Ship</span>
+        </div>
+        <div class="panel">
+          <div class="status-bar">
+            <span class="status-label"><span class="status-dot" aria-hidden="true"></span> Secure device authorization</span>
+            <span class="status-value">${accessTone}</span>
+          </div>
+          <div class="content">
+            <div class="app-lockup">
+              <div class="app-avatar" aria-hidden="true">${appInitial}</div>
+              <div>
+                <p class="eyebrow">Device request</p>
+                <h1 id="device-authorize-title" class="oauth-title">Authorize ${appName}</h1>
+                <p class="summary">Confirm code <strong class="inline-code">${userCode}</strong> before authorizing this device.</p>
+              </div>
+            </div>
+
+            <div class="metadata" aria-label="Device connection details">
+              <div class="metadata-row">
+                <span>App</span>
+                <span>${appName}</span>
+              </div>
+              <div class="metadata-row">
+                <span>Device code</span>
+                <span class="code-display">${userCode}</span>
+              </div>
+            </div>
+
+            <div class="permission-panel">
+              <div class="permission-header">
+                <div>
+                  <p class="permission-title">Requested access</p>
+                  <p class="permission-copy">Review what this device can use through the public Ship API.</p>
+                </div>
+                <span class="scope-count">${scopeCount} ${scopeCount === 1 ? 'scope' : 'scopes'}</span>
+              </div>
+              ${scopes}
+            </div>
+
+            <div class="trust-note">
+              <span class="trust-icon" aria-hidden="true">i</span>
+              <div>
+                <strong>Only continue if the code matches your device.</strong>
+                You can revoke this connection later from Ship.
+              </div>
+            </div>
+
+            <form class="button-row" method="post" action="/oauth/device/verify">
+              <input type="hidden" name="user_code" value="${userCode}">
+              <input type="hidden" name="csrf_token" value="${escapeHtml(input.csrfToken)}">
+              <button class="button button-primary" type="submit" name="decision" value="approve">Authorize</button>
+              <button class="button button-secondary" type="submit" name="decision" value="deny">Deny</button>
+            </form>
+          </div>
+        </div>
+      </section>
     </main>
   </body>
 </html>`;
+}
+
+function renderOAuthDeviceStyles(): string {
+  return `<style>
+      :root {
+        color-scheme: dark;
+        --background: #0d0d0d;
+        --panel: #161616;
+        --panel-strong: #1f1f1f;
+        --border: #2b2b2b;
+        --border-strong: #3a3a3a;
+        --foreground: #f5f5f5;
+        --muted: #a3a3a3;
+        --muted-strong: #d4d4d4;
+        --accent: #005ea2;
+        --accent-hover: #0b70ba;
+        --accent-soft: rgba(0, 94, 162, 0.16);
+        --danger-soft: rgba(239, 68, 68, 0.13);
+        --danger-border: rgba(239, 68, 68, 0.26);
+        --danger-text: #fca5a5;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        min-height: 100%;
+      }
+
+      body {
+        margin: 0;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--background);
+        color: var(--foreground);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      button,
+      input {
+        font: inherit;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+
+      .oauth-page {
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 40px 20px;
+      }
+
+      .oauth-card {
+        width: min(100%, 432px);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        margin-bottom: 24px;
+        color: var(--muted-strong);
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0;
+      }
+
+      .brand-mark {
+        width: 34px;
+        height: 34px;
+        display: grid;
+        place-items: center;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: #111;
+        color: var(--foreground);
+        font-weight: 700;
+      }
+
+      .panel {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--panel);
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
+        overflow: hidden;
+      }
+
+      .status-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        border-bottom: 1px solid var(--border);
+        background: #121212;
+        padding: 14px 18px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .status-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .status-dot {
+        width: 8px;
+        height: 8px;
+        flex: 0 0 auto;
+        border-radius: 999px;
+        background: #31c48d;
+        box-shadow: 0 0 0 4px rgba(49, 196, 141, 0.12);
+      }
+
+      .status-value {
+        color: var(--muted-strong);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .content {
+        padding: 28px;
+      }
+
+      .app-lockup {
+        display: flex;
+        align-items: flex-start;
+        gap: 16px;
+      }
+
+      .app-avatar {
+        width: 54px;
+        height: 54px;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        border: 1px solid rgba(0, 94, 162, 0.36);
+        border-radius: 8px;
+        background: var(--accent-soft);
+        color: #d8efff;
+        font-size: 22px;
+        font-weight: 700;
+      }
+
+      .eyebrow {
+        margin: 1px 0 7px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+
+      .oauth-title {
+        margin: 0;
+        color: var(--foreground);
+        font-size: 25px;
+        line-height: 1.16;
+        font-weight: 650;
+        letter-spacing: 0;
+      }
+
+      .summary {
+        margin: 12px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.55;
+      }
+
+      .inline-code,
+      .code-display {
+        color: var(--foreground);
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 13px;
+        letter-spacing: 0.04em;
+      }
+
+      .metadata {
+        display: grid;
+        gap: 10px;
+        margin-top: 24px;
+        padding: 14px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: #111;
+      }
+
+      .metadata-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 18px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .metadata-row span:last-child {
+        min-width: 0;
+        color: var(--muted-strong);
+        font-weight: 600;
+        text-align: right;
+        overflow-wrap: anywhere;
+      }
+
+      .permission-panel {
+        margin-top: 16px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--panel-strong);
+      }
+
+      .permission-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 16px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .permission-title {
+        margin: 0;
+        color: var(--foreground);
+        font-size: 14px;
+        font-weight: 650;
+      }
+
+      .permission-copy {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .scope-count {
+        flex: 0 0 auto;
+        border: 1px solid var(--border-strong);
+        border-radius: 999px;
+        padding: 4px 9px;
+        color: var(--muted-strong);
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .scope-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+
+      .scope-item {
+        display: flex;
+        gap: 12px;
+        padding: 14px 16px;
+      }
+
+      .scope-item + .scope-item {
+        border-top: 1px solid var(--border);
+      }
+
+      .scope-icon {
+        width: 30px;
+        height: 30px;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.04);
+        color: #9dd5ff;
+        font-size: 15px;
+        font-weight: 700;
+      }
+
+      .scope-name-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .scope-name {
+        color: var(--foreground);
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      .scope-action {
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        padding: 2px 7px;
+        color: var(--muted-strong);
+        font-size: 11px;
+        font-weight: 650;
+      }
+
+      .scope-description {
+        margin: 5px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .empty-scopes {
+        margin: 0;
+        padding: 14px 16px;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .trust-note,
+      .error-alert {
+        display: flex;
+        gap: 10px;
+        margin-top: 16px;
+        border-radius: 8px;
+        padding: 13px 14px;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .trust-note {
+        border: 1px solid rgba(0, 94, 162, 0.28);
+        background: var(--accent-soft);
+        color: #d8efff;
+      }
+
+      .trust-note strong {
+        display: block;
+        color: #ffffff;
+        font-weight: 650;
+      }
+
+      .trust-icon {
+        flex: 0 0 auto;
+        color: #9dd5ff;
+        font-weight: 800;
+      }
+
+      .error-alert {
+        border: 1px solid var(--danger-border);
+        background: var(--danger-soft);
+        color: var(--danger-text);
+      }
+
+      .field {
+        display: grid;
+        gap: 8px;
+      }
+
+      .field-label {
+        color: var(--muted-strong);
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      .text-input {
+        width: 100%;
+        min-height: 44px;
+        border: 1px solid var(--border-strong);
+        border-radius: 8px;
+        background: #111;
+        color: var(--foreground);
+        padding: 0 13px;
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 15px;
+        letter-spacing: 0.04em;
+      }
+
+      .button-row,
+      .single-action {
+        display: grid;
+        gap: 10px;
+        margin-top: 22px;
+      }
+
+      .button-row {
+        grid-template-columns: 1fr 1fr;
+      }
+
+      .button {
+        min-height: 44px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        padding: 0 16px;
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 650;
+        transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+      }
+
+      .button-primary {
+        background: var(--accent);
+        color: #ffffff;
+      }
+
+      .button-primary:hover {
+        background: var(--accent-hover);
+      }
+
+      .button-secondary {
+        border-color: var(--danger-border);
+        background: var(--danger-soft);
+        color: var(--danger-text);
+      }
+
+      .button-secondary:hover {
+        border-color: rgba(239, 68, 68, 0.44);
+        background: rgba(239, 68, 68, 0.18);
+      }
+
+      @media (max-width: 520px) {
+        .oauth-page {
+          align-items: start;
+          padding: 28px 14px;
+        }
+
+        .content {
+          padding: 22px;
+        }
+
+        .status-bar,
+        .metadata-row,
+        .permission-header {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+
+        .metadata-row {
+          gap: 3px;
+        }
+
+        .metadata-row span:last-child {
+          text-align: left;
+        }
+
+        .button-row {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>`;
 }
 
 function escapeHtml(value: string): string {
