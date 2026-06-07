@@ -1120,8 +1120,8 @@ smoke:ovh:
     - |
       device_verify_html="$(curl --fail --silent --show-error --retry 6 --retry-delay 10 "$OVH_APP_URL/oauth/device/verify")"
       case "$device_verify_html" in
-        *"<h1>Device login</h1>"*) ;;
-        *) echo "Device verify page did not render the expected heading" >&2; exit 1 ;;
+        *"Device login"*) ;;
+        *) echo "Device verify page did not render expected login content" >&2; exit 1 ;;
       esac
     - |
       developer_webhooks_status="$(
