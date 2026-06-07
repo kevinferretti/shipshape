@@ -59,6 +59,7 @@
     "plugforge:openapi:check": "pnpm plugforge:openapi && git diff --exit-code docs/openapi.json",
     "plugforge:grader-app": "pnpm --filter @ship/api plugforge:grader-app",
     "plugforge:live-evidence": "node scripts/plugforge-live-evidence.mjs",
+    "plugforge:webhook-smoke": "node scripts/plugforge-webhook-subscription-smoke.mjs",
     "sdk:external-smoke": "node scripts/sdk-external-smoke.mjs",
     "sdk:footprint": "node scripts/sdk-footprint.mjs",
     "drill": "node scripts/drill.mjs",

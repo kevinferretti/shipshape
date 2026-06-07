@@ -19,6 +19,9 @@ variables:
   PLUGFORGE_LIVE_EVIDENCE_ENABLED:
     value: "false"
     description: "Set to true to require full Plugforge live deployment evidence with grader OAuth smoke inputs."
+  SHIP_WEBHOOK_SMOKE_REQUIRED:
+    value: "false"
+    description: "Set to true to make OVH smoke fail unless SHIP_WEBHOOK_SMOKE_ACCESS_TOKEN is present and webhook create/delete passes."
   VERIFY_PLAYWRIGHT_REGRESSION_ENABLED:
     value: "false"
     description: "Set to true to run the full Playwright E2E regression job."
@@ -498,6 +501,28 @@ verify:public_openapi:
   script:
     - pnpm plugforge:openapi:check
     - SKIP_API_TEST_DB_SETUP=1 pnpm --filter @ship/api exec vitest run src/routes/v1/public-openapi.test.ts src/routes/v1/sdk-spec-parity.test.ts
+
+verify:plugforge_smoke_scripts:
+  stage: verify
+  image: node:20-bookworm
+  rules:
+    - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
+      when: never
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+      changes:
+        - .gitlab-ci.yml
+        - scripts/plugforge-webhook-subscription-smoke.mjs
+        - scripts/plugforge-webhook-subscription-smoke.test.mjs
+      when: on_success
+    - if: '$CI_PIPELINE_SOURCE == "push" && $CI_COMMIT_BRANCH == $CI_DEFAULT_BRANCH'
+      changes:
+        - .gitlab-ci.yml
+        - scripts/plugforge-webhook-subscription-smoke.mjs
+        - scripts/plugforge-webhook-subscription-smoke.test.mjs
+      when: on_success
+    - when: never
+  script:
+    - node --test scripts/plugforge-webhook-subscription-smoke.test.mjs
 
 verify:fleetgraph_agent_flag_matrix:
   stage: verify
@@ -1093,6 +1118,7 @@ smoke:ovh:
       curl --fail --silent --show-error --retry 6 --retry-delay 10 "$OVH_APP_URL$main_js" | grep -F "DeveloperPortalPage"
     - curl --fail --silent --show-error --retry 12 --retry-delay 10 "$OVH_AUDIT_URL/audit-api/health"
     - SHIP_URL="$OVH_APP_URL" SHIP_EXPECTED_COMMIT="$CI_COMMIT_SHA" node scripts/plugforge-live-evidence.mjs --public-only
+    - SHIP_URL="$OVH_APP_URL" SHIP_EXPECTED_COMMIT="$CI_COMMIT_SHA" node scripts/plugforge-webhook-subscription-smoke.mjs
   artifacts:
     when: always
     expire_in: 30 days
@@ -1101,6 +1127,7 @@ smoke:ovh:
       - artifacts/plugforge-live-latency.json
       - artifacts/plugforge-live-bundle.json
       - artifacts/plugforge-public-openapi.json
+      - artifacts/plugforge-webhook-subscription-smoke.json
 
 smoke:plugforge_live_evidence:
   stage: smoke
