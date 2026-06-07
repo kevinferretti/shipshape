@@ -13,11 +13,14 @@ import {
 } from './fleetgraph-roles.js';
 import {
   createFleetGraphActionProposal,
-  createFleetGraphPublicApiToken,
-  FLEETGRAPH_AGENT_PUBLIC_API_SCOPES,
   type FleetGraphActionType,
 } from './fleetgraph-actions.js';
 import { resolveFleetGraphTraceUrl } from './fleetgraph-observability.js';
+import {
+  createFleetGraphPublicApiToken,
+  FLEETGRAPH_AGENT_PUBLIC_API_SCOPES,
+  getFleetGraphPublicApiBaseUrl,
+} from './oauth-fleetgraph-agent.js';
 
 export type FleetGraphTriggerType = 'proactive' | 'on_demand';
 export type FleetGraphSeverity = 'low' | 'medium' | 'high' | 'critical';
@@ -646,6 +649,7 @@ async function createFleetGraphPublicApiClient(params: {
     throw new Error('FleetGraph public API path requires a workspace user for OAuth attribution.');
   }
 
+  const baseUrl = getFleetGraphPublicApiBaseUrl();
   const token = await createFleetGraphPublicApiToken({
     workspaceId: params.workspaceId,
     userId,
@@ -653,7 +657,7 @@ async function createFleetGraphPublicApiClient(params: {
   });
 
   return new ShipClient({
-    baseUrl: getFleetGraphPublicApiBaseUrl(),
+    baseUrl,
     token,
   });
 }
@@ -676,14 +680,17 @@ function fleetGraphReadScopes(): string[] {
 }
 
 function usePublicApiReadPath(): boolean {
-  return process.env.FLEETGRAPH_PUBLIC_API_READS_ENABLED === 'true';
+  return !useLegacyDirectReadPath();
 }
 
-function getFleetGraphPublicApiBaseUrl(): string {
-  return process.env.FLEETGRAPH_PUBLIC_API_BASE_URL
-    || process.env.SHIP_PUBLIC_API_BASE_URL
-    || process.env.SHIP_URL
-    || `http://localhost:${process.env.PORT || 3000}`;
+function useLegacyDirectReadPath(): boolean {
+  if (process.env.FLEETGRAPH_LEGACY_DIRECT_READS_ENABLED !== 'true') {
+    return false;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new Error('FleetGraph legacy direct read path is not allowed in production.');
+  }
+  return true;
 }
 
 function routeAfterCandidates(state: FleetGraphStateType): 'reasonProactive' | 'completeRun' {

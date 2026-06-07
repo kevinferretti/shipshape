@@ -233,25 +233,25 @@ Security/failure-mode proof for the exception: minted FleetGraph tokens do not r
 
 Current agent/MCP inventory for this proof:
 
-- FleetGraph contextual chat and proactive analysis can read workspace, document, issue, project, sprint, and role context through `GET /api/v1/agent/fleetgraph/context` and `GET /api/v1/agent/fleetgraph/proactive-candidates` via `ShipClient.agent` when `FLEETGRAPH_PUBLIC_API_READS_ENABLED=true`.
+- FleetGraph contextual chat and proactive analysis read workspace, document, issue, project, sprint, and role context through `GET /api/v1/agent/fleetgraph/context` and `GET /api/v1/agent/fleetgraph/proactive-candidates` via `ShipClient.agent` by default.
 - FleetGraph proposes `assign_issue` actions but does not mutate Ship data until a human approves.
 - Approved `assign_issue` actions are covered by `POST /api/v1/issues/:id/assign` and `ShipClient.issues.assign`.
 - Public audit rows for the SDK read/action paths include the FleetGraph app `client_id`, attributed `user_id`, route (`GET /api/v1/agent/fleetgraph/context`, `GET /api/v1/agent/fleetgraph/proactive-candidates`, or `POST /api/v1/issues/:id/assign`), and required scope (`documents:read`, `issues:read`, or `issues:write`).
 
 ### Feature-Flag Matrix Proof
 
-CI enforcement: `.gitlab-ci.yml` adds the blocking `verify:fleetgraph_agent_flag_matrix` job for merge-request and default-branch pipelines. The job runs with `parallel:matrix` over `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true` and `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=false`, starts Postgres, runs migrations, and keeps `artifacts/fleetgraph-agent-flag-<value>.log` for 30 days. The service test asserts the configured flag dispatches approval through the SDK/public API path when true and the legacy direct-service path when false. The true matrix entry also runs `src/routes/v1/fleetgraph-public-api-actions.test.ts` to prove OAuth, SDK, `/api/v1`, and public audit rows for the action route.
+CI enforcement: `.gitlab-ci.yml` adds the blocking `verify:fleetgraph_agent_flag_matrix` job for merge-request and default-branch pipelines. The job runs with `parallel:matrix` over `FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED=false` and `FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED=true`, starts Postgres, runs migrations, and keeps `artifacts/fleetgraph-agent-flag-<value>.log` for 30 days. The service test asserts the default dispatches approval through the SDK/public API path and the explicit test/dev escape hatch uses the legacy direct-service path. The default matrix entry also runs `src/routes/v1/fleetgraph-public-api-actions.test.ts` to prove OAuth, SDK, `/api/v1`, and public audit rows for the action route.
 
 Local proof commands after migrating a test database:
 
 ```bash
-FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=false \
+FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED=true \
   pnpm --filter @ship/api exec vitest run src/services/fleetgraph-actions.test.ts src/services/fleetgraph-public-api-read-path.test.ts
 
-FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true \
+FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED=false \
   pnpm --filter @ship/api exec vitest run src/services/fleetgraph-actions.test.ts src/services/fleetgraph-public-api-read-path.test.ts src/routes/v1/fleetgraph-public-api-actions.test.ts
 ```
 
 The flag is removable only after the legacy direct-service action fallback is deleted and the FleetGraph action suite no longer has a rollback path to prove.
 
-Final-scope gaps: sprint write operations are not implemented here because the current executable FleetGraph action surface only requires issue assignment. Undocumented internal fallbacks remain unacceptable for agent mutations when `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true`; read fallbacks remain available only behind `FLEETGRAPH_PUBLIC_API_READS_ENABLED=false` for rollout safety.
+Final-scope gaps: sprint write operations are not implemented here because the current executable FleetGraph action surface only requires issue assignment. Undocumented internal fallbacks remain unacceptable for agent mutations; retained direct fallbacks are available only behind explicit test/dev legacy escape hatches.

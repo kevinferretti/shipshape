@@ -492,7 +492,7 @@ verify:fleetgraph_agent_flag_matrix:
       alias: postgres
   parallel:
     matrix:
-      - FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED: ["true", "false"]
+      - FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED: ["false", "true"]
   rules:
     - if: '$WORKFLOW == "codex_skill" || $WORKFLOW == "codex_issue"'
       when: never
@@ -518,13 +518,13 @@ verify:fleetgraph_agent_flag_matrix:
     - pnpm --filter @ship/api db:migrate
   script:
     - mkdir -p artifacts
-    - echo "FleetGraph public API action flag matrix value FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=${FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED}; retry policy is zero automatic retries."
+    - echo "FleetGraph legacy direct action flag matrix value FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED=${FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED}; retry policy is zero automatic retries."
     - |
       tests="src/services/fleetgraph-actions.test.ts src/services/fleetgraph-public-api-read-path.test.ts"
-      if [ "$FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED" = "true" ]; then
+      if [ "$FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED" != "true" ]; then
         tests="$tests src/routes/v1/fleetgraph-public-api-actions.test.ts"
       fi
-      bash -o pipefail -c "pnpm --filter @ship/api exec vitest run $tests 2>&1 | tee artifacts/fleetgraph-agent-flag-${FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED}.log"
+      bash -o pipefail -c "pnpm --filter @ship/api exec vitest run $tests 2>&1 | tee artifacts/fleetgraph-agent-flag-${FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED}.log"
   artifacts:
     when: always
     expire_in: 30 days

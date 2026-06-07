@@ -67,11 +67,13 @@ describe('FleetGraph action proposals', () => {
   const assigneeId = '00000000-0000-4000-8000-000000000007';
   const oauthAppId = '00000000-0000-4000-8000-000000000008';
   const previousEnv = {
-    FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED: process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED,
+    FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED: process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED,
     FLEETGRAPH_PUBLIC_API_BASE_URL: process.env.FLEETGRAPH_PUBLIC_API_BASE_URL,
     SHIP_PUBLIC_API_BASE_URL: process.env.SHIP_PUBLIC_API_BASE_URL,
     SHIP_URL: process.env.SHIP_URL,
+    APP_BASE_URL: process.env.APP_BASE_URL,
     PORT: process.env.PORT,
+    NODE_ENV: process.env.NODE_ENV,
   };
 
   beforeEach(() => {
@@ -90,8 +92,8 @@ describe('FleetGraph action proposals', () => {
     sdkMocks.shipClient.mockClear();
   });
 
-  it('executes assign_issue only after approval and records history', async () => {
-    process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED = 'false';
+  it('executes assign_issue through the legacy direct path only when explicitly enabled', async () => {
+    process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED = 'true';
     const client = mockClient([
       { rows: [] },
       { rows: [pendingProposal({ payload: { assignee_id: assigneeId } })] },
@@ -127,8 +129,8 @@ describe('FleetGraph action proposals', () => {
     expect(broadcastToUser).toHaveBeenCalledWith(approverId, 'fleetgraph:updated', expect.any(Object));
   });
 
-  it('rejects stale assign_issue proposals without mutating the issue', async () => {
-    process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED = 'false';
+  it('rejects stale assign_issue proposals without mutating the issue on the legacy direct path', async () => {
+    process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED = 'true';
     const client = mockClient([
       { rows: [] },
       { rows: [pendingProposal({ payload: { assignee_id: assigneeId } })] },
@@ -149,57 +151,30 @@ describe('FleetGraph action proposals', () => {
     expect(client.query).not.toHaveBeenCalledWith(expect.stringContaining('UPDATE documents'), expect.anything());
   });
 
-  it('dispatches approvals through the configured feature-flag path', async () => {
-    const publicApiEnabled = process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED === 'true';
-
-    if (publicApiEnabled) {
-      const reserveClient = mockClient([
-        { rows: [] },
-        { rows: [pendingProposal({ payload: { assignee_id: assigneeId } })] },
-        { rows: [pendingProposal({ status: 'approved', payload: { assignee_id: assigneeId } })] },
-        { rows: [] },
-      ]);
-      const executeClient = mockClient([
-        { rows: [] },
-        { rows: [pendingProposal({ status: 'executed', payload: { assignee_id: assigneeId } })] },
-        { rows: [] },
-        { rows: [] },
-      ]);
-      vi.mocked(pool.connect)
-        .mockResolvedValueOnce(reserveClient as never)
-        .mockResolvedValueOnce(executeClient as never);
-      mockFleetGraphPublicApiTokenQueries();
-      sdkMocks.assignIssue.mockResolvedValue({
-        id: issueId,
-        title: 'Assigned issue',
-        assignee_id: assigneeId,
-        updated_at: '2026-05-28T12:00:01Z',
-      });
-
-      const result = await approveFleetGraphActionProposal({
-        workspaceId,
-        userId: approverId,
-        actionId,
-      });
-
-      expect(result.status).toBe('executed');
-      expect(sdkMocks.shipClient).toHaveBeenCalled();
-      expect(sdkMocks.assignIssue).toHaveBeenCalledWith(issueId, { assignee_id: assigneeId });
-      expect(reserveClient.query).not.toHaveBeenCalledWith(expect.stringContaining('UPDATE documents'), expect.anything());
-      return;
-    }
-
-    const client = mockClient([
+  it('dispatches approvals through the SDK public API path by default', async () => {
+    delete process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED;
+    const reserveClient = mockClient([
       { rows: [] },
       { rows: [pendingProposal({ payload: { assignee_id: assigneeId } })] },
-      { rows: [{ id: 'membership' }] },
-      { rows: [{ id: issueId, title: 'Unowned issue', properties: { priority: 'urgent' } }] },
-      { rows: [{ id: issueId, title: 'Unowned issue', assignee_id: assigneeId, updated_at: new Date('2026-05-28T12:00:01Z') }] },
-      { rows: [pendingProposal({ status: 'executed', target_user_id: assigneeId, payload: { assignee_id: assigneeId } })] },
+      { rows: [pendingProposal({ status: 'approved', payload: { assignee_id: assigneeId } })] },
+      { rows: [] },
+    ]);
+    const executeClient = mockClient([
+      { rows: [] },
+      { rows: [pendingProposal({ status: 'executed', payload: { assignee_id: assigneeId } })] },
       { rows: [] },
       { rows: [] },
     ]);
-    vi.mocked(pool.connect).mockResolvedValue(client as never);
+    vi.mocked(pool.connect)
+      .mockResolvedValueOnce(reserveClient as never)
+      .mockResolvedValueOnce(executeClient as never);
+    mockFleetGraphPublicApiTokenQueries();
+    sdkMocks.assignIssue.mockResolvedValue({
+      id: issueId,
+      title: 'Assigned issue',
+      assignee_id: assigneeId,
+      updated_at: '2026-05-28T12:00:01Z',
+    });
 
     const result = await approveFleetGraphActionProposal({
       workspaceId,
@@ -208,15 +183,13 @@ describe('FleetGraph action proposals', () => {
     });
 
     expect(result.status).toBe('executed');
-    expect(sdkMocks.shipClient).not.toHaveBeenCalled();
-    expect(client.query).toHaveBeenCalledWith(
-      expect.stringContaining('UPDATE documents'),
-      [issueId, workspaceId, JSON.stringify({ priority: 'urgent', assignee_id: assigneeId })]
-    );
+    expect(sdkMocks.shipClient).toHaveBeenCalled();
+    expect(sdkMocks.assignIssue).toHaveBeenCalledWith(issueId, { assignee_id: assigneeId });
+    expect(reserveClient.query).not.toHaveBeenCalledWith(expect.stringContaining('UPDATE documents'), expect.anything());
   });
 
   it('does not execute or fail an already reserved public API approval', async () => {
-    process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED = 'true';
+    delete process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED;
     const client = mockClient([
       { rows: [] },
       { rows: [pendingProposal({ status: 'approved', payload: { assignee_id: assigneeId } })] },
@@ -240,7 +213,7 @@ describe('FleetGraph action proposals', () => {
   });
 
   it('uses the API server port as the public API base URL default', async () => {
-    process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED = 'true';
+    delete process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED;
     delete process.env.FLEETGRAPH_PUBLIC_API_BASE_URL;
     delete process.env.SHIP_PUBLIC_API_BASE_URL;
     delete process.env.SHIP_URL;
@@ -283,7 +256,7 @@ describe('FleetGraph action proposals', () => {
   });
 
   it('reconciles public API assignments when proposal finalization fails once', async () => {
-    process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED = 'true';
+    delete process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED;
 
     const reserveClient = mockClient([
       { rows: [] },
@@ -331,7 +304,7 @@ describe('FleetGraph action proposals', () => {
   });
 
   it('finalizes retried public API approvals when the issue is already assigned', async () => {
-    process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED = 'true';
+    delete process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED;
 
     const reserveClient = mockClient([
       { rows: [] },
@@ -367,6 +340,54 @@ describe('FleetGraph action proposals', () => {
       expect.stringContaining("SET status = 'failed'"),
       expect.anything()
     );
+  });
+
+  it('fails closed in production when public API base URL is not configured', async () => {
+    process.env.NODE_ENV = 'production';
+    delete process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED;
+    delete process.env.FLEETGRAPH_PUBLIC_API_BASE_URL;
+    delete process.env.SHIP_PUBLIC_API_BASE_URL;
+    delete process.env.SHIP_URL;
+    delete process.env.APP_BASE_URL;
+    delete process.env.PORT;
+
+    const reserveClient = mockClient([
+      { rows: [] },
+      { rows: [pendingProposal({ payload: { assignee_id: assigneeId } })] },
+      { rows: [pendingProposal({ status: 'approved', payload: { assignee_id: assigneeId } })] },
+      { rows: [] },
+    ]);
+    vi.mocked(pool.connect).mockResolvedValueOnce(reserveClient as never);
+    vi.mocked(pool.query).mockResolvedValue({ rows: [] } as never);
+
+    await expect(approveFleetGraphActionProposal({
+      workspaceId,
+      userId: approverId,
+      actionId,
+    })).rejects.toMatchObject({
+      code: 'PUBLIC_API_BASE_URL_REQUIRED',
+    } satisfies Partial<FleetGraphActionError>);
+
+    expect(pool.query).not.toHaveBeenCalledWith(
+      expect.stringContaining('INSERT INTO oauth_access_tokens'),
+      expect.anything()
+    );
+    expect(sdkMocks.assignIssue).not.toHaveBeenCalled();
+  });
+
+  it('rejects the legacy direct action escape hatch in production', async () => {
+    process.env.NODE_ENV = 'production';
+    process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED = 'true';
+
+    await expect(approveFleetGraphActionProposal({
+      workspaceId,
+      userId: approverId,
+      actionId,
+    })).rejects.toMatchObject({
+      code: 'LEGACY_DIRECT_ACTIONS_DISABLED',
+    } satisfies Partial<FleetGraphActionError>);
+
+    expect(sdkMocks.assignIssue).not.toHaveBeenCalled();
   });
 
   it('marks pending proposals rejected without executing them', async () => {

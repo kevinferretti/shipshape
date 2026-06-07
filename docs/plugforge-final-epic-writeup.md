@@ -213,9 +213,9 @@ used by third-party clients.
 FleetGraph now has a stable first-party OAuth app identity and can use short
 five-minute user-attributed access tokens through `@ship/sdk` and `/api/v1`.
 Read paths call public FleetGraph agent routes when
-`FLEETGRAPH_PUBLIC_API_READS_ENABLED=true`; approved `assign_issue` actions call
+the default public read path; approved `assign_issue` actions call
 `ShipClient.issues.assign()` and `POST /api/v1/issues/:id/assign` when
-`FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true`.
+the default public action path.
 
 ### After
 
@@ -236,5 +236,5 @@ and public audit.
   [docs/ship-agent-integration.md](./ship-agent-integration.md#first-party-fleetgraph-agent).
 - `verify:fleetgraph_agent_flag_matrix` is defined in
   [.gitlab-ci.yml](../.gitlab-ci.yml) and runs the focused FleetGraph suite with
-  `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true` and `false`, retaining
+  `FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED=false` and `true`, retaining
   `artifacts/fleetgraph-agent-flag-<value>.log`.
