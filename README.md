@@ -245,6 +245,7 @@ pnpm --filter @ship/sdk build
 pnpm --filter @ship/cli build
 pnpm --dir sdk pack --pack-destination /tmp/ship-sdk
 pnpm --dir integrations/cli pack --pack-destination /tmp/ship-sdk
+pnpm pkg set 'pnpm.overrides.@ship/sdk=file:/tmp/ship-sdk/ship-sdk-0.0.0.tgz'
 pnpm add /tmp/ship-sdk/ship-sdk-0.0.0.tgz /tmp/ship-sdk/ship-cli-0.0.0.tgz
 ```
 
