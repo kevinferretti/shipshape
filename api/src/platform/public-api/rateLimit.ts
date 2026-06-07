@@ -6,8 +6,10 @@ import { publicErrorMiddleware } from '../api-errors/publicErrorMiddleware.js';
 import { mergePublicApiRequestContext } from './requestContext.js';
 
 type PublicRateLimitBucket = {
-  count: number;
-  resetAt: number;
+  capacity: number;
+  tokens: number;
+  refillRatePerMs: number;
+  lastRefillAt: number;
 };
 
 export type PublicRateLimitOptions = {
@@ -62,8 +64,8 @@ export function createPublicRateLimitMiddleware(options: PublicRateLimitOptions 
 
   return async (req: Request, res: Response, next: NextFunction): Promise<void> => {
     const startedAt = now();
-    cleanupExpiredBuckets(startedAt);
-    setRateLimitHeaders(res, anonymousMax, anonymousMax, startedAt + windowMs, startedAt, windowMs);
+    cleanupFullBuckets(startedAt);
+    setRateLimitHeaders(res, anonymousMax, anonymousMax, startedAt, startedAt, windowMs);
 
     try {
       const tokenHash = bearerTokenHash(req);
@@ -84,23 +86,34 @@ export function createPublicRateLimitMiddleware(options: PublicRateLimitOptions 
 
       const checks = identity
         ? [
-            incrementBucket(`token:${identity.tokenId}`, tokenMax, windowMs, startedAt),
-            incrementBucket(`app:${identity.clientId}`, appMax, windowMs, startedAt),
+            checkBucket(`token:${identity.tokenId}`, tokenMax, windowMs, startedAt),
+            checkBucket(`app:${identity.clientId}`, appMax, windowMs, startedAt),
           ]
-        : [incrementBucket(`anonymous:${req.ip ?? 'unknown'}`, anonymousMax, windowMs, startedAt)];
-
-      const mostConstrained = checks.reduce((current, check) => (
-        check.remaining < current.remaining ? check : current
-      ));
-      setRateLimitHeaders(res, mostConstrained.limit, Math.max(0, mostConstrained.remaining), mostConstrained.resetAt, startedAt, windowMs);
+        : [checkBucket(`anonymous:${req.ip ?? 'unknown'}`, anonymousMax, windowMs, startedAt)];
 
       const exceeded = checks.find(check => check.exceeded);
       if (exceeded) {
-        const retryAfterSeconds = secondsUntil(exceeded.resetAt, startedAt);
-        setRateLimitHeaders(res, exceeded.limit, 0, exceeded.resetAt, startedAt, windowMs);
+        const retryAfterSeconds = secondsUntil(exceeded.nextTokenAt, startedAt);
+        setRateLimitHeaders(res, exceeded.limit, 0, exceeded.nextTokenAt, startedAt, windowMs);
         publicRateLimitHandler(req, res, next, retryAfterSeconds);
         return;
       }
+
+      for (const check of checks) {
+        consumeBucket(check.key);
+      }
+
+      const mostConstrained = checks.reduce((current, check) => (
+        check.remainingRatio < current.remainingRatio ? check : current
+      ));
+      setRateLimitHeaders(
+        res,
+        mostConstrained.limit,
+        Math.max(0, mostConstrained.remaining - 1),
+        mostConstrained.resetAfterConsumeAt,
+        startedAt,
+        windowMs
+      );
 
       next();
     } catch (error) {
@@ -165,31 +178,87 @@ async function findOAuthTokenIdentity(tokenHash: string): Promise<OAuthTokenIden
   };
 }
 
-function incrementBucket(
+type PublicRateLimitCheck = {
+  key: string;
+  exceeded: boolean;
+  limit: number;
+  remaining: number;
+  remainingRatio: number;
+  resetAfterConsumeAt: number;
+  nextTokenAt: number;
+};
+
+function checkBucket(
   key: string,
   limit: number,
   windowMs: number,
   timestamp: number
-): { exceeded: boolean; limit: number; remaining: number; resetAt: number } {
+): PublicRateLimitCheck {
   const existing = publicRateLimitBuckets.get(key);
-  const bucket = !existing || existing.resetAt <= timestamp
-    ? { count: 0, resetAt: timestamp + windowMs }
-    : existing;
-
-  bucket.count += 1;
+  const bucket = refillBucket(
+    existing ?? {
+      capacity: limit,
+      tokens: limit,
+      refillRatePerMs: limit / windowMs,
+      lastRefillAt: timestamp,
+    },
+    limit,
+    windowMs,
+    timestamp
+  );
   publicRateLimitBuckets.set(key, bucket);
+  const remaining = Math.floor(bucket.tokens);
+  const nextTokenAt = bucket.tokens >= 1
+    ? timestamp
+    : timestamp + ((1 - bucket.tokens) / bucket.refillRatePerMs);
+  const tokensAfterConsume = Math.max(0, bucket.tokens - 1);
 
   return {
-    exceeded: bucket.count > limit,
+    key,
+    exceeded: bucket.tokens < 1,
     limit,
-    remaining: Math.max(0, limit - bucket.count),
-    resetAt: bucket.resetAt,
+    remaining,
+    remainingRatio: remaining / limit,
+    resetAfterConsumeAt: tokensAfterConsume >= bucket.capacity
+      ? timestamp
+      : timestamp + ((bucket.capacity - tokensAfterConsume) / bucket.refillRatePerMs),
+    nextTokenAt,
   };
 }
 
-function cleanupExpiredBuckets(timestamp: number): void {
+function consumeBucket(key: string): void {
+  const bucket = publicRateLimitBuckets.get(key);
+  if (!bucket) {
+    return;
+  }
+
+  bucket.tokens = Math.max(0, bucket.tokens - 1);
+  publicRateLimitBuckets.set(key, bucket);
+}
+
+function refillBucket(
+  bucket: PublicRateLimitBucket,
+  limit: number,
+  windowMs: number,
+  timestamp: number
+): PublicRateLimitBucket {
+  const capacity = limit;
+  const refillRatePerMs = limit / windowMs;
+  const elapsedMs = Math.max(0, timestamp - bucket.lastRefillAt);
+  const tokens = Math.min(capacity, bucket.tokens + (elapsedMs * refillRatePerMs));
+
+  return {
+    capacity,
+    tokens,
+    refillRatePerMs,
+    lastRefillAt: timestamp,
+  };
+}
+
+function cleanupFullBuckets(timestamp: number): void {
   for (const [key, bucket] of publicRateLimitBuckets) {
-    if (bucket.resetAt <= timestamp) {
+    const refilledTokens = bucket.tokens + (Math.max(0, timestamp - bucket.lastRefillAt) * bucket.refillRatePerMs);
+    if (refilledTokens >= bucket.capacity) {
       publicRateLimitBuckets.delete(key);
     }
   }
