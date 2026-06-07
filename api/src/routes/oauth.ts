@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import { z } from 'zod';
 import { pool } from '../db/client.js';
 import { ApiError } from '../platform/api-errors/ApiError.js';
+import { scopeRegistry, type ScopeDefinition } from '../platform/scopes/ScopeRegistry.js';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   AUTHORIZATION_CODE_TTL_MS,
@@ -31,6 +32,9 @@ import {
 const router = Router();
 const DEVICE_VERIFICATION_ATTEMPT_LIMIT = 5;
 const DEVICE_VERIFICATION_LOCK_MINUTES = 15;
+const SCOPE_DEFINITIONS_BY_NAME = new Map<string, ScopeDefinition>(
+  scopeRegistry.list().map((definition) => [definition.name, definition]),
+);
 
 const authorizeQuerySchema = z.object({
   response_type: z.literal('code'),
@@ -980,6 +984,7 @@ async function renderConsentOrReject(
   res.send(
     renderConsentHtml({
       appName: app.name,
+      redirectUri: authRequest.redirect_uri,
       scopes: authRequest.scopes ?? [],
       requestId,
       csrfToken,
@@ -1390,36 +1395,560 @@ async function revokeRefreshTokenFamily(
 
 function renderConsentHtml(input: {
   appName: string;
+  redirectUri: string;
   scopes: string[];
   requestId: string;
   csrfToken: string;
 }): string {
-  const scopes =
-    input.scopes.length > 0
-      ? `<ul>${input.scopes.map((scope) => `<li>${escapeHtml(scope)}</li>`).join('')}</ul>`
-      : '<p>This app is requesting basic account access.</p>';
+  const appName = escapeHtml(input.appName);
+  const appInitial = escapeHtml(appInitialFor(input.appName));
+  const redirectHost = escapeHtml(formatRedirectHost(input.redirectUri));
+  const fullRedirectUri = escapeHtml(input.redirectUri);
+  const scopeCount = input.scopes.length;
+  const accessTone = requestedAccessTone(input.scopes);
+  const scopes = renderConsentScopes(input.scopes);
 
   return `<!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Authorize ${escapeHtml(input.appName)}</title>
+    <title>Authorize ${appName}</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --background: #0d0d0d;
+        --panel: #161616;
+        --panel-strong: #1f1f1f;
+        --border: #2b2b2b;
+        --border-strong: #3a3a3a;
+        --foreground: #f5f5f5;
+        --muted: #a3a3a3;
+        --muted-strong: #d4d4d4;
+        --accent: #005ea2;
+        --accent-hover: #0b70ba;
+        --accent-soft: rgba(0, 94, 162, 0.16);
+        --danger-soft: rgba(239, 68, 68, 0.13);
+        --danger-border: rgba(239, 68, 68, 0.26);
+        --danger-text: #fca5a5;
+      }
+
+      * {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        min-height: 100%;
+      }
+
+      body {
+        margin: 0;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+        background: var(--background);
+        color: var(--foreground);
+        -webkit-font-smoothing: antialiased;
+        -moz-osx-font-smoothing: grayscale;
+      }
+
+      button {
+        font: inherit;
+      }
+
+      :focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 3px;
+      }
+
+      .page {
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 40px 20px;
+      }
+
+      .consent-card {
+        width: min(100%, 432px);
+      }
+
+      .brand {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 10px;
+        margin-bottom: 24px;
+        color: var(--muted-strong);
+        font-size: 14px;
+        font-weight: 600;
+        letter-spacing: 0;
+      }
+
+      .brand-mark {
+        width: 34px;
+        height: 34px;
+        display: grid;
+        place-items: center;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: #111;
+        color: var(--foreground);
+        font-weight: 700;
+      }
+
+      .panel {
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--panel);
+        box-shadow: 0 24px 70px rgba(0, 0, 0, 0.42);
+        overflow: hidden;
+      }
+
+      .status-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        border-bottom: 1px solid var(--border);
+        background: #121212;
+        padding: 14px 18px;
+        color: var(--muted);
+        font-size: 12px;
+      }
+
+      .status-label {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .status-dot {
+        width: 8px;
+        height: 8px;
+        flex: 0 0 auto;
+        border-radius: 999px;
+        background: #31c48d;
+        box-shadow: 0 0 0 4px rgba(49, 196, 141, 0.12);
+      }
+
+      .status-value {
+        color: var(--muted-strong);
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .content {
+        padding: 28px;
+      }
+
+      .app-lockup {
+        display: flex;
+        align-items: flex-start;
+        gap: 16px;
+      }
+
+      .app-avatar {
+        width: 54px;
+        height: 54px;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        border: 1px solid rgba(0, 94, 162, 0.36);
+        border-radius: 8px;
+        background: var(--accent-soft);
+        color: #d8efff;
+        font-size: 22px;
+        font-weight: 700;
+      }
+
+      .eyebrow {
+        margin: 1px 0 7px;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+      }
+
+      h1 {
+        margin: 0;
+        color: var(--foreground);
+        font-size: 25px;
+        line-height: 1.16;
+        font-weight: 650;
+        letter-spacing: 0;
+      }
+
+      .summary {
+        margin: 12px 0 0;
+        color: var(--muted);
+        font-size: 14px;
+        line-height: 1.55;
+      }
+
+      .metadata {
+        display: grid;
+        gap: 10px;
+        margin-top: 24px;
+        padding: 14px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: #111;
+      }
+
+      .metadata-row {
+        display: flex;
+        justify-content: space-between;
+        gap: 18px;
+        color: var(--muted);
+        font-size: 13px;
+      }
+
+      .metadata-row span:last-child {
+        min-width: 0;
+        color: var(--muted-strong);
+        font-weight: 600;
+        text-align: right;
+        overflow-wrap: anywhere;
+      }
+
+      .permission-panel {
+        margin-top: 16px;
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        background: var(--panel-strong);
+      }
+
+      .permission-header {
+        display: flex;
+        align-items: flex-start;
+        justify-content: space-between;
+        gap: 14px;
+        padding: 16px;
+        border-bottom: 1px solid var(--border);
+      }
+
+      .permission-title {
+        margin: 0;
+        color: var(--foreground);
+        font-size: 14px;
+        font-weight: 650;
+      }
+
+      .permission-copy {
+        margin: 4px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .scope-count {
+        flex: 0 0 auto;
+        border: 1px solid var(--border-strong);
+        border-radius: 999px;
+        padding: 4px 9px;
+        color: var(--muted-strong);
+        font-size: 12px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+
+      .scope-list {
+        list-style: none;
+        margin: 0;
+        padding: 0;
+      }
+
+      .scope-item {
+        display: flex;
+        gap: 12px;
+        padding: 14px 16px;
+      }
+
+      .scope-item + .scope-item {
+        border-top: 1px solid var(--border);
+      }
+
+      .scope-icon {
+        width: 30px;
+        height: 30px;
+        display: grid;
+        place-items: center;
+        flex: 0 0 auto;
+        border: 1px solid rgba(255, 255, 255, 0.09);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.04);
+        color: #9dd5ff;
+        font-size: 15px;
+        font-weight: 700;
+      }
+
+      .scope-name-row {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 8px;
+      }
+
+      .scope-name {
+        color: var(--foreground);
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+        font-size: 13px;
+        font-weight: 650;
+      }
+
+      .scope-action {
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        padding: 2px 7px;
+        color: var(--muted-strong);
+        font-size: 11px;
+        font-weight: 650;
+      }
+
+      .scope-description {
+        margin: 5px 0 0;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .empty-scopes {
+        margin: 0;
+        padding: 14px 16px;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .trust-note {
+        display: flex;
+        gap: 10px;
+        margin-top: 16px;
+        border: 1px solid rgba(0, 94, 162, 0.28);
+        border-radius: 8px;
+        background: var(--accent-soft);
+        padding: 13px 14px;
+        color: #d8efff;
+        font-size: 13px;
+        line-height: 1.45;
+      }
+
+      .trust-note strong {
+        display: block;
+        color: #ffffff;
+        font-weight: 650;
+      }
+
+      .trust-icon {
+        flex: 0 0 auto;
+        color: #9dd5ff;
+        font-weight: 800;
+      }
+
+      form {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 10px;
+        margin-top: 22px;
+      }
+
+      .button {
+        min-height: 44px;
+        border-radius: 8px;
+        border: 1px solid transparent;
+        padding: 0 16px;
+        cursor: pointer;
+        font-size: 14px;
+        font-weight: 650;
+        transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+      }
+
+      .button-primary {
+        background: var(--accent);
+        color: #ffffff;
+      }
+
+      .button-primary:hover {
+        background: var(--accent-hover);
+      }
+
+      .button-secondary {
+        border-color: var(--danger-border);
+        background: var(--danger-soft);
+        color: var(--danger-text);
+      }
+
+      .button-secondary:hover {
+        border-color: rgba(239, 68, 68, 0.44);
+        background: rgba(239, 68, 68, 0.18);
+      }
+
+      @media (max-width: 520px) {
+        .page {
+          align-items: start;
+          padding: 28px 14px;
+        }
+
+        .content {
+          padding: 22px;
+        }
+
+        .status-bar,
+        .metadata-row,
+        .permission-header {
+          flex-direction: column;
+          align-items: flex-start;
+        }
+
+        .metadata-row {
+          gap: 3px;
+        }
+
+        .metadata-row span:last-child {
+          text-align: left;
+        }
+
+        form {
+          grid-template-columns: 1fr;
+        }
+      }
+    </style>
   </head>
   <body>
-    <main>
-      <h1>Authorize ${escapeHtml(input.appName)}</h1>
-      <p>Review the access requested by this app.</p>
-      ${scopes}
-      <form method="post" action="/oauth/authorize/consent">
-        <input type="hidden" name="request_id" value="${escapeHtml(input.requestId)}">
-        <input type="hidden" name="csrf_token" value="${escapeHtml(input.csrfToken)}">
-        <button type="submit" name="decision" value="approve">Authorize</button>
-        <button type="submit" name="decision" value="deny">Deny</button>
-      </form>
+    <main class="page" aria-labelledby="authorize-title">
+      <section class="consent-card">
+        <div class="brand" aria-label="Ship">
+          <div class="brand-mark" aria-hidden="true">S</div>
+          <span>Ship</span>
+        </div>
+        <div class="panel">
+          <div class="status-bar">
+            <span class="status-label"><span class="status-dot" aria-hidden="true"></span> Secure authorization request</span>
+            <span class="status-value">${accessTone}</span>
+          </div>
+          <div class="content">
+            <div class="app-lockup">
+              <div class="app-avatar" aria-hidden="true">${appInitial}</div>
+              <div>
+                <p class="eyebrow">Connection request</p>
+                <h1 id="authorize-title">Authorize ${appName}</h1>
+                <p class="summary">${appName} wants permission to connect to your Ship workspace.</p>
+              </div>
+            </div>
+
+            <div class="metadata" aria-label="Connection details">
+              <div class="metadata-row">
+                <span>App</span>
+                <span>${appName}</span>
+              </div>
+              <div class="metadata-row">
+                <span>Redirects to</span>
+                <span title="${fullRedirectUri}">${redirectHost}</span>
+              </div>
+            </div>
+
+            <div class="permission-panel">
+              <div class="permission-header">
+                <div>
+                  <p class="permission-title">Requested access</p>
+                  <p class="permission-copy">Review what this app can use through the public Ship API.</p>
+                </div>
+                <span class="scope-count">${scopeCount} ${scopeCount === 1 ? 'scope' : 'scopes'}</span>
+              </div>
+              ${scopes}
+            </div>
+
+            <div class="trust-note">
+              <span class="trust-icon" aria-hidden="true">i</span>
+              <div>
+                <strong>You can revoke this connection later.</strong>
+                Ship will ask again if this app requests different permissions.
+              </div>
+            </div>
+
+            <form method="post" action="/oauth/authorize/consent">
+              <input type="hidden" name="request_id" value="${escapeHtml(input.requestId)}">
+              <input type="hidden" name="csrf_token" value="${escapeHtml(input.csrfToken)}">
+              <button class="button button-primary" type="submit" name="decision" value="approve">Authorize</button>
+              <button class="button button-secondary" type="submit" name="decision" value="deny">Deny</button>
+            </form>
+          </div>
+        </div>
+      </section>
     </main>
   </body>
 </html>`;
+}
+
+function renderConsentScopes(scopes: string[]): string {
+  if (scopes.length === 0) {
+    return '<p class="empty-scopes">This app is requesting basic account access.</p>';
+  }
+
+  return `<ul class="scope-list">${scopes.map(renderConsentScope).join('')}</ul>`;
+}
+
+function renderConsentScope(scope: string): string {
+  const definition = SCOPE_DEFINITIONS_BY_NAME.get(scope);
+  const description = definition?.description ?? 'Access this workspace resource through the public Ship API.';
+  const action = definition?.action ?? scope.split(':')[1] ?? 'access';
+
+  return `<li class="scope-item">
+    <span class="scope-icon" aria-hidden="true">${scopeIconFor(action)}</span>
+    <div>
+      <div class="scope-name-row">
+        <span class="scope-name">${escapeHtml(scope)}</span>
+        <span class="scope-action">${escapeHtml(formatScopeAction(action))}</span>
+      </div>
+      <p class="scope-description">${escapeHtml(description)}</p>
+    </div>
+  </li>`;
+}
+
+function requestedAccessTone(scopes: string[]): string {
+  if (scopes.length === 0) {
+    return 'Basic access';
+  }
+
+  const readOnly = scopes.every((scope) => {
+    const definition = SCOPE_DEFINITIONS_BY_NAME.get(scope);
+    return definition ? definition.action === 'read' : scope.endsWith(':read');
+  });
+
+  return readOnly ? 'Read-only access' : 'Limited API access';
+}
+
+function formatScopeAction(action: string): string {
+  return action.replace(/[-_]/g, ' ').replace(/\b\w/g, (char) => char.toUpperCase());
+}
+
+function scopeIconFor(action: string): string {
+  if (action === 'read') {
+    return 'R';
+  }
+
+  if (action === 'write') {
+    return 'W';
+  }
+
+  if (action === 'manage') {
+    return 'M';
+  }
+
+  return 'A';
+}
+
+function formatRedirectHost(redirectUri: string): string {
+  try {
+    return new URL(redirectUri).host;
+  } catch {
+    return redirectUri;
+  }
+}
+
+function appInitialFor(appName: string): string {
+  return appName.trim().charAt(0).toUpperCase() || 'A';
 }
 
 function renderDeviceEntryHtml(userCode: string, errorMessage: string): string {
