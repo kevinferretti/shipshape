@@ -153,6 +153,22 @@ describe('OAuth authorization code + PKCE public API flow', () => {
     });
   });
 
+  it('renders the branded authorization consent page with scope context', async () => {
+    const consent = await getConsentPage(sessionCookie, 'state_consent_visual');
+
+    expect(consent.status).toBe(200);
+    expect(consent.text).toContain('Secure authorization request');
+    expect(consent.text).toContain('Authorize Test OAuth Client');
+    expect(consent.text).toContain('client.example.com');
+    expect(consent.text).toContain('Read-only access');
+    expect(consent.text).toContain('documents:read');
+    expect(consent.text).toContain('Read workspace-visible public document resources.');
+    expect(consent.text).toContain('name="request_id" value="');
+    expect(consent.text).toContain('name="csrf_token" value="');
+    expect(consent.text).toContain('name="decision" value="approve"');
+    expect(consent.text).toContain('name="decision" value="deny"');
+  });
+
   it('completes device authorization grant and accesses /api/v1/me', async () => {
     const device = await request(app)
       .post('/oauth/device/code')
