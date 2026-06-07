@@ -29,14 +29,9 @@ const publicSdkImportSpecifiers = getPublicPackageImportSpecifiers(
   path.join(sdkPackageDir, 'package.json')
 );
 
-const integrationPackages = [
-  'integrations/cli',
-  'integrations/plugforge-examples',
-  'integrations/ship-mvp',
-];
-
 const sourceExtensions = new Set(['.js', '.jsx', '.ts', '.tsx', '.mjs', '.cjs']);
 const ignoredDirectoryNames = new Set(['node_modules', 'dist', 'build', 'coverage', '.turbo', '.vite']);
+const integrationPackageDirs = getWorkspacePackageDirs('integrations/*');
 
 const violations = [];
 
@@ -49,9 +44,10 @@ if (isScopeEnabled('sdk')) {
 }
 
 if (isScopeEnabled('integrations')) {
-  for (const packagePath of integrationPackages) {
-    lintPackageDoesNotImportApiInternals(`${packagePath}/src`);
-    lintIntegrationShipPackageImports(`${packagePath}/src`);
+  for (const packageDir of integrationPackageDirs) {
+    const sourcePath = path.join(packageDir, 'src');
+    lintPackageDoesNotImportApiInternals(sourcePath);
+    lintIntegrationShipPackageImports(sourcePath);
   }
 }
 
@@ -190,6 +186,82 @@ function getPublicPackageImportSpecifiers(packageName, packageJsonPath) {
       return `${packageName}/${exportPath.replace(/^\.\//, '')}`;
     })
   );
+}
+
+function getWorkspacePackageDirs(workspacePattern) {
+  const workspacePatterns = readWorkspacePackagePatterns();
+
+  if (!workspacePatterns.includes(workspacePattern)) {
+    return [];
+  }
+
+  return expandSingleStarWorkspacePattern(workspacePattern).filter((packageDir) =>
+    existsSync(path.join(repoRoot, packageDir, 'package.json'))
+  );
+}
+
+function readWorkspacePackagePatterns() {
+  const workspaceYaml = readFileSync(path.join(repoRoot, 'pnpm-workspace.yaml'), 'utf8');
+  const patterns = [];
+  let readingPackages = false;
+  let packageListIndentation;
+
+  for (const rawLine of workspaceYaml.split(/\r?\n/)) {
+    const line = rawLine.replace(/\s+#.*$/, '');
+
+    if (/^packages:\s*$/.test(line)) {
+      readingPackages = true;
+      packageListIndentation = undefined;
+      continue;
+    }
+
+    if (!readingPackages) {
+      continue;
+    }
+
+    if (/^\S/.test(line) && !/^packages:\s*$/.test(line)) {
+      break;
+    }
+
+    const match = /^(\s*)-\s+['"]?([^'"]+)['"]?\s*$/.exec(line);
+    if (!match) {
+      continue;
+    }
+
+    packageListIndentation ??= match[1].length;
+
+    if (match[1].length === packageListIndentation) {
+      patterns.push(match[2]);
+    }
+  }
+
+  return patterns;
+}
+
+function expandSingleStarWorkspacePattern(workspacePattern) {
+  const starIndex = workspacePattern.indexOf('*');
+
+  if (starIndex === -1) {
+    return existsSync(path.join(repoRoot, workspacePattern)) ? [workspacePattern] : [];
+  }
+
+  if (workspacePattern.indexOf('*', starIndex + 1) !== -1) {
+    throw new Error(`Unsupported workspace pattern with multiple wildcards: ${workspacePattern}`);
+  }
+
+  const prefix = workspacePattern.slice(0, starIndex);
+  const suffix = workspacePattern.slice(starIndex + 1);
+  const parentDir = path.join(repoRoot, prefix);
+
+  if (!existsSync(parentDir)) {
+    return [];
+  }
+
+  return readdirSync(parentDir, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => `${prefix}${entry.name}${suffix}`)
+    .filter((packageDir) => existsSync(path.join(repoRoot, packageDir)))
+    .sort();
 }
 
 function listSourceFiles(directory, options) {

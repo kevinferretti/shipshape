@@ -23,7 +23,7 @@
     "build:api": "pnpm run build:shared && pnpm run build:sdk && pnpm --filter @ship/api build",
     "build:web": "pnpm run build:shared && pnpm --filter @ship/web build",
     "type-check": "pnpm build:shared && pnpm run build:sdk && pnpm --filter @ship/audit-schema build && pnpm --recursive run type-check",
-    "lint": "pnpm --recursive --if-present run lint",
+    "lint": "pnpm run lint:boundaries && pnpm --recursive --if-present run lint",
     "lint:boundaries": "node scripts/lint-boundaries.mjs",
     "clean": "pnpm --recursive run clean && rm -rf node_modules",
     "test": "pnpm --filter @ship/api test",
