@@ -542,25 +542,40 @@ describe('public v1 webhooks API', () => {
 
     const oldCreatedDelivery = subscriptionDeliveries[0];
     const newerCreatedDelivery = subscriptionDeliveries[1];
+    const baseTimestamp = Date.now() + 60_000;
+    const oldCreatedAt = new Date(baseTimestamp);
+    const newerCreatedAt = new Date(baseTimestamp + 60_000);
+    const oldAttemptedAt = new Date(baseTimestamp + 240_000);
+    const newerAttemptedAt = new Date(baseTimestamp + 180_000);
+    const createdFilterStart = new Date(baseTimestamp - 1_000).toISOString();
+    const createdFilterBetween = new Date(baseTimestamp + 30_000).toISOString();
+
     await pool.query(
       `UPDATE webhook_deliveries
        SET created_at = CASE id
-           WHEN $1 THEN '2026-01-01T00:00:00.000Z'::timestamptz
-           WHEN $2 THEN '2026-06-01T00:00:00.000Z'::timestamptz
+           WHEN $1 THEN $3::timestamptz
+           WHEN $2 THEN $4::timestamptz
            ELSE created_at
          END,
          attempted_at = CASE id
-           WHEN $1 THEN '2099-01-02T00:00:00.000Z'::timestamptz
-           WHEN $2 THEN '2099-01-01T00:00:00.000Z'::timestamptz
+           WHEN $1 THEN $5::timestamptz
+           WHEN $2 THEN $6::timestamptz
            ELSE attempted_at
          END
        WHERE id IN ($1, $2)`,
-      [oldCreatedDelivery.id, newerCreatedDelivery.id]
+      [
+        oldCreatedDelivery.id,
+        newerCreatedDelivery.id,
+        oldCreatedAt.toISOString(),
+        newerCreatedAt.toISOString(),
+        oldAttemptedAt.toISOString(),
+        newerAttemptedAt.toISOString(),
+      ]
     );
 
     const firstPage = await request(app)
       .get('/api/v1/webhooks/deliveries')
-      .query({ limit: 1 })
+      .query({ limit: 1, created_after: createdFilterStart })
       .set('Authorization', `Bearer ${manageToken}`);
 
     expect(firstPage.status).toBe(200);
@@ -569,7 +584,7 @@ describe('public v1 webhooks API', () => {
 
     const afterCreated = await request(app)
       .get('/api/v1/webhooks/deliveries')
-      .query({ limit: 100, created_after: '2026-05-01T00:00:00.000Z' })
+      .query({ limit: 100, created_after: createdFilterBetween })
       .set('Authorization', `Bearer ${manageToken}`);
 
     expect(afterCreated.status).toBe(200);
