@@ -40,6 +40,68 @@ describe('SprintService events', () => {
     expect(queryText).not.toContain('AND d.visibility =');
   });
 
+  it('paginates public sprints by immutable created_at when an unreturned sprint moves newer by updated_at', async () => {
+    const movedNewerId = '00000000-0000-4000-8000-000000000004';
+    vi.mocked(pool.query).mockResolvedValueOnce({
+      rows: [
+        sprintRow({
+          id: movedNewerId,
+          title: 'Moved newer sprint',
+          created_at: '2026-01-02T00:00:00.000Z',
+          updated_at: '2099-01-01T00:00:00.000Z',
+          created_at_cursor: '2026-01-02T00:00:00.000000Z',
+        }),
+      ],
+    } as never);
+
+    const page = await SprintService.list({
+      workspaceId,
+      limit: 10,
+      cursor: {
+        id: '00000000-0000-4000-8000-000000000099',
+        timestamp: '2026-01-03T00:00:00.000Z',
+      },
+    });
+
+    expect(page.sprints.map((sprint) => sprint.id)).toEqual([movedNewerId]);
+    const query = vi.mocked(pool.query).mock.calls[0]![0] as string;
+    expect(query).toContain('(d.created_at, d.id) <');
+    expect(query).toContain('ORDER BY d.created_at DESC, d.id DESC');
+    expect(query).not.toContain('(d.updated_at, d.id) <');
+    expect(query).not.toContain('ORDER BY d.updated_at DESC, d.id DESC');
+  });
+
+  it('builds the next public sprint cursor from the last returned created_at when updated_at moves older', async () => {
+    const firstId = '00000000-0000-4000-8000-000000000004';
+    const extraId = '00000000-0000-4000-8000-000000000005';
+    vi.mocked(pool.query).mockResolvedValueOnce({
+      rows: [
+        sprintRow({
+          id: firstId,
+          title: 'Moved older sprint',
+          created_at: '2026-01-03T00:00:00.000Z',
+          updated_at: '2000-01-01T00:00:00.000Z',
+          created_at_cursor: '2026-01-03T00:00:00.000000Z',
+        }),
+        sprintRow({
+          id: extraId,
+          title: 'Extra sprint',
+          created_at: '2026-01-02T00:00:00.000Z',
+          updated_at: '2026-01-02T00:00:00.000Z',
+          created_at_cursor: '2026-01-02T00:00:00.000000Z',
+        }),
+      ],
+    } as never);
+
+    const page = await SprintService.list({ workspaceId, limit: 1 });
+
+    expect(page.sprints.map((sprint) => sprint.id)).toEqual([firstId]);
+    expect(page.nextCursorSource).toEqual({
+      id: firstId,
+      timestamp: '2026-01-03T00:00:00.000000Z',
+    });
+  });
+
   it('publishes sprint.started after start commits', async () => {
     const eventBus = new CapturingEventBus();
     SprintService.setEventBusForTesting(eventBus);
@@ -121,6 +183,7 @@ function sprintRow(overrides: Record<string, unknown> = {}) {
     properties: { sprint_number: 3, status: 'planning' },
     created_at: '2026-01-01T00:00:00.000Z',
     updated_at: '2026-01-01T00:00:00.000Z',
+    created_at_cursor: '2026-01-01T00:00:00.000000Z',
     started_at: null,
     completed_at: null,
     program_id: null,

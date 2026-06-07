@@ -519,7 +519,7 @@ describe('public v1 webhooks API', () => {
     expect(invalid.body.code).toBe('validation_failed');
   });
 
-  it('orders paged webhook deliveries by latest delivery activity', async () => {
+  it('orders paged webhook deliveries by immutable creation time when attempted_at changes', async () => {
     const subscription = await createSubscription(listenerUrl);
     expect(subscription.status).toBe(201);
 
@@ -565,16 +565,16 @@ describe('public v1 webhooks API', () => {
 
     expect(firstPage.status).toBe(200);
     expect(firstPage.body.data).toHaveLength(1);
-    expect(firstPage.body.data[0].id).toBe(oldCreatedDelivery.id);
+    expect(firstPage.body.data[0].id).toBe(newerCreatedDelivery.id);
 
-    const afterLatest = await request(app)
+    const afterCreated = await request(app)
       .get('/api/v1/webhooks/deliveries')
-      .query({ limit: 100, created_after: '2099-01-01T12:00:00.000Z' })
+      .query({ limit: 100, created_after: '2026-05-01T00:00:00.000Z' })
       .set('Authorization', `Bearer ${manageToken}`);
 
-    expect(afterLatest.status).toBe(200);
-    expect(afterLatest.body.data.map((row: { id: string }) => row.id)).toContain(oldCreatedDelivery.id);
-    expect(afterLatest.body.data.map((row: { id: string }) => row.id)).not.toContain(newerCreatedDelivery.id);
+    expect(afterCreated.status).toBe(200);
+    expect(afterCreated.body.data.map((row: { id: string }) => row.id)).toContain(newerCreatedDelivery.id);
+    expect(afterCreated.body.data.map((row: { id: string }) => row.id)).not.toContain(oldCreatedDelivery.id);
   });
 
   it('retries 5xx responses according to the scheduler and then records success', async () => {
