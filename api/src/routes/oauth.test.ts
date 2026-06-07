@@ -4,7 +4,11 @@ import request from 'supertest';
 import bcrypt from 'bcryptjs';
 import { createApp } from '../app.js';
 import { pool } from '../db/client.js';
-import { hashOAuthClientSecret } from '../services/oauth-apps.js';
+import {
+  hashOAuthClientSecret,
+  isCurrentOAuthClientSecretHash,
+  legacySha256OAuthClientSecretHash,
+} from '../services/oauth-apps.js';
 import { hashOAuthToken, sha256Base64Url } from '../services/oauth-flow.js';
 import { publicErrorMiddleware } from '../platform/api-errors/publicErrorMiddleware.js';
 import { publicRequestIdMiddleware } from '../platform/api-errors/requestId.js';
@@ -151,6 +155,48 @@ describe('OAuth authorization code + PKCE public API flow', () => {
       token_id: expect.any(String),
       request_id: 'req_oauth_me',
     });
+  });
+
+  it('accepts a legacy sha256 client secret hash and rehashes it after successful token exchange', async () => {
+    await pool.query<never>(
+      `UPDATE oauth_apps
+       SET client_secret_hash = $1
+       WHERE client_id = $2`,
+      [legacySha256OAuthClientSecretHash(clientSecret), clientId],
+    );
+
+    const consent = await getConsentPage(sessionCookie, 'state_legacy_secret_rehash');
+    const approval = await approveConsent(consent.text);
+    const authorizationCode = getAuthorizationCode(approval.headers.location);
+
+    const tokenResponse = await request(app)
+      .post('/oauth/token')
+      .type('form')
+      .send({
+        grant_type: 'authorization_code',
+        code: authorizationCode,
+        redirect_uri: redirectUri,
+        client_id: clientId,
+        client_secret: clientSecret,
+        code_verifier: verifier,
+      });
+
+    expect(tokenResponse.status).toBe(200);
+
+    const stored = await pool.query<{ client_secret_hash: string }>(
+      `SELECT client_secret_hash
+       FROM oauth_apps
+       WHERE client_id = $1`,
+      [clientId],
+    );
+    const migratedHash = stored.rows[0]?.client_secret_hash;
+    if (!migratedHash) {
+      throw new Error('Expected OAuth app client secret hash to be present after migration');
+    }
+    expect(isCurrentOAuthClientSecretHash(migratedHash)).toBe(true);
+    expect(migratedHash).not.toBe(
+      legacySha256OAuthClientSecretHash(clientSecret),
+    );
   });
 
   it('renders the branded authorization consent page with scope context', async () => {

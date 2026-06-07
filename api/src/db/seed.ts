@@ -4,10 +4,10 @@ import { fileURLToPath } from 'url';
 import { readFileSync } from 'fs';
 import pg from 'pg';
 import bcrypt from 'bcryptjs';
-import crypto from 'crypto';
 import { loadProductionSecrets } from '../config/ssm.js';
 import { getDatabaseSslConfig } from './ssl.js';
 import { WELCOME_DOCUMENT_TITLE, WELCOME_DOCUMENT_CONTENT } from './welcomeDocument.js';
+import { hashOAuthClientSecret } from '../services/oauth-apps.js';
 
 const { Pool } = pg;
 
@@ -156,7 +156,7 @@ async function seed() {
         workspaceId,
         devUser.rows[0].id,
         fleetGraphAgentClientId,
-        crypto.createHash('sha256').update(`fleetgraph-agent-token-mint-disabled:${workspaceId}`).digest('hex'),
+        hashOAuthClientSecret(`fleetgraph-agent-token-mint-disabled:${workspaceId}`),
         ['https://ship.local/fleetgraph-agent/oauth-placeholder'],
         ['issues:write'],
       ]

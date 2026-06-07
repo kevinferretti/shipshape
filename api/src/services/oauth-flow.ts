@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import type { Request } from 'express';
 import { pool } from '../db/client.js';
 import { SESSION_TIMEOUT_MS, ABSOLUTE_SESSION_TIMEOUT_MS } from '@ship/shared';
-import { hashOAuthClientSecret } from './oauth-apps.js';
+import { verifyOAuthClientSecretSync } from './oauth-apps.js';
 import { scopeRegistry } from '../platform/scopes/ScopeRegistry.js';
 
 export const AUTHORIZATION_REQUEST_TTL_MS = 10 * 60 * 1000;
@@ -94,7 +94,8 @@ export function validateClientSecret(
     return false;
   }
 
-  return hashOAuthClientSecret(clientSecret) === app.client_secret_hash;
+  const verification = verifyOAuthClientSecretSync(clientSecret, app.client_secret_hash);
+  return verification.valid;
 }
 
 export function parseScopes(scope: unknown): string[] {

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { pool } from '../db/client.js';
 import { ApiError } from '../platform/api-errors/ApiError.js';
 import { scopeRegistry, type ScopeDefinition } from '../platform/scopes/ScopeRegistry.js';
+import { hashOAuthClientSecret, verifyOAuthClientSecret } from '../services/oauth-apps.js';
 import {
   ACCESS_TOKEN_TTL_SECONDS,
   AUTHORIZATION_CODE_TTL_MS,
@@ -24,7 +25,6 @@ import {
   parseScopes,
   sha256Base64Url,
   userHasWorkspaceMembership,
-  validateClientSecret,
   type OAuthApp,
   type OAuthClientType,
 } from '../services/oauth-flow.js';
@@ -517,7 +517,7 @@ router.post('/token', async (req, res, next) => {
         throw invalidGrant('Device authorization requires a public OAuth client');
       }
 
-      if (!validateTokenEndpointClientAuthentication(app, parsed.client_secret)) {
+      if (!(await validateTokenEndpointClientAuthentication(app, parsed.client_secret))) {
         throw invalidGrant('OAuth client is invalid');
       }
 
@@ -525,7 +525,7 @@ router.post('/token', async (req, res, next) => {
       return;
     }
 
-    if (!app || !validateTokenEndpointClientAuthentication(app, parsed.client_secret)) {
+    if (!app || !(await validateTokenEndpointClientAuthentication(app, parsed.client_secret))) {
       throw invalidGrant('OAuth client is invalid');
     }
 
@@ -1370,12 +1370,26 @@ async function issueTokenPair(
   return { accessToken, refreshToken, accessTokenId };
 }
 
-function validateTokenEndpointClientAuthentication(
+async function validateTokenEndpointClientAuthentication(
   app: OAuthApp,
   clientSecret: string | undefined,
-): boolean {
+): Promise<boolean> {
   if (app.client_type === 'confidential') {
-    return validateClientSecret(app, clientSecret);
+    if (!clientSecret || !app.client_secret_hash) {
+      return false;
+    }
+
+    const verification = await verifyOAuthClientSecret(clientSecret, app.client_secret_hash);
+    if (verification.valid && verification.needsRehash) {
+      await pool.query<never>(
+        `UPDATE oauth_apps
+         SET client_secret_hash = $1, updated_at = NOW()
+         WHERE id = $2 AND client_secret_hash = $3`,
+        [hashOAuthClientSecret(clientSecret), app.id, app.client_secret_hash],
+      );
+    }
+
+    return verification.valid;
   }
 
   return clientSecret === undefined;

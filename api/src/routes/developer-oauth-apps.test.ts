@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { createApp } from '../app.js';
 import { pool } from '../db/client.js';
 import { scopeRegistry } from '../platform/scopes/ScopeRegistry.js';
-import { hashOAuthClientSecret } from '../services/oauth-apps.js';
+import { isCurrentOAuthClientSecretHash, verifyOAuthClientSecret } from '../services/oauth-apps.js';
 import { hashOAuthToken } from '../services/oauth-flow.js';
 
 describe('Developer OAuth apps API', () => {
@@ -111,7 +111,11 @@ describe('Developer OAuth apps API', () => {
     );
 
     expect(stored.rows[0].client_type).toBe('confidential');
-    expect(stored.rows[0].client_secret_hash).toBe(hashOAuthClientSecret(rawSecret));
+    expect(isCurrentOAuthClientSecretHash(stored.rows[0].client_secret_hash)).toBe(true);
+    await expect(verifyOAuthClientSecret(rawSecret, stored.rows[0].client_secret_hash)).resolves.toEqual({
+      valid: true,
+      needsRehash: false,
+    });
     expect(stored.rows[0].client_secret_hash).not.toBe(rawSecret);
   });
 
@@ -264,7 +268,11 @@ describe('Developer OAuth apps API', () => {
       });
     const appId = createResponse.body.data.app.id;
     const oldRawSecret = createResponse.body.data.app.client_secret;
-    const oldHash = hashOAuthClientSecret(oldRawSecret);
+    const originalStored = await pool.query(
+      `SELECT client_secret_hash FROM oauth_apps WHERE id = $1`,
+      [appId]
+    );
+    const oldHash = originalStored.rows[0].client_secret_hash;
 
     const rotateResponse = await request(app)
       .post(`/api/developer/oauth-apps/${appId}/rotate-secret`)
@@ -285,9 +293,13 @@ describe('Developer OAuth apps API', () => {
       [appId]
     );
 
-    expect(stored.rows[0].client_secret_hash).toBe(
-      hashOAuthClientSecret(rotateResponse.body.data.app.client_secret)
-    );
+    expect(isCurrentOAuthClientSecretHash(stored.rows[0].client_secret_hash)).toBe(true);
+    await expect(
+      verifyOAuthClientSecret(rotateResponse.body.data.app.client_secret, stored.rows[0].client_secret_hash)
+    ).resolves.toEqual({
+      valid: true,
+      needsRehash: false,
+    });
     expect(stored.rows[0].client_secret_hash).not.toBe(oldHash);
     expect(rotations.rows[0].previous_client_secret_hash).toBe(oldHash);
 
