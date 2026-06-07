@@ -11,6 +11,7 @@
     "start": "node dist/index.js",
     "clean": "rm -rf dist",
     "type-check": "pnpm --filter @ship/shared build && pnpm --filter @ship/sdk build && tsc --noEmit",
+    "lint": "pnpm --workspace-root lint:boundaries --scope api",
     "test": "vitest run",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",

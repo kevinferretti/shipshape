@@ -9,6 +9,7 @@
     "build": "pnpm --filter @ship/sdk build && tsc && vite build",
     "preview": "vite preview --host 0.0.0.0 --port 4174",
     "type-check": "pnpm --filter @ship/sdk build && tsc --noEmit",
+    "lint": "pnpm --workspace-root lint:boundaries --scope integrations",
     "test": "pnpm --filter @ship/sdk build && vitest run",
     "clean": "rm -rf dist"
   },
