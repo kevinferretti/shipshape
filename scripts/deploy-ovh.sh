@@ -66,9 +66,21 @@ ssh "$HOST" "
   docker compose -f deploy/ovh/docker-compose.yml exec -T audit-api node -e \"fetch('http://127.0.0.1:4178/health').then((r)=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))\"
   health_json=\"\$(curl -fsS '$APP_URL/health')\"
   printf '%s\n' \"\$health_json\"
-  printf '%s' \"\$health_json\" | grep -F '\"commit\":\"$LOCAL_COMMIT\"'
-  curl -fsS '$APP_URL/api/v1/openapi.json' | grep -F '\"openapi\":\"3.1.0\"'
-  curl -fsS '$APP_URL/oauth/device/verify' | grep -F '<h1>Device login</h1>'
+  expected_commit='\"commit\":\"$LOCAL_COMMIT\"'
+  case \"\$health_json\" in
+    *\"\$expected_commit\"*) ;;
+    *) echo 'Health response did not include the expected build commit' >&2; exit 1 ;;
+  esac
+  openapi_json=\"\$(curl -fsS '$APP_URL/api/v1/openapi.json')\"
+  case \"\$openapi_json\" in
+    *'\"openapi\":\"3.1.0\"'*) ;;
+    *) echo 'Public OpenAPI response did not declare OpenAPI 3.1.0' >&2; exit 1 ;;
+  esac
+  device_verify_html=\"\$(curl -fsS '$APP_URL/oauth/device/verify')\"
+  case \"\$device_verify_html\" in
+    *'<h1>Device login</h1>'*) ;;
+    *) echo 'Device verify page did not render the expected heading' >&2; exit 1 ;;
+  esac
   developer_webhooks_status=\"\$(
     curl -sS \
       -o /tmp/ship-developer-webhooks.json \
