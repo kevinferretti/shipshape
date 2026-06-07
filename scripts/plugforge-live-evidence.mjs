@@ -30,7 +30,11 @@ const latencySamples = [];
 try {
   const health = await timedJson(`${shipUrl}/health`);
   latencySamples.push(toLatencySample('GET /health', health));
-  const healthCommit = typeof health.body?.commit === 'string' ? health.body.commit : null;
+  const healthCommit = typeof health.body?.commit === 'string'
+    ? health.body.commit
+    : typeof health.body?.build?.commit === 'string'
+      ? health.body.build.commit
+      : null;
   addCheck('deployment_identity', health.ok && (!expectedCommit || healthCommit === expectedCommit), {
     url: `${shipUrl}/health`,
     expected_commit: expectedCommit || null,
