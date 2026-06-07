@@ -2,9 +2,12 @@ import type { PoolClient } from 'pg';
 import { ShipApiError, ShipClient } from '@ship/sdk';
 import { pool } from '../db/client.js';
 import { broadcastToUser } from '../collaboration/index.js';
-import { hashOAuthClientSecret } from './oauth-apps.js';
-import { generateAccessToken, hashOAuthToken } from './oauth-flow.js';
 import { assignIssueAssignee, IssueServiceError } from './issues.js';
+import {
+  createFleetGraphPublicApiToken,
+  FleetGraphPublicApiConfigError,
+  getFleetGraphPublicApiBaseUrl,
+} from './oauth-fleetgraph-agent.js';
 
 export type FleetGraphActionType = 'assign_issue';
 export type FleetGraphActionStatus =
@@ -53,13 +56,6 @@ export class FleetGraphActionError extends Error {
     this.code = code;
   }
 }
-
-export const FLEETGRAPH_AGENT_PUBLIC_API_SCOPES = [
-  'documents:read',
-  'issues:read',
-  'issues:write',
-  'sprints:read',
-] as const;
 
 export async function createFleetGraphActionProposal(
   input: FleetGraphActionProposalInput
@@ -295,13 +291,14 @@ async function approveFleetGraphActionProposalViaPublicApi(params: {
 
   let publicApiAssignmentSucceeded = false;
   try {
+    const baseUrl = getFleetGraphPublicApiBaseUrl();
     const token = await createFleetGraphPublicApiToken({
       workspaceId: params.workspaceId,
       userId: params.userId,
       scopes: ['issues:write'],
     });
     const ship = new ShipClient({
-      baseUrl: getFleetGraphPublicApiBaseUrl(),
+      baseUrl,
       token,
     });
 
@@ -516,79 +513,28 @@ async function releaseProposalReservation(
   ).catch(() => {});
 }
 
-export async function createFleetGraphPublicApiToken(params: {
-  workspaceId: string;
-  userId: string;
-  scopes: string[];
-}): Promise<string> {
-  const clientId = fleetGraphAgentClientId(params.workspaceId);
-  const appId = await ensureFleetGraphAgentOAuthApp({
-    workspaceId: params.workspaceId,
-    ownerUserId: params.userId,
-    clientId,
-  });
-
-  const token = generateAccessToken();
-  await pool.query<never>(
-    `INSERT INTO oauth_access_tokens (token_hash, oauth_app_id, client_id, user_id, workspace_id, scopes, expires_at)
-     VALUES ($1, $2, $3, $4, $5, $6, NOW() + INTERVAL '5 minutes')`,
-    [hashOAuthToken(token), appId, clientId, params.userId, params.workspaceId, params.scopes]
-  );
-
-  return token;
-}
-
-async function ensureFleetGraphAgentOAuthApp(params: {
-  workspaceId: string;
-  ownerUserId: string;
-  clientId: string;
-}): Promise<string> {
-  const result = await pool.query<{ id: string }>(
-    `INSERT INTO oauth_apps (
-       workspace_id, owner_user_id, name, client_id, client_secret_hash,
-       client_type, redirect_uris, requested_scopes
-     )
-     VALUES ($1, $2, 'FleetGraph Agent', $3, $4, 'confidential', $5, $6)
-     ON CONFLICT (client_id) DO UPDATE SET
-       client_type = 'confidential',
-       client_secret_hash = EXCLUDED.client_secret_hash,
-       requested_scopes = EXCLUDED.requested_scopes,
-       updated_at = now()
-     RETURNING id`,
-    [
-      params.workspaceId,
-      params.ownerUserId,
-      params.clientId,
-      hashOAuthClientSecret(`fleetgraph-agent-token-mint-disabled:${params.workspaceId}`),
-      ['https://ship.local/fleetgraph-agent/oauth-placeholder'],
-      FLEETGRAPH_AGENT_PUBLIC_API_SCOPES,
-    ]
-  );
-
-  const appId = result.rows[0]?.id;
-  if (!appId) {
-    throw new FleetGraphActionError(500, 'PUBLIC_API_TOKEN_ISSUE_FAILED', 'FleetGraph OAuth app could not be resolved');
-  }
-
-  return appId;
-}
-
 function usePublicApiActionPath(): boolean {
-  return process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED === 'true';
+  return !useLegacyDirectActionPath();
 }
 
-function getFleetGraphPublicApiBaseUrl(): string {
-  return process.env.FLEETGRAPH_PUBLIC_API_BASE_URL
-    || process.env.SHIP_PUBLIC_API_BASE_URL
-    || process.env.SHIP_URL
-    || `http://localhost:${process.env.PORT || 3000}`;
-}
-
-export function fleetGraphAgentClientId(workspaceId: string): string {
-  return `ship_oac_fleetgraph_agent_${workspaceId.replace(/-/g, '')}`;
+function useLegacyDirectActionPath(): boolean {
+  if (process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED !== 'true') {
+    return false;
+  }
+  if (process.env.NODE_ENV === 'production') {
+    throw new FleetGraphActionError(
+      500,
+      'LEGACY_DIRECT_ACTIONS_DISABLED',
+      'FleetGraph legacy direct action path is not allowed in production.'
+    );
+  }
+  return true;
 }
 
 function toFleetGraphPublicApiError(error: unknown): FleetGraphActionError | unknown {
+  if (error instanceof FleetGraphPublicApiConfigError) {
+    return new FleetGraphActionError(500, error.code, error.message);
+  }
   if (error instanceof ShipApiError) {
     const details = error.details;
     const serviceCode = details && typeof details === 'object' && !Array.isArray(details)

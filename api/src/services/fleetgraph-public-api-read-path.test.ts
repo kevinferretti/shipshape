@@ -36,9 +36,13 @@ vi.mock('@langchain/openai', () => ({
 }));
 
 vi.mock('./fleetgraph-actions.js', () => ({
-  FLEETGRAPH_AGENT_PUBLIC_API_SCOPES: ['documents:read', 'issues:read', 'sprints:read', 'issues:write'],
   createFleetGraphActionProposal: vi.fn(),
+}));
+
+vi.mock('./oauth-fleetgraph-agent.js', () => ({
+  FLEETGRAPH_AGENT_PUBLIC_API_SCOPES: ['documents:read', 'issues:read', 'sprints:read', 'issues:write'],
   createFleetGraphPublicApiToken: mocks.createFleetGraphPublicApiToken,
+  getFleetGraphPublicApiBaseUrl: vi.fn(() => 'https://ship.example.com'),
 }));
 
 vi.mock('./fleetgraph-observability.js', () => ({
@@ -54,7 +58,7 @@ describe('FleetGraph public API read path', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.FLEETGRAPH_PUBLIC_API_READS_ENABLED = 'true';
+    delete process.env.FLEETGRAPH_LEGACY_DIRECT_READS_ENABLED;
     process.env.FLEETGRAPH_PUBLIC_API_BASE_URL = 'https://ship.example.com';
     process.env.OPENAI_API_KEY = 'test-key';
     mocks.query.mockResolvedValue({ rows: [] });
@@ -96,7 +100,7 @@ describe('FleetGraph public API read path', () => {
     });
   });
 
-  it('loads specialized on-demand context through the SDK when public API reads are enabled', async () => {
+  it('loads specialized on-demand context through the SDK when public API reads are unset', async () => {
     const result = await runFleetGraphChat({
       workspaceId,
       actorUserId,

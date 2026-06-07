@@ -7,14 +7,16 @@ import { pool } from '../../db/client.js';
 import { hashOAuthToken } from '../../services/oauth-flow.js';
 import {
   approveFleetGraphActionProposal,
+} from '../../services/fleetgraph-actions.js';
+import {
   createFleetGraphPublicApiToken,
   FLEETGRAPH_AGENT_PUBLIC_API_SCOPES,
   fleetGraphAgentClientId,
-} from '../../services/fleetgraph-actions.js';
+} from '../../services/oauth-fleetgraph-agent.js';
 
 describe('FleetGraph public API action path', () => {
   const testRunId = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
-  const previousFlag = process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED;
+  const previousLegacyFlag = process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED;
   const previousBaseUrl = process.env.FLEETGRAPH_PUBLIC_API_BASE_URL;
 
   let server: http.Server;
@@ -41,7 +43,7 @@ describe('FleetGraph public API action path', () => {
     }
 
     baseUrl = `http://127.0.0.1:${address.port}`;
-    process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED = 'true';
+    delete process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED;
     process.env.FLEETGRAPH_PUBLIC_API_BASE_URL = baseUrl;
 
     const workspace = await pool.query(
@@ -132,10 +134,10 @@ describe('FleetGraph public API action path', () => {
   });
 
   afterAll(async () => {
-    if (previousFlag === undefined) {
-      delete process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED;
+    if (previousLegacyFlag === undefined) {
+      delete process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED;
     } else {
-      process.env.FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED = previousFlag;
+      process.env.FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED = previousLegacyFlag;
     }
 
     if (previousBaseUrl === undefined) {
@@ -193,6 +195,8 @@ describe('FleetGraph public API action path', () => {
       user_id: userId,
       required_scope: 'documents:read issues:read sprints:read',
       status_code: 200,
+      latency_ms: expect.any(Number),
+      request_id: expect.stringMatching(/^req_/),
     });
 
     const candidateAudit = await waitForPublicAuditRow('GET /api/v1/agent/fleetgraph/proactive-candidates');
@@ -201,6 +205,8 @@ describe('FleetGraph public API action path', () => {
       user_id: userId,
       required_scope: 'issues:read',
       status_code: 200,
+      latency_ms: expect.any(Number),
+      request_id: expect.stringMatching(/^req_/),
     });
   });
 
@@ -229,6 +235,8 @@ describe('FleetGraph public API action path', () => {
       route: 'POST /api/v1/issues/:id/assign',
       required_scope: 'issues:write',
       status_code: 200,
+      latency_ms: expect.any(Number),
+      request_id: expect.stringMatching(/^req_/),
     });
 
     const app = await pool.query(
@@ -385,7 +393,7 @@ describe('FleetGraph public API action path', () => {
   async function waitForPublicAuditRow(route: string): Promise<Record<string, unknown>> {
     for (let attempt = 0; attempt < 20; attempt++) {
       const audit = await pool.query(
-        `SELECT client_id, user_id, route, required_scope, status_code
+        `SELECT client_id, user_id, route, required_scope, status_code, latency_ms, request_id
          FROM public_api_audit_logs
          WHERE workspace_id = $1
            AND route = $2

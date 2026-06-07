@@ -16,6 +16,8 @@ async function main() {
   if (process.env.NODE_ENV === 'production') {
     const { loadProductionSecrets } = await import('./config/ssm.js');
     await loadProductionSecrets();
+    const { ensureFleetGraphPublicApiRuntimeConfig } = await import('./services/oauth-fleetgraph-agent.js');
+    await ensureFleetGraphPublicApiRuntimeConfig();
   }
 
   // Now import app after secrets are loaded

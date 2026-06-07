@@ -30,11 +30,11 @@ The MCP server loads configuration with this precedence, highest first:
 
 FleetGraph is Ship's built-in agent. In public-API mode it uses the same `/api/v1` routes and `@ship/sdk` request path as external clients:
 
-* Reads: `ShipClient.agent.getFleetGraphContext()` and `ShipClient.agent.listFleetGraphProactiveCandidates()` call `GET /api/v1/agent/fleetgraph/context` and `GET /api/v1/agent/fleetgraph/proactive-candidates` when `FLEETGRAPH_PUBLIC_API_READS_ENABLED=true`.
-* Actions: approved `assign_issue` proposals call `ShipClient.issues.assign()` and `POST /api/v1/issues/:id/assign` when `FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true`.
+* Reads: `ShipClient.agent.getFleetGraphContext()` and `ShipClient.agent.listFleetGraphProactiveCandidates()` call `GET /api/v1/agent/fleetgraph/context` and `GET /api/v1/agent/fleetgraph/proactive-candidates` by default.
+* Actions: approved `assign_issue` proposals call `ShipClient.issues.assign()` and `POST /api/v1/issues/:id/assign` by default.
 * Audit: public audit rows identify the stable FleetGraph OAuth app client id, attributed user id, route, required scope, status, and latency.
 
-The remaining internal exception is token issuance: FleetGraph mints short-lived first-party OAuth access tokens server-side so scheduled runs can be attributed without an external OAuth redirect. This is an explicit first-party minting exception, not Authorization Code, Device Grant, or Client Credentials. Request handling after minting still goes through OAuth bearer middleware, scope checks, rate limiting, SDK calls, and public audit.
+The remaining internal exception is token issuance: an OAuth-owned FleetGraph module mints short-lived first-party OAuth access tokens server-side so scheduled runs can be attributed without an external OAuth redirect. This is an explicit first-party minting exception, not Authorization Code, Device Grant, or Client Credentials. Request handling after minting still goes through OAuth bearer middleware, scope checks, rate limiting, SDK calls, and public audit.
 
 Security and invalidation behavior:
 
@@ -43,7 +43,7 @@ Security and invalidation behavior:
 * Revocation: bearer auth rejects tokens whose access-token row is revoked and tokens for a revoked FleetGraph OAuth app.
 * Membership and owner deletion: bearer auth rejects tokens when the attributed user no longer has workspace membership. Workspace deletion removes the app and token rows through workspace foreign keys. Owner deletion removes the FleetGraph OAuth app row; existing minted tokens then fail bearer auth because they can no longer join to an active OAuth app. Public audit rows retain nullable historical references plus the stable client id.
 
-`FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED` stays in place only while the legacy direct-service action fallback exists. GitLab CI runs `verify:fleetgraph_agent_flag_matrix` with the flag set to both `true` and `false`; remove the flag only after deleting the fallback path and updating the FleetGraph action tests so rollback compatibility is no longer expected.
+Any retained direct-service fallback must use the explicit test/dev-only `FLEETGRAPH_LEGACY_DIRECT_READS_ENABLED` or `FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED` escape hatch. Those flags fail in production. GitLab CI runs `verify:fleetgraph_agent_flag_matrix` with the action escape hatch set to both `false` and `true`; the default entry also runs the public API integration test.
 
 ## MCP Server
 

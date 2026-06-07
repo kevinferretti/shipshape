@@ -52,8 +52,8 @@ DATABASE_URL=postgresql://localhost:5432/ship_test \
 `verify:fleetgraph_agent_flag_matrix` runs in the `verify` stage for merge request pipelines and default-branch pushes. It starts a Postgres service, installs dependencies, builds the shared package and SDK, runs API migrations, and executes the focused FleetGraph agent suite with:
 
 ```text
-FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true
-FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=false
+FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED=false
+FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED=true
 ```
 
 Both matrix entries are blocking and use `retry: 0`; a regression in either the public API action path or the legacy fallback path fails CI. Each job publishes `artifacts/fleetgraph-agent-flag-<value>.log` for 30 days.
@@ -61,10 +61,10 @@ Both matrix entries are blocking and use `retry: 0`; a regression in either the 
 Run the same proof locally from a migrated test database:
 
 ```bash
-FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=false \
+FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED=true \
   pnpm --filter @ship/api exec vitest run src/services/fleetgraph-actions.test.ts src/services/fleetgraph-public-api-read-path.test.ts
 
-FLEETGRAPH_PUBLIC_API_ACTIONS_ENABLED=true \
+FLEETGRAPH_LEGACY_DIRECT_ACTIONS_ENABLED=false \
   pnpm --filter @ship/api exec vitest run src/services/fleetgraph-actions.test.ts src/services/fleetgraph-public-api-read-path.test.ts src/routes/v1/fleetgraph-public-api-actions.test.ts
 ```
 
