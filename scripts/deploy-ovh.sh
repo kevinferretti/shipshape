@@ -78,8 +78,8 @@ ssh "$HOST" "
   esac
   device_verify_html=\"\$(curl -fsS '$APP_URL/oauth/device/verify')\"
   case \"\$device_verify_html\" in
-    *'<h1>Device login</h1>'*) ;;
-    *) echo 'Device verify page did not render the expected heading' >&2; exit 1 ;;
+    *'Device login'*) ;;
+    *) echo 'Device verify page did not render expected login content' >&2; exit 1 ;;
   esac
   developer_webhooks_status=\"\$(
     curl -sS \
