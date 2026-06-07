@@ -218,9 +218,7 @@ export function createApp(corsOrigin: string = 'http://localhost:5173'): express
 
   app.use('/api/v1', publicRequestIdMiddleware);
   app.use('/api/v1', publicApiAuditMiddleware);
-  app.use('/api/v1', createPublicRateLimitMiddleware({
-    windowMs: apiRateLimitWindowMs,
-  }));
+  app.use('/api/v1', createPublicRateLimitMiddleware());
   // Apply legacy rate limiting to non-public API routes.
   app.use('/api/', apiLimiter);
   app.use(cors({

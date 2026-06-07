@@ -1,4 +1,4 @@
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import request from 'supertest';
 import type { Response as SuperTestResponse } from 'supertest';
 import bcrypt from 'bcryptjs';
@@ -73,6 +73,7 @@ describe('public v1 observability and abuse controls', () => {
   afterEach(() => {
     resetPublicRateLimitState();
     clearPublicRateLimitEnv();
+    vi.restoreAllMocks();
   });
 
   function clearPublicRateLimitEnv(): void {
@@ -119,7 +120,7 @@ describe('public v1 observability and abuse controls', () => {
     const limited = await getMe(app, tokenA, 'req_token_limit_3');
 
     expect(limited.status).toBe(429);
-    expect(limited.headers['retry-after']).toBe('60');
+    expect(limited.headers['retry-after']).toBe('30');
     expect(limited.body).toEqual({
       code: 'rate_limited',
       message: 'Too many requests. Please slow down.',
@@ -128,7 +129,7 @@ describe('public v1 observability and abuse controls', () => {
     });
     expect(limited.headers['x-ratelimit-limit']).toBe('2');
     expect(limited.headers['x-ratelimit-remaining']).toBe('0');
-    expect(limited.headers['x-ratelimit-reset']).toBe('60');
+    expect(limited.headers['x-ratelimit-reset']).toBe('30');
     expect(limited.headers['ratelimit-remaining']).toBe('0');
     expect(rawHeaderNames(limited)).toEqual(expect.arrayContaining([
       'X-RateLimit-Limit',
@@ -148,9 +149,82 @@ describe('public v1 observability and abuse controls', () => {
     const limited = await getMe(app, tokenA, 'req_app_limit_3');
 
     expect(limited.status).toBe(429);
-    expect(limited.headers['retry-after']).toBe('60');
+    expect(limited.headers['retry-after']).toBe('30');
     expect(limited.body.code).toBe('rate_limited');
     expect(limited.body.request_id).toBe('req_app_limit_3');
+  });
+
+  it('uses token-bucket refill semantics for token limits with deterministic clock progression', async () => {
+    process.env.PUBLIC_API_TOKEN_RATE_LIMIT_MAX = '2';
+    process.env.PUBLIC_API_APP_RATE_LIMIT_MAX = '100';
+    process.env.PUBLIC_API_RATE_LIMIT_WINDOW_MS = '1000';
+    let currentTime = 1_700_000_000_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => currentTime);
+    const app = createApp();
+
+    await getMe(app, tokenA, 'req_token_bucket_refill_1').expect(200);
+    await getMe(app, tokenA, 'req_token_bucket_refill_2').expect(200);
+    const limited = await getMe(app, tokenA, 'req_token_bucket_refill_3');
+
+    expect(limited.status).toBe(429);
+    expect(limited.headers['retry-after']).toBe('1');
+    expect(limited.headers['x-ratelimit-reset']).toBe('1');
+
+    currentTime += 500;
+    const refilled = await getMe(app, tokenA, 'req_token_bucket_refill_4');
+
+    expect(refilled.status).toBe(200);
+    expect(refilled.headers['x-ratelimit-limit']).toBe('2');
+    expect(refilled.headers['x-ratelimit-remaining']).toBe('0');
+  });
+
+  it('eliminates fixed-window boundary bursts', async () => {
+    process.env.PUBLIC_API_TOKEN_RATE_LIMIT_MAX = '2';
+    process.env.PUBLIC_API_APP_RATE_LIMIT_MAX = '100';
+    process.env.PUBLIC_API_RATE_LIMIT_WINDOW_MS = '1000';
+    let currentTime = 1_700_000_100_999;
+    vi.spyOn(Date, 'now').mockImplementation(() => currentTime);
+    const app = createApp();
+
+    await getMe(app, tokenA, 'req_boundary_burst_1').expect(200);
+    await getMe(app, tokenA, 'req_boundary_burst_2').expect(200);
+    currentTime += 1;
+    const limited = await getMe(app, tokenA, 'req_boundary_burst_3');
+
+    expect(limited.status).toBe(429);
+    expect(limited.headers['retry-after']).toBe('1');
+    expect(limited.body.code).toBe('rate_limited');
+  });
+
+  it('applies anonymous public metadata buckets independently and refills them', async () => {
+    process.env.PUBLIC_API_ANONYMOUS_RATE_LIMIT_MAX = '1';
+    process.env.PUBLIC_API_RATE_LIMIT_WINDOW_MS = '1000';
+    let currentTime = 1_700_000_200_000;
+    vi.spyOn(Date, 'now').mockImplementation(() => currentTime);
+    const app = createApp();
+
+    await request(app)
+      .get('/api/v1/openapi.json')
+      .set('x-request-id', 'req_anonymous_bucket_1')
+      .expect(200);
+    const limited = await request(app)
+      .get('/api/v1/openapi.json')
+      .set('x-request-id', 'req_anonymous_bucket_2');
+
+    expect(limited.status).toBe(429);
+    expect(limited.headers['retry-after']).toBe('1');
+    expect(limited.body).toEqual({
+      code: 'rate_limited',
+      message: 'Too many requests. Please slow down.',
+      details: {},
+      request_id: 'req_anonymous_bucket_2',
+    });
+
+    currentTime += 1000;
+    await request(app)
+      .get('/api/v1/openapi.json')
+      .set('x-request-id', 'req_anonymous_bucket_3')
+      .expect(200);
   });
 
   it('does not charge invalid stored tokens against the app-level quota', async () => {
