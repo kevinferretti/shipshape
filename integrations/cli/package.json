@@ -18,6 +18,7 @@
     "build": "pnpm --filter @ship/sdk build && tsc",
     "clean": "rm -rf dist",
     "type-check": "pnpm --filter @ship/sdk build && tsc --noEmit",
+    "lint": "pnpm --workspace-root lint:boundaries --scope integrations",
     "test": "pnpm --filter @ship/sdk build && vitest run --config vitest.config.ts"
   },
   "dependencies": {
