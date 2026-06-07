@@ -291,6 +291,33 @@ describe('OAuth authorization code + PKCE public API flow', () => {
     expect(me.body.request_id).toBe('req_device_me');
   });
 
+  it('renders branded device OAuth entry and authorization pages', async () => {
+    const entry = await request(app).get('/oauth/device/verify');
+    expect(entry.status).toBe(200);
+    expect(entry.text).toContain('Device authorization');
+    expect(entry.text).toContain('Device login');
+    expect(entry.text).toContain('name="user_code"');
+
+    const device = await createDeviceCode();
+    const verify = await request(app)
+      .get('/oauth/device/verify')
+      .query({ user_code: device.user_code })
+      .set('Cookie', sessionCookie);
+
+    expect(verify.status).toBe(200);
+    expect(verify.text).toContain('Secure device authorization');
+    expect(verify.text).toContain('Authorize Test CLI OAuth Client');
+    expect(verify.text).toContain('Confirm code');
+    expect(verify.text).toContain(device.user_code);
+    expect(verify.text).toContain('Read-only access');
+    expect(verify.text).toContain('documents:read');
+    expect(verify.text).toContain('Read workspace-visible public document resources.');
+    expect(verify.text).toContain('name="user_code" value="');
+    expect(verify.text).toContain('name="csrf_token" value="');
+    expect(verify.text).toContain('name="decision" value="approve"');
+    expect(verify.text).toContain('name="decision" value="deny"');
+  });
+
   it('refreshes a public device token without a client secret and records public token policy', async () => {
     const device = await approveDeviceCode();
     const tokenResponse = await exchangeDeviceCode(device.device_code);
