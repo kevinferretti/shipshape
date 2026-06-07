@@ -627,6 +627,51 @@ describe('public v1 webhooks API', () => {
     expect(received[0]!.headers['ship-idempotency-key']).toBe(received[1]!.headers['ship-idempotency-key']);
   });
 
+  it('waits at least 1s, 4s, and 16s before retrying transient 5xx failures', async () => {
+    const baseRetryDelaysMs = [1_000, 4_000, 16_000];
+    let requestCount = 0;
+    const observedKeys: unknown[] = [];
+    const retryingUrl = await startWebhookListener((req, _rawBody, res) => {
+      requestCount += 1;
+      observedKeys.push(req.headers['ship-idempotency-key']);
+      res.statusCode = requestCount <= 3 ? 500 : 202;
+      res.end(requestCount <= 3 ? `retry ${requestCount}` : 'accepted after three retries');
+    });
+
+    const subscription = await createSubscription(retryingUrl);
+    const created = await createDocument('Webhook deterministic retry threshold document');
+    expect(created.status).toBe(201);
+
+    let delivery = await waitForDelivery(subscription.body.id, 'failed');
+    for (const [index, baseDelayMs] of baseRetryDelaysMs.entries()) {
+      const nextAttemptAt = new Date(delivery.next_attempt_at);
+      const attemptedAt = new Date(delivery.attempted_at);
+      expect(nextAttemptAt.getTime() - attemptedAt.getTime()).toBeGreaterThanOrEqual(baseDelayMs);
+
+      const processedEarly = await WebhookService.processDueRetries({
+        now: new Date(nextAttemptAt.getTime() - 1),
+      });
+      expect(processedEarly).toBe(0);
+      expect(requestCount).toBe(index + 1);
+
+      const processedDue = await WebhookService.processDueRetries({ now: nextAttemptAt });
+      expect(processedDue).toBe(1);
+      delivery = index === baseRetryDelaysMs.length - 1
+        ? await waitForDelivery(subscription.body.id, 'success')
+        : await getDelivery(subscription.body.id);
+      expect(delivery.attempt_number).toBe(index + 2);
+    }
+
+    expect(delivery).toEqual(expect.objectContaining({
+      status: 'success',
+      attempt_number: 4,
+      response_status: 202,
+      response_excerpt: 'accepted after three retries',
+    }));
+    expect(requestCount).toBe(4);
+    expect(new Set(observedKeys).size).toBe(1);
+  });
+
   it('retries timeout failures through the scheduler', async () => {
     let requestCount = 0;
     let shouldTimeout = true;
@@ -734,34 +779,65 @@ describe('public v1 webhooks API', () => {
     }));
   });
 
-  it('dead-letters retryable failures on the sixth failed attempt', async () => {
-    const failingUrl = await startWebhookListener((_req, _rawBody, res) => {
-      res.statusCode = 503;
-      res.end('still down');
+  it('dead-letters retryable failures after the final 30m retry fails', async () => {
+    const receivedKeys: unknown[] = [];
+    let responseStatus = 503;
+    const failingUrl = await startWebhookListener((req, _rawBody, res) => {
+      receivedKeys.push(req.headers['ship-idempotency-key']);
+      res.statusCode = responseStatus;
+      res.end(responseStatus === 503 ? 'still down' : 'replayed after final DLQ');
     });
 
     const subscription = await createSubscription(failingUrl);
-    const created = await createDocument('Webhook six failure DLQ document');
+    const created = await createDocument('Webhook final retry DLQ document');
     expect(created.status).toBe(201);
-    await waitForDelivery(subscription.body.id, 'failed');
+    let failed = await waitForDelivery(subscription.body.id, 'failed');
 
     for (let i = 0; i < 5; i += 1) {
-      await WebhookService.processDueRetries({ now: new Date('2999-01-01T00:00:00.000Z') });
+      const processed = await WebhookService.processDueRetries({ now: new Date(failed.next_attempt_at) });
+      expect(processed).toBe(1);
+      failed = await getDelivery(subscription.body.id);
+      expect(failed).toEqual(expect.objectContaining({
+        status: 'failed',
+        attempt_number: i + 2,
+        next_attempt_at: expect.any(String),
+      }));
     }
+
+    const finalRetryAt = new Date(failed.next_attempt_at);
+    const sixthAttemptedAt = new Date(failed.attempted_at);
+    expect(finalRetryAt.getTime() - sixthAttemptedAt.getTime()).toBeGreaterThanOrEqual(30 * 60_000);
+
+    const processedFinalRetry = await WebhookService.processDueRetries({ now: finalRetryAt });
+    expect(processedFinalRetry).toBe(1);
 
     const dlq = await waitForDelivery(subscription.body.id, 'dlq');
     expect(dlq).toEqual(expect.objectContaining({
-      attempt_number: 6,
+      attempt_number: 7,
       response_status: 503,
       response_excerpt: 'still down',
       next_attempt_at: null,
     }));
-    expect(dlq.attempts).toHaveLength(6);
+    expect(dlq.attempts).toHaveLength(7);
     expect(dlq.attempts.map((attempt: { attempt_number: number }) => attempt.attempt_number))
-      .toEqual([1, 2, 3, 4, 5, 6]);
+      .toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(dlq.attempts.every((attempt: { status: string; response_status: number }) => (
       (attempt.status === 'failed' || attempt.status === 'dlq') && attempt.response_status === 503
     ))).toBe(true);
+
+    responseStatus = 202;
+    const replay = await request(app)
+      .post(`/api/v1/webhooks/deliveries/${dlq.id}/replay`)
+      .set('Authorization', `Bearer ${manageToken}`);
+    expect(replay.status).toBe(200);
+    expect(replay.body).toEqual(expect.objectContaining({
+      id: dlq.id,
+      attempt_number: 8,
+      status: 'success',
+      response_status: 202,
+      response_excerpt: 'replayed after final DLQ',
+    }));
+    expect(new Set(receivedKeys).size).toBe(1);
   });
 
   it('replays a failed delivery with the original idempotency key', async () => {
@@ -999,6 +1075,19 @@ describe('public v1 webhooks API', () => {
         row.webhook_subscription_id === subscriptionId && row.status === status
       ));
     }, timeoutMs);
+  }
+
+  async function getDelivery(subscriptionId: string): Promise<any> {
+    const deliveries = await request(app)
+      .get('/api/v1/webhooks/deliveries')
+      .query({ limit: 100 })
+      .set('Authorization', `Bearer ${manageToken}`);
+    expect(deliveries.status).toBe(200);
+    const delivery = deliveries.body.data.find((row: { webhook_subscription_id: string }) => (
+      row.webhook_subscription_id === subscriptionId
+    ));
+    expect(delivery).toBeTruthy();
+    return delivery;
   }
 
   async function startWebhookListener(

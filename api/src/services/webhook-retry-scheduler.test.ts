@@ -6,7 +6,7 @@ describe('WebhookRetrySchedule', () => {
     const clock = { now: () => new Date('2026-06-02T00:00:00.000Z') };
     const schedule = new WebhookRetrySchedule({
       clock,
-      random: () => 0.5,
+      random: () => 0,
       jitterRatio: 0.2,
     });
 
@@ -28,11 +28,11 @@ describe('WebhookRetrySchedule', () => {
     expect(schedule.nextDelayForFailure(7)).toBeNull();
   });
 
-  it('bounds jitter around the base delay', () => {
+  it('adds jitter without scheduling before the base delay', () => {
     const clock = { now: () => new Date('2026-06-02T00:00:00.000Z') };
 
     expect(new WebhookRetrySchedule({ clock, random: () => 0, jitterRatio: 0.2 })
-      .nextDelayForFailure(1)?.delayMs).toBe(800);
+      .nextDelayForFailure(1)?.delayMs).toBe(1_000);
     expect(new WebhookRetrySchedule({ clock, random: () => 1, jitterRatio: 0.2 })
       .nextDelayForFailure(1)?.delayMs).toBe(1_200);
   });
