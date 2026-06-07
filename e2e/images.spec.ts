@@ -66,15 +66,14 @@ async function insertImageViaSlashCommand(page: Page): Promise<void> {
   // Type /image to trigger slash command
   await page.keyboard.type('/image');
 
-  // Wait for slash command menu
-  await page.waitForTimeout(500);
+  const imageOption = page.getByRole('button', { name: /Image.*Upload/i });
+  await expect(imageOption).toBeVisible({ timeout: 5000 });
 
   // Create test image file
   const tmpPath = createTestImageFile();
 
-  // Press Enter to select the Image option and wait for file chooser
   const fileChooserPromise = page.waitForEvent('filechooser');
-  await page.keyboard.press('Enter');
+  await imageOption.click();
 
   // Handle file chooser
   const fileChooser = await fileChooserPromise;
@@ -217,16 +216,15 @@ test.describe('Images', () => {
     // Go offline - block all network requests
     await context.setOffline(true);
 
-    // Type /image to trigger slash command
     await page.keyboard.type('/image');
-    await page.waitForTimeout(500);
+    const imageOption = page.getByRole('button', { name: /Image.*Upload/i });
+    await expect(imageOption).toBeVisible({ timeout: 5000 });
 
     // Create test image file
     const tmpPath = createTestImageFile();
 
-    // Press Enter to select the Image option and wait for file chooser
     const fileChooserPromise = page.waitForEvent('filechooser');
-    await page.keyboard.press('Enter');
+    await imageOption.click();
 
     // Handle file chooser
     const fileChooser = await fileChooserPromise;

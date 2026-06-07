@@ -707,6 +707,10 @@ verify:playwright_regression:
     paths:
       - playwright-report/
       - test-results/
+    exclude:
+      - playwright-report/data/**/*.zip
+      - test-results/**/*.zip
+      - test-results/**/*.webm
 
 verify:lite:
   stage: verify
